@@ -23,7 +23,7 @@ try {
 end
 `;
   await writeFile(path.join(directory, "example.ss"), source);
-  const output = run(["expand", "example.ss"]).stdout;
+  const output = run(["debug", "expand", "example.ss"]).stdout;
   assert.equal((output.match(/^page /gm) ?? []).length, 2);
   assert.match(output, /let #drawing-58 = \(\(\) \|-> num_ge\(0, 1\)\)/);
   assert.match(output, /let #drawing-58 = \(\(\) \|-> num_ge\(1, 1\)\)/);
@@ -31,30 +31,30 @@ end
   assert.doesNotMatch(output, /\bstages\b|\bshow\b|>=/);
   await assert.rejects(access(path.join(directory, ".ss-cache")));
 
-  run(["expand", "example.ss", "expanded.ss"]);
+  run(["debug", "expand", "example.ss", "expanded.ss"]);
   assert.equal(await readFile(path.join(directory, "expanded.ss"), "utf8"), output);
-  run(["dump", "--quiet", "example.ss", "dump.json"]);
+  run(["debug", "dump", "--quiet", "example.ss", "dump.json"]);
   const dump = JSON.parse(await readFile(path.join(directory, "dump.json"), "utf8"));
   const pages = dump.modules.find(module => module.kind === "project").program.pages;
   for (const page of pages) assert(output.includes(`page ${JSON.stringify(page.name)}`));
-  assert.match(run(["expand", "--help"]).stdout, /before type checking/);
-  assert.match(run(["help"]).stdout, /ss expand/);
+  assert.match(run(["debug", "expand", "--help"]).stdout, /before type checking/);
+  assert.match(run(["help", "debug"]).stdout, /ss debug expand/);
   for (const shell of ["bash", "zsh", "fish"]) {
     assert.match(run(["completion", shell, "--print"]).stdout, /\bexpand\b/);
   }
 
   await writeFile(path.join(directory, "ss.toml"), '[project]\nentry = "example.ss"\n');
-  assert.equal(run(["expand", "--project", "."]).stdout, output);
-  const conflict = run(["expand", "example.ss", "example.ss"], 1);
+  assert.equal(run(["debug", "expand", "--project", "."]).stdout, output);
+  const conflict = run(["debug", "expand", "example.ss", "example.ss"], 1);
   assert.match(conflict.stderr, /OutputPathConflictsWithInput/);
   assert.equal(await readFile(path.join(directory, "example.ss"), "utf8"), source);
 
   await writeFile(path.join(directory, "unresolved.ss"), 'import "./missing"\npage _\nreport_error!("Must not execute")\nunknown!()\nend\n');
-  assert.match(run(["expand", "unresolved.ss"]).stdout, /unknown!\(\)/);
+  assert.match(run(["debug", "expand", "unresolved.ss"]).stdout, /unknown!\(\)/);
   await writeFile(path.join(directory, "invalid.ss"), "page _\nstages s {}\nend\n");
-  assert.match(run(["expand", "invalid.ss"], 1).stderr, /EmptyStages/);
-  assert.match(run(["expand", "absent.ss"], 1).stderr, /InputNotFound/);
-  assert.match(run(["expand", "--invalid"], 2).stderr, /unknown flag/);
+  assert.match(run(["debug", "expand", "invalid.ss"], 1).stderr, /EmptyStages/);
+  assert.match(run(["debug", "expand", "absent.ss"], 1).stderr, /InputNotFound/);
+  assert.match(run(["debug", "expand", "--invalid"], 2).stderr, /unknown flag/);
 } finally {
   await rm(directory, { recursive: true, force: true });
 }

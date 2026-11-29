@@ -16,7 +16,7 @@ function run(...args) {
 }
 
 try {
-  run("dump", "--quiet", source, "--output", path.join(output, "dump.json"));
+  run("debug", "dump", "--quiet", source, "--output", path.join(output, "dump.json"));
   const dump = JSON.parse(await readFile(path.join(output, "dump.json"), "utf8"));
   assert.equal(dump.page_order.length, 4);
   assert.deepEqual(dump.diagnostics, []);
@@ -46,7 +46,7 @@ try {
   run("render", "--quiet", source, "--output", path.join(output, "slides.pdf"));
   assert.equal((await readFile(path.join(output, "slides.pdf"))).subarray(0, 5).toString(), "%PDF-");
   const numbering = path.join(root, "tests/fixtures/typed-document/numbering.ss");
-  run("dump", "--quiet", numbering, "--output", path.join(output, "numbering.json"));
+  run("debug", "dump", "--quiet", numbering, "--output", path.join(output, "numbering.json"));
   const numbered = JSON.parse(await readFile(path.join(output, "numbering.json"), "utf8"));
   assert.deepEqual(numbered.diagnostics, []);
   const texts = numbered.nodes.filter(node => node.placement?.display.kind === "text").map(node => node.content);
@@ -76,7 +76,7 @@ end
 page decision
   heading!("Decision")
 end`);
-  run("dump", "--quiet", "contents.ss", "--output", "contents.json");
+  run("debug", "dump", "--quiet", "contents.ss", "--output", "contents.json");
   const rows = JSON.parse(await readFile(path.join(output, "contents.json"), "utf8")).nodes
     .filter(n => n.placement?.display.kind === "text" && n.content === "Design ... 3/4\nDecision ... 4/4");
   assert.equal(rows.length, 2);

@@ -93,7 +93,7 @@ async function dumpNodes(fixture) {
   const output = await mkdtemp(path.join(os.tmpdir(), "ss-theme-dump-"));
   try {
     const dumpPath = path.join(output, "dump.json");
-    await runSs(["dump", path.join(fixture, "slide.ss"), dumpPath], output);
+    await runSs(["debug", "dump", path.join(fixture, "slide.ss"), dumpPath], output);
     const dump = JSON.parse(await readFile(dumpPath, "utf8"));
     const parents = new Map(dump.contains.flatMap(entry => entry.children.map(id => [id, entry.parent])));
     return dump.nodes.map(node => ({ ...node, parent: parents.get(node.id) }));

@@ -27,6 +27,10 @@ fn failCli(comptime fmt: []const u8, args: anytype) error{InvalidUsage} {
 }
 
 fn version(io: std.Io) !void {
+    try utils.io.print(io, .stdout, "ss {s}\n", .{build_options.version});
+}
+
+fn printBuildDetails(io: std.Io) !void {
     const native = render_compiler.nativeRuntimeVersions();
     var buffer: [2048]u8 = undefined;
     const text = try std.fmt.bufPrint(&buffer,
@@ -124,6 +128,7 @@ const WatchOptions = struct {
     source: SourceOptions,
     format: app.RenderFormat,
     interval_ms: u64,
+    diagnostics_json_path: ?[]const u8,
 };
 
 const DoctorOptions = struct {
@@ -140,7 +145,7 @@ fn sourceOptions(parsed: cli_arguments.Parsed) SourceOptions {
         .project_path = parsed.value(.project),
         .asset_base_dir = parsed.value(.asset_base_dir),
         .jobs = if (parsed.flag(.jobs)) @intCast(parsed.number(.jobs, 0)) else null,
-        .diagnostic_level = if (parsed.value(.diagnostic_level)) |level| error_report.parseDiagnosticLevel(level).? else if (parsed.flag(.warnings)) .@"error" else null,
+        .diagnostic_level = if (parsed.value(.diagnostic_level)) |level| error_report.parseDiagnosticLevel(level).? else null,
         .quiet = parsed.flag(.quiet),
     };
 }
@@ -190,7 +195,8 @@ fn runDoctor(
     options: DoctorOptions,
 ) !void {
     try utils.io.print(io, .stdout, "ss doctor\n", .{});
-    try utils.io.print(io, .stdout, "version: {s} ({s})\n\n", .{ build_options.version, build_options.commit });
+    try printBuildDetails(io);
+    try utils.io.writeStdoutAll(io, "\n");
 
     var highlight_config: ?utils.highlight.Config = null;
     defer if (highlight_config) |*cfg| cfg.deinit(allocator);
@@ -732,7 +738,13 @@ fn runResolvedWatch(
         if (watch_options.format == .pdf) "pdf" else "html",
     );
     try validateOutputParentOrCliError(io, output_path);
-    try validateOutputPathConflicts(io, allocator, resolved, &.{.{ .path = output_path, .option = "--output" }});
+    if (watch_options.diagnostics_json_path) |path| try validateOutputParentOrCliError(io, path);
+    const output_targets = [_]OutputTarget{
+        .{ .path = output_path, .option = "--output" },
+        .{ .path = watch_options.diagnostics_json_path orelse output_path, .option = "--diagnostics-json" },
+    };
+    const output_target_count: usize = if (watch_options.diagnostics_json_path == null) 1 else 2;
+    try validateOutputPathConflicts(io, allocator, resolved, output_targets[0..output_target_count]);
     try watcher.run(io, std.heap.smp_allocator, .{
         .input_path = resolved.entry_path,
         .output_path = output_path,
@@ -744,6 +756,7 @@ fn runResolvedWatch(
         .cache = resolved.cache,
         .interval_ms = watch_options.interval_ms,
         .quiet = options.quiet,
+        .diagnostics_json_path = watch_options.diagnostics_json_path,
         .configuration = configuration,
     });
 }
@@ -854,35 +867,58 @@ fn validateOutputPathConflicts(
     }
 }
 
-fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_arguments.Command, force: bool) !void {
-    switch (command) {
-        .cache_project_clear => {
-            utils.render_cache.clear(io, allocator, .{ .force = force }) catch |err| switch (err) {
-                error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
-                else => return err,
-            };
-            try utils.io.print(io, .stdout, "cleared project render cache: {s}\n", .{utils.render_cache.path});
-        },
-        .cache_project_stats => try printCacheStats(io, try utils.render_cache.stats(io, allocator)),
-        else => {
-            const cache_root = try treeSitterCacheRoot(allocator);
-            defer allocator.free(cache_root);
-            if (command == .cache_tree_sitter_stats) return printTreeSitterCacheStats(io, allocator, cache_root);
-            const before = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
-            if (command == .cache_tree_sitter_clear) {
-                try utils.tree_sitter_cache.clear(io, allocator, cache_root);
-                try utils.io.print(io, .stdout, "cleared tree-sitter cache: {s}\nremoved: ", .{cache_root});
-                try printByteSize(io, before.bytes);
-            } else {
-                std.debug.assert(command == .cache_tree_sitter_prune);
-                const result = try utils.tree_sitter_cache.prune(io, allocator, cache_root, build_options.tree_sitter_manifest_hash);
-                const after = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
-                try utils.io.print(io, .stdout, "pruned tree-sitter cache: {s}\nremoved bundles: {d}\nremoved build dirs: {d}\nremoved source dirs: {d}\nfreed: ", .{ cache_root, result.removed_bundles, result.removed_build_dirs, result.removed_source_dirs });
+fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_arguments.Parsed) !void {
+    if (std.mem.eql(u8, parsed.value(.scope) orelse "project", "project")) {
+        switch (parsed.command) {
+            .cache_stats => try printCacheStats(io, try utils.render_cache.stats(io, allocator)),
+            .cache_clear => {
+                utils.render_cache.clear(io, allocator, .{ .force = parsed.flag(.force) }) catch |err| switch (err) {
+                    error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
+                    else => return err,
+                };
+                try utils.io.print(io, .stdout, "cleared project render cache: {s}\n", .{utils.render_cache.path});
+            },
+            .cache_prune => {
+                var config = utils.render_cache.Config{};
+                if (try project.discoverPath(allocator, ".")) |config_path| {
+                    defer allocator.free(config_path);
+                    var loaded = project.loadFile(allocator, io, config_path) catch |err| {
+                        if (project.configErrorMessage(err)) |message| return failCli("{s}: {s}", .{ config_path, message });
+                        return err;
+                    };
+                    defer loaded.deinit(allocator);
+                    config = loaded.cache;
+                }
+                const before = try utils.render_cache.stats(io, allocator);
+                utils.render_cache.pruneNow(io, allocator, config) catch |err| switch (err) {
+                    error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
+                    else => return err,
+                };
+                const after = try utils.render_cache.stats(io, allocator);
+                try utils.io.print(io, .stdout, "pruned project render cache: {s}\nfreed: ", .{utils.render_cache.path});
                 try printByteSize(io, before.bytes -| after.bytes);
-            }
-            try utils.io.writeStdoutAll(io, "\n");
-        },
+                try utils.io.writeStdoutAll(io, "\n");
+            },
+            else => unreachable,
+        }
+        return;
     }
+    const cache_root = try treeSitterCacheRoot(allocator);
+    defer allocator.free(cache_root);
+    if (parsed.command == .cache_stats) return printTreeSitterCacheStats(io, allocator, cache_root);
+    const before = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
+    if (parsed.command == .cache_clear) {
+        try utils.tree_sitter_cache.clear(io, allocator, cache_root);
+        try utils.io.print(io, .stdout, "cleared global cache: {s}\nremoved: ", .{cache_root});
+        try printByteSize(io, before.bytes);
+    } else {
+        std.debug.assert(parsed.command == .cache_prune);
+        const result = try utils.tree_sitter_cache.prune(io, allocator, cache_root, build_options.tree_sitter_manifest_hash);
+        const after = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
+        try utils.io.print(io, .stdout, "pruned global cache: {s}\nremoved bundles: {d}\nremoved build dirs: {d}\nremoved source dirs: {d}\nfreed: ", .{ cache_root, result.removed_bundles, result.removed_build_dirs, result.removed_source_dirs });
+        try printByteSize(io, before.bytes -| after.bytes);
+    }
+    try utils.io.writeStdoutAll(io, "\n");
 }
 
 fn treeSitterCacheRoot(allocator: std.mem.Allocator) ![]u8 {
@@ -902,7 +938,7 @@ fn printTreeSitterCacheStats(io: std.Io, allocator: std.mem.Allocator, cache_roo
     const total = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
     const current = try utils.tree_sitter_cache.stats(io, allocator, bundle_root);
     const bundles = try utils.tree_sitter_cache.bundleCount(io, allocator, cache_root);
-    try utils.io.print(io, .stdout, "tree-sitter cache: {s}\n", .{cache_root});
+    try utils.io.print(io, .stdout, "global cache: {s}\n", .{cache_root});
     try utils.io.print(io, .stdout, "current manifest hash: {s}\n", .{build_options.tree_sitter_manifest_hash});
     try utils.io.print(io, .stdout, "current bundle: {s}\n", .{bundle_root});
     try utils.io.print(io, .stdout, "bundles: {d}\n", .{bundles});
@@ -978,7 +1014,7 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
                 return err;
             };
         },
-        .dump, .expand => {
+        .debug_dump, .debug_expand => {
             const options = sourceOptions(parsed);
             applyDiagnosticOptions(options, null);
             var resolved = try resolveProjectOrUsage(allocator, io, options);
@@ -988,7 +1024,7 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
                 try validateOutputParentOrCliError(io, output_path);
                 try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
             }
-            if (parsed.command == .expand) return cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
+            if (parsed.command == .debug_expand) return cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
             var progress = commandProgress(7, options);
             const request = app.SourceRequest{
                 .input_path = resolved.entry_path,
@@ -1001,19 +1037,25 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
                 try app.writeContextJson(io, allocator, request, output_path, &progress);
             } else try app.printContextJson(io, allocator, request, &progress);
         },
-        .render, .present => try runRenderCommand(io, allocator, .{
-            .source = sourceOptions(parsed),
-            .format = renderFormat(parsed),
-            .diagnostics_json_path = parsed.value(.diagnostics_json),
-            .no_open = parsed.flag(.no_open),
-        }, parsed.command == .present),
-        .watch_render => {
+        .render, .present => {
             const options = sourceOptions(parsed);
-            applyDiagnosticOptions(options, null);
-            try runWatchCommand(io, allocator, .{ .source = options, .format = renderFormat(parsed), .interval_ms = parsed.number(.interval_ms, 500) });
+            if (parsed.flag(.watch)) {
+                applyDiagnosticOptions(options, null);
+                try runWatchCommand(io, allocator, .{
+                    .source = options,
+                    .format = renderFormat(parsed),
+                    .interval_ms = parsed.number(.interval_ms, 500),
+                    .diagnostics_json_path = parsed.value(.diagnostics_json),
+                });
+            } else try runRenderCommand(io, allocator, .{
+                .source = options,
+                .format = renderFormat(parsed),
+                .diagnostics_json_path = parsed.value(.diagnostics_json),
+                .no_open = parsed.flag(.no_open),
+            }, parsed.command == .present);
         },
         .debug_schedule, .debug_layout_trace, .debug_layout_conflicts => try runDebugCommand(io, allocator, parsed.command, sourceOptions(parsed)),
-        .cache_project_clear, .cache_project_stats, .cache_tree_sitter_clear, .cache_tree_sitter_prune, .cache_tree_sitter_stats => try runCacheCommand(io, allocator, parsed.command, parsed.flag(.force)),
+        .cache_clear, .cache_prune, .cache_stats => try runCacheCommand(io, allocator, parsed),
         .lsp => try lsp.run(io, std.heap.smp_allocator),
         .completion => try cli_completion.run(io, allocator, .{
             .shell = cli_completion.Shell.parse(parsed.operands[0].?).?,

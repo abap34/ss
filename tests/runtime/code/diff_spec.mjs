@@ -20,7 +20,7 @@ function color(hex) {
 
 try {
   await copyFile(path.join(root, "tests/fixtures/render/diff/slide.ss"), path.join(project, "slide.ss"));
-  run("dump", "--quiet", "slide.ss", "dump.json");
+  run("debug", "dump", "--quiet", "slide.ss", "dump.json");
   const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 5);

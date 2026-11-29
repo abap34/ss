@@ -19,7 +19,7 @@ let cases = 0;
 const example = await readFile(path.join(root, "tests/fixtures/syntax/blocks/composition.ss"), "utf8");
 await check(example);
 const dumpFile = path.join(project, "blocks.json");
-await exec(ssBin, ["dump", "--quiet", slide, dumpFile], { cwd: project, timeout: 15000, killSignal: "SIGKILL" });
+await exec(ssBin, ["debug", "dump", "--quiet", slide, dumpFile], { cwd: project, timeout: 15000, killSignal: "SIGKILL" });
 const dump = JSON.parse(await readFile(dumpFile, "utf8"));
 assert.deepEqual(dump.nodes.filter((node) => node.content).map((node) => node.content), ["A >> remains text", "B", "C"]);
 
@@ -50,7 +50,7 @@ for (const first of operators) {
 // even when another block begins on the same line.
 await writeFile(slide, wrap('let g = text << ;; header\nA\n>> |=| text <<\nB\n>> || text("C")'));
 try {
-  await exec(ssBin, ["dump", "--quiet", "--color", "always", slide], { cwd: project, timeout: 15000, killSignal: "SIGKILL" });
+  await exec(ssBin, ["debug", "dump", "--quiet", "--color", "always", slide], { cwd: project, timeout: 15000, killSignal: "SIGKILL" });
   assert.fail("mixed operators were accepted");
 } catch (error) {
   assert.equal(error.code, 1);
@@ -78,7 +78,7 @@ async function check(text, messages = [], absent = []) {
   await writeFile(slide, text);
   let failure;
   try {
-    await exec(ssBin, ["dump", "--quiet", slide], { cwd: project, timeout: 15000, killSignal: "SIGKILL" });
+    await exec(ssBin, ["debug", "dump", "--quiet", slide], { cwd: project, timeout: 15000, killSignal: "SIGKILL" });
   } catch (error) {
     failure = error;
   }

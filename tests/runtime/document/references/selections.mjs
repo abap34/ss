@@ -28,7 +28,7 @@ fn append(s: String, link: Placed<Link>) -> String = s ++ (*link.value.target).v
     assert(edge("let later", 'text!("Fold'));
     assert.equal(edge("let later", 'text!("Read'), placements.length !== 0);
   }
-  run(["dump", "--quiet", await source(sample([
+  run(["debug", "dump", "--quiet", await source(sample([
     `  text!((*first(${items}).value.target).value.content.source)`,
   ]))], "EmptySelection");
 

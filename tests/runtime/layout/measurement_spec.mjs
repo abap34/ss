@@ -50,7 +50,7 @@ async function testTableHeightUsesFinalWidthWithWrappingDisabled() {
   await mkdir(output, { recursive: true });
   const fixture = path.join(root, "tests", "fixtures", "layout", "final-width", "slide.ss");
   const dumpPath = path.join(output, "dump.json");
-  await runSs(["dump", "--quiet", fixture, dumpPath], output);
+  await runSs(["debug", "dump", "--quiet", fixture, dumpPath], output);
   const dump = JSON.parse(await readFile(dumpPath, "utf8"));
   const tables = dump.nodes.filter((node) => node.content?.startsWith("| content | value |"));
   const followers = dump.nodes.filter((node) => node.content === "After table");
@@ -70,7 +70,7 @@ async function testSplitTablesReserveTheirFinalHeight() {
   await mkdir(output, { recursive: true });
   const fixture = path.join(root, "tests", "fixtures", "layout", "composition", "measured-splits.ss");
   const dumpPath = path.join(output, "dump.json");
-  await runSs(["dump", "--quiet", fixture, dumpPath], output);
+  await runSs(["debug", "dump", "--quiet", fixture, dumpPath], output);
   const dump = JSON.parse(await readFile(dumpPath, "utf8"));
   const tables = dump.nodes.filter((node) => node.content?.startsWith("| ああ |"));
   const intro = nodeByContentPrefix(dump, "あああああああああああ");
@@ -94,7 +94,7 @@ async function testPageOverflowUsesInkOrigins() {
   const dumps = [];
   for (const generation of ["first", "warm"]) {
     const dumpPath = path.join(output, `${generation}.json`);
-    await runSs(["dump", "--quiet", fixture, dumpPath], output);
+    await runSs(["debug", "dump", "--quiet", fixture, dumpPath], output);
     dumps.push(JSON.parse(await readFile(dumpPath, "utf8")));
   }
   const nodes = dumps[0].nodes.filter((node) => node.content === "j" || node.content === "f");
@@ -209,7 +209,7 @@ end
       "utf8",
     );
 
-    const result = await spawnCollect(ssBin, ["dump", "slide.ss"], project);
+    const result = await spawnCollect(ssBin, ["debug", "dump", "slide.ss"], project);
     const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
     assert(result.code !== 0, "dump should fail when LaTeX rejects inline mathematics");
     assert(output.includes("RenderFailed:"), `invalid LaTeX did not produce a render diagnostic:\n${output}`);
@@ -236,7 +236,7 @@ end
       "utf8",
     );
 
-    const result = await spawnCollect(ssBin, ["dump", "slide.ss"], project);
+    const result = await spawnCollect(ssBin, ["debug", "dump", "slide.ss"], project);
     const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
     assert(result.code !== 0, "dump should fail when virtual raster measurement fails");
     assert(output.includes("RenderFailed:"), `raster measurement failure did not produce a render diagnostic:\n${output}`);
@@ -264,7 +264,7 @@ end
       "utf8",
     );
 
-    const result = await spawnCollect(ssBin, ["dump", "slide.ss"], project);
+    const result = await spawnCollect(ssBin, ["debug", "dump", "slide.ss"], project);
     const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
     assert(result.code !== 0, `dump should fail for an unknown standalone icon:\n${output}`);
     assert(output.includes("InvalidFontAwesomeIcon"), `icon measurement diagnostic omitted the identifier error:\n${output}`);
@@ -370,7 +370,7 @@ end`;
 }
 
 async function dumpSlide(project, dumpPath) {
-  await runSs(["dump", "slide.ss", dumpPath], project);
+  await runSs(["debug", "dump", "slide.ss", dumpPath], project);
   return JSON.parse(await readFile(dumpPath, "utf8"));
 }
 

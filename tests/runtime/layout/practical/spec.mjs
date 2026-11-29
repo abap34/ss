@@ -131,7 +131,7 @@ function assertSnapshot(snapshot, expected) {
 async function dump(name, text, { jobs = 2 } = {}) {
   await writeFile(slide, text);
   const destination = path.join(project, `${name}.json`);
-  await run(["dump", "--quiet", "--jobs", String(jobs), slide, destination]);
+  await run(["debug", "dump", "--quiet", "--jobs", String(jobs), slide, destination]);
   runs += 1;
   return JSON.parse(await readFile(destination, "utf8"));
 }

@@ -15,6 +15,7 @@ pub const Options = struct {
     cache: utils.render_cache.Config = .{},
     interval_ms: u64 = 500,
     quiet: bool = false,
+    diagnostics_json_path: ?[]const u8 = null,
     file_inputs: ?*utils.FileInputs = null,
     configuration: ?Configuration = null,
 };
@@ -357,12 +358,12 @@ fn runOnce(io: std.Io, backing_allocator: std.mem.Allocator, options: Options, e
         .pdf => app.writePdf(io, allocator, .{
             .source = source,
             .output_path = options.output_path,
-            .options = .{ .render = render_options },
+            .options = .{ .render = render_options, .diagnostics_json_path = options.diagnostics_json_path },
         }, &progress),
         .html => app.writeHtml(io, allocator, .{
             .source = source,
             .output_path = options.output_path,
-            .options = .{ .render = render_options },
+            .options = .{ .render = render_options, .diagnostics_json_path = options.diagnostics_json_path },
         }, &progress),
     }) catch |err| {
         if (!utils.err.isExpectedCliError(err)) {

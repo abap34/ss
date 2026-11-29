@@ -36,7 +36,7 @@ const unknown_icon: a::Icon = a::icon("fa-solid:not-a-real-icon")
 page empty
 end
 `);
-  success("dump", "--quiet", "unused.ss", "--output", "unused.json");
+  success("debug", "dump", "--quiet", "unused.ss", "--output", "unused.json");
   const unused = JSON.parse(await readFile(path.join(project, "unused.json"), "utf8"));
   assert.deepEqual(unused.diagnostics, []);
   assert(!unused.nodes.some(node => node.kind === "object"));
@@ -72,7 +72,7 @@ page wrapped
 end
 `;
     await writeFile(path.join(project, "slide.ss"), source);
-    success("dump", "--quiet", "slide.ss", "--output", "dump.json");
+    success("debug", "dump", "--quiet", "slide.ss", "--output", "dump.json");
     const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
     assert.deepEqual(dump.diagnostics, []);
     const nodes = dump.nodes.filter(node => node.placement?.input.type?.name === type);
@@ -96,7 +96,7 @@ end
     success("render", "--quiet", "--format", "html", "slide.ss", "--output", `${name}.html`);
 
     await writeFile(path.join(project, "invalid.ss"), source.replaceAll(input, name === "icon" ? "fa-solid:absent-icon" : "missing.asset"));
-    const invalid = run("dump", "--quiet", "invalid.ss");
+    const invalid = run("debug", "dump", "--quiet", "invalid.ss");
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.stderr, name === "icon" ? /InvalidFontAwesomeIcon/ : /AssetNotFound/);
     assert.match(invalid.stderr, /invalid\.ss:/);
@@ -115,7 +115,7 @@ page options
   ~ symbol.height == 80
 end
 `);
-  success("dump", "--quiet", "options.ss", "--output", "options.json");
+  success("debug", "dump", "--quiet", "options.ss", "--output", "options.json");
   const options = JSON.parse(await readFile(path.join(project, "options.json"), "utf8"));
   assert.deepEqual(options.diagnostics, []);
   const sheet = options.nodes.find(node => imageSourceIs(node, "pdf"));

@@ -6,6 +6,12 @@ All notable changes to `ss` are recorded here.
 
 ### Changed
 
+- Consolidated live rendering into `ss render --watch`, moved document dumps and
+  syntax expansion under `ss debug`, and grouped cache operations as
+  `ss cache stats|clear|prune --scope project|global` (default: project).
+- Reduced `ss --version` to the version number and moved build and native
+  dependency details to `ss doctor`. Removed the `version` subcommand,
+  `--warnings off` alias, and the redundant `present --format` option.
 - Defined CLI arguments, command help, and Bash/Zsh/Fish completion together.
   Reject unsupported, duplicate, and conflicting options before execution;
   support `--name=value`, `--`, and help after input filenames.

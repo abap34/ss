@@ -16,6 +16,7 @@ pub fn register(suite: Suite, exe: std.Build.LazyPath) void {
     const test_step = suite.all;
     const specs = [_]Spec{
         .{ .path = "tests/runtime/cli/arguments/spec.mjs", .name = "test-cli", .description = "Check CLI validation, help, output streams and completion update failures" },
+        .{ .path = "tests/runtime/cli/cache/spec.mjs", .name = "test-cli-cache", .description = "Check cache scopes and explicit pruning" },
         .{ .path = "tests/runtime/cli/interrupt/spec.mjs", .name = "test-cli-interrupt", .description = "Check CLI signal cancellation and child-process cleanup" },
         .{ .path = "tests/runtime/packages/completion_spec.mjs", .name = "test-package-completion", .description = "Check package import completion, dependency scope and offline module discovery" },
         .{ .path = "tests/runtime/packages/cache_spec.mjs", .name = "test-package-cache", .description = "Check analysis invalidation without file notifications after dependency changes" },
@@ -184,8 +185,8 @@ fn addStdlibChecks(b: *std.Build, test_step: *Step, exe: std.Build.LazyPath) voi
         const run = steps.runExecutable(b, exe);
         run.step.dependOn(&prepare.step);
         run.setCwd(b.path(directory));
-        run.setName(b.fmt("ss dump {s}", .{module.path}));
-        run.addArgs(&.{ "dump", "--quiet" });
+        run.setName(b.fmt("ss debug dump {s}", .{module.path}));
+        run.addArgs(&.{ "debug", "dump", "--quiet" });
         run.addFileArg(b.path(module.path));
         run.expectExitCode(0);
         stdlib_step.dependOn(&run.step);

@@ -156,7 +156,7 @@ exec ${quote(realPdflatex)} "$@"
 function quote(text) { return `'${text.replaceAll("'", "'\\''")}'`; }
 async function calls() { return (await readFile(callsFile, "utf8")).trim().split("\n").length; }
 async function dump(name) {
-  await run(ssBin, ["dump", "--quiet", "slide.ss", `.test-tmp/${name}`], project);
+  await run(ssBin, ["debug", "dump", "--quiet", "slide.ss", `.test-tmp/${name}`], project);
   return JSON.parse(await readFile(path.join(project, ".test-tmp", name), "utf8"));
 }
 async function readReferences() {

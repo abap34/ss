@@ -70,7 +70,7 @@ export async function checkForwardBindings({ source, texts, run }) {
     assert.deepEqual(value.sort(), ["Chosen", "Chosen", "Chosen unreachable"]);
   }
 
-  run(["dump", "--quiet", await source(page("let r = &n\nlet n = 1"))], "InvalidReferenceTarget");
+  run(["debug", "dump", "--quiet", await source(page("let r = &n\nlet n = 1"))], "InvalidReferenceTarget");
   checked += 1;
   console.log(`Forward bindings with placement references: ${checked} documents passed`);
 }

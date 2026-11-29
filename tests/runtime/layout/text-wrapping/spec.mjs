@@ -42,7 +42,7 @@ for (const generation of ["first", "persisted"]) {
 }
 
 for (const args of [
-  ["dump", "--quiet", slide, path.join(project, "dump.json")],
+  ["debug", "dump", "--quiet", slide, path.join(project, "dump.json")],
   ["render", "--quiet", "--format", "html", slide, path.join(project, "slide.html")],
   ["render", "--quiet", slide, path.join(project, "slide.pdf")],
 ]) execFileSync(ssBin, args, { cwd: project, timeout: 60000, stdio: "pipe" });

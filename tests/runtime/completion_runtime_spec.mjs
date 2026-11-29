@@ -52,26 +52,34 @@ async function assertCacheForceCompletion(script, shell, home) {
   await writeFile(scriptPath, script);
   const args = shell === "bash" ? ["-c", `
     source "$1" || exit 1
-    COMP_WORDS=(ss cache project clear --f)
-    COMP_CWORD=4
+    COMP_WORDS=(ss cache clear --f)
+    COMP_CWORD=3
     _ss
     [[ "\${COMPREPLY[*]}" == "--force" ]] || exit 1
-    COMP_WORDS=(ss cache project stats --f)
+    for action in stats prune; do
+      COMP_WORDS=(ss cache "$action" --f)
+      _ss
+      [[ \${#COMPREPLY[@]} -eq 0 ]] || exit 1
+    done
+    COMP_WORDS=(ss cache clear --scope '')
+    COMP_CWORD=4
     _ss
-    [[ \${#COMPREPLY[@]} -eq 0 ]] || exit 1
-    COMP_WORDS=(ss cache tree-sitter clear --f)
-    _ss
-    [[ \${#COMPREPLY[@]} -eq 0 ]] || exit 1
+    for scope in project global; do
+      [[ " \${COMPREPLY[*]} " == *" $scope "* ]] || exit 1
+    done
   `, "--", scriptPath] : shell === "fish" ? ["--no-config", "-c", `
     source $argv[1]; or exit 1
-    string match -q -- '--force*' (complete --do-complete 'ss cache project clear --f'); or exit 1
-    for line in 'ss cache project stats --f' 'ss cache tree-sitter clear --f'
-      if string match -q -- '--force*' (complete --do-complete $line)
+    string match -q -- '--force*' (complete --do-complete 'ss cache clear --f'); or exit 1
+    for action in stats prune
+      if string match -q -- '--force*' (complete --do-complete "ss cache $action --f")
         exit 1
       end
     end
+    for scope in project global
+      string match -q -- "$scope*" (complete --do-complete 'ss cache clear --scope '); or exit 1
+    end
   `, "--", scriptPath] : ["-n", scriptPath];
-  await runShellCheck(shell, args, home, "cache force completion");
+  await runShellCheck(shell, args, home, "cache scope and force completion");
 }
 
 async function runShellCheck(shell, args, cwd, label) {
@@ -389,14 +397,19 @@ async function assertCommandBoundaries(script, shell, home) {
       contains -- --version (candidates 'ss --v'); or exit 1
       contains -- -V (candidates 'ss -'); or exit 1
       for option in --format --interval-ms --diagnostics-json
-        contains -- $option (candidates 'ss dump --'); and exit 1
+        contains -- $option (candidates 'ss debug dump --'); and exit 1
       end
       for option in --jobs --profile --quiet
-        contains -- $option (candidates 'ss expand --'); and exit 1
+        contains -- $option (candidates 'ss debug expand --'); and exit 1
       end
       contains -- --output (candidates 'ss --color never help debug layout trace --'); or exit 1
-      contains -- html (candidates 'ss present --format '); or exit 1
-      contains -- pdf (candidates 'ss present --format '); and exit 1
+      contains -- --no-open (candidates 'ss present --'); or exit 1
+      contains -- --watch (candidates 'ss render --'); or exit 1
+      contains -- html (candidates 'ss render --format '); or exit 1
+      contains -- pdf (candidates 'ss render --format '); or exit 1
+      for command in dump expand schedule layout
+        contains -- $command (candidates 'ss debug '); or exit 1
+      end
       contains -- --jobs (candidates 'ss render --jobs 2 --jobs'); and exit 1
       exit 0
     `, "--", scriptPath], home, "command argument boundaries");
@@ -419,17 +432,23 @@ async function assertCommandBoundaries(script, shell, home) {
     expect --version
     complete_line ss -V
     expect -V
-    complete_line ss dump --
+    complete_line ss debug dump --
     expect --output
     for option in --format --interval-ms --diagnostics-json; do absent "$option"; done
-    complete_line ss expand --
+    complete_line ss debug expand --
     expect --output
     for option in --jobs --profile --quiet; do absent "$option"; done
     complete_line ss --color never help debug layout trace --
     expect --output
-    complete_line ss present --format ''
+    complete_line ss present --
+    expect --no-open
+    complete_line ss render --
+    expect --watch
+    complete_line ss render --format ''
     expect html
-    absent pdf
+    expect pdf
+    complete_line ss debug ''
+    for command in dump expand schedule layout; do expect "$command"; done
     complete_line ss render --jobs 2 --jobs
     absent --jobs
     complete_line ss help debug layout ''

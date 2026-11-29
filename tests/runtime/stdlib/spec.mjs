@@ -9,7 +9,7 @@ await mkdir(scratch, { recursive: true });
 const project = await mkdtemp(path.join(scratch, 'api-'));
 async function dump(source) {
   await writeFile(path.join(project, 'slide.ss'), source);
-  const result = spawnSync(ssBin, ['dump', '--quiet', 'slide.ss', 'dump.json'], { cwd: project, encoding: 'utf8', timeout: 30000 });
+  const result = spawnSync(ssBin, ['debug', 'dump', '--quiet', 'slide.ss', 'dump.json'], { cwd: project, encoding: 'utf8', timeout: 30000 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(await readFile(path.join(project, 'dump.json'), 'utf8'));

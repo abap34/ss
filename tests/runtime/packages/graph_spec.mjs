@@ -40,7 +40,7 @@ async function failure(directory, pattern, ...args) {
 }
 async function dump(directory, source, expected = 0) {
   await writeFile(path.join(directory, "slide.ss"), source);
-  return command(ssBin, ["dump", "--quiet", "--output", "out.json"], directory, expected);
+  return command(ssBin, ["debug", "dump", "--quiet", "--output", "out.json"], directory, expected);
 }
 try {
   // The old lock's selections apply to new routes before any graph traversal.

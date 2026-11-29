@@ -20,7 +20,7 @@ function success(...args) {
 }
 const close = (actual, expected) => assert(Math.abs(actual - expected) < 0.1, `${actual} != ${expected}`);
 try {
-  success("dump", "--quiet", source, "--output", path.join(output, "dump.json"));
+  success("debug", "dump", "--quiet", source, "--output", path.join(output, "dump.json"));
   const dump = JSON.parse(await readFile(path.join(output, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 2);
@@ -62,7 +62,7 @@ try {
   const original = await readFile(source, "utf8");
   const changed = path.join(output, "changed.ss");
   await writeFile(changed, original.replace("scale = 1.5", "scale = 0.5"));
-  success("dump", "--quiet", changed, "--output", path.join(output, "changed.json"));
+  success("debug", "dump", "--quiet", changed, "--output", path.join(output, "changed.json"));
   const updated = JSON.parse(await readFile(path.join(output, "changed.json"), "utf8"));
   const heart = updated.nodes.find(node => imageSourceIs(node, "icon") && node.content === "fa-solid:heart");
   close(heart.width, 36);
@@ -71,7 +71,7 @@ try {
   for (const name of ["fa-solid:not-a-real-ss-icon", "unrecognized:star", "image.svg", ""]) {
     const invalid = path.join(output, "invalid.ss");
     await writeFile(invalid, original.replace("fa-solid:star", name));
-    const result = run("dump", "--quiet", invalid);
+    const result = run("debug", "dump", "--quiet", invalid);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /InvalidFontAwesomeIcon/);
     assert.doesNotMatch(result.stderr, /AssetNotFound/);

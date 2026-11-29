@@ -17,7 +17,7 @@ fn pick<T>(a: Ref<T>, b: Ref<T>) -> Ref<T> = a`;
 
   // Group tuple erasure applies to values, not to invariant binding references.
   for (const args of ["&title, &pair", "&pair, &title"]) {
-    run(["dump", "--quiet", await source(sample([
+    run(["debug", "dump", "--quiet", await source(sample([
       "  let pair = group!(other)", `  let r = pick(${args})`,
     ]))], "ConflictingTypeArguments");
   }
@@ -27,7 +27,7 @@ fn pick<T>(a: Ref<T>, b: Ref<T>) -> Ref<T> = a`;
     "let r = Link<Group> { target = &pair }",
     "let r = pick<Placed<Group>>(&pair, &pair)",
   ]) {
-    run(["dump", "--quiet", await source(sample([
+    run(["debug", "dump", "--quiet", await source(sample([
       "  let pair = group!(other)", `  ${declaration}`,
     ]))], "TypeMismatch");
   }
@@ -37,7 +37,7 @@ fn pick<T>(a: Ref<T>, b: Ref<T>) -> Ref<T> = a`;
     '  text!("Group page " ++ str(page_of(r)))',
   ])))).includes("Group page 1"));
 
-  run(["dump", "--quiet", await source("fn invalid(value: Placed) -> Void\nend")], "InvalidTypeArity");
+  run(["debug", "dump", "--quiet", await source("fn invalid(value: Placed) -> Void\nend")], "InvalidTypeArity");
 
   const selections = `type Label<T> { value: T }
 fn display<T>(self: Placed<Label<T>>) -> Text = text("Label")
@@ -49,7 +49,7 @@ page sample
 `;
   for (const op of ["|", "&", "-"]) {
     for (const [left, right] of [["numbers", "words"], ["words", "numbers"], ["numbers", "pages(docctx())"]]) {
-      run(["dump", "--quiet", await source(`${selections}  let invalid = ${left} ${op} ${right}\nend`)], "InvalidSelectionAlgebra");
+      run(["debug", "dump", "--quiet", await source(`${selections}  let invalid = ${left} ${op} ${right}\nend`)], "InvalidSelectionAlgebra");
     }
   }
   const algebra = await texts(await source(`${selections}
@@ -63,6 +63,6 @@ end`));
   assert(algebra.includes("Value 1"));
 
   for (const expr of ['anchor(text("Value"), "left")', 'selection<Text>(text("Value"))', 'select(pagectx(), "self_placement")']) {
-    run(["dump", "--quiet", await source(`page sample\n  let invalid = ${expr}\nend`)], "TypeMismatch");
+    run(["debug", "dump", "--quiet", await source(`page sample\n  let invalid = ${expr}\nend`)], "TypeMismatch");
   }
 }

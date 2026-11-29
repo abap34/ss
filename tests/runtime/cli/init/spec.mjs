@@ -38,7 +38,7 @@ async function project(name) {
 }
 
 async function dump(cwd, name) {
-  succeed(cwd, "dump", "--project", ".", "--output", name);
+  succeed(cwd, "debug", "dump", "--project", ".", "--output", name);
   const document = JSON.parse(await readFile(path.join(cwd, name), "utf8"));
   assert.deepEqual(document.diagnostics, [], "generated deck must have no layout diagnostics");
   assert.equal(document.page_order.length, 3);
@@ -153,7 +153,7 @@ async function testPackages() {
     const manifest = await readFile(path.join(pkg, "ss.toml"), "utf8");
     assert(manifest.includes(`name = "${directory.replace(/\.ss$/, "")}"`));
     assert(manifest.includes(`entry = "${entry}"`));
-    succeed(pkg, "dump", "--project", ".", "--output", "example.json");
+    succeed(pkg, "debug", "dump", "--project", ".", "--output", "example.json");
     const document = JSON.parse(await readFile(path.join(pkg, "example.json"), "utf8"));
     assert.equal(document.page_order.length, 1);
     assert.deepEqual(document.diagnostics, []);
@@ -186,7 +186,7 @@ async function testPackages() {
   await writeFile(path.join(consumer, "ss.toml"), '[project]\nentry = "slide.ss"\n');
   await writeFile(path.join(consumer, "slide.ss"), 'import pkg:existing as library\npage example\n  library::label!("Imported package")\nend\n');
   succeed(consumer, "add", "--git", existing);
-  succeed(consumer, "dump", "--project", ".", "--output", "result.json");
+  succeed(consumer, "debug", "dump", "--project", ".", "--output", "result.json");
   assert(JSON.parse(await readFile(path.join(consumer, "result.json"), "utf8")).nodes.some(node => node.content === "Imported package"));
 }
 

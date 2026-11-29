@@ -96,7 +96,7 @@ end
     assert.equal(diagnostics.filter(d => d.code === 'FrameTooSmall').length, 1, JSON.stringify(diagnostics));
     assert.equal(diagnostics.length, 1, JSON.stringify(diagnostics));
 
-    run(['dump', 'slide.ss', 'dump.json']);
+    run(['debug', 'dump', 'slide.ss', 'dump.json']);
     const dump = JSON.parse(await readFile(path.join(project, 'dump.json'), 'utf8'));
     const following = name => dump.nodes.find(n => n.content === `After ${name}`);
     assert(following('rows').y < following('aligned').y, 'Following object did not move after math grew');

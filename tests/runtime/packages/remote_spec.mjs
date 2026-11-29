@@ -45,7 +45,7 @@ try {
   assert.match(lock.packages[0].commit, /^[0-9a-f]{40}$/);
   assert.match(manifest, /\[dependencies\.arrows\]/);
 
-  ssOffline(deck, "dump", "--quiet", "--output", "dump.json");
+  ssOffline(deck, "debug", "dump", "--quiet", "--output", "dump.json");
   const dump = JSON.parse(await readFile(path.join(deck, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 2);
@@ -112,7 +112,7 @@ end
   // Retained Git objects must also restore source snapshots without network access.
   await rm(path.join(restored, ".ss-cache/packages/sources"), { recursive: true });
   ssOffline(restored, "fetch", "--locked");
-  ssOffline(restored, "dump", "--quiet", "--output", "dump.json");
+  ssOffline(restored, "debug", "dump", "--quiet", "--output", "dump.json");
   const again = JSON.parse(await readFile(path.join(restored, "dump.json"), "utf8"));
   const paint = document => document.nodes.filter(n => n.render).map(n => n.render);
   assert.deepEqual(paint(again), paint(dump));

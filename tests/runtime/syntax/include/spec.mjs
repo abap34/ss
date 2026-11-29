@@ -45,18 +45,18 @@ try {
   await writeFile(main, source);
   await writeFile(child, body);
   await writeFile(path.join(directory, "parts/helper.ss"), 'fn suffix() -> String = " tail"\n');
-  run(["dump", "--quiet", main, "dump.json"]);
+  run(["debug", "dump", "--quiet", main, "dump.json"]);
   const dump = JSON.parse(await readFile(path.join(directory, "dump.json"), "utf8"));
   const project = dump.modules.find((module) => module.kind === "project");
   assert.equal(project.sourceFiles[0].path, child);
   assert.equal(project.sourceFiles[0].source, body);
   run(["render", "--quiet", main, "render.pdf"]);
   assert.equal((await readFile(path.join(directory, "render.pdf"))).subarray(0, 4).toString(), "%PDF");
-  const expanded = run(["expand", main]).stdout;
+  const expanded = run(["debug", "expand", main]).stdout;
   assert(expanded.indexOf('page "Before"') < expanded.indexOf('page "Body / first"'));
   assert(expanded.indexOf('page "Body / second"') < expanded.indexOf('page "After"'));
   assert.doesNotMatch(expanded, /\binclude\s+"|\bstages\s+s|\bshow\s+s/);
-  assert.match(run(["dump", "--quiet", main, child], false).stderr, /OutputPathConflictsWithSource/);
+  assert.match(run(["debug", "dump", "--quiet", main, child], false).stderr, /OutputPathConflictsWithSource/);
   assert.equal(await readFile(child, "utf8"), body);
 
   await withLspClient({ cwd: directory }, async (client) => {
@@ -119,22 +119,22 @@ try {
   });
   await writeFile(main, source);
   await writeFile(child, "page Broken\n  let value = missing_name\nend\n");
-  assert.match(run(["dump", "--quiet", main], false).stderr, /parts\/body\.ss:2:/);
+  assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /parts\/body\.ss:2:/);
   await writeFile(child, 'import ./missing as *\n');
-  assert.match(run(["dump", "--quiet", main], false).stderr, /parts\/body\.ss:1:/);
+  assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /parts\/body\.ss:1:/);
   await writeFile(child, 'page Broken\n  let value =\nend\n');
-  const syntaxError = run(["dump", "--quiet", main], false).stderr;
+  const syntaxError = run(["debug", "dump", "--quiet", main], false).stderr;
   assert.match(syntaxError, /parts\/body\.ss:2:14: ExpectedExpression/);
   assert.doesNotMatch(syntaxError, /unexpected failure/);
   await writeFile(main, 'import ./library as *\npage Main\n  text!(caption())\nend\n');
   await writeFile(path.join(directory, "library.ss"), 'const title: String = "Library"\ninclude "parts/body.ss"\n');
   await writeFile(child, 'fn caption() -> String = title\n');
-  run(["dump", "--quiet", main]);
+  run(["debug", "dump", "--quiet", main]);
   await writeFile(child, 'import ./missing as *\n');
-  assert.match(run(["dump", "--quiet", main], false).stderr, /parts\/body\.ss:1:/);
+  assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /parts\/body\.ss:1:/);
   await writeFile(main, source);
   await writeFile(child, "include \"../main.ss\"\n");
-  assert.match(run(["dump", "--quiet", main], false).stderr, /IncludeCycle/);
+  assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /IncludeCycle/);
   console.log("Source includes: CLI expansion, shared declarations, relative imports, physical diagnostics, and staged editor edits passed");
 } finally {
   await rm(directory, { recursive: true, force: true });

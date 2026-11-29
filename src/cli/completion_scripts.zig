@@ -23,7 +23,6 @@ pub fn generate(allocator: std.mem.Allocator, shell: Shell) ![]u8 {
             try writer.print("{s} ", .{option.name});
             if (option.short) |short| try writer.print("-{c} ", .{short});
         };
-        if (command.id == .root) try writer.writeAll("--version -V ");
         try endEntry(writer, shell);
     }
     try end(writer, shell);
@@ -57,7 +56,7 @@ pub fn generate(allocator: std.mem.Allocator, shell: Shell) ![]u8 {
             var buffer: [128]u8 = undefined;
             const key = try std.fmt.bufPrint(&buffer, "{s}|{s}", .{ command.path, option.name });
             try entry(writer, shell, key);
-            for (arguments.choices(command.id, option.id)) |value| try writer.print("{s} ", .{value});
+            for (option.choices) |value| try writer.print("{s} ", .{value});
             try endEntry(writer, shell);
         }
     }
@@ -110,7 +109,6 @@ fn end(writer: *std.Io.Writer, shell: Shell) !void {
 
 fn fishRules(writer: *std.Io.Writer) !void {
     for (arguments.commands) |command| {
-        if (command.id == .root) try writer.writeAll("complete -c ss -n '__ss_at \"\"' -l version -s V -d 'Show build and native dependency versions'\n");
         for (arguments.commands) |child| if (child.parent == command.id) {
             try writer.print("complete -c ss -n '__ss_at \"{s}\"' -f -a '{s}' -d ", .{ command.path, child.name });
             try fishQuote(writer, child.description);
@@ -127,7 +125,7 @@ fn fishRules(writer: *std.Io.Writer) !void {
                 .directory => try writer.writeAll(" -f -a '(__fish_complete_directories)'"),
                 .choice => {
                     try writer.writeAll(" -f -a '");
-                    for (arguments.choices(command.id, option.id)) |value| try writer.print("{s} ", .{value});
+                    for (option.choices) |value| try writer.print("{s} ", .{value});
                     try writer.writeAll("'");
                 },
                 .text, .integer => try writer.writeAll(" -f"),

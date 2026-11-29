@@ -29,7 +29,7 @@ async function source(name, value) {
 
 async function dump(name, value) {
   const file = await source(name, value);
-  run(["dump", "--quiet", file, "--output", "dump.json"]);
+  run(["debug", "dump", "--quiet", file, "--output", "dump.json"]);
   const result = JSON.parse(await readFile(path.join(cwd, "dump.json"), "utf8"));
   assert.deepEqual(result.diagnostics, []);
   checked += 1;
@@ -273,7 +273,7 @@ try {
     ["closure-missing", page('let f = () |-> missing\ntext!(f())'), "UnknownIdentifier"],
     ["page-scope", 'page a\ntext!(title)\nend\npage b\nlet title = "Other page"\nend', "UnknownIdentifier"],
   ]) {
-    run(["dump", "--quiet", await source(name, code)], diagnostic);
+    run(["debug", "dump", "--quiet", await source(name, code)], diagnostic);
     checked += 1;
   }
 

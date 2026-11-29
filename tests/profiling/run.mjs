@@ -79,7 +79,7 @@ console.log(JSON.stringify(result.measurements, null, 2));
 if (failure) throw failure;
 
 async function preflight() {
-  const versionResult = await session.command(ssBin, ["--version"]);
+  const versionResult = await session.command(ssBin, ["doctor"]);
   assert.equal(versionResult.code, 0, versionResult.stderr);
   const version = (versionResult.stdout + versionResult.stderr).trim();
   if (settings.record) assert(version.includes("profiling: Perfetto"), "build with -Dprofiling=true or set SS_PROFILE_RECORD=0 for timing only");

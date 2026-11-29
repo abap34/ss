@@ -20,8 +20,8 @@ test ! -s "$CACHE/version.err"
 NO_PROJECT="$ROOT/.test-tmp/no-project-smoke"
 rm -rf "$NO_PROJECT"
 mkdir -p "$NO_PROJECT"
-if (cd "$NO_PROJECT" && "$SS_BIN" dump >/dev/null 2>"$CACHE/no-input.err"); then
-  echo "ss dump without input or project unexpectedly passed" >&2
+if (cd "$NO_PROJECT" && "$SS_BIN" debug dump >/dev/null 2>"$CACHE/no-input.err"); then
+  echo "ss debug dump without input or project unexpectedly passed" >&2
   exit 1
 fi
 grep -F "missing input path or --project" "$CACHE/no-input.err" >/dev/null
@@ -31,10 +31,10 @@ if "$SS_BIN" nope >/dev/null 2>"$CACHE/unknown-command.err"; then
   exit 1
 fi
 
-"$SS_BIN" dump "$FIXTURE/slide.ss" "$CACHE/explicit.json"
-"$SS_BIN" dump --project "$FIXTURE" --output "$CACHE/project-dir.json"
-"$SS_BIN" dump --project "$FIXTURE/ss.toml" --output "$CACHE/project-file.json"
-(cd "$FIXTURE" && "$SS_BIN" dump --output "$CACHE/discovered.json")
+"$SS_BIN" debug dump "$FIXTURE/slide.ss" "$CACHE/explicit.json"
+"$SS_BIN" debug dump --project "$FIXTURE" --output "$CACHE/project-dir.json"
+"$SS_BIN" debug dump --project "$FIXTURE/ss.toml" --output "$CACHE/project-file.json"
+(cd "$FIXTURE" && "$SS_BIN" debug dump --output "$CACHE/discovered.json")
 
 cmp "$CACHE/explicit.json" "$CACHE/project-dir.json"
 cmp "$CACHE/explicit.json" "$CACHE/project-file.json"

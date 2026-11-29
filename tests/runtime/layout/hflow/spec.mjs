@@ -262,7 +262,7 @@ async function saveCase(name, source) {
 async function runCase(name, source) {
   const directory = await saveCase(name, `${prelude}${source}\n`);
   await new Promise((resolve, reject) => {
-    const child = spawn(ssBin, ["dump", "--quiet", "slide.ss", "dump.json"], { cwd: directory });
+    const child = spawn(ssBin, ["debug", "dump", "--quiet", "slide.ss", "dump.json"], { cwd: directory });
     let stderr = "";
     child.stderr.on("data", chunk => { stderr += chunk; });
     child.stdout.resume();

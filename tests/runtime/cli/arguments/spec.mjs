@@ -28,16 +28,18 @@ try {
   await writeFile(path.join(directory, "slide.ss"), source);
   await writeFile(path.join(directory, "--input.ss"), source);
   const invalid = [
-    ["dump", "slide.ss", "--format", "html"],
-    ["dump", "slide.ss", "--diagnostics-json", "diagnostics.json"],
-    ["dump", "slide.ss", "--interval-ms", "1"],
-    ["dump", "--output", "--quiet", "slide.ss"],
-    ["dump", "--jobs", "1", "--jobs=2", "slide.ss"],
-    ["dump", "-q"], ["lsp", "--unknown"], ["version", "extra"],
+    ["debug", "dump", "slide.ss", "--format", "html"],
+    ["debug", "dump", "slide.ss", "--diagnostics-json", "diagnostics.json"],
+    ["debug", "dump", "slide.ss", "--interval-ms", "1"],
+    ["debug", "dump", "--output", "--quiet", "slide.ss"],
+    ["debug", "dump", "--jobs", "1", "--jobs=2", "slide.ss"],
+    ["debug", "dump", "-q"], ["lsp", "--unknown"], ["--version", "extra"],
+    ["render", "--interval-ms", "10"],
+    ["cache", "clear", "--scope=global", "--force"],
     ["help", "render", "extra"], ["help", "unknown"],
     ["debug", "layout", "unknown", "--output", "unexpected.json"],
     ["init", "unexpected", "--package", "--no-git", "--user", "owner"],
-    ["dump", "slide.ss", "--profile", "unexpected-profile", "--unknown"],
+    ["debug", "dump", "slide.ss", "--profile", "unexpected-profile", "--unknown"],
   ];
   for (const args of invalid) {
     const result = run(args, 2);
@@ -50,31 +52,36 @@ try {
   for (const args of [
     ["render", "slide.ss", "--help"], ["help", "debug", "layout", "trace"],
     ["debug", "layout", "trace", "--help"], ["add", "-h"],
-    ["completion", "--help"], ["--color=never", "help", "watch", "render"],
-    ["dump", "slide.ss", "--profile", "help-profile", "--help"],
+    ["completion", "--help"], ["--color=never", "help", "render", "--watch"],
+    ["debug", "dump", "slide.ss", "--profile", "help-profile", "--help"],
   ]) {
     const result = run(args);
     assert.match(result.stdout, /Usage: ss/);
     assert.equal(result.stderr, "");
   }
   assert.equal(await exists("help-profile"), false);
-  const dump = run(["dump", "slide.ss", "--color", "never"]);
+  const dump = run(["debug", "dump", "slide.ss", "--color", "never"]);
   assert.equal(JSON.parse(dump.stdout).page_order.length, 1);
   assert.doesNotMatch(dump.stderr, /[\x1b\r]/);
-  const quiet = run(["dump", "--quiet", "--", "--input.ss"]);
+  const quiet = run(["debug", "dump", "--quiet", "--", "--input.ss"]);
   assert.equal(JSON.parse(quiet.stdout).page_order.length, 1);
   assert.equal(quiet.stderr, "");
-  run(["dump", "slide.ss", "--output=--quiet", "--quiet"]);
+  run(["debug", "dump", "slide.ss", "--output=--quiet", "--quiet"]);
   assert.equal(JSON.parse(await readFile(path.join(directory, "--quiet"), "utf8")).page_order.length, 1);
-  assert.equal(run(["dump", "missing.ss"], 1).stdout, "");
+  assert.equal(run(["debug", "dump", "missing.ss"], 1).stdout, "");
   await writeFile(path.join(directory, "broken.ss"), "page broken\nlet value =\nend\n");
-  assert.doesNotMatch(run(["dump", "broken.ss"], 1).stderr, /\x1b/);
-  assert.match(run(["dump", "broken.ss", "--color=always"], 1).stderr, /\x1b/);
-  const stats = run(["cache", "project", "stats"]);
+  assert.doesNotMatch(run(["debug", "dump", "broken.ss"], 1).stderr, /\x1b/);
+  assert.match(run(["debug", "dump", "broken.ss", "--color=always"], 1).stderr, /\x1b/);
+  const stats = run(["cache", "stats"]);
   assert.match(stats.stdout, /render cache:/);
   assert.equal(stats.stderr, "");
   const doctor = run(["doctor", "slide.ss"]);
   assert.match(doctor.stdout, /ss doctor/);
+  for (const detail of ["commit:", "native PDF:", "profiling:"]) assert(doctor.stdout.includes(detail), detail);
+  const version = run(["--version"]);
+  assert.match(version.stdout, /^ss \S+\n$/);
+  assert.equal(version.stderr, "");
+  assert.equal(run(["-V"]).stdout, version.stdout);
   assert.equal(doctor.stderr, "");
   if (process.platform === "linux") {
     const full = openSync("/dev/full", "w");

@@ -68,7 +68,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss", "--color", "always"], project);
+    const result = await runSs(["debug", "dump", "slide.ss", "--color", "always"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a missing expression");
     assert(output.includes("\u001b[36mtext!\u001b[0m"), `callable identifier should include the bang in one highlighted token:\n${output}`);
@@ -102,7 +102,7 @@ import "./missing" as *
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for an imported missing module");
     assert(output.includes("a.ss:2:1: UnknownImport:"), `missing imported-module diagnostic:\n${output}`);
@@ -136,7 +136,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for an unknown identifier in a function body");
     assert(output.includes("lib.ss:2:11: UnknownIdentifier:"), `function diagnostic did not point at the unknown identifier:\n${output}`);
@@ -163,7 +163,7 @@ query = "builtin:python"
     );
     await writeFile(path.join(project, "slide.ss"), "page main\nend\n", "utf8");
 
-    const result = await runSs(["dump", "--project", project], project);
+    const result = await runSs(["debug", "dump", "--project", project], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for an invalid project highlight parser");
     assert(output.includes("ss.toml:5:1: UnknownHighlightParser:"), `project config diagnostic did not point at parser line:\n${output}`);
@@ -186,7 +186,7 @@ entry = "slide.ss"
     );
     await writeFile(path.join(project, "slide.ss"), "page main\nend\n", "utf8");
 
-    const result = await runSs(["dump", project], project);
+    const result = await runSs(["debug", "dump", project], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should reject a directory passed as its input file");
     assert(output.includes(project), `directory-input diagnostic omitted the input path:\n${output}`);
@@ -201,7 +201,7 @@ async function testMissingInputReportsPath() {
   const project = await mkdtempProject("ss-cli-missing-input-diagnostics-");
   try {
     const missing = path.join(project, "missing.ss");
-    const result = await runSs(["dump", missing], project);
+    const result = await runSs(["debug", "dump", missing], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a missing input file");
     assert(output.includes(missing), `missing-input diagnostic omitted the input path:\n${output}`);
@@ -220,7 +220,7 @@ async function testInputPathComponentReportsNotDirectory() {
     const input = path.join(blocker, "slide.ss");
     await writeFile(blocker, "file blocks the input path\n", "utf8");
 
-    const result = await runSs(["dump", input], project);
+    const result = await runSs(["debug", "dump", input], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when an input path component is a file");
     assert(output.includes("InputAccessFailed:"), `input path-component diagnostic omitted its operation:\n${output}`);
@@ -241,7 +241,7 @@ async function testMissingProjectConfigReportsPath() {
       { argument: missingProject, expected: path.join(missingProject, "ss.toml") },
       { argument: missingConfig, expected: missingConfig },
     ]) {
-      const result = await runSs(["dump", "--project", testCase.argument], project);
+      const result = await runSs(["debug", "dump", "--project", testCase.argument], project);
       const output = combinedOutput(result);
       assert(result.code !== 0, "dump should fail when the requested project config is missing");
       assert(output.includes(testCase.expected), `missing-project diagnostic omitted the resolved configuration path:\n${output}`);
@@ -263,7 +263,7 @@ async function testProjectConfigPathComponentReportsNotDirectory() {
     const configPath = path.join(requestedProject, "ss.toml");
     await writeFile(blocker, "file blocks the project path\n", "utf8");
 
-    const result = await runSs(["dump", "--project", requestedProject], project);
+    const result = await runSs(["debug", "dump", "--project", requestedProject], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when a project path component is a file");
     assert(output.includes("ProjectConfigReadFailed:"), `project path-component diagnostic omitted its operation:\n${output}`);
@@ -283,7 +283,7 @@ async function testWatchMissingProjectConfigReportsPath() {
     const entryPath = path.join(missingProject, "slide.ss");
     const temporaryConfig = path.join(missingProject, "ss.toml.tmp");
     const result = await runSsUntilOutputs(
-      ["watch", "render", "--project", missingProject, "--interval-ms", "50"],
+      ["render", "--watch", "--project", missingProject, "--interval-ms", "50"],
       project,
       [
         {
@@ -323,7 +323,7 @@ async function testWatchProjectPathComponentRecovers() {
     await writeFile(blocker, "file blocks the project path\n", "utf8");
 
     const result = await runSsUntilOutputs(
-      ["watch", "render", "--project", requestedProject, "--interval-ms", "50"],
+      ["render", "--watch", "--project", requestedProject, "--interval-ms", "50"],
       project,
       [
         {
@@ -422,7 +422,7 @@ async function testMalformedProjectEntryIsActionable() {
   try {
     await writeFile(path.join(project, "ss.toml"), "[project]\nentry = slide.ss\n", "utf8");
 
-    const result = await runSs(["dump", "--project", project], project);
+    const result = await runSs(["debug", "dump", "--project", project], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should reject an unquoted project entry");
     assert(output.includes("InvalidToml:"), `malformed project entry omitted its diagnostic code:\n${output}`);
@@ -446,7 +446,7 @@ asset_base_dir = "."
       "utf8",
     );
 
-    const result = await runSs(["dump", "--project", project], project);
+    const result = await runSs(["debug", "dump", "--project", project], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when the configured project entry is missing");
     assert(output.includes(missingEntry), `missing-project-entry diagnostic omitted the resolved entry path:\n${output}`);
@@ -472,7 +472,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when an import resolves to a directory");
     assert(output.includes("slide.ss:1:1: ImportReadFailed:"), `directory-import diagnostic did not point at the import:\n${output}`);
@@ -499,7 +499,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for an import with a symbolic-link cycle");
     assert(output.includes("slide.ss:1:1: ImportReadFailed:"), `symlink-loop import diagnostic did not point at the import:\n${output}`);
@@ -525,7 +525,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when readlines encounters a symbolic-link cycle");
     assert(output.includes("ReadlinesFailed:"), `readlines diagnostic omitted its operation:\n${output}`);
@@ -551,7 +551,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when a standard-library helper cannot read its input");
     const diagnostic = output.split("\n").find((line) => line.includes("ReadlinesFailed:"));
@@ -570,7 +570,7 @@ async function testDirectoryOutputReportsPath() {
   try {
     await writeFile(path.join(project, "slide.ss"), "page main\nend\n", "utf8");
 
-    const result = await runSs(["dump", "slide.ss", "--output", project], project);
+    const result = await runSs(["debug", "dump", "slide.ss", "--output", project], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should reject a directory as its output path");
     assert(output.includes(project), `directory-output diagnostic omitted the output path:\n${output}`);
@@ -592,7 +592,7 @@ async function testDumpWriteFailureReportsPath() {
   try {
     await writeFile(path.join(project, "slide.ss"), "page main\nend\n", "utf8");
 
-    const result = await runSs(["dump", "slide.ss", "--output", "/dev/full"], project);
+    const result = await runSs(["debug", "dump", "slide.ss", "--output", "/dev/full"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when the destination cannot accept data");
     assert(output.includes("DumpOutputWriteFailed:"), `dump write failure omitted the output operation:\n${output}`);
@@ -614,7 +614,7 @@ async function testOutputPathConflictPreservesInput() {
     const source = "page main\nend\n";
     await writeFile(slide, source, "utf8");
 
-    const direct = await runSs(["dump", "slide.ss", "--output", "slide.ss"], project);
+    const direct = await runSs(["debug", "dump", "slide.ss", "--output", "slide.ss"], project);
     const directOutput = combinedOutput(direct);
     assert(direct.code !== 0, "dump should reject its input file as the output");
     assert(directOutput.includes("OutputPathConflictsWithInput:"), `direct output conflict was not explained:\n${directOutput}`);
@@ -622,7 +622,7 @@ async function testOutputPathConflictPreservesInput() {
 
     const alias = path.join(project, "slide-alias.ss");
     await symlink(slide, alias);
-    const linked = await runSs(["dump", "slide.ss", "--output", alias], project);
+    const linked = await runSs(["debug", "dump", "slide.ss", "--output", alias], project);
     const linkedOutput = combinedOutput(linked);
     assert(linked.code !== 0, "dump should reject a symlink to its input file as the output");
     assert(linkedOutput.includes("OutputPathConflictsWithInput:"), `symlink output conflict was not explained:\n${linkedOutput}`);
@@ -665,7 +665,7 @@ end
       "utf8",
     );
 
-    const direct = await runSs(["dump", "slide.ss", "--output", "parts.ss"], project);
+    const direct = await runSs(["debug", "dump", "slide.ss", "--output", "parts.ss"], project);
     const directOutput = combinedOutput(direct);
     assert(direct.code !== 0, "dump should reject an imported source file as the output");
     assert(directOutput.includes("OutputPathConflictsWithSource:"), `imported source conflict was not explained:\n${directOutput}`);
@@ -674,7 +674,7 @@ end
 
     const alias = path.join(project, "parts-hardlink.ss");
     await link(imported, alias);
-    const linked = await runSs(["dump", "slide.ss", "--output", alias], project);
+    const linked = await runSs(["debug", "dump", "slide.ss", "--output", alias], project);
     const linkedOutput = combinedOutput(linked);
     assert(linked.code !== 0, "dump should reject a hard link to an imported source file as the output");
     assert(linkedOutput.includes("OutputPathConflictsWithSource:"), `hard-link imported source conflict was not explained:\n${linkedOutput}`);
@@ -728,7 +728,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "--project", project], project);
+    const result = await runSs(["debug", "dump", "--project", project], project);
     const output = combinedOutput(result);
     assert(result.code === 0, `project-relative import resolved from asset_base_dir instead of the entry directory:\n${output}`);
     assert(!output.includes("UnknownImport"), `project-relative import produced an import diagnostic:\n${output}`);
@@ -753,7 +753,7 @@ asset_base_dir = "asset-base"
     await writeFile(entry, "page main\nend\n", "utf8");
     await writeFile(assetBase, "not a directory\n", "utf8");
 
-    const result = await runSs(["watch", "render", "--project", project, "--interval-ms", "50"], project);
+    const result = await runSs(["render", "--watch", "--project", project, "--interval-ms", "50"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "watch should fail when the asset base is not a directory");
     assert(output.includes("could not inspect asset base directory"), `watch fingerprint failure omitted the failing path category:\n${output}`);
@@ -774,7 +774,7 @@ async function testWatchFingerprintFailureIsDeduplicatedAndRecovers() {
     await mkdir(assetBase);
 
     const result = await runSsUntilOutputs(
-      ["watch", "render", entry, "--asset-base-dir", assetBase, "--interval-ms", "50"],
+      ["render", "--watch", entry, "--asset-base-dir", assetBase, "--interval-ms", "50"],
       project,
       [
         {
@@ -812,7 +812,7 @@ async function testRenderCachePathConflictReportsReason() {
     await writeFile(path.join(project, "slide.ss"), "page main\nend\n", "utf8");
 
     for (const testCase of [
-      { label: "dump", args: ["dump", "slide.ss", "--output", "out.json"] },
+      { label: "dump", args: ["debug", "dump", "slide.ss", "--output", "out.json"] },
       { label: "render", args: ["render", "slide.ss", "--output", "out.pdf"] },
     ]) {
       const result = await runSs(testCase.args, project);
@@ -854,7 +854,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "--project", project], project);
+    const result = await runSs(["debug", "dump", "--project", project], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when a configured highlight query is missing");
     assert(output.includes("RenderFailed:"), `missing highlight query did not produce a source diagnostic:\n${output}`);
@@ -952,7 +952,7 @@ end
     const project = await mkdtempProject(testCase.prefix);
     try {
       await writeFile(path.join(project, "slide.ss"), testCase.source, "utf8");
-      const result = await runSs(["dump", "slide.ss"], project);
+      const result = await runSs(["debug", "dump", "slide.ss"], project);
       const output = combinedOutput(result);
       assert(result.code !== 0, `${testCase.diagnostic} fixture should fail`);
       assert(output.includes(testCase.diagnostic), `contextual diagnostic was not printed:\n${output}`);
@@ -997,7 +997,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     const headers = output.match(/^ERROR: .*UnknownField:/gm) ?? [];
     assert(result.code !== 0, "dump should fail for an unknown record field in a placing function");
@@ -1036,7 +1036,7 @@ type Holder { child: Placed<Text> }
 ${scope}
 ${statements}end
 ${scope.startsWith("page") ? "" : "page main\nend\n"}`, "utf8");
-      const result = await runSs(["dump", "slide.ss"], project);
+      const result = await runSs(["debug", "dump", "slide.ss"], project);
       const output = combinedOutput(result);
       const headers = output.match(/^ERROR: .*$/gm) ?? [];
       assert(result.code !== 0, `${scope} should fail`);
@@ -1064,7 +1064,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for missing expressions");
     assert(output.includes("slide.ss:2:"), `first missing expression did not point at line 2:\n${output}`);
@@ -1080,7 +1080,7 @@ async function testMixedHoleParseDiagnostics() {
   try {
     await writeFile(path.join(project, "slide.ss"), mixedHoleSource(), "utf8");
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for mixed holes");
     assert(output.includes("slide.ss:1:"), `import hole did not point at line 1:\n${output}`);
@@ -1109,7 +1109,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a parse hole and an unknown type");
     assert(output.includes("slide.ss:2:"), `expression hole did not point at line 2:\n${output}`);
@@ -1134,7 +1134,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for multiple independent type errors");
     assert(output.includes("slide.ss:2:"), `first type diagnostic did not point at line 2:\n${output}`);
@@ -1162,7 +1162,7 @@ type Broken {
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for type holes and an independent type error");
     assert(output.includes("slide.ss:2:"), `first type hole did not point at line 2:\n${output}`);
@@ -1189,7 +1189,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a missing callee binding expression");
     assert(output.includes("ExpectedExpression"), `hole diagnostic missing:\n${output}`);
@@ -1211,7 +1211,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a missing callback expression");
     assert(output.includes("ExpectedExpression"), `hole diagnostic missing:\n${output}`);
@@ -1238,7 +1238,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a missing enum member name");
     assert(output.includes("ExpectedMemberName"), `member-name hole diagnostic missing:\n${output}`);
@@ -1270,7 +1270,7 @@ end
       "utf8",
     );
 
-    const result = await runSs(["dump", "slide.ss"], project);
+    const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for a missing record update path segment");
     assert(output.includes("ExpectedIdentifier"), `record update path hole diagnostic missing:\n${output}`);

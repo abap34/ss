@@ -126,7 +126,7 @@ async function testWatchPublishesHtmlGenerations() {
   let child;
   try {
     await writeSlide(project, 'text!("Watch generation one")');
-    child = spawn(ssBin, ["watch", "render", "--format", "html", "--interval-ms", "50", "slide.ss", "watched.html"], {
+    child = spawn(ssBin, ["render", "--watch", "--format", "html", "--interval-ms", "50", "slide.ss", "watched.html"], {
       cwd: project,
       stdio: ["ignore", "pipe", "pipe"],
     });

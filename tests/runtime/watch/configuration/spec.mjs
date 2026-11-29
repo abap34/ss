@@ -69,12 +69,16 @@ async function testExplicitOverrides() {
     watch = new WatchProcess(directory, [
       "render", "--format", "html", "--quiet", "--project", directory,
       "first.ss", "--output", "selected.html", "--asset-base-dir", "assets-first", "--jobs", "1",
+      "--diagnostics-json", "diagnostics.json",
     ]);
     await waitForHtml(watch, directory, "selected.html", "First input");
+    await watch.waitForOutput(path.join(directory, "diagnostics.json"), bytes => Array.isArray(JSON.parse(bytes).diagnostics), "initial diagnostics JSON");
+    await rm(path.join(directory, "diagnostics.json"));
     await writeFile(path.join(directory, "second.ss"), "invalid unused entry");
     await writeFile(path.join(directory, "assets-first", "content.data"), "Explicit input");
     await writeConfiguration(directory, "second.ss", "assets-second", '[cli]\njobs = 4\ndiagnostic_level = "note"\n');
     await waitForHtml(watch, directory, "selected.html", "Explicit input");
+    await watch.waitForOutput(path.join(directory, "diagnostics.json"), bytes => Array.isArray(JSON.parse(bytes).diagnostics), "updated diagnostics JSON");
     assert.equal(await exists(path.join(directory, "second.html")), false, watch.log);
     assert.equal(await exists(path.join(directory, "first.html")), false, watch.log);
   } finally {

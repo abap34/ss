@@ -26,7 +26,7 @@ end
       "utf8",
     );
     const dumpPath = path.join(project, "dump.json");
-    await runSs(["dump", "slide.ss", dumpPath], project);
+    await runSs(["debug", "dump", "slide.ss", dumpPath], project);
 
     const dump = JSON.parse(await readFile(dumpPath, "utf8"));
     const original = dump.nodes.find(candidate => candidate.placement?.input.type.name === "Latex");
@@ -55,7 +55,7 @@ page styled
 end
 `);
     const dumpPath = path.join(project, "dump.json");
-    await runSs(["dump", "slide.ss", dumpPath], project);
+    await runSs(["debug", "dump", "slide.ss", dumpPath], project);
     const dump = JSON.parse(await readFile(dumpPath, "utf8"));
     for (const [content, size] of [["Custom", 31], ["Local", 19], ["Unchanged", 31], ["Default", 20]]) {
       const node = dump.nodes.find(candidate => candidate.content === content);

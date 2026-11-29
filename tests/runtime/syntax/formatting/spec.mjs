@@ -110,7 +110,7 @@ async function runBatch(name, batch) {
   const source = prelude + batch.map((item) => `\npage ${item.id}\nvflow(LayoutPolicy.${item.policy})\nlet g = ${item.expression}\nplace!(g)\nend\n`).join("");
   await writeFile(file, source);
   try {
-    await exec(ssBin, ["dump", "--quiet", file, destination], { cwd: directory, timeout: 30000, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024 });
+    await exec(ssBin, ["debug", "dump", "--quiet", file, destination], { cwd: directory, timeout: 30000, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024 });
   } catch (error) {
     if (error.code !== 1 || !error.stderr?.includes("ConstraintConflict")) {
       throw new Error(`generated formatting failed in ${file}\n${error.stderr ?? error.message}`, { cause: error });

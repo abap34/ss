@@ -72,7 +72,7 @@ let elbow = elbow_line!(
 end
 `, "utf8");
 
-    expectSuccess(await runSs(["dump", "slide.ss", "dump.json"], project), "vector shape dump");
+    expectSuccess(await runSs(["debug", "dump", "slide.ss", "dump.json"], project), "vector shape dump");
     expectSuccess(await runSs(["render", "--format", "html", "slide.ss", "deck.html"], project), "vector shape HTML render");
     expectSuccess(await runSs(["render", "slide.ss", "deck.pdf"], project), "vector shape PDF render");
 
@@ -142,12 +142,12 @@ fn display(self: Placed<Diagram>) -> PathShape = self.value.value
 ${declarations}
 `;
     await writeFile(path.join(project, "slide.ss"), header + "page unused\nend\n");
-    expectSuccess(await runSs(["dump", "--quiet", "slide.ss", "unused.json"], project), "unused shape values");
+    expectSuccess(await runSs(["debug", "dump", "--quiet", "slide.ss", "unused.json"], project), "unused shape values");
     const unused = JSON.parse(await readFile(path.join(project, "unused.json"), "utf8"));
     assert(!unused.nodes.some(node => node.placement), "shape construction allocated a placement");
     assert(unused.constraints.length === 0, "shape construction installed hidden constraints");
     await writeFile(path.join(project, "slide.ss"), header + pages);
-    expectSuccess(await runSs(["dump", "--quiet", "slide.ss", "dump.json"], project), "immutable shape dump");
+    expectSuccess(await runSs(["debug", "dump", "--quiet", "slide.ss", "dump.json"], project), "immutable shape dump");
     const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
     assert(dump.diagnostics.length === 0, JSON.stringify(dump.diagnostics));
     assert(dump.nodes.filter(node => node.content === "Shapes: 5").length === names.length, "forward queries missed shape placements");
@@ -164,7 +164,7 @@ ${declarations}
     }
     expectSuccess(await runSs(["render", "--quiet", "slide.ss", "deck.pdf"], project), "immutable shape PDF");
     await writeFile(path.join(project, "circle.ss"), "page defaults\nlet item = circle!(156)\nend\n");
-    expectSuccess(await runSs(["dump", "--quiet", "circle.ss", "circle.json"], project), "circle default height");
+    expectSuccess(await runSs(["debug", "dump", "--quiet", "circle.ss", "circle.json"], project), "circle default height");
     const circle = JSON.parse(await readFile(path.join(project, "circle.json"), "utf8")).nodes.find(node => node.placement?.display.kind === "path_shape");
     assert(Math.abs(circle.width - 156) < 0.1 && Math.abs(circle.height - 156) < 0.1, "circle height did not default to its width");
   } finally {
@@ -210,7 +210,7 @@ ${declarations}
 ${valueBindings}
 end
 `, "utf8");
-    expectSuccess(await runSs(["dump", "slide.ss", "dump.json"], project), "stdlib shape catalog dump");
+    expectSuccess(await runSs(["debug", "dump", "slide.ss", "dump.json"], project), "stdlib shape catalog dump");
     const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
     const vectorNodes = dump.nodes.filter((node) => node.placement?.display.kind === "path_shape");
     assert(vectorNodes.length === constructors.length, `expected ${constructors.length} stdlib shapes, got ${vectorNodes.length}`);

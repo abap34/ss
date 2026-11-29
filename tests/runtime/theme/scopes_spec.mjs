@@ -35,7 +35,7 @@ const display = (g, p) => g.units.find(u => u.kind === "display" && u.producer =
 const edge = (g, from, to) => g.edges.some(e => e.from === from && e.to === to);
 const text = dump => dump.nodes.filter(n => n.placement?.display.kind === "text");
 try {
-  const dump = await json(["dump", "--quiet", fixture]);
+  const dump = await json(["debug", "dump", "--quiet", fixture]);
   assert.deepEqual(dump.diagnostics, []);
   const sizes = label => text(dump).filter(n => n.content === label)
     .sort((a, b) => dump.page_order.indexOf(a.placement.page) - dump.page_order.indexOf(b.placement.page))
@@ -84,7 +84,7 @@ end`);
   assert(edge(nestedGraph, chain[0], chain[1]) && edge(nestedGraph, chain[1], chain[2]));
   assert(!edge(nestedGraph, chain[1], chain[1]));
   assert.deepEqual(nestedGraph.execution_order.filter(id => chain.includes(id)), chain);
-  const notes = text(await json(["dump", "--quiet", nested]));
+  const notes = text(await json(["debug", "dump", "--quiet", nested]));
   assert.deepEqual(notes.map(n => [n.content, n.render.text.font_size]).sort(),
     [["Earlier in source", 13], ["Inside", 13]]);
 
@@ -119,7 +119,7 @@ end`);
       assert(!edge(graph, parent(graph, "choose!(", 1 - i), outside));
       assert.equal(edge(graph, writer, outside), fallback);
     }
-    const placed = text(await json(["dump", "--quiet", input]));
+    const placed = text(await json(["debug", "dump", "--quiet", input]));
     assert.deepEqual(placed.filter(n => n.content === "Inside").map(n => n.render.text.font_size).sort(),
       fallback ? [13] : [13, 17]);
     assert.equal(placed.find(n => n.content === "Outside first").render.text.font_size, 13);
@@ -158,7 +158,7 @@ end`);
       theme!(Theme {} with { text.size = 29 })
     end
   `);
-  const constantOutput = await json(["dump", "--quiet", constantClosures]);
+  const constantOutput = await json(["debug", "dump", "--quiet", constantClosures]);
   for (const [index, size] of [18, 29].entries()) {
     const pageText = text(constantOutput).filter(n => n.placement.page === constantOutput.page_order[index]);
     assert.deepEqual(pageText.map(n => [n.content, n.render.text.font_size]),
@@ -184,7 +184,7 @@ end
 page first
   text!(str(docctx().layout_h_center_offset))
 end`);
-  assert.equal(text(await json(["dump", "--quiet", documentRead]))[0].content, "26");
+  assert.equal(text(await json(["debug", "dump", "--quiet", documentRead]))[0].content, "26");
 
   // Arguments run before omitted defaults and the callee's body. Defining a
   // theme in an argument cannot supply an earlier argument's read.
@@ -198,9 +198,9 @@ end
 page first
   label!(define!())
 end`;
-  const [called] = text(await json(["dump", "--quiet", await source(callOrder)]));
+  const [called] = text(await json(["debug", "dump", "--quiet", await source(callOrder)]));
   assert.deepEqual([called.content, called.render.text.font_size], ["27", 27]);
-  run(["dump", "--quiet", await source(callOrder.replace("label!(define!())", "label!(theme_for(pagectx()).text.size, define!())"))],
+  run(["debug", "dump", "--quiet", await source(callOrder.replace("label!(define!())", "label!(theme_for(pagectx()).text.size, define!())"))],
     "ExecutionDependencyCycle");
 
   // The original cross-page reproducer had opposite directions for two
@@ -215,7 +215,7 @@ page second
   pagectx().layout_h_center_offset = pagectx().layout_v_center_offset
   pagectx().layout_v_center_offset = 42
 end`);
-  assert.deepEqual(text(await json(["dump", "--quiet", separate])).map(n => n.content).sort(), ["18", "42"]);
+  assert.deepEqual(text(await json(["debug", "dump", "--quiet", separate])).map(n => n.content).sort(), ["18", "42"]);
 
   // A conditional writer preceding a read is not a reason to wait for the
   // current unit. The read can still need another unit on the unwritten path.
@@ -245,7 +245,7 @@ end`);
     assert(!edge(graph, panel, panel));
     assert.equal(edge(graph, doc, panel), !external);
     if (external) assert(edge(graph, parent(graph, "theme!("), panel));
-    const output = await json(["dump", "--quiet", local]);
+    const output = await json(["debug", "dump", "--quiet", local]);
     for (const [i, expected] of [external ? 23 : 12, 17].entries()) {
       const note = text(output).find(n => n.content === "Reference" && n.placement.page === output.page_order[i]);
       assert.equal(note.render.text.font_size, expected);
@@ -269,7 +269,7 @@ end
 document
   theme!(Theme {} with { text.size = 12 })
 end`);
-  const branches = await json(["dump", "--quiet", exclusive]);
+  const branches = await json(["debug", "dump", "--quiet", exclusive]);
   for (const [i, expected] of [12, 17].entries()) {
     const only = text(branches).filter(n => n.placement.page === branches.page_order[i]);
     assert.deepEqual(only.map(n => n.render.text.font_size), [expected]);
@@ -289,7 +289,7 @@ end
 page second
   position!(page_index(pagectx()) == 2)
 end`);
-  const positioned = await json(["dump", "--quiet", ordinary]);
+  const positioned = await json(["debug", "dump", "--quiet", ordinary]);
   for (const [i, expected] of ["24", "18"].entries()) {
     assert.deepEqual(text(positioned).filter(n => n.placement.page === positioned.page_order[i]).map(n => n.content), [expected]);
   }
@@ -307,7 +307,7 @@ end
 page first
   setup!()
 end`;
-  run(["dump", "--quiet", await source(reducer)], "ExecutionDependencyCycle");
+  run(["debug", "dump", "--quiet", await source(reducer)], "ExecutionDependencyCycle");
 
   for (const body of [
     'footnote!("Too early")\n  theme!(Theme {})',
@@ -318,7 +318,7 @@ end`;
     'let parent = theme_for(pagectx())\n  theme!(parent)',
   ]) {
     const input = await source(components + `fn setup!() -> Void\n  ${body}\nend\npage first\n  setup!()\nend`);
-    run(["dump", "--quiet", input], "ExecutionDependencyCycle");
+    run(["debug", "dump", "--quiet", input], "ExecutionDependencyCycle");
   }
 
   // An unknown condition may leave the page theme unset. Keep the parent
@@ -341,7 +341,7 @@ end`);
     const target = display(graph, parent(graph, 'text!("Conditional")'));
     assert(edge(graph, parent(graph, "maybe!("), target));
     assert(edge(graph, parent(graph, "theme!("), target));
-    assert.equal(text(await json(["dump", "--quiet", input]))[0].render.text.font_size, size);
+    assert.equal(text(await json(["debug", "dump", "--quiet", input]))[0].render.text.font_size, size);
   }
 
   // An ordinary page query has a dynamic destination. A resolved placement
@@ -360,7 +360,7 @@ page destination
   let anchor = text!("Anchor")
   theme!(Theme {} with { text.size = 37 })
 end`);
-    const moved = text(await json(["dump", "--quiet", cross])).find(n => n.content === "Moved");
+    const moved = text(await json(["debug", "dump", "--quiet", cross])).find(n => n.content === "Moved");
     assert.equal(moved.render.text.font_size, 37);
 
     const routes = await json(["debug", "schedule", cross]);
@@ -421,7 +421,7 @@ page first
   extra!(page_index(pagectx()) ${test})
 end`);
     await json(["debug", "schedule", input]);
-    run(["dump", "--quiet", input], duplicate ? "DuplicatePropertyDefinition" : undefined);
+    run(["debug", "dump", "--quiet", input], duplicate ? "DuplicatePropertyDefinition" : undefined);
   }
 
   for (const [src, diagnostic] of [
@@ -431,7 +431,7 @@ end`);
     ['document\n theme!(Theme {})\n theme!(Theme {})\nend', "DuplicatePropertyDefinition"],
     ['page a\n theme!(4)\nend', "TypeMismatch"],
     ['type Local { size: Number }\nfn display(self: Placed<Local>) -> Text\n theme!(Theme {})\n return text("X")\nend\npage a\n place!(Local { size = 1 })\nend', "ImpureDisplayFunction"],
-  ]) run(["dump", "--quiet", await source(src)], diagnostic);
+  ]) run(["debug", "dump", "--quiet", await source(src)], diagnostic);
 } finally {
   await rm(cwd, { recursive: true, force: true });
 }

@@ -22,7 +22,7 @@ try {
     await writeFile(path.join(directory, `frame-${number}.svg`),
       `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="100"><rect width="180" height="100" fill="#2488aa"/><text x="10" y="50">Frame ${number}</text></svg>`);
   }
-  run("dump", "--quiet", "slide.ss", "dump.json");
+  run("debug", "dump", "--quiet", "slide.ss", "dump.json");
   const dump = JSON.parse(await readFile(path.join(directory, "dump.json"), "utf8"));
   const pages = dump.modules.find(module => module.kind === "project").program.pages;
   assert.deepEqual(pages.map(page => page.stageValue), [7, 5, 3, 1, 2, 1]);
@@ -40,7 +40,7 @@ try {
     assert.equal(source.fields.find(field => field.name === "pdf_page").value.value, 2 - index);
     assert.equal(node.placement.page, dump.page_order[index + 4]);
   }
-  const expanded = run("expand", "slide.ss");
+  const expanded = run("debug", "expand", "slide.ss");
   assert.doesNotMatch(expanded, /\bstages\b/);
   assert.equal((expanded.match(/^page /gm) ?? []).length, 6);
   run("render", "--quiet", "slide.ss", "rendered.pdf");

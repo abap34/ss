@@ -31,7 +31,7 @@ function field(record, name) {
 try {
   await writeFile(path.join(project, "asset.pdf"), pdfAsset());
   await writeFile(path.join(project, "slide.ss"), source);
-  success("dump", "--quiet", "slide.ss", "--output", "dump.json");
+  success("debug", "dump", "--quiet", "slide.ss", "--output", "dump.json");
   const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
   assert.equal(dump.page_order.length, 2);
   assert.deepEqual(dump.diagnostics, []);
@@ -69,7 +69,7 @@ try {
   for (const filename of ["asset.bin", "asset.svg"]) {
     await writeFile(path.join(project, filename), pdfAsset());
     await writeFile(path.join(project, "renamed.ss"), source.replace('path = "asset.pdf"', `path = "${filename}"`));
-    success("dump", "--quiet", "renamed.ss", "--output", "renamed.json");
+    success("debug", "dump", "--quiet", "renamed.ss", "--output", "renamed.json");
     const renamed = JSON.parse(await readFile(path.join(project, "renamed.json"), "utf8"));
     const renamedPdfs = renamed.nodes.filter(node => imageSourceIs(node, "pdf"));
     assert.deepEqual(renamedPdfs.map(node => [node.width, node.height]), pdfs.map(node => [node.width, node.height]));
@@ -88,14 +88,14 @@ try {
 
   for (const number of ["0", "-1", "1.5", "100000000000000000000"]) {
     await writeFile(path.join(project, "invalid.ss"), source.replace("pdf_page = 2", `pdf_page = ${number}`));
-    const result = run("dump", "--quiet", "invalid.ss");
+    const result = run("debug", "dump", "--quiet", "invalid.ss");
     assert.notEqual(result.status, 0, `Invalid page number accepted: ${number}`);
     assert.match(result.stderr, /InvalidAsset/);
     assert.match(result.stderr, /positive integer/);
     assert.doesNotMatch(result.stderr, /panic:/);
   }
   await writeFile(path.join(project, "missing.ss"), source.replace('path = "asset.pdf"', 'path = "missing.pdf"'));
-  const missing = run("dump", "--quiet", "missing.ss");
+  const missing = run("debug", "dump", "--quiet", "missing.ss");
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /AssetNotFound/);
   assert.match(missing.stderr, /missing\.pdf/);

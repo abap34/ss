@@ -92,7 +92,7 @@ page main
   let r = &target
   let target = accept(&target, text!("Wrong peer"))
 end`);
-  assert.doesNotMatch(run(["dump", "--quiet", wrong], "TypeMismatch"), /ReferenceNeedsType/);
+  assert.doesNotMatch(run(["debug", "dump", "--quiet", wrong], "TypeMismatch"), /ReferenceNeedsType/);
 
   const cycle = await source(`page first
   let through = *&second::b
@@ -101,19 +101,19 @@ end
 page second
   let b = *&first::a
 end`);
-  const error = run(["dump", "--quiet", cycle], "ReferenceNeedsType");
+  const error = run(["debug", "dump", "--quiet", cycle], "ReferenceNeedsType");
   for (const name of ["first::through", "first::a", "second::b"]) assert(error.includes(name));
 
   for (const annotate of [null, "a", "b"]) {
     const declarations = ["a", "b"].map(n => `  let ${n}${annotate === n ? ": Placed<Text>" : ""} = *&${n === "a" ? "b" : "a"}`);
-    const diag = run(["dump", "--quiet", await source(deck(declarations))], annotate ? "ExecutionDependencyCycle" : "ReferenceNeedsType");
+    const diag = run(["debug", "dump", "--quiet", await source(deck(declarations))], annotate ? "ExecutionDependencyCycle" : "ReferenceNeedsType");
     if (!annotate) {
       assert.match(diag, /main::a.*main::b|main::b.*main::a/);
       assert.doesNotMatch(diag, /ExecutionDependencyCycle/);
     } else assert.doesNotMatch(diag, /ReferenceNeedsType/);
   }
   for (const [rhs, diagnostic] of [["id(unknown)", "UnknownIdentifier"], ['id<Number>(text!("bad"))', "TypeMismatch"]]) {
-    const diag = run(["dump", "--quiet", await source(deck(["  let handle = &target", "  let alias = handle", `  let target = ${rhs}`, '  let later = text!("Later")']))], diagnostic);
+    const diag = run(["debug", "dump", "--quiet", await source(deck(["  let handle = &target", "  let alias = handle", `  let target = ${rhs}`, '  let later = text!("Later")']))], diagnostic);
     assert.doesNotMatch(diag, /ReferenceNeedsType/);
   }
 

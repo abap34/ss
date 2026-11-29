@@ -92,6 +92,19 @@ pub fn pruneConfigured(io: std.Io, allocator: std.mem.Allocator, config: Config)
     };
     defer guard.close(io);
     if (!try pruneDue(io, config.prune_interval_seconds)) return;
+    try pruneHeld(io, allocator, config);
+}
+
+pub fn pruneNow(io: std.Io, allocator: std.mem.Allocator, config: Config) !void {
+    const guard = cache_guard.open(io, .exclusive, true) catch |err| switch (err) {
+        error.WouldBlock => return error.ActiveRenderCacheLease,
+        else => return err,
+    };
+    defer guard.close(io);
+    try pruneHeld(io, allocator, config);
+}
+
+fn pruneHeld(io: std.Io, allocator: std.mem.Allocator, config: Config) !void {
     var protection = try published.collect(io, allocator);
     defer protection.deinit();
     try prune(io, allocator, path, try config.maxBytes(), &protection);

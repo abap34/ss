@@ -15,7 +15,7 @@ function run(...args) {
 }
 const close = (actual, expected) => assert(Math.abs(actual - expected) < 0.1, `${actual} != ${expected}`);
 try {
-  run("dump", "--quiet", source, "--output", path.join(output, "dump.json"));
+  run("debug", "dump", "--quiet", source, "--output", path.join(output, "dump.json"));
   const dump = JSON.parse(await readFile(path.join(output, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 3);
@@ -49,7 +49,7 @@ try {
 
   const invalidSource = path.join(output, "invalid.ss");
   await writeFile(invalidSource, (await readFile(source, "utf8")).replace("width = 180", "width = -1"));
-  const invalid = spawnSync(ssBin, ["dump", "--quiet", invalidSource], { cwd: output, encoding: "utf8", timeout: 60000 });
+  const invalid = spawnSync(ssBin, ["debug", "dump", "--quiet", invalidSource], { cwd: output, encoding: "utf8", timeout: 60000 });
   assert.ifError(invalid.error);
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /InvalidShapeSize/);
@@ -68,7 +68,7 @@ page small
   ~ item.top == page.top - 64
 end
 `);
-  run("dump", "--quiet", smallSource, "--output", path.join(output, "small.json"));
+  run("debug", "dump", "--quiet", smallSource, "--output", path.join(output, "small.json"));
   const smallDump = JSON.parse(await readFile(path.join(output, "small.json"), "utf8"));
   assert.deepEqual(smallDump.diagnostics, []);
   const small = smallDump.nodes.find(node => node.placement?.display.kind === "path_shape");
@@ -81,7 +81,7 @@ end
     .replace("width = 0.5 height = 0.4", "width = 180 height = 100")
     .replace("paint::no_stroke()", 'paint::vector_stroke(c"#2563eb", 10)')
     .replace("page.left + 64", "page.left"));
-  run("dump", "--quiet", edgeSource, "--output", path.join(output, "edge.json"));
+  run("debug", "dump", "--quiet", edgeSource, "--output", path.join(output, "edge.json"));
   const edgeDump = JSON.parse(await readFile(path.join(output, "edge.json"), "utf8"));
   const edge = edgeDump.nodes.find(node => node.placement?.display.kind === "path_shape");
   assert.equal(edge.width, 180);
@@ -93,7 +93,7 @@ end
   const changedSource = path.join(output, "resized.ss");
   const originalSource = await readFile(source, "utf8");
   await writeFile(changedSource, originalSource.replace("width = 180", "width = 210"));
-  run("dump", "--quiet", changedSource, "--output", path.join(output, "resized.json"));
+  run("debug", "dump", "--quiet", changedSource, "--output", path.join(output, "resized.json"));
   const resized = JSON.parse(await readFile(path.join(output, "resized.json"), "utf8"));
   const first = resized.nodes.filter(node => node.placement?.display.kind === "path_shape" && node.placement.page === resized.page_order[0]).sort((a, b) => a.x - b.x)[0];
   close(first.width, 210);

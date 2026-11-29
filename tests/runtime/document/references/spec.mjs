@@ -30,7 +30,7 @@ async function json(args) {
   return JSON.parse(await readFile(path.join(cwd, "result.json"), "utf8"));
 }
 async function texts(input) {
-  const dump = await json(["dump", "--quiet", input]);
+  const dump = await json(["debug", "dump", "--quiet", input]);
   return dump.nodes.filter(n => n.placement?.display.kind === "text").map(n => n.content);
 }
 const title = 'fn title(r: Ref<Placed<Text>>) -> String = (*r).value.content.source\n';
@@ -97,9 +97,9 @@ try {
     "  let action: Placed<Action> = place!(Action { run = " + body + " })",
     '  let label = text!("Captured")', "end"].join("\n");
   assert.deepEqual((await texts(await source(callbackPage(title, "() |-> title(&label)")))).sort(), ["Action", "Captured", "Captured"]);
-  run(["dump", "--quiet", await source(callbackPage(
+  run(["debug", "dump", "--quiet", await source(callbackPage(
     'fn mutate() -> String\n  docctx().layout_h_center_offset = 7\n  return "changed"\nend', "mutate"))], "ImpureDisplayFunction");
-  run(["dump", "--quiet", await source(callbackPage(
+  run(["debug", "dump", "--quiet", await source(callbackPage(
     "fn recursive() -> String = (*&main::action).value.run()", "recursive"))], "RecursiveFunction");
 
   // Carry a Boolean through a record and a closure. The unchosen target
@@ -113,7 +113,7 @@ try {
     '  let other: Placed<Text> = text!(title(&result))', "end"].join("\n");
   assert.deepEqual(await texts(await source(precise("true"))), ["Reachable", "Picked Reachable", "Picked Reachable"]);
   for (const flag of ["false", "page_index(pagectx()) == 1"]) {
-    run(["dump", "--quiet", await source(precise(flag))], "ExecutionDependencyCycle");
+    run(["debug", "dump", "--quiet", await source(precise(flag))], "ExecutionDependencyCycle");
   }
 
   // Returned handles in record defaults and explicit updates survive separate
@@ -198,7 +198,7 @@ end`);
     ['fn maybe<T>() -> Ref<T>? = none\npage main\n let invalid = maybe<Number>()\nend', "InvalidReferenceType"],
     ['type Maybe<T> { target: Ref<T>? = none }\npage main\n let invalid = Maybe<Number> {}\nend', "InvalidReferenceType"],
     ['page staged\n stages n { 1:2 }\n let a = text!("X")\nend\npage caller\n let q = &staged::a\nend', "AmbiguousReferencePage"],
-  ]) run(["dump", "--quiet", await source(text)], code);
+  ]) run(["debug", "dump", "--quiet", await source(text)], code);
 } finally {
   await rm(cwd, { recursive: true, force: true });
 }

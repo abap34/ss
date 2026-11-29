@@ -103,7 +103,7 @@ try:
 except BlockingIOError:
     pass
 os.set_blocking(writer, True)
-child = subprocess.Popen([sys.argv[1], "version"], stdin=subprocess.DEVNULL, stdout=writer, stderr=subprocess.PIPE)
+child = subprocess.Popen([sys.argv[1], "--version"], stdin=subprocess.DEVNULL, stdout=writer, stderr=subprocess.PIPE)
 try:
     time.sleep(0.15)
     assert child.poll() is None, "full stdout pipe did not block"

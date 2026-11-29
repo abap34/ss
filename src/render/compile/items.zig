@@ -1220,7 +1220,7 @@ fn renderFailureDiagnosticMessage(buffer: []u8, err: anyerror) []const u8 {
     return switch (err) {
         error.ImageDecodeFailed => "ImageDecodeFailed: could not decode the image; verify that its contents match a supported image format",
         error.AssetConversionFailed => "AssetConversionFailed: could not convert the asset; verify the input and the required external tool",
-        error.InvalidPdfCache => "InvalidPdfCache: a generated or cached PDF artifact is invalid; verify the LaTeX or PDF input, then run 'ss cache project clear' if the failure persists",
+        error.InvalidPdfCache => "InvalidPdfCache: a generated or cached PDF artifact is invalid; verify the LaTeX or PDF input, then run 'ss cache clear' if the failure persists",
         error.InvalidFontAwesomeIcon => "InvalidFontAwesomeIcon: the icon name is not in the bundled catalog; choose a valid fa-solid, fa-regular, or fa-brands icon",
         error.UnsupportedAssetType => "UnsupportedAssetType: this object cannot render the asset type; use image! for images and pdf! for PDF files",
         error.InvalidRasterResource => "InvalidRasterResource: the file is not a valid raster image; verify its contents and use pdf! for PDF files",

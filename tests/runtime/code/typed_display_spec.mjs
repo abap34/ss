@@ -21,7 +21,7 @@ function color(hex) {
 
 try {
   await copyFile(path.join(root, "tests/fixtures/typed-display/code.ss"), path.join(project, "slide.ss"));
-  run("dump", "--quiet", "slide.ss", "--output", "dump.json");
+  run("debug", "dump", "--quiet", "slide.ss", "--output", "dump.json");
   const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
   assert.equal(dump.page_order.length, 2);
   assert.deepEqual(dump.diagnostics, []);
@@ -73,7 +73,7 @@ page constructors
   ~ third.top == second.bottom - 32
 end
 `);
-  run("dump", "--quiet", "constructors.ss", "--output", "constructors.json");
+  run("debug", "dump", "--quiet", "constructors.ss", "--output", "constructors.json");
   const constructed = JSON.parse(await readFile(path.join(project, "constructors.json"), "utf8"));
   const placed = constructed.nodes.filter(node => node.placement?.display.kind === "text" && node.render.kind === "code");
   assert.equal(placed.length, 3);
@@ -88,7 +88,7 @@ end
     assert.deepEqual(node.render.code.keyword_color, color("cf222e"));
   }
   await writeFile(path.join(project, "snippet.py"), "return 29\n");
-  run("dump", "--quiet", "constructors.ss", "--output", "updated.json");
+  run("debug", "dump", "--quiet", "constructors.ss", "--output", "updated.json");
   const updated = JSON.parse(await readFile(path.join(project, "updated.json"), "utf8"));
   assert.deepEqual(updated.nodes.filter(node => node.placement?.display.kind === "text" && node.render.kind === "code").map(node => node.content),
     ["return 17\n", "return 29\n", "return 29\n"]);

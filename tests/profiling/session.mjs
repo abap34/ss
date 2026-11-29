@@ -36,7 +36,7 @@ export class ProfileSession {
 
   async validate() {
     const filename = path.join(this.output, "validation.json");
-    const response = await this.command(this.ssBin, ["dump", this.workload.definition.entry, filename, "--quiet"]);
+    const response = await this.command(this.ssBin, ["debug", "dump", this.workload.definition.entry, filename, "--quiet"]);
     assert.equal(response.code, 0, response.stderr);
     const dumped = JSON.parse(await readFile(filename));
     assert.equal(dumped.page_order?.length, this.workload.definition.expect.pages, "workload page count changed");

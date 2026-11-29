@@ -42,16 +42,16 @@ async function testClearArguments() {
       ["clear", "--force", "unexpected"],
       ["stats", "--force"],
     ]) {
-      const result = await run(["cache", "project", ...args], project, { allowFailure: true });
+      const result = await run(["cache", ...args], project, { allowFailure: true });
       assert.notEqual(result.code, 0);
       await stat(cache);
     }
-    const help = await run(["cache", "project", "clear", "--force", "--help"], project);
+    const help = await run(["cache", "clear", "--force", "--help"], project);
     await stat(cache);
     assert.equal(help.code, 0);
-    await run(["cache", "project", "clear"], project);
+    await run(["cache", "clear"], project);
     await missing(cache);
-    await run(["cache", "project", "clear", "--force"], project);
+    await run(["cache", "clear", "--force"], project);
     await missing(cache);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -84,13 +84,17 @@ async function testActiveLease(force = false) {
     await render(project);
     await stat(old);
     await missing(path.join(artifacts(project), ".prune-stamp"));
-    const clear = await run(["cache", "project", "clear"], project, { allowFailure: true });
+    const pruned = await run(["cache", "prune"], project, { allowFailure: true });
+    assert.notEqual(pruned.code, 0);
+    assert.match(pruned.stderr, /project render cache is currently in use/);
+    await stat(old);
+    const clear = await run(["cache", "clear"], project, { allowFailure: true });
     assert.notEqual(clear.code, 0);
     assert.match(clear.stderr, /project render cache is currently in use/);
     const guard = path.join(project, ".ss-cache", "render.lock");
     const guardBefore = await stat(guard);
     if (force) {
-      forcedClear = run(["cache", "project", "clear", "--force"], project);
+      forcedClear = run(["cache", "clear", "--force"], project);
       const state = await Promise.race([
         forcedClear.then(() => "completed", () => "failed"),
         new Promise((resolve) => setTimeout(() => resolve("waiting"), 250)),
@@ -246,14 +250,14 @@ async function testPublishedEditorResources() {
       await missing(old);
       await stat(initialAsset);
       await stat(asset(newest));
-      const blocked = await run(["cache", "project", "clear"], project, { allowFailure: true });
+      const blocked = await run(["cache", "clear"], project, { allowFailure: true });
       assert.notEqual(blocked.code, 0);
       assert.match(blocked.stderr, /project render cache is currently in use/);
       await observe(newest, [newest]);
       await missing(initialAsset);
       client.notify("ss/editorClose", { textDocument: { uri } });
       await client.request("ss/projectInfo", { textDocument: { uri } });
-      await run(["cache", "project", "clear"], project);
+      await run(["cache", "clear"], project);
       await missing(asset(newest));
       const reopened = await request();
       assert.equal(asset(reopened), asset(newest));
@@ -266,17 +270,17 @@ async function testPublishedEditorResources() {
       await stat(asset(stale));
       client.notify("ss/editorClose", { textDocument: { uri } });
       await client.request("ss/projectInfo", { textDocument: { uri } });
-      await run(["cache", "project", "clear"], project);
+      await run(["cache", "clear"], project);
       await missing(asset(stale));
 
       client.changeDocument({ uri, text: source(0), version: 9 });
       const displayed = await request();
       await observe(displayed, [displayed]);
       await stat(asset(displayed));
-      const blockedAgain = await run(["cache", "project", "clear"], project, { allowFailure: true });
+      const blockedAgain = await run(["cache", "clear"], project, { allowFailure: true });
       assert.notEqual(blockedAgain.code, 0);
       assert.match(blockedAgain.stderr, /project render cache is currently in use/);
-      await run(["cache", "project", "clear", "--force"], project);
+      await run(["cache", "clear", "--force"], project);
       await missing(path.join(project, ".ss-cache", "render"));
       // The LSP stays alive; reopening publishes the resources again from retained state.
       client.notify("ss/editorClose", { textDocument: { uri } });
@@ -284,7 +288,7 @@ async function testPublishedEditorResources() {
       const afterForce = await request();
       assert.equal(asset(afterForce), asset(displayed));
       await stat(asset(afterForce));
-      const protectedAgain = await run(["cache", "project", "clear"], project, { allowFailure: true });
+      const protectedAgain = await run(["cache", "clear"], project, { allowFailure: true });
       assert.notEqual(protectedAgain.code, 0);
       assert.match(protectedAgain.stderr, /project render cache is currently in use/);
     });

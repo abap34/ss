@@ -38,17 +38,6 @@ async function testDiagnosticLevelControlsWarningDisplay() {
       diagnostic.code === "PageOverflow" && diagnostic.severity === "warning");
     assert(pageOverflow, `diagnostics JSON should still include the suppressed warning: ${JSON.stringify(payload)}`);
 
-    const warningsOff = await runSs([
-      "render",
-      "slide.ss",
-      "warnings-off.pdf",
-      "--warnings",
-      "off",
-    ], project);
-    const warningsOffOutput = combinedOutput(warningsOff);
-    assert(warningsOff.code === 0, `--warnings off render failed:\n${warningsOffOutput}`);
-    assert(!warningsOffOutput.includes("PageOverflow"), `--warnings off should hide warnings:\n${warningsOffOutput}`);
-
     const quiet = await runSs(["render", "slide.ss", "quiet.pdf", "--quiet"], project);
     const quietOutput = combinedOutput(quiet);
     assert(quiet.code === 0, `quiet render failed:\n${quietOutput}`);

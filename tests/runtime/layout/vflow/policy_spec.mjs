@@ -59,7 +59,7 @@ async function testPageAnchorFixture() {
   try {
     const fixture = path.join(root, "tests", "fixtures", "layout", "page-anchors", "slide.ss");
     const dumpPath = path.join(project, "dump.json");
-    await runSs(["dump", "--quiet", fixture, dumpPath], project);
+    await runSs(["debug", "dump", "--quiet", fixture, dumpPath], project);
     const dump = JSON.parse(await readFile(dumpPath, "utf8"));
     const objectsOnPage = (name) => {
       const page = pageByName(dump, name);
@@ -213,7 +213,7 @@ let subtitle = text!("${subtitleText}")`;
 }
 
 async function dumpSlide(project, dumpPath) {
-  await runSs(["dump", "slide.ss", dumpPath], project);
+  await runSs(["debug", "dump", "slide.ss", dumpPath], project);
   return JSON.parse(await readFile(dumpPath, "utf8"));
 }
 

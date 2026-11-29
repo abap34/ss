@@ -87,7 +87,7 @@ export async function run(p) {
   await p.input(new URL("../external.txt", import.meta.url));
   p.defer(() => p.save("cleaned.json", {closed: true}));
   await p.measure("custom dump", async () => {
-    const response = await p.command(p.ssBin, ["dump", p.workload.definition.entry, "--quiet"]);
+    const response = await p.command(p.ssBin, ["debug", "dump", p.workload.definition.entry, "--quiet"]);
     assert.equal(response.code, 0, response.stderr);
     assert.equal(JSON.parse(response.stdout).page_order.length, 1);
   });
@@ -127,7 +127,7 @@ export async function run(p) {
 
 test("standard script measures a small deck and works with either recording backend", { timeout: 60_000 }, async (context) => {
   const directory = await temporaryWorkload(context, true);
-  const version = await command(ssBin, ["--version"], { timeoutMs: 5000 });
+  const version = await command(ssBin, ["doctor"], { timeoutMs: 5000 });
   const record = version.stdout.includes("profiling: Perfetto");
   const { result } = await execute(context, directory, { SS_PROFILE_RECORD: record ? "1" : "0" });
   assert.equal(result.status, "success");

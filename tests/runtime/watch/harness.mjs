@@ -9,7 +9,7 @@ export class WatchProcess {
   log = "";
 
   constructor(cwd, args) {
-    this.child = spawn(ssBin, ["watch", ...args, "--interval-ms", "50"], {
+    this.child = spawn(ssBin, [...args, "--watch", "--interval-ms", "50"], {
       cwd, detached: true, stdio: ["ignore", "pipe", "pipe"],
     });
     for (const stream of [this.child.stdout, this.child.stderr]) {

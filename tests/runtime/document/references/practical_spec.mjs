@@ -23,7 +23,7 @@ function run(args, expectedError) {
 }
 
 async function dump(input) {
-  run(["dump", "--quiet", input, "--output", "dump.json"]);
+  run(["debug", "dump", "--quiet", input, "--output", "dump.json"]);
   const value = JSON.parse(await readFile(path.join(cwd, "dump.json"), "utf8"));
   assert.deepEqual(value.diagnostics, []);
   checked += 1;
@@ -158,7 +158,7 @@ end`);
     ["value-cycle", "let a: Placed<Text> = *&b\nlet b = *&a", "ExecutionDependencyCycle"],
     ["missing-target", "let r = &missing", "InvalidReferenceTarget"],
   ]) {
-    run(["dump", "--quiet", await source(name, "page main\n" + code + "\nend")], diagnostic);
+    run(["debug", "dump", "--quiet", await source(name, "page main\n" + code + "\nend")], diagnostic);
     checked += 1;
   }
 

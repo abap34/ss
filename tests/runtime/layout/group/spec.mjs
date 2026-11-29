@@ -15,7 +15,7 @@ function run(...args) {
   assert.equal(result.status, 0, result.stderr);
 }
 try {
-  run("dump", "--quiet", source, "--output", path.join(output, "dump.json"));
+  run("debug", "dump", "--quiet", source, "--output", path.join(output, "dump.json"));
   const dump = JSON.parse(await readFile(path.join(output, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 2);

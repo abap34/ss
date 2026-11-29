@@ -22,7 +22,7 @@ try {
   } else {
     assert.ifError(probe.error);
     assert.equal(probe.status, 0, "pdflatex availability probe failed");
-    run("dump", "--quiet", "slide.ss", "--output", "dump.json");
+    run("debug", "dump", "--quiet", "slide.ss", "--output", "dump.json");
     const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
     assert.deepEqual(dump.diagnostics, []);
     assert.equal(dump.page_order.length, 3);

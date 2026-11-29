@@ -889,7 +889,7 @@ end
 async function testFixture() {
   const fixture = path.join(root, "tests", "fixtures", "layout-composition", "slide.ss");
   const dumpPath = path.join(output, "fixture.json");
-  expectSuccess(await runSs(["dump", "--quiet", fixture, dumpPath], output), "composition fixture dump");
+  expectSuccess(await runSs(["debug", "dump", "--quiet", fixture, dumpPath], output), "composition fixture dump");
   const dump = JSON.parse(await readFile(dumpPath, "utf8"));
   assertNoDiagnostic(dump, "UnplacedObject");
   assert(dump.page_order.length === 2, "representative fixture lost a policy example page");
@@ -1130,13 +1130,13 @@ async function createCase(name, source, files = {}) {
 
 async function dumpSource(name, source, files = {}) {
   const directory = await createCase(name, source, files);
-  expectSuccess(await runSs(["dump", "slide.ss", "dump.json"], directory), name);
+  expectSuccess(await runSs(["debug", "dump", "slide.ss", "dump.json"], directory), name);
   return { source, dump: JSON.parse(await readFile(path.join(directory, "dump.json"), "utf8")) };
 }
 
 async function expectFailure(name, source, diagnostic) {
   const directory = await createCase(name, source);
-  const result = await runSs(["dump", "slide.ss"], directory);
+  const result = await runSs(["debug", "dump", "slide.ss"], directory);
   assert(result.code !== 0, `${name} unexpectedly succeeded`);
   const text = `${result.stdout}\n${result.stderr}`.replace(/\u001b\[[0-9;]*m/g, "");
   if (diagnostic) assert(text.includes(diagnostic), `${name} omitted ${diagnostic}:\n${text}`);

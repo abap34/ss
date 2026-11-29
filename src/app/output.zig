@@ -264,7 +264,7 @@ fn printPdfWriteFailure(failure: *const pdf.WriteFailure, fallback_output_path: 
         ) catch "PdfOutputWriteFailed: the PDF output operation failed and its diagnostic message was too long",
         .cache => std.fmt.bufPrint(
             &message_buf,
-            "PdfCacheAccessFailed: could not {s} '{s}': {s}; fix the conflicting path or its permissions, or run 'ss cache project clear' if the cache is stale",
+            "PdfCacheAccessFailed: could not {s} '{s}': {s}; fix the conflicting path or its permissions, or run 'ss cache clear' if the cache is stale",
             .{ failure.operation, path, detail },
         ) catch "PdfCacheAccessFailed: the PDF cache operation failed and its diagnostic message was too long",
         .page_render => std.fmt.bufPrint(
@@ -274,7 +274,7 @@ fn printPdfWriteFailure(failure: *const pdf.WriteFailure, fallback_output_path: 
         ) catch "PdfPageRenderFailed: a PDF page could not be rendered and its diagnostic message was too long",
         .assembly => std.fmt.bufPrint(
             &message_buf,
-            "PdfAssemblyFailed: could not {s} '{s}': {s}; run 'ss cache project clear' and retry",
+            "PdfAssemblyFailed: could not {s} '{s}': {s}; run 'ss cache clear' and retry",
             .{ failure.operation, path, detail },
         ) catch "PdfAssemblyFailed: the PDF document could not be assembled and its diagnostic message was too long",
     };

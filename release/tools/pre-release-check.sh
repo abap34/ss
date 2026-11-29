@@ -232,14 +232,9 @@ run zig build -Doptimize=ReleaseFast -Dversion="$version" -Dcommit="$commit"
 step "built ss version"
 version_output="$(zig-out/bin/ss --version)"
 echo "$version_output"
-case "$version_output" in
-  *"ss $version ($commit)"*) ;;
-  *)
-    if ! grep -Fqx "ss $version" <<< "$version_output" || ! grep -Fqx "commit: $commit" <<< "$version_output"; then
-      fail "unexpected ss --version output for $tag at $commit"
-    fi
-    ;;
-esac
+[[ "$version_output" == "ss $version" ]] || fail "unexpected ss --version output for $tag"
+build_details="$(zig-out/bin/ss doctor --project tests/fixtures/project-basic)"
+grep -Fqx "commit: $commit" <<< "$build_details" || fail "unexpected ss doctor build commit for $tag"
 
 if [[ "$release_metadata_only" != true ]]; then
   run tests/smoke/project.sh
@@ -300,7 +295,7 @@ SS
 test -s "$render_workspace/output/direct-render.pdf"
 qpdf --check "$render_workspace/output/direct-render.pdf" >/dev/null
 
-(cd "$render_workspace" && "$root/zig-out/bin/ss" dump \
+(cd "$render_workspace" && "$root/zig-out/bin/ss" debug dump \
   "$render_workspace/slides/release-check.ss" \
   "$render_workspace/output/direct-render.json")
 

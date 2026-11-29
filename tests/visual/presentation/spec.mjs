@@ -65,7 +65,6 @@ const specialPath = path.join(output, "deck # % slides.html");
 const special = await run(["present", "slide.ss", specialPath, "--no-open", "--quiet"]);
 assert.equal(fileURLToPath(new URL(special.stdout.trim())), specialPath);
 assert(!special.stdout.includes("#"), "file path changed the URL fragment");
-await assert.rejects(run(["present", "slide.ss", "--format", "pdf", "--no-open"]), /requires HTML/);
 const original = await readFile(path.join(output, "slide.ss"), "utf8");
 await withLspClient({ cwd: output }, async (client) => {
   await client.initialize();

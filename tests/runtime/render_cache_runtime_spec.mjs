@@ -195,13 +195,13 @@ end
       "utf8",
     );
 
-    await runSs(["dump", "slide.ss", "dump-1.json"], project);
+    await runSs(["debug", "dump", "slide.ss", "dump-1.json"], project);
     const measurementDir = path.join(project, ".ss-cache", "render", "artifacts", "native", "measurements");
     const measurementCachePath = path.join(measurementDir, "measurements.tsv");
     const firstStats = await fileStatSignature(measurementCachePath);
     assert(firstStats.size > 0, "first dump should create a measurement cache index");
     await delay(50);
-    await runSs(["dump", "slide.ss", "dump-2.json"], project);
+    await runSs(["debug", "dump", "slide.ss", "dump-2.json"], project);
     const secondStats = await fileStatSignature(measurementCachePath);
     assertFileStatUnchanged(firstStats, secondStats, "second dump should reuse the existing measurement cache index");
   } finally {
@@ -260,12 +260,12 @@ function cacheProjectConfig(pruneIntervalSeconds) {
 async function testCacheStatsCommands() {
   const project = await mkdtempProject("ss-cache-stats-");
   try {
-    const projectStats = await runSs(["cache", "project", "stats"], project);
+    const projectStats = await runSs(["cache", "stats"], project);
     assert(projectStats.stdout.includes("render cache:"), `project cache stats omitted render cache path: ${projectStats.stdout}`);
     assert(projectStats.stderr === "", `project cache stats wrote diagnostics: ${projectStats.stderr}`);
 
-    const treeSitterStats = await runSs(["cache", "tree-sitter", "stats"], project);
-    assert(treeSitterStats.stdout.includes("tree-sitter cache:"), `tree-sitter cache stats omitted cache path: ${treeSitterStats.stdout}`);
+    const treeSitterStats = await runSs(["cache", "stats", "--scope", "global"], project);
+    assert(treeSitterStats.stdout.includes("global cache:"), `tree-sitter cache stats omitted cache path: ${treeSitterStats.stdout}`);
     assert(treeSitterStats.stdout.includes("current manifest hash:"), `tree-sitter cache stats omitted manifest hash: ${treeSitterStats.stdout}`);
     assert(treeSitterStats.stderr === "", `tree-sitter cache stats wrote diagnostics: ${treeSitterStats.stderr}`);
   } finally {
@@ -307,7 +307,7 @@ end
     });
     await waitForPath(started, 5_000);
 
-    const result = await runSs(["cache", "project", "clear"], project, { allowFailure: true });
+    const result = await runSs(["cache", "clear"], project, { allowFailure: true });
     assert(result.code !== 0, "cache project clear should fail while an active lease exists");
     assert(
       result.stderr.includes("project render cache is currently in use"),
@@ -317,7 +317,7 @@ end
     await writeFile(release, "", "utf8");
     await renderPromise;
     renderPromise = null;
-    await runSs(["cache", "project", "clear"], project);
+    await runSs(["cache", "clear"], project);
   } finally {
     await writeFile(release, "", "utf8").catch(() => {});
     await renderPromise?.catch(() => {});
@@ -332,7 +332,7 @@ async function testCacheClearRemovesStaleLeaseRecords() {
     await mkdir(leases, { recursive: true });
     await writeFile(path.join(leases, "stale.json"), JSON.stringify({ schema: 1, pid: process.pid }), "utf8");
 
-    await runSs(["cache", "project", "clear"], project);
+    await runSs(["cache", "clear"], project);
     await assertPathMissing(path.join(project, ".ss-cache", "render"), "cache clear should remove stale lease records");
   } finally {
     await rm(project, { recursive: true, force: true });

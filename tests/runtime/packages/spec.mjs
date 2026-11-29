@@ -25,7 +25,7 @@ function fail(pattern, ...args) {
 }
 async function dump(source, output = "output.json") {
   await writeFile(path.join(deck, "slide.ss"), source);
-  ss("dump", "--quiet", "--output", output);
+  ss("debug", "dump", "--quiet", "--output", output);
   return JSON.parse(await readFile(path.join(deck, output), "utf8"));
 }
 function texts(document) { return document.nodes.filter(n => n.kind === "object").map(n => n.content).join("\n"); }
@@ -86,7 +86,7 @@ try {
   ss("render", "--quiet", "--output", "offline.pdf");
   assert((await readFile(path.join(deck, "offline.pdf"))).subarray(0, 5).equals(Buffer.from("%PDF-")));
   await rm(path.join(deck, ".ss-cache", "packages", "sources"), { recursive: true });
-  fail(/PackageNotFetched[\s\S]*ss fetch/, "dump", "--quiet", "--output", "missing.json");
+  fail(/PackageNotFetched[\s\S]*ss fetch/, "debug", "dump", "--quiet", "--output", "missing.json");
   ss("fetch", "--locked"); // Restore snapshots from retained Git objects without the remotes.
   // Both graphs used by the editor below must have their snapshots available.
   await writeFile(path.join(deck, "ss.lock"), initialLock);
@@ -95,11 +95,11 @@ try {
   assert.match(texts(await dump(changed)), /Second/);
   for (const spec of ["pkg:base/../outside", "pkg:base/extra.ss", "pkg:/base", "pkg:base//extra"]) {
     await writeFile(path.join(deck, "slide.ss"), `import ${quote(spec)} as x\npage main\nend\n`);
-    fail(/InvalidPackageImport|InvalidImportSpec/, "dump", "--quiet", "--output", "invalid.json");
+    fail(/InvalidPackageImport|InvalidImportSpec/, "debug", "dump", "--quiet", "--output", "invalid.json");
   }
   await writeFile(path.join(deck, "ss.toml"), `${beforeConfig}\n[dependencies.missing]\ngit = "https://example.invalid/missing"\n`);
   await writeFile(path.join(deck, "slide.ss"), changed);
-  fail(/ss fetch/, "dump", "--quiet", "--output", "stale.json");
+  fail(/ss fetch/, "debug", "dump", "--quiet", "--output", "stale.json");
   await writeFile(path.join(deck, "ss.toml"), beforeConfig);
   await dump(changed);
   const fakeBin = path.join(work, "no-git");
@@ -108,7 +108,7 @@ try {
   await writeFile(path.join(fakeBin, "git"), `#!/bin/sh\necho called > ${quote(gitProbe)}\nexit 42\n`);
   await chmod(path.join(fakeBin, "git"), 0o755);
   const env = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` };
-  const offlineDump = spawnSync(ssBin, ["dump", "--quiet", "--output", "without-git.json"], { cwd: deck, env, encoding: "utf8", timeout: 60000 });
+  const offlineDump = spawnSync(ssBin, ["debug", "dump", "--quiet", "--output", "without-git.json"], { cwd: deck, env, encoding: "utf8", timeout: 60000 });
   assert.ifError(offlineDump.error);
   assert.equal(offlineDump.status, 0, offlineDump.stderr);
   const uri = pathToFileURL(path.join(deck, "slide.ss")).href;
@@ -146,7 +146,7 @@ try {
   const damaged = JSON.parse(beforeLock);
   damaged.packages[0].id = "../escape";
   await writeFile(path.join(deck, "ss.lock"), JSON.stringify(damaged));
-  fail(/InvalidPackageLock/, "dump", "--quiet", "--output", "damaged.json");
+  fail(/InvalidPackageLock/, "debug", "dump", "--quiet", "--output", "damaged.json");
   await writeFile(path.join(deck, "ss.lock"), beforeLock);
   // Update all must also refresh a package's transitive declarations.
   await rename(`${base}.offline`, base);
@@ -173,7 +173,7 @@ try {
   const editedInline = await readFile(path.join(inlineDeck, "ss.toml"), "utf8");
   assert(editedInline.includes("# preserve inline settings"));
   assert(editedInline.includes("# preserve dependency comment"));
-  command(ssBin, ["dump", "--quiet", "--project", inlineDeck, "--output", path.join(inlineDeck, "inline.json")]);
+  command(ssBin, ["debug", "dump", "--quiet", "--project", inlineDeck, "--output", path.join(inlineDeck, "inline.json")]);
   const concurrent = path.join(work, "concurrent");
   await mkdir(concurrent);
   await writeFile(path.join(concurrent, "ss.toml"), configSource);
@@ -188,14 +188,14 @@ try {
   await writeFile(custom, 'project.entry = "deck/slide.ss"\n[dependencies]\nwrapper = { git = ' + quote(wrapper) + ', branch = "main" }\n');
   await writeFile(path.join(deck, "slide.ss"), changed);
   command(ssBin, ["fetch", "--project", custom]);
-  command(ssBin, ["dump", "--quiet", "--project", custom, "--output", path.join(work, "custom.json")]);
+  command(ssBin, ["debug", "dump", "--quiet", "--project", custom, "--output", path.join(work, "custom.json")]);
   assert.match(texts(JSON.parse(await readFile(path.join(work, "custom.json"), "utf8"))), /Second/);
   const pinned = path.join(work, "pinned");
   await mkdir(pinned);
   await writeFile(path.join(pinned, "ss.toml"), configSource);
   await writeFile(path.join(pinned, "slide.ss"), 'import pkg:base\npage main\n  text!(base::label().value)\nend\n');
   command(ssBin, ["add", "--git", base, "--rev", first], pinned);
-  command(ssBin, ["dump", "--quiet", "--output", "pinned.json"], pinned);
+  command(ssBin, ["debug", "dump", "--quiet", "--output", "pinned.json"], pinned);
   assert.match(texts(JSON.parse(await readFile(path.join(pinned, "pinned.json"), "utf8"))), /First/);
   const cycleAPath = path.join(work, "cycle-a");
   const cycleBPath = path.join(work, "cycle-b");
