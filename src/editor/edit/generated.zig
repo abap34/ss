@@ -8,6 +8,19 @@ pub const Mode = enum {
     width,
 };
 
+pub fn parseNumericOffset(text: []const u8) ?f64 {
+    var remaining = std.mem.trim(u8, text, " \t\r\n");
+    if (remaining.len == 0) return 0;
+    var sign: f64 = 1;
+    if (remaining[0] == '+' or remaining[0] == '-') {
+        if (remaining[0] == '-') sign = -1;
+        remaining = std.mem.trim(u8, remaining[1..], " \t\r\n");
+    }
+    if (remaining.len == 0) return null;
+    const value = std.fmt.parseFloat(f64, remaining) catch return null;
+    return sign * value;
+}
+
 pub const Replacement = struct {
     index: usize,
     expected: model.Constraint,

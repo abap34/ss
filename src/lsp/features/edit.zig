@@ -232,9 +232,9 @@ fn fastConstraintReplacements(
         if (edit.end < edit.start or edit.end > source.len) return discardConstraintReplacements(allocator, &replacements);
         const previous_text = source[edit.start..edit.end];
         if (std.mem.eql(u8, previous_text, edit.text)) continue;
-        const parsed_previous = parseNumericOffset(previous_text) orelse
+        const parsed_previous = editor_edit.generated.parseNumericOffset(previous_text) orelse
             return discardConstraintReplacements(allocator, &replacements);
-        const parsed_replacement = parseNumericOffset(edit.text) orelse
+        const parsed_replacement = editor_edit.generated.parseNumericOffset(edit.text) orelse
             return discardConstraintReplacements(allocator, &replacements);
         if (!std.math.isFinite(parsed_previous) or
             !std.math.isFinite(parsed_replacement) or
@@ -324,19 +324,6 @@ fn discardConstraintReplacements(
     replacements.deinit(allocator);
     replacements.* = .empty;
     return try emptyConstraintReplacements(allocator);
-}
-
-fn parseNumericOffset(text: []const u8) ?f64 {
-    var remaining = std.mem.trim(u8, text, " \t\r\n");
-    if (remaining.len == 0) return 0;
-    var sign: f64 = 1;
-    if (remaining[0] == '+' or remaining[0] == '-') {
-        if (remaining[0] == '-') sign = -1;
-        remaining = std.mem.trim(u8, remaining[1..], " \t\r\n");
-    }
-    if (remaining.len == 0) return null;
-    const value = std.fmt.parseFloat(f64, remaining) catch return null;
-    return sign * value;
 }
 
 fn numericLiteralScale(

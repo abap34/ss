@@ -3,6 +3,28 @@ const allocation_testing = @import("allocation_testing");
 const generated = @import("editor_edit").generated;
 const testing = std.testing;
 
+test "generated numeric offsets preserve omitted values whitespace signs and exponents" {
+    const cases = [_]struct { source: []const u8, value: f64 }{
+        .{ .source = "", .value = 0 },
+        .{ .source = " \t\r\n", .value = 0 },
+        .{ .source = "12.5", .value = 12.5 },
+        .{ .source = "+ 12.5", .value = 12.5 },
+        .{ .source = " \t- \t3.25\r\n", .value = -3.25 },
+        .{ .source = "1e-3", .value = 0.001 },
+        .{ .source = "- 2E3", .value = -2000 },
+    };
+    for (cases) |case| try testing.expectEqual(case.value, generated.parseNumericOffset(case.source).?);
+    for ([_][]const u8{ "+", "-", "+ \t", "value", "1 + 2", "12px" }) |invalid| {
+        try testing.expectEqual(@as(?f64, null), generated.parseNumericOffset(invalid));
+    }
+}
+
+test "generated numeric offsets leave finite range checks to their callers" {
+    try testing.expect(std.math.isNan(generated.parseNumericOffset("nan").?));
+    try testing.expectEqual(std.math.inf(f64), generated.parseNumericOffset("inf").?);
+    try testing.expectEqual(-std.math.inf(f64), generated.parseNumericOffset("- inf").?);
+}
+
 fn replacement(start: usize, end: usize) generated.Replacement {
     return .{
         .index = 0,

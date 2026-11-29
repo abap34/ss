@@ -54,8 +54,8 @@ pub fn canApply(snapshot: *AnalysisSnapshot, path: []const u8, generated: *const
         const previous_text = generated.base_source[replacement.offset_span.start..replacement.offset_span.end];
         const next_span = generated.replacementSpan(replacement);
         const replacement_text = generated.source[next_span.start..next_span.end];
-        const parsed_previous = parseGeneratedNumericOffset(previous_text) orelse return false;
-        const parsed_offset = parseGeneratedNumericOffset(replacement_text) orelse return false;
+        const parsed_previous = generated_edit.parseNumericOffset(previous_text) orelse return false;
+        const parsed_offset = generated_edit.parseNumericOffset(replacement_text) orelse return false;
         const scale = @as(f64, replacement.literal_scale);
         const tolerance = @as(f64, core.layout.graph.ConstraintTolerance);
         if (!std.math.isFinite(parsed_previous) or
@@ -144,17 +144,4 @@ pub fn syncConstraintUpdate(
         active_replacement.offset = replacement.new_offset;
         return;
     }
-}
-
-fn parseGeneratedNumericOffset(text: []const u8) ?f64 {
-    var remaining = std.mem.trim(u8, text, " \t\r\n");
-    if (remaining.len == 0) return 0;
-    var sign: f64 = 1;
-    if (remaining[0] == '+' or remaining[0] == '-') {
-        if (remaining[0] == '-') sign = -1;
-        remaining = std.mem.trim(u8, remaining[1..], " \t\r\n");
-    }
-    if (remaining.len == 0) return null;
-    const value = std.fmt.parseFloat(f64, remaining) catch return null;
-    return sign * value;
 }
