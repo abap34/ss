@@ -373,7 +373,7 @@ pub fn formatErrorReason(buf: []u8, err: anyerror) []const u8 {
         error.NameTooLong => "the path is longer than the operating system supports",
         error.LinkQuotaExceeded => "the file system cannot create another link at this path",
         error.CrossDevice => "the operation cannot move a file across file systems",
-        error.FileTooBig, error.FileTooLarge, error.StreamTooLong => "the file exceeds the supported size limit",
+        error.FileTooBig, error.StreamTooLong => "the file exceeds the supported size limit",
         error.ReadOnlyFileSystem => "the destination is on a read-only file system",
         error.NoSpaceLeft => "the destination file system has no free space",
         error.DiskQuota => "the destination file system quota is exhausted",
@@ -425,7 +425,6 @@ pub fn isFileSystemError(err: anyerror) bool {
         error.LinkQuotaExceeded,
         error.CrossDevice,
         error.FileTooBig,
-        error.FileTooLarge,
         error.StreamTooLong,
         error.ReadOnlyFileSystem,
         error.NoSpaceLeft,
@@ -922,7 +921,7 @@ fn nodeLabel(state: anytype, node_id: anytype) []const u8 {
 pub fn formatParseDiagnostic(buf: []u8, diagnostic: anytype) []const u8 {
     var message_buf: [512]u8 = undefined;
     const message = parseDiagnosticMessage(&message_buf, diagnostic);
-    return std.fmt.bufPrint(buf, "{s}: {s}", .{ parseDiagnosticCode(diagnostic.err), message }) catch parseDiagnosticCode(diagnostic.err);
+    return std.fmt.bufPrint(buf, "{s}: {s}", .{ @errorName(diagnostic.err), message }) catch @errorName(diagnostic.err);
 }
 
 pub fn parseDiagnosticMessage(buf: []u8, diagnostic: anytype) []const u8 {
@@ -957,26 +956,6 @@ pub fn formatParseFailureWithoutDiagnostic(buf: []u8, err: anyerror) []const u8 
         "ParseFailed: the parser stopped without a source diagnostic: {s}",
         .{formatErrorReason(&reason_buf, err)},
     ) catch "ParseFailed: parser failed without a source diagnostic";
-}
-
-pub fn parseDiagnosticCode(err: anyerror) []const u8 {
-    return switch (err) {
-        error.ExpectedString => "ExpectedString",
-        error.ExpectedIdentifier => "ExpectedIdentifier",
-        error.InvalidImportSpec => "InvalidImportSpec",
-        error.ExpectedKeyword => "ExpectedKeyword",
-        error.ExpectedChar => "ExpectedPunctuation",
-        error.ExpectedLineBreak => "ExpectedLineBreak",
-        error.ExpectedEnd => "ExpectedEnd",
-        error.ExpectedNumber => "ExpectedNumber",
-        error.ExpectedTypeAnnotation => "ExpectedTypeAnnotation",
-        error.AssignmentRequiresLet => "AssignmentRequiresLet",
-        error.ZeroArgCallRequiresParens => "ZeroArgCallRequiresParens",
-        error.ExpectedReturn => "ExpectedReturn",
-        error.InvalidTypeAnnotation => "InvalidTypeAnnotation",
-        error.InvalidValueTag => "InvalidValueTag",
-        else => @errorName(err),
-    };
 }
 
 pub fn formatContextDiagnostic(allocator: std.mem.Allocator, diagnostic: anytype) ![]const u8 {

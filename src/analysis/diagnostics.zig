@@ -26,7 +26,7 @@ pub fn addSyntaxHoles(bag: *DiagnosticBag, path: []const u8, text: []const u8, f
         const source_id = try bag.registerSource(location.path, location.source);
         var message_buf: [256]u8 = undefined;
         const message = utils.err.formatParseDiagnostic(&message_buf, diagnostic);
-        try bag.addAt(source_id, .@"error", utils.err.parseDiagnosticCode(diagnostic.err), message, .{
+        try bag.addAt(source_id, .@"error", @errorName(diagnostic.err), message, .{
             .start = location.span.start,
             .end = location.span.end,
         }, diagnostic.caused_by);

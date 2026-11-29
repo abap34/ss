@@ -675,13 +675,13 @@ test "syntax spec: bang suffix is limited to callable names" {
     _ = try expectCall(parsed.module.pages.items[0].statements.items[1].kind.expr_stmt, "text!", 1);
     _ = try expectCall(parsed.module.pages.items[0].statements.items[2].kind.expr_stmt, "code!", 1);
 
-    try expectParseError(error.ExpectedChar,
+    try expectParseError(error.ExpectedPunctuation,
         \\type Bad! {
         \\}
         \\
     );
 
-    try expectParseError(error.ExpectedChar,
+    try expectParseError(error.ExpectedPunctuation,
         \\page Bad
         \\  let value! = 1
         \\end
@@ -821,18 +821,18 @@ test "syntax spec: enum braces preserve multiline cases and source spans" {
 
 test "syntax spec: enum declarations require nonempty braces" {
     try expectParseErrorWithoutLeaks(error.ExpectedTypeAnnotation, "enum Mode {}\n");
-    try expectParseErrorWithoutLeaks(error.ExpectedChar, "enum Mode { alpha\n");
-    try expectParseErrorWithoutLeaks(error.ExpectedChar, "enum Mode = alpha\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedPunctuation, "enum Mode { alpha\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedPunctuation, "enum Mode = alpha\n");
     try expectParseErrorWithoutLeaks(error.ExpectedIdentifier, "enum Mode { alpha | beta }\n");
     try expectParseErrorWithoutLeaks(error.ReservedIdentifier, "const enum = 1\n");
 }
 
 test "syntax spec: failed constant and type declarations release parsed ownership" {
     try expectParseErrorWithoutLeaks(
-        error.ExpectedChar,
+        error.ExpectedPunctuation,
         "const value: (Page -> Placed<Text>)?\n",
     );
-    try expectParseErrorWithoutLeaks(error.ExpectedChar, "type Mode\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedPunctuation, "type Mode\n");
     try expectParseErrorWithoutLeaks(error.ExpectedIdentifier,
         \\type Mode { value: }
         \\
@@ -931,14 +931,14 @@ test "syntax spec: recovering blocks propagate every allocation failure" {
 }
 
 test "syntax spec: failed type declarations release parsed ownership" {
-    try expectParseErrorWithoutLeaks(error.ExpectedChar, "type Theme\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedPunctuation, "type Theme\n");
     try expectParseErrorWithoutLeaks(error.ExpectedTypeAnnotation,
         \\type Theme {
         \\  label
         \\}
         \\
     );
-    try expectParseErrorWithoutLeaks(error.ExpectedChar,
+    try expectParseErrorWithoutLeaks(error.ExpectedPunctuation,
         \\type Card {
         \\  label: String = "caption"
         \\
@@ -997,7 +997,7 @@ test "syntax spec: optional types compose with functions and selections" {
 
 test "syntax spec: failed function declarations release parsed ownership" {
     try expectParseErrorWithoutLeaks(
-        error.ExpectedChar,
+        error.ExpectedPunctuation,
         "fn bad(items: Selection<(Page -> Placed<Text>)?) -> Void\nend\n",
     );
     try expectParseErrorWithoutLeaks(error.RequiredParameterAfterDefault,
@@ -1055,7 +1055,7 @@ test "syntax spec: expression parsing survives every allocation failure" {
 }
 
 test "syntax spec: failed parenthesized expressions release parsed ownership" {
-    try expectParseErrorWithoutLeaks(error.ExpectedChar,
+    try expectParseErrorWithoutLeaks(error.ExpectedPunctuation,
         \\page Broken
         \\  let value = (text("x")
         \\end
@@ -1939,7 +1939,7 @@ test "syntax spec: block diagnostics point to the opener without cascading end e
         try allocation_testing.checkAllAllocationFailures(testing.allocator, parseRecoveringAndDeinitSource, .{text});
     }
     const punctuation = "page Blocks\nlet g = (text <<\nA\n>> || text(\"B\")\nend\n";
-    const diagnostic = try expectParseErrorDiagnostic(error.ExpectedChar, punctuation);
+    const diagnostic = try expectParseErrorDiagnostic(error.ExpectedPunctuation, punctuation);
     try testing.expectEqualStrings("')'", diagnostic.expected.?);
     try testing.expectEqualStrings("end", diagnostic.found.?);
     var recovered = try parseRecovering(punctuation);

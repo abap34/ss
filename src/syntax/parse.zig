@@ -509,7 +509,7 @@ const Parser = struct {
         defer parameters.deinit(self.allocator);
         source.skipTriviaFrom(self.source, &self.pos);
         if (self.peekChar('=')) return self.fail(error.ExpectedTypeAnnotation);
-        if (!self.peekChar('{')) return self.fail(error.ExpectedChar);
+        if (!self.peekChar('{')) return self.fail(error.ExpectedPunctuation);
         name_moved = true;
         var decl = try self.parseRecordDeclBody(start, name);
         decl.type_params = parameters;
@@ -528,7 +528,7 @@ const Parser = struct {
         }
         while (true) {
             source.skipTriviaFrom(self.source, &self.pos);
-            if (self.eof()) return self.fail(error.ExpectedChar);
+            if (self.eof()) return self.fail(error.ExpectedPunctuation);
             if (self.source[self.pos] == '}') break;
             const item = try self.parseIdentifierWithSpan();
             errdefer self.allocator.free(item.text);
@@ -1764,9 +1764,9 @@ const Parser = struct {
                     .unfinished = unfinished,
                 };
             } else blk: {
-                if (!self.recovering) return self.fail(error.ExpectedChar);
+                if (!self.recovering) return self.fail(error.ExpectedPunctuation);
                 const span = pointSpan(self.pos);
-                _ = try self.addHole(.record_field_path, .record_field_path, span, error.ExpectedChar, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end));
+                _ = try self.addHole(.record_field_path, .record_field_path, span, error.ExpectedPunctuation, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end));
                 break :blk .{
                     .expr = try self.makeHoleExpr(.expr, .expression, span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)),
                     .span = span,
@@ -1806,7 +1806,7 @@ const Parser = struct {
         }
         const body_end = self.pos;
         if (self.eof() or !self.peekChar('}')) {
-            if (!self.recovering) return self.fail(error.ExpectedChar);
+            if (!self.recovering) return self.fail(error.ExpectedPunctuation);
         } else {
             try self.expectChar('}');
         }
@@ -2084,7 +2084,7 @@ const Parser = struct {
         }
         try self.expectChar(')');
         source.skipTriviaFrom(self.source, &self.pos);
-        if (!source.startsWithAt(self.source, self.pos, "|->")) return self.fail(error.ExpectedChar);
+        if (!source.startsWithAt(self.source, self.pos, "|->")) return self.fail(error.ExpectedPunctuation);
         self.pos += 3;
         source.skipTriviaFrom(self.source, &self.pos);
         const body = try self.allocator.create(Expr);
@@ -2147,7 +2147,7 @@ const Parser = struct {
 
     fn expectCallClose(self: *Parser) !void {
         self.expectChar(')') catch |err| {
-            if (!self.recovering or err != error.ExpectedChar) return err;
+            if (!self.recovering or err != error.ExpectedPunctuation) return err;
             _ = try self.addHole(.call_arg, .call_arg, self.currentErrorSpan(), err, diagnostics.foundToken(self.source, self.pos));
         };
     }
@@ -2705,7 +2705,7 @@ const Parser = struct {
         try self.checkCanceled();
         source.skipTriviaFrom(self.source, &self.pos);
         if (self.eof() or self.source[self.pos] != ch) {
-            const err = self.fail(error.ExpectedChar);
+            const err = self.fail(error.ExpectedPunctuation);
             self.error_expected = std.fmt.comptimePrint("'{c}'", .{ch});
             return err;
         }

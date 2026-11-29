@@ -410,7 +410,7 @@ fn addParseHoleDiagnostics(state: *core.DocumentState, holes: syntax_hole.Result
         var message_buf: [256]u8 = undefined;
         const message_text = utils.err.parseDiagnosticMessage(&message_buf, diagnostic);
         try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{ .code = utils.err.parseDiagnosticCode(diagnostic.err), .message = try state.allocator.dupe(u8, message_text) },
+            .user_report = .{ .code = @errorName(diagnostic.err), .message = try state.allocator.dupe(u8, message_text) },
         });
     }
 }

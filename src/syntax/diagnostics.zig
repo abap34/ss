@@ -37,7 +37,7 @@ pub fn expected(err: anyerror) ?[]const u8 {
         error.ExpectedComma => "comma between imported names",
         error.ImportMustBeAtTop => "import before other top-level items",
         error.ExpectedKeyword => "keyword",
-        error.ExpectedChar => "punctuation",
+        error.ExpectedPunctuation => "punctuation",
         error.ExpectedLineBreak => "line break after block header",
         error.ExpectedEnd => "'end'",
         error.ExpectedNumber => "number",

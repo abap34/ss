@@ -465,7 +465,6 @@ fn formatGenericLowerDiagnostic(buf: []u8, err: anyerror) []const u8 {
 fn lowerErrorMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.ReturnOutsideFunction => "return is only valid inside a function",
-        error.InvalidLibraryModule => "imported modules must contain functions, constants, and imports only",
         error.InvalidArity => "wrong number of arguments",
         error.InvalidValueTag => "value has the wrong semantic kind",
         error.RecursiveFunction => "recursive functions are not allowed",
@@ -493,7 +492,6 @@ fn lowerErrorMessage(err: anyerror) ?[]const u8 {
         error.InvalidPathCommandField => "path command field has the wrong type",
         error.NonFinitePathCoordinate => "path coordinates must be finite",
         error.InvalidArcRadius => "arc radii must not be negative",
-        error.ExpectedAnchor => "expected an anchor argument",
         error.ExpectedObject => "expected an object argument",
         error.NoCurrentPage => "this operation is only valid inside a page block",
         error.UnknownAnchor => "unknown anchor",

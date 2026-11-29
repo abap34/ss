@@ -46,7 +46,7 @@ pub const IncludeLoader = struct {
         if (self.diagnostics) |bag| {
             var buffer: [512]u8 = undefined;
             const message = if (diagnostic) |diag| error_report.formatParseDiagnostic(&buffer, diag) else error_report.formatParseFailureWithoutDiagnostic(&buffer, err);
-            try bag.add(path, text, .@"error", error_report.parseDiagnosticCode(err), message, if (diagnostic) |diag| diag.span else null, null);
+            try bag.add(path, text, .@"error", @errorName(err), message, if (diagnostic) |diag| diag.span else null, null);
         }
     }
 };
@@ -304,7 +304,7 @@ pub fn formatImportReadFailureMessage(
             "ImportReadFailed: module file is not readable: {s}",
             .{resolved},
         ),
-        error.FileTooBig, error.FileTooLarge, error.StreamTooLong => std.fmt.allocPrint(
+        error.FileTooBig, error.StreamTooLong => std.fmt.allocPrint(
             allocator,
             "ImportReadFailed: module file exceeds the {d}-byte limit: {s}",
             .{ max_module_bytes, resolved },
@@ -485,7 +485,7 @@ const Builder = struct {
             error_report.formatParseDiagnostic(&message_buf, diag)
         else
             error_report.formatParseFailureWithoutDiagnostic(&message_buf, err);
-        try self.addDiagnostic(path, text, .@"error", error_report.parseDiagnosticCode(err), message, if (diagnostic) |diag| .{ .start = diag.span.start, .end = diag.span.end } else null);
+        try self.addDiagnostic(path, text, .@"error", @errorName(err), message, if (diagnostic) |diag| .{ .start = diag.span.start, .end = diag.span.end } else null);
         if (self.print_diagnostics) {
             error_report.printParseError(path, text, err, diagnostic);
         }
@@ -499,7 +499,7 @@ const Builder = struct {
             const source_id = try diagnostics.registerSource(location.path, location.source);
             var message_buf: [256]u8 = undefined;
             const message = error_report.formatParseDiagnostic(&message_buf, diagnostic);
-            try diagnostics.addAt(source_id, .@"error", error_report.parseDiagnosticCode(diagnostic.err), message, .{
+            try diagnostics.addAt(source_id, .@"error", @errorName(diagnostic.err), message, .{
                 .start = location.span.start,
                 .end = location.span.end,
             }, null);

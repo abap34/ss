@@ -51,7 +51,7 @@ style with { body.size = 20 body.color = c"#123456", }
 style with {,}
 ```
 
-<!-- syntax: reject module ExpectedChar -->
+<!-- syntax: reject module ExpectedPunctuation -->
 ```ss
 page Incomplete
 let value = style with {
