@@ -17,7 +17,7 @@ pub const ObjectIdentity = struct {
     local_id: usize = 0,
 
     pub fn eql(self: ObjectIdentity, other: ObjectIdentity) bool {
-        return self.origin == other.origin and self.local_id == other.local_id and resourceScopeEql(self.scope, other.scope) and std.mem.eql(u8, self.name, other.name);
+        return self.origin == other.origin and self.local_id == other.local_id and self.scope.eql(other.scope) and std.mem.eql(u8, self.name, other.name);
     }
 };
 
@@ -154,6 +154,14 @@ pub const ResourceScope = union(enum) {
     document: core.SourceModuleId,
     page: core.NodeId,
 
+    pub fn eql(self: ResourceScope, other: ResourceScope) bool {
+        return switch (self) {
+            .any => other == .any,
+            .document => |id| other == .document and id == other.document,
+            .page => |id| other == .page and id == other.page,
+        };
+    }
+
     pub fn intersects(self: ResourceScope, other: ResourceScope) bool {
         return switch (self) {
             .any => true,
@@ -278,9 +286,9 @@ pub const Resource = union(ResourceKind) {
     pub fn eql(self: Resource, other: Resource) bool {
         return switch (self) {
             .placement_binding => |binding| other == .placement_binding and binding.id == other.placement_binding.id,
-            .variable => |variable| other == .variable and resourceScopeEql(variable.scope, other.variable.scope) and std.mem.eql(u8, variable.name, other.variable.name),
-            .pages => |scope| other == .pages and resourceScopeEql(scope, other.pages),
-            .objects => |left| other == .objects and left.placement.eql(other.objects.placement) and optionalTypeEql(left.input_type, other.objects.input_type) and left.owner.eql(other.objects.owner) and resourceScopeEql(left.page_scope, other.objects.page_scope),
+            .variable => |variable| other == .variable and variable.scope.eql(other.variable.scope) and std.mem.eql(u8, variable.name, other.variable.name),
+            .pages => |scope| other == .pages and scope.eql(other.pages),
+            .objects => |left| other == .objects and left.placement.eql(other.objects.placement) and optionalTypeEql(left.input_type, other.objects.input_type) and left.owner.eql(other.objects.owner) and left.page_scope.eql(other.objects.page_scope),
             .property => |property| other == .property and property.unless_defined_on == other.property.unless_defined_on and property.owner.eql(other.property.owner) and optionalNameEql(property.key.displayName(), other.property.key.displayName()),
         };
     }
@@ -331,20 +339,6 @@ pub const Resource = union(ResourceKind) {
 fn optionalNameEql(left: ?[]const u8, right: ?[]const u8) bool {
     if (left) |value| return if (right) |other| std.mem.eql(u8, value, other) else false;
     return right == null;
-}
-
-fn resourceScopeEql(left: ResourceScope, right: ResourceScope) bool {
-    return switch (left) {
-        .any => right == .any,
-        .document => |left_id| switch (right) {
-            .document => |right_id| left_id == right_id,
-            else => false,
-        },
-        .page => |left_id| switch (right) {
-            .page => |right_id| left_id == right_id,
-            else => false,
-        },
-    };
 }
 
 fn optionalTypeEql(left: ?Type, right: ?Type) bool {

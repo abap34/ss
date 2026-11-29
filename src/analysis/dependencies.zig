@@ -247,7 +247,7 @@ pub const AccessSummary = struct {
             if (existing.call_id != definition.call_id) continue;
             std.debug.assert(existing.steps.items.len == definition.steps.items.len);
             for (existing.steps.items, definition.steps.items) |*step, other| try step.mergeArm(other, false);
-            if (!resourceScopeEql(existing.page_scope, definition.page_scope)) existing.page_scope = .any;
+            if (!existing.page_scope.eql(definition.page_scope)) existing.page_scope = .any;
             return;
         }
         var copied = std.ArrayList(AccessSummary).empty;
@@ -406,7 +406,7 @@ fn appendScope(
     displays: []const ScopeDisplay,
 ) !void {
     for (displays) |display| {
-        if (resourceScopeEql(scope, display.scope)) {
+        if (scope.eql(display.scope)) {
             try appendScopeDisplayName(allocator, out, display.name);
             return;
         }
@@ -438,20 +438,6 @@ fn appendScopeDisplayName(allocator: std.mem.Allocator, out: *std.ArrayList(u8),
         },
         .caller => try out.appendSlice(allocator, "caller"),
     }
-}
-
-fn resourceScopeEql(left: ResourceScope, right: ResourceScope) bool {
-    return switch (left) {
-        .any => right == .any,
-        .document => |left_id| switch (right) {
-            .document => |right_id| left_id == right_id,
-            else => false,
-        },
-        .page => |left_id| switch (right) {
-            .page => |right_id| left_id == right_id,
-            else => false,
-        },
-    };
 }
 
 fn appendOptionalNameOrAny(allocator: std.mem.Allocator, out: *std.ArrayList(u8), value: ?[]const u8) !void {
@@ -714,7 +700,7 @@ const AbstractValue = struct {
         if (left.truth != right.truth or left.present != right.present) return false;
         if (!left.path.eql(right.path) or !left.targets.eql(right.targets)) return false;
         if (left.candidates.len != right.candidates.len or left.fields.len != right.fields.len or
-            !resourceScopeEql(left.page_scope, right.page_scope) or !left.placement.eql(right.placement)) return false;
+            !left.page_scope.eql(right.page_scope) or !left.placement.eql(right.placement)) return false;
         if (!sameTarget(left.property_target, right.property_target)) return false;
         for (left.candidates) |candidate| {
             var found = false;
@@ -1554,7 +1540,7 @@ pub const Analyzer = struct {
         result = self.withAlternatives(result, left.truth.join(right.truth), left.present.join(right.present));
         result = self.withPath(result, left.path.join(right.path));
         result = self.withBindingTargets(result, try left.targets.merge(right.targets, allocator));
-        result.page_scope = if (resourceScopeEql(left.page_scope, right.page_scope)) left.page_scope else .any;
+        result.page_scope = if (left.page_scope.eql(right.page_scope)) left.page_scope else .any;
         result.placement = left.placement.join(right.placement);
         if (left.children) |left_children| if (right.children) |right_children| {
             var children = std.ArrayList(AbstractValue).empty;

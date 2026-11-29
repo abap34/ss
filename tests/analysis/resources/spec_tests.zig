@@ -9,6 +9,20 @@ const Owner = dependencies.PropertyOwner;
 const Key = dependencies.PropertyKey;
 const testing = std.testing;
 
+test "resource equality preserves wildcard and module page scope identities" {
+    const scopes = [_]Scope{ .any, .{ .document = 1 }, .{ .document = 2 }, .{ .page = 1 }, .{ .page = 2 } };
+    const unknown: Scope = .any;
+    for (scopes, 0..) |left, left_index| {
+        for (scopes, 0..) |right, right_index| {
+            const same = left_index == right_index;
+            try testing.expectEqual(same, left.eql(right));
+            try testing.expectEqual(same, Resource.makeVariable(left, "value").eql(Resource.makeVariable(right, "value")));
+            try testing.expectEqual(same, (Resource{ .pages = left }).eql(.{ .pages = right }));
+        }
+        try testing.expect(unknown.intersects(left));
+    }
+}
+
 test "closed reference reads distinguish unreachable paths from unknown targets" {
     const inputs = compiler.core.placement_inputs;
     const candidates = inputs.BindingTargets{ .ids = &.{ 1, 3 } };
