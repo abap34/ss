@@ -106,7 +106,7 @@ pub fn stateModuleForPathMutable(state: *core.DocumentState, path: []const u8) ?
 fn constraintEql(left: core.Constraint, right: core.Constraint) bool {
     return left.target_node == right.target_node and
         left.target_anchor == right.target_anchor and
-        constraintSourceEql(left.source, right.source) and
+        left.source.eql(right.source) and
         left.offset == right.offset and
         left.source_extent_factor == right.source_extent_factor and
         core.SourceOrigin.optionalEql(left.origin, right.origin) and
@@ -144,19 +144,6 @@ pub fn syncConstraintUpdate(
         active_replacement.offset = replacement.new_offset;
         return;
     }
-}
-
-fn constraintSourceEql(left: core.ConstraintSource, right: core.ConstraintSource) bool {
-    return switch (left) {
-        .page => |left_anchor| switch (right) {
-            .page => |right_anchor| left_anchor == right_anchor,
-            else => false,
-        },
-        .node => |left_node| switch (right) {
-            .node => |right_node| left_node.node_id == right_node.node_id and left_node.anchor == right_node.anchor,
-            else => false,
-        },
-    };
 }
 
 fn parseGeneratedNumericOffset(text: []const u8) ?f64 {

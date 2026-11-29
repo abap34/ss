@@ -14,6 +14,22 @@ const Frame = model.Frame;
 
 pub const ConstraintTolerance: f32 = 0.01;
 
+pub const ConstraintEndpoint = struct {
+    node_id: NodeId,
+    anchor: Anchor,
+
+    pub fn fromSource(source: ConstraintSource) ?ConstraintEndpoint {
+        return switch (source) {
+            .page => null,
+            .node => |endpoint| .{ .node_id = endpoint.node_id, .anchor = endpoint.anchor },
+        };
+    }
+
+    pub fn eql(self: ConstraintEndpoint, other: ConstraintEndpoint) bool {
+        return self.node_id == other.node_id and self.anchor == other.anchor;
+    }
+};
+
 /// Only surviving, non-composition size constraints determine an explicit size.
 pub fn explicitAxisSize(workspace: *const AxisWorkspace, node_id: NodeId) ?f32 {
     const current = workspace.stateOfConst(node_id) orelse return null;
@@ -514,7 +530,7 @@ pub const PageLayoutGraph = struct {
             for (self.targetConstraintIndexes(source.node_id)) |source_index| {
                 const source_cut = self.constraints[source_index];
                 if (!source_cut.group_split or source_cut.target_anchor != source.anchor) continue;
-                if (!constraintSourcesEquivalent(target_cut.source, source_cut.source)) continue;
+                if (!target_cut.source.eql(source_cut.source)) continue;
                 if (target_cut.source_extent_factor != source_cut.source_extent_factor) continue;
                 if (approxEq(target_cut.offset, source_cut.offset + constraint.offset)) return true;
             }
@@ -1357,25 +1373,12 @@ fn constraintsEquivalent(a: Constraint, b: Constraint) bool {
     if (a.target_anchor != b.target_anchor) return false;
     if (!approxEq(a.offset, b.offset)) return false;
     if (a.source_extent_factor != b.source_extent_factor) return false;
-    return constraintSourcesEquivalent(a.source, b.source);
+    return a.source.eql(b.source);
 }
 
 fn constraintsEquivalentOptional(a: ?Constraint, b: ?Constraint) bool {
     if (a == null or b == null) return a == null and b == null;
     return constraintsEquivalent(a.?, b.?);
-}
-
-fn constraintSourcesEquivalent(a: ConstraintSource, b: ConstraintSource) bool {
-    return switch (a) {
-        .page => |a_anchor| switch (b) {
-            .page => |b_anchor| a_anchor == b_anchor,
-            .node => false,
-        },
-        .node => |a_node| switch (b) {
-            .page => false,
-            .node => |b_node| a_node.node_id == b_node.node_id and a_node.anchor == b_node.anchor,
-        },
-    };
 }
 
 pub fn setAxisSize(state: *AxisState, value: f32, source: ?Constraint) !bool {

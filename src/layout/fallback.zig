@@ -1461,10 +1461,7 @@ fn hardFallbackSeedAllowed(
     return !componentHasInconsistentHardPositionCycle(workspace, components, component_root, axis);
 }
 
-const ConstraintEndpoint = struct {
-    node_id: NodeId,
-    anchor: model.Anchor,
-};
+const ConstraintEndpoint = graph.ConstraintEndpoint;
 
 fn componentHasInconsistentHardPositionCycle(
     workspace: *const graph.AxisWorkspace,
@@ -1493,24 +1490,13 @@ fn hardConstraintCycleOffset(workspace: *const graph.AxisWorkspace, start_constr
         if (graph.anchorAxis(current.target_anchor) != axis) return null;
         accumulated_offset += current.offset;
 
-        const source_endpoint = constraintSourceEndpoint(current.source) orelse return null;
+        const source_endpoint = ConstraintEndpoint.fromSource(current.source) orelse return null;
         if (graph.anchorAxis(source_endpoint.anchor) != axis) return null;
-        if (constraintEndpointSame(source_endpoint, start_endpoint)) return accumulated_offset;
+        if (source_endpoint.eql(start_endpoint)) return accumulated_offset;
 
         current = workspace.graph.constraintTargetingAnchor(source_endpoint.node_id, source_endpoint.anchor) orelse return null;
     }
     return null;
-}
-
-fn constraintSourceEndpoint(source: ConstraintSource) ?ConstraintEndpoint {
-    return switch (source) {
-        .page => null,
-        .node => |node_source| .{ .node_id = node_source.node_id, .anchor = node_source.anchor },
-    };
-}
-
-fn constraintEndpointSame(a: ConstraintEndpoint, b: ConstraintEndpoint) bool {
-    return a.node_id == b.node_id and a.anchor == b.anchor;
 }
 
 fn directParentGroupIndex(workspace: *const graph.AxisWorkspace, components: *const graph.ComponentSet, component_root: usize, child_id: NodeId) ?usize {

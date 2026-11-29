@@ -828,16 +828,7 @@ fn constraintsSame(a: Constraint, b: Constraint) bool {
     if (a.target_anchor != b.target_anchor) return false;
     if (a.offset != b.offset) return false;
     if (a.source_extent_factor != b.source_extent_factor) return false;
-    return switch (a.source) {
-        .page => |a_anchor| switch (b.source) {
-            .page => |b_anchor| a_anchor == b_anchor,
-            .node => false,
-        },
-        .node => |a_node| switch (b.source) {
-            .page => false,
-            .node => |b_node| a_node.node_id == b_node.node_id and a_node.anchor == b_node.anchor,
-        },
-    };
+    return a.source.eql(b.source);
 }
 
 fn applyAxisConstraint(
@@ -1784,10 +1775,7 @@ fn validatePageConstraints(state: *Workspace, page_id: NodeId, page_graph: *cons
     }
 }
 
-const ConstraintEndpoint = struct {
-    node_id: NodeId,
-    anchor: model.Anchor,
-};
+const ConstraintEndpoint = graph.ConstraintEndpoint;
 
 fn constraintCyclePropagation(state: *Workspace, page_graph: *const graph.PageLayoutGraph, start_constraint: Constraint) !?model.ConstraintPropagation {
     const axis = graph.anchorAxis(start_constraint.target_anchor);
@@ -1803,9 +1791,9 @@ fn constraintCyclePropagation(state: *Workspace, page_graph: *const graph.PageLa
         accumulated_offset += current.offset;
         try appendCycleConstraintLine(state, &trace, current, accumulated_offset);
 
-        const source_endpoint = constraintSourceEndpoint(current.source) orelse return null;
+        const source_endpoint = ConstraintEndpoint.fromSource(current.source) orelse return null;
         if (graph.anchorAxis(source_endpoint.anchor) != axis) return null;
-        if (constraintEndpointSame(source_endpoint, start_endpoint)) {
+        if (source_endpoint.eql(start_endpoint)) {
             const target_label = try nodeAnchorLabel(state.allocator, state, start_endpoint.node_id, start_endpoint.anchor);
             defer state.allocator.free(target_label);
             return try onePathPropagation(
@@ -1931,17 +1919,6 @@ fn appendCycleConstraintLine(state: *Workspace, trace: *graph.PropagationTrace, 
         return err;
     };
     try trace.appendOwnedLineWithSource(state.allocator, line, source_text);
-}
-
-fn constraintSourceEndpoint(source: model.ConstraintSource) ?ConstraintEndpoint {
-    return switch (source) {
-        .page => null,
-        .node => |node_source| .{ .node_id = node_source.node_id, .anchor = node_source.anchor },
-    };
-}
-
-fn constraintEndpointSame(a: ConstraintEndpoint, b: ConstraintEndpoint) bool {
-    return a.node_id == b.node_id and a.anchor == b.anchor;
 }
 
 fn constraintAlreadyFailed(state: *Workspace, constraint: Constraint) bool {

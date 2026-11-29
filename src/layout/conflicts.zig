@@ -577,16 +577,7 @@ fn constraintsSame(a: Constraint, b: Constraint) bool {
     if (!graph.approxEq(a.offset, b.offset)) return false;
     if (a.source_extent_factor != b.source_extent_factor) return false;
     if (!model.SourceOrigin.optionalEql(a.origin, b.origin)) return false;
-    return switch (a.source) {
-        .page => |a_anchor| switch (b.source) {
-            .page => |b_anchor| a_anchor == b_anchor,
-            .node => false,
-        },
-        .node => |a_node| switch (b.source) {
-            .page => false,
-            .node => |b_node| a_node.node_id == b_node.node_id and a_node.anchor == b_node.anchor,
-        },
-    };
+    return a.source.eql(b.source);
 }
 
 fn failureCode(kind: model.ConstraintFailureKind) []const u8 {

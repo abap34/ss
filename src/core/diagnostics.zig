@@ -5,7 +5,6 @@ const Allocator = model.Allocator;
 const NodeId = model.NodeId;
 const Axis = model.Axis;
 const Constraint = model.Constraint;
-const ConstraintSource = model.ConstraintSource;
 const Diagnostic = model.Diagnostic;
 const ConstraintFailure = model.ConstraintFailure;
 const ConstraintFailureKind = model.ConstraintFailureKind;
@@ -196,19 +195,6 @@ fn constraintEq(a: Constraint, b: Constraint) bool {
     if (a.source_extent_factor != b.source_extent_factor) return false;
     if (a.default_alignment != b.default_alignment) return false;
     if (a.group_split != b.group_split) return false;
-    if (!constraintSourceEq(a.source, b.source)) return false;
+    if (!a.source.eql(b.source)) return false;
     return model.SourceOrigin.optionalEql(a.origin, b.origin);
-}
-
-fn constraintSourceEq(a: ConstraintSource, b: ConstraintSource) bool {
-    return switch (a) {
-        .page => |a_anchor| switch (b) {
-            .page => |b_anchor| a_anchor == b_anchor,
-            .node => false,
-        },
-        .node => |a_node| switch (b) {
-            .page => false,
-            .node => |b_node| a_node.node_id == b_node.node_id and a_node.anchor == b_node.anchor,
-        },
-    };
 }

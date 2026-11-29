@@ -134,6 +134,13 @@ pub const ConstraintSource = union(enum) {
         node_id: NodeId,
         anchor: Anchor,
     },
+
+    pub fn eql(self: ConstraintSource, other: ConstraintSource) bool {
+        return switch (self) {
+            .page => |anchor| other == .page and anchor == other.page,
+            .node => |endpoint| other == .node and endpoint.node_id == other.node.node_id and endpoint.anchor == other.node.anchor,
+        };
+    }
 };
 
 pub const ConstraintRole = enum {

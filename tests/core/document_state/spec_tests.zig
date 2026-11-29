@@ -7,6 +7,21 @@ const utils = @import("utils");
 
 const testing = std.testing;
 
+test "constraint sources distinguish page anchors node identifiers and node anchors" {
+    const sources = [_]core.ConstraintSource{
+        .{ .page = .left },
+        .{ .page = .right },
+        .{ .node = .{ .node_id = 0, .anchor = .left } },
+        .{ .node = .{ .node_id = 0, .anchor = .right } },
+        .{ .node = .{ .node_id = 1, .anchor = .left } },
+    };
+    for (sources, 0..) |left, left_index| {
+        for (sources, 0..) |right, right_index| {
+            try testing.expectEqual(left_index == right_index, left.eql(right));
+        }
+    }
+}
+
 fn initEmptyDocumentState() !core.DocumentState {
     return initEmptyDocumentStateWithAllocator(testing.allocator);
 }
