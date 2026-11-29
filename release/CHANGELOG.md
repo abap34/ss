@@ -34,6 +34,8 @@ All notable changes to `ss` are recorded here.
 - Use exit status 2 for invalid arguments and 1 for processing failures.
   Write command results to stdout and diagnostics to stderr, with automatic
   color and progress updates enabled only on terminals.
+- Removed the `note` diagnostic level from `--diagnostic-level` and
+  `cli.diagnostic_level`; diagnostics are warnings or errors.
 - Renamed the VS Code `ss: Restart WYSIWYG` command to
   `ss: Restart Language Server`, matching what it restarts.
 - VS Code pairs only parentheses and braces, and no longer inserts `>>` on the

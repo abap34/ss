@@ -55,6 +55,9 @@ test "CLI rejects missing duplicate and invalid values before execution" {
     }
     try reject(&.{ "--version", "extra" }, .unexpected_operand, "extra");
     try reject(&.{ "help", "render", "extra" }, .unexpected_operand, "extra");
+    // Diagnostics are only warnings or errors, so there is no lower level.
+    try reject(&.{ "debug", "dump", "--diagnostic-level", "note" }, .invalid_value, "--diagnostic-level");
+    try testing.expectEqualStrings("warning", (try parse(&.{ "debug", "dump", "--diagnostic-level", "warning" })).value(.diagnostic_level).?);
 }
 
 test "CLI help follows command paths and does not require execution inputs" {

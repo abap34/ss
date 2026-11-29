@@ -87,7 +87,7 @@ pub const options = [_]OptionSpec{
     .{ .id = .format, .name = "--format", .kind = .choice, .metavar = "FORMAT", .choices = &.{ "pdf", "html" }, .description = "Output format (default: pdf)" },
     .{ .id = .jobs, .name = "--jobs", .kind = .integer, .minimum = 1, .metavar = "N", .description = "Parallel page-processing jobs (overrides project configuration)" },
     .{ .id = .diagnostics_json, .name = "--diagnostics-json", .kind = .file, .metavar = "FILE", .description = "Write rendering diagnostics as JSON" },
-    .{ .id = .diagnostic_level, .name = "--diagnostic-level", .kind = .choice, .metavar = "LEVEL", .choices = &.{ "note", "warning", "error", "off" }, .description = "Minimum diagnostic level (default: project setting or warning)" },
+    .{ .id = .diagnostic_level, .name = "--diagnostic-level", .kind = .choice, .metavar = "LEVEL", .choices = &.{ "warning", "error", "off" }, .description = "Minimum diagnostic level (default: project setting or warning)" },
     .{ .id = .quiet, .name = "--quiet", .description = "Hide progress and warning diagnostics; errors remain visible" },
     .{ .id = .measure_profile, .name = "--measure-profile", .description = "Print detailed timing counters on stderr" },
     .{ .id = .watch, .name = "--watch", .description = "Re-render when inputs change" },

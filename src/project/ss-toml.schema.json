@@ -33,7 +33,6 @@
         "diagnostic_level": {
           "type": "string",
           "enum": [
-            "note",
             "warning",
             "error",
             "off"

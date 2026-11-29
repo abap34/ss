@@ -15,7 +15,7 @@ const wysiwyg = editor.wysiwyg.properties;
 assert.strictEqual(schema.$schema, "http://json-schema.org/draft-04/schema#");
 assert.deepStrictEqual(properties.project.required, ["entry"]);
 assert.strictEqual(properties.project.properties.entry.type, "string");
-assert.deepStrictEqual(cli.diagnostic_level.enum, ["note", "warning", "error", "off"]);
+assert.deepStrictEqual(cli.diagnostic_level.enum, ["warning", "error", "off"]);
 assert.strictEqual(cli.jobs.type, "integer");
 assert.strictEqual(cli.jobs.minimum, 1);
 assert.strictEqual(cache.automatic_pruning.type, "boolean");

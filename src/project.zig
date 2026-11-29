@@ -237,7 +237,7 @@ pub fn configErrorMessage(err: anyerror) ?[]const u8 {
         error.MissingHighlightQuery => "MissingHighlightQuery: add or set the query key in the highlight language section using a quoted path or builtin:name value",
         error.UnknownHighlightParser => "UnknownHighlightParser: use a supported built-in tree-sitter parser name",
         error.DuplicateHighlightLanguage => "DuplicateHighlightLanguage: each highlight language name may be declared only once",
-        error.InvalidDiagnosticLevel => "InvalidDiagnosticLevel: use note, warning, error, or off for cli.diagnostic_level",
+        error.InvalidDiagnosticLevel => "InvalidDiagnosticLevel: use warning, error, or off for cli.diagnostic_level",
         error.InvalidCliJobs => "InvalidCliJobs: cli.jobs must be a positive integer",
         error.InvalidCacheAutomaticPruning => "InvalidCacheAutomaticPruning: cache.automatic_pruning must be true or false",
         error.InvalidCacheMaxSize => "InvalidCacheMaxSize: cache.max_size_mib must be a positive integer whose byte value fits in 64 bits",

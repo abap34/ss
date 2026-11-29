@@ -214,6 +214,14 @@ test "project spec: cli diagnostic level rejects unknown values" {
     ;
     try testing.expectError(error.InvalidDiagnosticLevel, project.parseSource(testing.allocator, "/tmp/ss-project-spec/deck/ss.toml", source));
     try expectConfigSpanText(source, error.InvalidDiagnosticLevel, "diagnostic_level = \"verbose\"");
+    try testing.expectError(error.InvalidDiagnosticLevel, project.parseSource(testing.allocator, "/tmp/ss-project-spec/deck/ss.toml",
+        \\[project]
+        \\entry = "slides/main.ss"
+        \\
+        \\[cli]
+        \\diagnostic_level = "note"
+        \\
+    ));
 }
 
 test "project spec: cli jobs rejects non-positive values" {

@@ -1,6 +1,5 @@
 const std = @import("std");
 const ast = @import("ast");
-const core = @import("core");
 const parser = @import("../syntax.zig");
 const module_loader = @import("../modules/loader.zig");
 const utils = @import("utils");
@@ -31,7 +30,7 @@ pub fn printLoadDiagnostics(diagnostics: *const module_loader.LoadDiagnostics) v
         error_report.print(.{
             .path = item.path,
             .source = item.source,
-            .severity = loadDiagnosticSeverity(item.severity),
+            .severity = item.severity,
             .message = item.message,
             .span = item.span,
         });
@@ -58,11 +57,4 @@ pub fn printImportFailureDiagnostic(
         .message = "ImportFailed: imported module failed to load",
         .span = location.span,
     });
-}
-
-fn loadDiagnosticSeverity(severity: core.DiagnosticSeverity) error_report.Severity {
-    return switch (severity) {
-        .warning => .warning,
-        .@"error" => .@"error",
-    };
 }

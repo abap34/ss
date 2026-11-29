@@ -4,14 +4,9 @@ const syntax_keywords = @import("syntax_keywords");
 const json = @import("json.zig");
 const source = @import("source.zig");
 
-pub const Severity = enum {
-    note,
-    warning,
-    @"error",
-};
+pub const Severity = model.DiagnosticSeverity;
 
 pub const DiagnosticLevel = enum {
-    note,
     warning,
     @"error",
     off,
@@ -40,7 +35,6 @@ pub fn diagnosticLevel() DiagnosticLevel {
 
 pub fn shouldPrint(severity: Severity) bool {
     const threshold = switch (diagnostic_level) {
-        .note => severityRank(.note),
         .warning => severityRank(.warning),
         .@"error" => severityRank(.@"error"),
         .off => return false,
@@ -1335,7 +1329,6 @@ fn printSeverityPrefix(severity: Severity) void {
     switch (severity) {
         .@"error" => if (useColor()) std.debug.print("\x1b[1;31mERROR:\x1b[0m ", .{}) else std.debug.print("ERROR: ", .{}),
         .warning => if (useColor()) std.debug.print("\x1b[1;38;5;208mWARNING:\x1b[0m ", .{}) else std.debug.print("WARNING: ", .{}),
-        .note => {},
     }
 }
 
@@ -1428,7 +1421,6 @@ fn printColor(severity: Severity) void {
     switch (severity) {
         .@"error" => std.debug.print("\x1b[31m", .{}),
         .warning => std.debug.print("\x1b[33m", .{}),
-        .note => std.debug.print("\x1b[36m", .{}),
     }
 }
 
@@ -1439,9 +1431,8 @@ fn printReset() void {
 
 fn severityRank(severity: Severity) u8 {
     return switch (severity) {
-        .note => 0,
-        .warning => 1,
-        .@"error" => 2,
+        .warning => 0,
+        .@"error" => 1,
     };
 }
 
