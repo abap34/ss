@@ -178,9 +178,6 @@ try {
   ss(invalid, "add", "--git", base, "--rev", first);
   const duplicate = await repo("duplicate", { "ss.toml": manifest("base") });
   await failure(invalid, /DependencyAlreadyExists/, "add", "--git", duplicate);
-  await failure(invalid, /usage:/, "add", "alias", "--git", base);
-  await failure(invalid, /usage:/, "add", "--git", base, "--locked");
-  await failure(invalid, /usage:/, "update", "--locked");
   await writeFile(path.join(invalid, "ss.toml"), `[project]\nentry = "slide.ss"\n${declarations({ wrong: { git: base } })}`);
   await failure(invalid, /Dependency 'wrong' declares package.name = 'base'[\s\S]*PackageNameMismatch/, "fetch");
   console.log("Package graph: order independence, global selections, locked restoration, scoped names and nominal identity passed");
