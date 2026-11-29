@@ -24,7 +24,6 @@ await testCompoundOperatorSyntax();
 await testPairedFunctionKeywordSyntax();
 await testValueUpdateKeywordSyntax();
 await testTypeDeclarationSyntax();
-await testZedDeclarationIndentation();
 await testBuiltinTypeSyntax();
 await testBlockStringSyntax();
 
@@ -62,17 +61,6 @@ async function testBuiltinTypeSyntax() {
   assert(JSON.stringify("if true\nelse\nend".match(keyword)) === '["if","else","end"]', "conditional statements must retain their keywords");
   const builtinType = new RegExp(grammar.repository.keywords.patterns[1].match, "g");
   assert(JSON.stringify("Ref<Placed<Text>>".match(builtinType)) === '["Ref","Placed"]', "placement types must highlight");
-}
-
-async function testZedDeclarationIndentation() {
-  const config = await readFile(path.join(root, "editor/zed/languages/ss/config.toml"), "utf8");
-  const pattern = config.match(/^increase_indent_pattern = (".*")$/m)?.[1];
-  const begin = new RegExp(JSON.parse(pattern));
-  for (const source of ["type Card {", "type Box<T> { ;; fields", "enum Align {"]) {
-    assert(begin.test(source), `declaration must increase indentation: ${source}`);
-  }
-  assert(!begin.test("type Card { title: String }"), "completed declaration increased indentation");
-  assert(config.includes('valid_after = ["type", "enum"]'), "type and enum closing braces must decrease indentation");
 }
 
 async function testPairedFunctionKeywordSyntax() {
@@ -130,12 +118,11 @@ async function testCompositionOperatorSyntax() {
     assert(includes.indexOf(literal) < includes.indexOf("#operators"), `${literal} must protect composition characters`);
   }
 
-  for (const queryPath of ["editor/tree-sitter-ss/queries/highlights.scm", "editor/zed/languages/ss/highlights.scm"]) {
-    const query = await readFile(path.join(root, queryPath), "utf8");
-    assert(query.includes('"||"') && query.includes('"//"'), `composition highlighting is missing: ${queryPath}`);
-    assert(query.includes('"|=|"') && query.includes('"/=/"'), `equal composition highlighting is missing: ${queryPath}`);
-    assert(query.includes('"|"') && query.includes('"&"'), `selection highlighting is missing: ${queryPath}`);
-  }
+  const queryPath = "editor/tree-sitter-ss/queries/highlights.scm";
+  const query = await readFile(path.join(root, queryPath), "utf8");
+  assert(query.includes('"||"') && query.includes('"//"'), `composition highlighting is missing: ${queryPath}`);
+  assert(query.includes('"|=|"') && query.includes('"/=/"'), `equal composition highlighting is missing: ${queryPath}`);
+  assert(query.includes('"|"') && query.includes('"&"'), `selection highlighting is missing: ${queryPath}`);
 }
 
 async function testCompoundOperatorSyntax() {

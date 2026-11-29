@@ -13,18 +13,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  editor-references:
-    name: Editor grammar references
+  editor-queries:
+    name: Tree-sitter grammar and editor queries
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -32,11 +27,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: editor/tree-sitter-ss/package-lock.json
-
-      - name: Test Zed extension generation and grammar references
-        run: |
-          python3 tests/editor/zed/reference/spec.py
-          python3 tests/editor/zed/generation/spec.py
 
       - name: Test tree-sitter grammar and editor queries
         working-directory: editor/tree-sitter-ss

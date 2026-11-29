@@ -101,13 +101,10 @@ release. When that range includes implementation, test, dependency, build, or
 workflow changes, the full check is required.
 
 Also read `.github/workflows/ci.yml` and the publication workflows. Run relevant
-checks outside `pre-release-check.sh`, including published Zed grammar-reference
-verification, bundled tree-sitter and Font Awesome metadata checks, and bundled
-MD4C tests:
+checks outside `pre-release-check.sh`, including bundled tree-sitter and Font
+Awesome metadata checks and bundled MD4C tests:
 
 ```sh
-timeout --kill-after=10s 2m python3 tests/editor/zed/reference/spec.py
-timeout --kill-after=10s 3m python3 editor/zed/tools/check-grammar.py
 timeout --kill-after=10s 2m node third_party/tree-sitter-languages/tools/update.mjs --check
 timeout --kill-after=10s 2m python3 third_party/fontawesome-free/tools/update-categories.py --check
 timeout --kill-after=10s 8m python3 third_party/tools/md4c/test.py

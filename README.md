@@ -54,12 +54,10 @@ Also, just to add, "slide theme" is just a library of functions.
 
 ### 2. Document-Wide Computation Can Be Expressed Inside the Language
 
-In many slide description languages, defining something like a page number view
-inside the language itself is hard. The computation has to inspect the
-whole document after pages and objects have been created.
+In many slide description languages, defining something like a page numbner or table of contents inside the language itself is not easy.
+The computation has to inspect the whole document after pages and objects have been created.
 
-A page number helper can be written in ss and uses that
-document-wide view of the deck like this:
+In ss, a page number helper can be written like this:
 
 ```ss
 fn add_pageno!() -> Void
@@ -82,9 +80,9 @@ text! "This is page 2."
 end
 ```
 
-ss-compiler analyzes dependencies across the whole program.
-This enables ss to infer that `add_pageno!()` depends on the page list,
-so the function is evaluated only after the pages become available.
+ss-compiler analyzes dependencies for each statements and reorder it.
+
+
 
 Place `;; ^dep?` after a statement to inspect its dependencies:
 
@@ -310,10 +308,11 @@ above must succeed before building ss.
 | ----------------------------------------- | ---------------------------------------------------------------- |
 | `ss help` | Show help. |
 | `ss render [input.ss] [output.pdf]` | Render a PDF. |
+| `ss dump [input.ss] [output.json]` | Write the evaluated document as JSON. |
 | `ss init [dir]` | Create an `ss.toml` and starter slide deck. |
 | `ss doctor` | Check project discovery, render tools, and tree-sitter health. |
-| `ss debug schedule [input.ss]` | Write the inferred dependency graph and execution order as JSON. |
-| `ss debug layout-trace [input.ss]` | Write the layout solver trace as JSON. |
+| `ss debug schedule [input.ss] --output FILE` | Write the inferred dependency graph and execution order as JSON. |
+| `ss debug layout trace [input.ss] --output FILE` | Write the layout solver trace as JSON. |
 | `ss lsp` | Run the stdio language server. |
 | `ss watch render [input.ss] [output.pdf]` | Re-render a PDF as project files change. |
 
@@ -321,21 +320,20 @@ above must succeed before building ss.
 Examples:
 
 ```sh
-ss check slide.ss
 ss init slides
 ss doctor --project slides
-ss dump --project . --output .ss-cache/deck.json
-ss render --project . --output .ss-cache/deck.pdf
-ss debug schedule --project . --output .ss-cache/schedule.json
-ss debug layout-trace --project . --output .ss-cache/layout-trace.json
-ss watch render slide.ss .ss-cache/deck.pdf
+ss dump --project slides --output deck.json
+ss render --project slides --output deck.pdf
+ss debug schedule --project slides --output schedule.json
+ss debug layout trace --project slides --output layout-trace.json
+ss watch render --project slides --output deck.pdf
 ss cache project stats
 ss cache tree-sitter stats
 ```
 
 ### Project Discovery
 
-`ss check`, `ss dump`, and `ss render` all use the same project discovery:
+`ss dump` and `ss render` use the same project discovery:
 
 - an explicit input path is treated as the entrypoint
 - `--project FILE_OR_DIR` loads that `ss.toml`

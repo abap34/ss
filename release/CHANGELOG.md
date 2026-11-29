@@ -36,6 +36,10 @@ All notable changes to `ss` are recorded here.
 - Cancel command I/O and clean up external child processes on interruption,
   including interactive input and language-server shutdown.
 
+### Removed
+
+- Removed Zed editor support.
+
 ## [0.9.2] - 2026-11-20
 
 ### Added
