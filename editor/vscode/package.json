@@ -33,8 +33,7 @@
     "onCommand:ss.editor.revealPage",
     "onCommand:ss.editor.build",
     "onCommand:ss.editor.restart",
-    "onCommand:ss.editor.presentation",
-    "onCommand:ss.checkCurrentFile"
+    "onCommand:ss.editor.presentation"
   ],
   "categories": [
     "Programming Languages"
@@ -95,10 +94,6 @@
         "command": "ss.editor.presentation",
         "title": "ss: Start Presentation",
         "icon": "$(play)"
-      },
-      {
-        "command": "ss.checkCurrentFile",
-        "title": "ss: Check Current File"
       }
     ],
     "menus": {
@@ -125,9 +120,6 @@
         },
         {
           "command": "ss.editor.presentation"
-        },
-        {
-          "command": "ss.checkCurrentFile"
         }
       ]
     },

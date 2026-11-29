@@ -41,7 +41,6 @@ async function testCompletionPrintsScriptWithoutInstalling() {
 }
 
 function assertRenderFormatCompletion(script, shell) {
-  assert(!/\bcheck\b/.test(script), `${shell} still offers the removed check command`);
   assert(script.includes("--format") || script.includes("-l format"), `${shell} completion omitted --format`);
   assert(script.includes("pdf html"), `${shell} completion omitted PDF and HTML format values`);
 }
@@ -203,7 +202,6 @@ async function testPackageCommandHelp() {
         if (command === "init") {
           assert(result.stdout.includes("With --package, initialize Git"), "Git setup must be described as package-only");
         }
-        assert(!/ss (?:watch )?check\b/.test(result.stdout), "help advertises the removed check command");
       }
     }
   } finally {

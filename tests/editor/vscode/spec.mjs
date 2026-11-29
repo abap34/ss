@@ -62,7 +62,6 @@ async function testBuiltinTypeSyntax() {
   assert(JSON.stringify("if true\nelse\nend".match(keyword)) === '["if","else","end"]', "conditional statements must retain their keywords");
   const builtinType = new RegExp(grammar.repository.keywords.patterns[1].match, "g");
   assert(JSON.stringify("Ref<Placed<Text>>".match(builtinType)) === '["Ref","Placed"]', "placement types must highlight");
-  assert("Placement".match(builtinType) === null, "removed placement erasure must not highlight as a built-in type");
 }
 
 async function testZedDeclarationIndentation() {

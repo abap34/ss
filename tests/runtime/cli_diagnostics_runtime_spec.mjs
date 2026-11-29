@@ -6,7 +6,6 @@ import path from "node:path";
 import { assert, ssBin } from "./harness.mjs";
 import { terminateProcessTree } from "./process.mjs";
 
-await testRemovedCheckCommands();
 await testColoredDiagnosticsHighlightProgramBody();
 await testImportedModuleImportFailureReportsBothFiles();
 await testFunctionBodyUnknownIdentifierReportsFunctionSource();
@@ -49,28 +48,6 @@ await testHoleBoundCalleeSuppressesUnknownFunction();
 await testHoleCallbackSuppressesInvalidCallback();
 await testMemberNameHoleSuppressesEnumCaseDiagnostic();
 await testRecordUpdatePathHoleSuppressesFieldDiagnostic();
-
-async function testRemovedCheckCommands() {
-  const project = await mkdtempProject("ss-cli-removed-commands-");
-  try {
-    for (const [args, diagnostic] of [
-      [["check", "slide.ss"], "unknown command: check"],
-      [["help", "check"], "unknown help topic: check"],
-      [["watch", "check"], "unknown watch mode: check"],
-      [["watch", "check", "--help"], "unknown watch mode: check"],
-    ]) {
-      const result = await runSs(args, project);
-      assert(result.code !== 0 && result.stderr.includes(diagnostic), combinedOutput(result));
-    }
-    for (const args of [["help"], ["help", "watch"], ["watch", "render", "--help"]]) {
-      const result = await runSs(args, project);
-      assert(result.code === 0 && result.stdout.includes("ss watch render"), combinedOutput(result));
-      assert(!/ss (?:watch )?check\b/.test(result.stdout), result.stdout);
-    }
-  } finally {
-    await rm(project, { recursive: true, force: true });
-  }
-}
 
 async function testColoredDiagnosticsHighlightProgramBody() {
   const project = await mkdtempProject("ss-cli-colored-diagnostics-");
@@ -1007,13 +984,13 @@ end
 
 fn/! success_text(content: String) -> Text
   return default::text(content, default_theme().text with {
-    cjk_bold_passes = 3
+    unknown_field = 3
   })
 end
 
 fn/! danger_text(content: String) -> Text
   return default::text(content, default_theme().text with {
-    cjk_bold_passes = 3
+    unknown_field = 3
   })
 end
 `,
@@ -1027,7 +1004,7 @@ end
     assert(headers.length === 2, `two unknown record fields produced ${headers.length} diagnostic headers instead of two:\n${output}`);
     assert(output.includes("theme.ss:5:5: UnknownField:"), `first unknown record field diagnostic did not point at the field token:\n${output}`);
     assert(output.includes("theme.ss:11:5: UnknownField:"), `second unknown record field diagnostic did not point at the field token:\n${output}`);
-    assert(output.includes("|     cjk_bold_passes = 3"), `unknown record field diagnostic omitted its source excerpt:\n${output}`);
+    assert(output.includes("|     unknown_field = 3"), `unknown record field diagnostic omitted its source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
   }

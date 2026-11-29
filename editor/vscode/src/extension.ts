@@ -49,13 +49,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(vscode.commands.registerCommand("ss.editor.presentation", () =>
     editorController?.presentation(vscode.window.activeTextEditor?.document)
   ));
-  context.subscriptions.push(vscode.commands.registerCommand("ss.checkCurrentFile", async () => {
-    const document = vscode.window.activeTextEditor?.document;
-    if (document?.languageId !== "ss-slide") {
-      return;
-    }
-    await document.save();
-  }));
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration("ss.lsp.trace.server") && client) {
       applyTraceSetting(client);

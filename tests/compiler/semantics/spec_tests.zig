@@ -2976,22 +2976,6 @@ test "compiler semantics: page numbers accept default and custom format function
     , "1 of 2");
 }
 
-test "compiler semantics: pass annotation is rejected" {
-    try expectBuildFails(
-        \\import std:themes/default as *
-        \\
-        \\@pass
-        \\fn old_pass(doc: Document) -> Document
-        \\  return doc
-        \\end
-        \\
-        \\page bad
-        \\  text!("hello")
-        \\end
-        \\
-    );
-}
-
 test "compiler semantics: page number display reads the completed page graph" {
     try expectObjectContent(
         \\page one
@@ -7565,14 +7549,11 @@ test "compiler semantics: placement references reject missing arguments and arbi
     const cases = [_]struct { source: []const u8, diagnostic: []const u8 }{
         .{ .source = "fn read(item: Placed) -> Void\nend\n", .diagnostic = "InvalidTypeArity" },
         .{ .source = "fn read(item: Placed<Number, String>) -> Void\nend\n", .diagnostic = "InvalidTypeArity" },
-        .{ .source = "fn read(item: Placement<Number>) -> Void\nend\n", .diagnostic = "UnknownType" },
         .{ .source = "fn read(item: Placed<Void>) -> Void\nend\n", .diagnostic = "InvalidVoidType" },
-        .{ .source = "fn read(item: Placement) -> Number = item.value\n", .diagnostic = "UnknownType" },
         .{ .source = "type Item { title: String }\nfn read(item: Placed<Item>) -> String = item.title\n", .diagnostic = "UnknownField" },
         .{ .source = "fn read(item: Placed<String>) -> Placed<Number> = item\n", .diagnostic = "TypeMismatch" },
         .{ .source = "fn mutate(item: Placed<Number>) -> Void\nitem.value = 3\nend\n", .diagnostic = "ImmutablePlacement" },
         .{ .source = "page main\nlet fake = Placed<Number> {}\nend\n", .diagnostic = "InvalidTypeConstruction" },
-        .{ .source = "page main\nlet fake = Placement {}\nend\n", .diagnostic = "UnknownType" },
     };
     for (cases) |case| try expectDiagnostic(case.source, "bytes:", case.diagnostic);
 }

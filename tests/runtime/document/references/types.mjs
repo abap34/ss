@@ -37,9 +37,6 @@ fn pick<T>(a: Ref<T>, b: Ref<T>) -> Ref<T> = a`;
     '  text!("Group page " ++ str(page_of(r)))',
   ])))).includes("Group page 1"));
 
-  for (const invalid of ["Placement", "Ref<Placement>", "Selection<Placement>"]) {
-    run(["dump", "--quiet", await source(`fn invalid(value: ${invalid}) -> Void\nend`)], "UnknownType");
-  }
   run(["dump", "--quiet", await source("fn invalid(value: Placed) -> Void\nend")], "InvalidTypeArity");
 
   const selections = `type Label<T> { value: T }

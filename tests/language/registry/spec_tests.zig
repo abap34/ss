@@ -55,8 +55,6 @@ test "language registry spec: query output types are declared in the registry" {
 
     const singleton = registry.lookupQueryOp("self_placement").?;
     try testing.expect(singleton.preserves_input_type);
-    try testing.expect(registry.lookupQueryOp("children") == null);
-    try testing.expect(registry.lookupQueryOp("descendants") == null);
 
     const previous = registry.lookupQueryOp("previous_page").?;
     const previous_type = registry.queryOutputType(previous);

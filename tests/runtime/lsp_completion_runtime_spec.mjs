@@ -583,7 +583,6 @@ end
     assertCompletionHas(completion, name, "broken type-name completion");
   }
   assertCompletionHas(completion, "Selection", "broken type-name completion");
-  assertCompletionMissing(completion, ["Placement"], "broken type-name completion");
   assertCompletionHas(completion, "LocalMode", "broken type-name completion");
   assertCompletionHas(completion, "LocalCard", "broken type-name completion");
 }

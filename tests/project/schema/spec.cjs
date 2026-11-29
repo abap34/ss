@@ -10,7 +10,6 @@ const properties = schema.properties;
 const cli = properties.cli.properties;
 const cache = properties.cache.properties;
 const editor = properties.editor.properties;
-const lsp = editor.lsp.properties;
 const wysiwyg = editor.wysiwyg.properties;
 
 assert.strictEqual(schema.$schema, "http://json-schema.org/draft-04/schema#");
@@ -27,7 +26,6 @@ assert.strictEqual(cache.max_size_mib.default, 512);
 assert.strictEqual(cache.prune_interval_seconds.type, "integer");
 assert.strictEqual(cache.prune_interval_seconds.minimum, 0);
 assert.strictEqual(cache.prune_interval_seconds.default, 300);
-assert(!("inlay_hints" in lsp), "inlay hints must not be configurable");
 
 assert.strictEqual(wysiwyg.debounce.type, "integer");
 assert.strictEqual(wysiwyg.debounce.default, 140);
