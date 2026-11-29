@@ -4,6 +4,12 @@ All notable changes to `ss` are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- Added Helix highlight, locals, and fold queries generated from the shared
+  tree-sitter queries, and corrected the Helix textobject, rainbow, and indent
+  queries and installation steps.
+
 ### Changed
 
 - Reduced project editor settings to language support, WYSIWYG, automatic

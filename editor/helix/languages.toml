@@ -1,5 +1,5 @@
-# ss Helix language snippet.
-# Copy this shape into ~/.config/helix/languages.toml and adjust local paths.
+# ss language configuration for Helix.
+# Merge these tables into ~/.config/helix/languages.toml.
 
 [language-server.ss]
 command = "ss"
@@ -17,4 +17,5 @@ auto-format = false
 
 [[grammar]]
 name = "ss"
-source = { path = "../tree-sitter-ss" }
+# Absolute path to editor/tree-sitter-ss in a checkout of the ss repository.
+source = { path = "/path/to/ss/editor/tree-sitter-ss" }
