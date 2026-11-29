@@ -13,7 +13,10 @@ await testPathCommandOrderDiagnostic();
 async function testVectorShapes() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-shapes-"));
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:themes/default as *
+    await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
+import std:graphics/paint as *
+import std:graphics/path as *
+import std:themes/default as *
 
 page vector
 let patterned = place!(rectangle(
@@ -31,7 +34,7 @@ let gradient = place!(circle(
   180,
   140,
   vector_style(
-    linear_gradient_fill(c"#38bdf8", c"#4f46e5", gradient_down_right()),
+    linear_fill(c"#38bdf8", c"#4f46e5", gradient_down_right()),
     vector_stroke(c"#1e3a8a", 2, LineCap.round, LineJoin.round)
   )
 ))
@@ -50,7 +53,7 @@ let custom = place!(path_shape(
   260,
   170,
   vector_style(
-    radial_gradient_fill(c"#fff1f2", c"#fb7185"),
+    radial_fill(c"#fff1f2", c"#fb7185"),
     vector_stroke(c"#881337", 3, LineCap.round, LineJoin.round)
   )
 ))
@@ -182,11 +185,8 @@ async function testStdlibShapeCatalog() {
     'checker_fill(c"#334155")',
     'brick_fill(c"#334155")',
     'waves_fill(c"#334155")',
-    'stipple_sparse_fill(c"#334155")',
-    'stipple_fill(c"#334155")',
-    'stipple_dense_fill(c"#334155")',
-    'linear_gradient_fill(c"#ffffff", c"#334155", gradient_left())',
-    'radial_gradient_fill(c"#ffffff", c"#334155")',
+    'linear_fill(c"#ffffff", c"#334155", gradient_left())',
+    'radial_fill(c"#ffffff", c"#334155")',
   ];
   const markers = ["marker_arrow_open()"];
   const declarations = constructors.map((name, index) => {
@@ -203,7 +203,10 @@ async function testStdlibShapeCatalog() {
 
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-shape-catalog-"));
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:themes/default as *
+    await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
+import std:graphics/paint as *
+import std:graphics/path as *
+import std:themes/default as *
 
 page shape-catalog
 ${declarations}
@@ -222,7 +225,10 @@ end
 async function testPathCommandOrderDiagnostic() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-path-order-"));
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:themes/default as *
+    await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
+import std:graphics/paint as *
+import std:graphics/path as *
+import std:themes/default as *
 
 page invalid
 path(line_to(1, 1))

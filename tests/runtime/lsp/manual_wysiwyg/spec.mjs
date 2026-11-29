@@ -532,14 +532,15 @@ async function testPageSpaceFillForcesFullDisplay() {
   try {
     const slide = path.join(fixture, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    let source = `import std:themes/default as *
+    let source = `import std:graphics/paint as { linear_fill, gradient_down_right, vector_stroke }
+import std:themes/default as *
 
 page demo
 let item = place!(rectangle(
   180,
   100,
   vector_style(
-    linear_gradient_fill(
+    linear_fill(
       c"#38bdf8",
       c"#4f46e5",
       gradient_down_right(),

@@ -1,3 +1,5 @@
+import std:graphics as { speech_bubble!, marker_arrow_open }
+import std:graphics/paint as { vector_stroke }
 ;; Synthetic Japanese prose preserves CJK font shaping and line-breaking costs.
 ;; Text, names, and links are anonymized; external figures are generated from recipes.
 import "./theme" as *

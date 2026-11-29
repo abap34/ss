@@ -1,3 +1,4 @@
+import std:graphics/paint as { vector_stroke }
 import std:themes/default as *
 import std:text as text_api
 

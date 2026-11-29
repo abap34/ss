@@ -52,15 +52,15 @@ fn solid_fill(color_name: Color, opacity: Number = 1) -> FillStyle
   }
 end
 
-fn linear_fill(color1: Color, color2: Color, start_x: Number = 0, start_y: Number = 0, end_x: Number = 1, end_y: Number = 1, spread: GradientSpread = GradientSpread.pad, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> FillStyle
+fn linear_fill(color1: Color, color2: Color, direction: GradientDirection = GradientDirection {}, spread: GradientSpread = GradientSpread.pad, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> FillStyle
   return FillStyle {
     kind = FillKind.linear
     color = color1
     color2 = color2
-    start_x = start_x
-    start_y = start_y
-    end_x = end_x
-    end_y = end_y
+    start_x = direction.start_x
+    start_y = direction.start_y
+    end_x = direction.end_x
+    end_y = direction.end_y
     spread = spread
     opacity = opacity
     space = space
@@ -85,12 +85,6 @@ end
 
 fn pattern_fill(pattern_value: PatternStyle, base: FillStyle = FillStyle {}) -> FillStyle
   return base with {
-    pattern = pattern_value
-  }
-end
-
-fn with_pattern(fill_value: FillStyle, pattern_value: PatternStyle) -> FillStyle
-  return fill_value with {
     pattern = pattern_value
   }
 end
@@ -125,14 +119,6 @@ end
 
 fn gradient_up_left() -> GradientDirection
   return GradientDirection { start_x = 1 start_y = 1 end_x = 0 end_y = 0 }
-end
-
-fn linear_gradient_fill(start_color: Color, end_color: Color, direction: GradientDirection = GradientDirection {}, spread: GradientSpread = GradientSpread.pad, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> FillStyle
-  return linear_fill(start_color, end_color, direction.start_x, direction.start_y, direction.end_x, direction.end_y, spread, opacity, space)
-end
-
-fn radial_gradient_fill(inner_color: Color, outer_color: Color, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> FillStyle
-  return radial_fill(inner_color, outer_color, 0.5, 0.5, 0.5, opacity, space)
 end
 
 fn hatch_up(color_name: Color = c"#4b5563", spacing: Number = 8, width: Number = 1) -> PatternStyle
@@ -320,16 +306,4 @@ end
 
 fn waves_fill(color_name: Color, background: Color? = none, spacing: Number = 10, width: Number = 1) -> FillStyle
   return pattern_fill(wave_pattern(color_name, (spacing * 2), spacing, width), FillStyle { kind = FillKind.solid color = background })
-end
-
-fn stipple_sparse_fill(color_name: Color, background: Color? = none) -> FillStyle
-  return dots_fill(color_name, background, 14, 1.6)
-end
-
-fn stipple_fill(color_name: Color, background: Color? = none) -> FillStyle
-  return dots_fill(color_name, background, 9, 1.8)
-end
-
-fn stipple_dense_fill(color_name: Color, background: Color? = none) -> FillStyle
-  return dots_fill(color_name, background, 6, 2)
 end

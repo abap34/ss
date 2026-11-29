@@ -89,6 +89,7 @@ end
       source,
       speechBubble.workspaceEdit?.changes?.[uri] ?? [],
     );
+    assert(speechBubbleSource.includes("import std:graphics as { speech_bubble! }"));
     assert(
       speechBubbleSource.includes(
         "let speech_bubble_item = speech_bubble!(180, 120, VectorStyle",
@@ -253,7 +254,7 @@ end
 
     const canonicalStyle =
       'VectorStyle { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) }';
-    const standardShapesSource = source.replace("end\n", `  let ellipse_item = circle!(140, 80, ${canonicalStyle})
+    const standardShapesSource = "import std:graphics as { arrow_shape!, speech_bubble! }\n" + source.replace("end\n", `  let ellipse_item = circle!(140, 80, ${canonicalStyle})
   let arrow_item = arrow_shape!(170, 90, ${canonicalStyle})
   let bubble_item = speech_bubble!(180, 120, ${canonicalStyle})
   let fixed_circle_item = circle!(80, 80, ${canonicalStyle})
@@ -627,7 +628,7 @@ end
     });
     assert(style.status === "ok", `line style edit failed: ${JSON.stringify(style)}`);
     const styleEdits = style.workspaceEdit?.changes?.[lineUri] ?? [];
-    assert(styleEdits.length === 1, `line style edit changed more than its LineStyle value: ${JSON.stringify(styleEdits)}`);
+    assert(styleEdits.length === 2, `line style edit omitted its imports or style value: ${JSON.stringify(styleEdits)}`);
     lineSource = applyProtocolEdits(lineSource, styleEdits);
     assert(
       lineSource.includes("stroke = dotted_stroke(c\"#dc2626\", 3)") &&
@@ -636,6 +637,23 @@ end
         !lineSource.includes("fill ="),
       `line style edit changed unexpected source: ${lineSource}`,
     );
+    diagnosticsPromise = client.waitForDiagnostics(lineUri);
+    client.changeDocument({ uri: lineUri, version: 3, text: lineSource });
+    assert((await diagnosticsPromise).params.diagnostics.length === 0, "generated line imports produced diagnostics");
+    const styled = await client.request("ss/editorSnapshot", { textDocument: { uri: lineUri } });
+    const styledLine = styled.shape_editing.find(item => item.binding === line.binding);
+    assert(styledLine, "generated imports lost line editing support");
+    const repeatedStyle = await client.request("ss/shapeStyleEdit", {
+      textDocument: { uri: lineUri },
+      snapshotId: styled.snapshot_id,
+      pageId: styledLine.page_id,
+      nodeId: styledLine.node_id,
+      arrowStart: true,
+      arrowEnd: false,
+      stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
+    });
+    assert(repeatedStyle.status === "ok", "repeated line style edit failed");
+    assert(repeatedStyle.workspaceEdit.changes[lineUri].length === 1, "repeated line style edit duplicated imports");
   });
 
   const importedSlide = path.join(project, "imported-slide.ss");

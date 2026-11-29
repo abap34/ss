@@ -134,6 +134,7 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         shape,
     )) orelse return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
     defer result.deinit(ctx.allocator);
+    try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
 
     const uri = try protocol.uriFromPath(ctx.allocator, target.path);
     defer ctx.allocator.free(uri);
@@ -452,6 +453,7 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         };
         var result = editor_edit.Result{ .edits = edits };
         defer result.deinit(ctx.allocator);
+        try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
         const uri = try protocol.uriFromPath(ctx.allocator, target.path);
         defer ctx.allocator.free(uri);
         return try insertionStatusJson(ctx.allocator, uri, source, result.edits, target.path, target.page_id, target.binding);
@@ -482,9 +484,59 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     fill_text_transferred = true;
     stroke_text_transferred = true;
     defer result.deinit(ctx.allocator);
+    try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
     const uri = try protocol.uriFromPath(ctx.allocator, target.path);
     defer ctx.allocator.free(uri);
     return try insertionStatusJson(ctx.allocator, uri, source, result.edits, target.path, target.page_id, target.binding);
+}
+
+fn ensureShapeImports(
+    allocator: std.mem.Allocator,
+    snapshot: *const lsp_state.AnalysisSnapshot,
+    path: []const u8,
+    result: *editor_edit.Result,
+) !void {
+    const module = snapshot.moduleForPath(path) orelse return;
+    const groups = [_]struct { spec: []const u8, names: []const []const u8 }{
+        .{ .spec = "std:graphics", .names = &.{ "arrow_shape!", "speech_bubble!", "elbow_line!", "marker_arrow_open" } },
+        .{ .spec = "std:graphics/paint", .names = &.{ "dashed_stroke", "dotted_stroke", "dash_dot_stroke" } },
+    };
+    var text = std.ArrayList(u8).empty;
+    defer text.deinit(allocator);
+    for (groups) |group| {
+        var count: usize = 0;
+        for (group.names) |name| {
+            const used = for (result.edits) |edit| {
+                if (std.mem.indexOf(u8, edit.text, name) != null) break true;
+            } else false;
+            if (!used) continue;
+            const imported = for (module.imports) |import_decl| {
+                if (!std.mem.eql(u8, import_decl.spec, group.spec)) continue;
+                if (import_decl.unqualified) break true;
+                for (import_decl.selected) |selected| {
+                    if (std.mem.eql(u8, selected.name, name)) break;
+                } else continue;
+                break true;
+            } else false;
+            if (imported) continue;
+            if (count == 0) {
+                try text.appendSlice(allocator, "import ");
+                try text.appendSlice(allocator, group.spec);
+                try text.appendSlice(allocator, " as { ");
+            } else try text.appendSlice(allocator, ", ");
+            try text.appendSlice(allocator, name);
+            count += 1;
+        }
+        if (count != 0) try text.appendSlice(allocator, " }\n");
+    }
+    if (text.items.len == 0) return;
+    const import_text = try text.toOwnedSlice(allocator);
+    errdefer allocator.free(import_text);
+    const edits = try allocator.alloc(editor_edit.TextEdit, result.edits.len + 1);
+    edits[0] = .{ .start = 0, .end = 0, .text = import_text };
+    @memcpy(edits[1..], result.edits);
+    allocator.free(result.edits);
+    result.edits = edits;
 }
 
 fn parseKind(text: []const u8) ?shape_edit.Kind {

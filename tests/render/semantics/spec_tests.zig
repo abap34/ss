@@ -160,8 +160,9 @@ test "reusable native inputs read only the theme of their placement page" {
 
 test "a cached gradient follows the path contents and ignores allocation identity" {
     var state = try document(
+        \\import std:graphics/paint as paint
         \\page example
-        \\  rectangle!(100, 40, VectorStyle { fill = linear_gradient_fill(c"#ff0000", c"#0000ff") })
+        \\  rectangle!(100, 40, VectorStyle { fill = paint::linear_fill(c"#ff0000", c"#0000ff") })
         \\end
     );
     defer state.deinit();

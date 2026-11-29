@@ -6,6 +6,10 @@ All notable changes to `ss` are recorded here.
 
 ### Changed
 
+- Reduced prelude graphics to basic shapes and solid paint helpers. Import
+  advanced shapes, path commands, gradients, and patterns explicitly. Unified
+  gradient constructors as `linear_fill` and `radial_fill`; use record updates
+  for pattern overlays and `dots_fill` for configurable stippling.
 - Split page flow policies into `HorizontalFlow { left center right }` and
   `VerticalFlow { top center }`, including the document defaults. Removed
   `LayoutPolicy` and its synonymous vertical cases.
