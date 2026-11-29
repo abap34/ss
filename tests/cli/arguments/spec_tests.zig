@@ -1,0 +1,124 @@
+const std = @import("std");
+const cli = @import("cli_arguments");
+const testing = std.testing;
+
+fn parse(args: []const []const u8) !cli.Parsed {
+    var failure = cli.Failure{};
+    return cli.parse(args, &failure);
+}
+
+fn reject(args: []const []const u8, kind: @FieldType(cli.Failure, "kind"), argument: []const u8) !void {
+    var failure = cli.Failure{};
+    try testing.expectError(error.CliUsage, cli.parse(args, &failure));
+    try testing.expectEqual(kind, failure.kind);
+    try testing.expectEqualStrings(argument, failure.argument);
+}
+
+test "CLI commands accept only options that affect their execution" {
+    const cases = [_]struct { args: []const []const u8, option: []const u8 }{
+        .{ .args = &.{ "dump", "--format", "html" }, .option = "--format" },
+        .{ .args = &.{ "dump", "--diagnostics-json", "report.json" }, .option = "--diagnostics-json" },
+        .{ .args = &.{ "render", "--interval-ms", "10" }, .option = "--interval-ms" },
+        .{ .args = &.{ "debug", "schedule", "--jobs", "4" }, .option = "--jobs" },
+        .{ .args = &.{ "expand", "--jobs", "4" }, .option = "--jobs" },
+        .{ .args = &.{ "lsp", "--not-an-option" }, .option = "--not-an-option" },
+        .{ .args = &.{ "version", "--jobs", "1" }, .option = "--jobs" },
+        .{ .args = &.{ "cache", "tree-sitter", "clear", "--force" }, .option = "--force" },
+        .{ .args = &.{ "watch", "render", "--diagnostics-json", "report.json" }, .option = "--diagnostics-json" },
+        .{ .args = &.{ "dump", "-q" }, .option = "-q" },
+    };
+    for (cases) |case| try reject(case.args, .unknown_option, case.option);
+    try testing.expectEqual(cli.Command.cache_project_clear, (try parse(&.{ "cache", "project", "clear", "--force" })).command);
+}
+
+test "CLI values and literal operands preserve spaces and option-shaped filenames" {
+    const parsed = try parse(&.{ "dump", "--jobs=2", "--project", "project dir", "--output=--quiet", "--", "--input.ss" });
+    try testing.expectEqual(cli.Command.dump, parsed.command);
+    try testing.expectEqualStrings("project dir", parsed.value(.project).?);
+    try testing.expectEqualStrings("--quiet", parsed.value(.output).?);
+    try testing.expectEqualStrings("--input.ss", parsed.operands[0].?);
+    try testing.expectEqual(@as(u64, 2), parsed.number(.jobs, 0));
+    try testing.expect(!parsed.flag(.quiet));
+    const literal = try parse(&.{ "dump", "--", "help", "--profile" });
+    try testing.expect(!literal.help);
+    try testing.expectEqualStrings("help", literal.operands[0].?);
+    try testing.expectEqualStrings("--profile", literal.value(.output).?);
+    try testing.expect(!literal.flag(.profile));
+}
+
+test "CLI rejects missing duplicate and invalid values before execution" {
+    try reject(&.{ "dump", "--output", "--quiet", "slide.ss" }, .missing_value, "--output");
+    try reject(&.{ "dump", "--output=" }, .missing_value, "--output");
+    try reject(&.{ "dump", "--jobs", "1", "--jobs=2" }, .duplicate, "--jobs");
+    try reject(&.{ "dump", "slide.ss", "result.json", "--output", "other.json" }, .duplicate, "--output");
+    try reject(&.{ "dump", "--output", "other.json", "slide.ss", "result.json" }, .duplicate, "output path");
+    try reject(&.{ "dump", "--quiet=false" }, .invalid_value, "--quiet");
+    for ([_][]const u8{ "0", "-1", "1.5", "18446744073709551616" }) |value| {
+        try reject(&.{ "dump", "--jobs", value }, if (value[0] == '-') .missing_value else .invalid_value, "--jobs");
+    }
+    try reject(&.{ "present", "--format", "pdf" }, .invalid_value, "--format");
+    try reject(&.{ "version", "extra" }, .unexpected_operand, "extra");
+    try reject(&.{ "help", "render", "extra" }, .unexpected_operand, "extra");
+}
+
+test "CLI help follows command paths and does not require execution inputs" {
+    const cases = [_]struct { args: []const []const u8, command: cli.Command }{
+        .{ .args = &.{}, .command = .root },
+        .{ .args = &.{ "--", "help" }, .command = .help },
+        .{ .args = &.{ "render", "slide.ss", "--help" }, .command = .render },
+        .{ .args = &.{ "render", "help" }, .command = .render },
+        .{ .args = &.{ "help", "debug", "layout", "trace" }, .command = .debug_layout_trace },
+        .{ .args = &.{ "debug", "layout", "trace", "slide.ss", "-h" }, .command = .debug_layout_trace },
+        .{ .args = &.{ "add", "--help" }, .command = .add },
+        .{ .args = &.{ "completion", "--help" }, .command = .completion },
+        .{ .args = &.{ "--color", "never", "help", "cache", "project" }, .command = .cache_project },
+    };
+    for (cases) |case| {
+        const parsed = try parse(case.args);
+        try testing.expect(parsed.help);
+        try testing.expectEqual(case.command, parsed.command);
+    }
+    try reject(&.{ "watch", "unknown", "--help" }, .unknown_command, "unknown");
+    try reject(&.{ "debug", "layout", "unknown" }, .unknown_command, "unknown");
+}
+
+test "CLI dependencies and exclusive options are checked consistently" {
+    try reject(&.{"add"}, .required, "add");
+    try reject(&.{ "debug", "schedule", "slide.ss" }, .required, "debug schedule");
+    try reject(&.{ "init", "--user", "author" }, .required, "--user");
+    try reject(&.{ "init", "--package", "--user", "author", "--no-git" }, .conflict, "--user");
+    try reject(&.{ "add", "--git", "repo", "--tag", "v1", "--branch", "main" }, .conflict, "--tag");
+    try reject(&.{ "dump", "--diagnostic-level", "warning", "--warnings", "off" }, .conflict, "--diagnostic-level");
+    try reject(&.{ "dump", "--profile-buffer-kb", "64" }, .required, "--profile-buffer-kb");
+    try reject(&.{ "completion", "fish", "--yes", "--print" }, .conflict, "--yes");
+    try reject(&.{ "completion", "unknown" }, .invalid_value, "shell");
+    try testing.expect((try parse(&.{ "init", "--package", "--no-git" })).flag(.no_git));
+    try testing.expect((try parse(&.{ "doctor", "--strict" })).flag(.strict));
+}
+
+test "CLI command metadata is complete and unambiguous" {
+    for (std.enums.values(cli.Command)) |id| try testing.expectEqual(id, cli.command(id).id);
+    for (std.enums.values(cli.Option)) |id| try testing.expectEqual(id, cli.option(id).id);
+    for (cli.commands, 0..) |command, index| {
+        try testing.expect(command.operands.len <= 2);
+        for (cli.commands[index + 1 ..]) |other| {
+            try testing.expect(command.id != other.id);
+            try testing.expect(!std.mem.eql(u8, command.path, other.path));
+        }
+        for (command.required_options) |id| try testing.expect(cli.accepts(command.id, id));
+    }
+}
+
+test "short argument sequences either fail or select a complete command" {
+    const words = [_][]const u8{ "help", "--", "-h", "--version", "version", "lsp", "render", "cache", "project", "stats", "--color", "never", "--help", "--output", "file", "--jobs", "1", "" };
+    for (words) |first| for (words) |second| for (words) |third| {
+        var failure = cli.Failure{};
+        const parsed = cli.parse(&.{ first, second, third }, &failure) catch continue;
+        if (!parsed.help) {
+            try testing.expect(!cli.hasChildren(parsed.command));
+            try testing.expect(parsed.command != .help);
+        }
+        for (cli.options) |option| if (parsed.flag(option.id)) try testing.expect(cli.accepts(parsed.command, option.id));
+        try testing.expect(parsed.operand_count <= cli.command(parsed.command).operands.len);
+    };
+}

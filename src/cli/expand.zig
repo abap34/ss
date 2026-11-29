@@ -31,5 +31,5 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
             std.debug.print("{s}\n", .{utils.err.formatPathFailure(&buffer, "OutputWriteFailed", "write output", target, err)});
             return error.InvalidUsage;
         };
-    } else try utils.io.writeStdoutAll(text);
+    } else try utils.io.writeStdoutAll(io, text);
 }

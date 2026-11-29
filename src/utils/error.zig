@@ -1504,8 +1504,12 @@ fn severityRank(severity: Severity) u8 {
 }
 
 fn useColor() bool {
+    return useColorFor(.stderr);
+}
+
+pub fn useColorFor(output: @import("io.zig").Output) bool {
     return switch (color_mode) {
-        .auto => std.c.getenv("NO_COLOR") == null and !envEquals("CLICOLOR", "0"),
+        .auto => std.c.getenv("NO_COLOR") == null and !envEquals("CLICOLOR", "0") and @import("io.zig").isTerminal(output),
         .always => true,
         .never => false,
     };

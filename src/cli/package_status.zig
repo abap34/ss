@@ -77,5 +77,5 @@ pub fn run(a: std.mem.Allocator, io: std.Io, root: []const u8, config_path: []co
     } else {
         try writer.print("{s}ss.lock:{s} {s}{s}{s}\n", .{ s.heading, s.reset, if (dependencies.len == 0) s.secondary else s.warning, if (dependencies.len == 0) "not needed" else "missing; run 'ss fetch'", s.reset });
     }
-    try utils.io.writeStdoutAll(output.written());
+    try utils.io.writeStdoutAll(io, output.written());
 }

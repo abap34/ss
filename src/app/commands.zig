@@ -41,7 +41,7 @@ pub fn printContextJson(io: std.Io, allocator: std.mem.Allocator, request: types
     defer state.deinit();
     const text = try dump.toOwnedString(allocator, &state.state, &state.layouts);
     defer allocator.free(text);
-    try utils.io.writeStdoutAll(text);
+    try utils.io.writeStdoutAll(io, text);
     progress.step("Write JSON");
 }
 

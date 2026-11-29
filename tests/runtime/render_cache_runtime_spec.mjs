@@ -84,8 +84,7 @@ async function testRenderCacheGenerations() {
     const secondSource = deckSource(secondPagesSource);
     await writeFile(slide, secondSource, "utf8");
     await writeFile(path.join(project, "out-1.pdf"), "untrusted output must not be used as the replacement base", "utf8");
-    const secondRun = await runSs(["render", "slide.ss", "out-1.pdf"], project);
-    assert(secondRun.stderr.includes("pages 17/18"), `rerender did not report mixed page cache hits and misses:\n${secondRun.stderr}`);
+    await runSs(["render", "slide.ss", "out-1.pdf"], project);
     await assertPdfFile(path.join(project, "out-1.pdf"), "replacement render should overwrite an untrusted output from the immutable cache");
 
     const secondPages = await pdfFiles(path.join(contentCache, "pages"));
@@ -99,8 +98,7 @@ async function testRenderCacheGenerations() {
 
     const pageStats = await fileStats(path.join(contentCache, "pages"), secondPages);
     const documentStats = await fileStats(path.join(contentCache, "documents"), secondDocuments);
-    const thirdRun = await runSs(["render", "slide.ss", "out-1.pdf"], project);
-    assert(thirdRun.stderr.includes("pages 18/18"), `identical rerender did not report a full document cache hit:\n${thirdRun.stderr}`);
+    await runSs(["render", "slide.ss", "out-1.pdf"], project);
     const thirdManifest = await readFile(manifestPath, "utf8");
     assert(thirdManifest.includes("\nassembly\tdocument-cache\n"), `identical rerender did not record a document cache hit:\n${thirdManifest}`);
     assertFileSetUnchanged(pageStats, await fileStats(path.join(contentCache, "pages"), await pdfFiles(path.join(contentCache, "pages"))), "identical rerender changed page cache entries");
@@ -167,8 +165,7 @@ async function testAnnotationChangesReusePageCache() {
     const manifest = path.join(manifestDir, manifestNames[0]);
 
     await writeFile(slide, uriLinkDeckSource("https://example.com/second"), "utf8");
-    const secondRun = await runSs(["render", "slide.ss", output], project);
-    assert(secondRun.stderr.includes("pages 1/1"), `URI-only change rerendered its page:\n${secondRun.stderr}`);
+    await runSs(["render", "slide.ss", output], project);
     const secondPages = await pdfFiles(pageDir);
     assertFileSetUnchanged(firstPageStats, await fileStats(pageDir, secondPages), "URI-only change modified page cache entries");
     const secondManifest = await readFile(manifest, "utf8");
@@ -264,11 +261,13 @@ async function testCacheStatsCommands() {
   const project = await mkdtempProject("ss-cache-stats-");
   try {
     const projectStats = await runSs(["cache", "project", "stats"], project);
-    assert(projectStats.stderr.includes("render cache:"), `project cache stats omitted render cache path: ${projectStats.stderr}`);
+    assert(projectStats.stdout.includes("render cache:"), `project cache stats omitted render cache path: ${projectStats.stdout}`);
+    assert(projectStats.stderr === "", `project cache stats wrote diagnostics: ${projectStats.stderr}`);
 
     const treeSitterStats = await runSs(["cache", "tree-sitter", "stats"], project);
-    assert(treeSitterStats.stderr.includes("tree-sitter cache:"), `tree-sitter cache stats omitted cache path: ${treeSitterStats.stderr}`);
-    assert(treeSitterStats.stderr.includes("current manifest hash:"), `tree-sitter cache stats omitted manifest hash: ${treeSitterStats.stderr}`);
+    assert(treeSitterStats.stdout.includes("tree-sitter cache:"), `tree-sitter cache stats omitted cache path: ${treeSitterStats.stdout}`);
+    assert(treeSitterStats.stdout.includes("current manifest hash:"), `tree-sitter cache stats omitted manifest hash: ${treeSitterStats.stdout}`);
+    assert(treeSitterStats.stderr === "", `tree-sitter cache stats wrote diagnostics: ${treeSitterStats.stderr}`);
   } finally {
     await rm(project, { recursive: true, force: true });
   }

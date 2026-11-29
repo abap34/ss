@@ -6,6 +6,7 @@ pub const Progress = struct {
     started_at_ns: i128,
     last_step_at_ns: i128,
     enabled: bool = true,
+    interactive: bool = false,
     status_active: bool = false,
     active_label: ?[]const u8 = null,
 
@@ -15,6 +16,7 @@ pub const Progress = struct {
             .total = total,
             .started_at_ns = now,
             .last_step_at_ns = now,
+            .interactive = @import("io.zig").isTerminal(.stderr),
         };
     }
 
@@ -65,7 +67,7 @@ pub const Progress = struct {
         std.debug.assert(self.active_label == null);
         std.debug.assert(self.current < self.total);
         self.active_label = label;
-        if (!self.enabled) return;
+        if (!self.enabled or !self.interactive) return;
         const now = monotonicNowNs();
         const stage_elapsed_ns = now - self.last_step_at_ns;
         const total_elapsed_ns = now - self.started_at_ns;
@@ -88,7 +90,7 @@ pub const Progress = struct {
             std.debug.assert(false);
             return;
         };
-        if (!self.enabled) return;
+        if (!self.enabled or !self.interactive) return;
         const now = monotonicNowNs();
         const stage_elapsed_ns = now - self.last_step_at_ns;
         const total_elapsed_ns = now - self.started_at_ns;

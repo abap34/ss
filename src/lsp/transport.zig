@@ -150,9 +150,7 @@ pub const Ingress = struct {
                 } }
             else
                 .none;
-            self.io.futexWaitTimeout(u32, &self.wake_epoch.raw, observed_epoch, timeout) catch |err| switch (err) {
-                error.Canceled => unreachable,
-            };
+            try self.io.futexWaitTimeout(u32, &self.wake_epoch.raw, observed_epoch, timeout);
             if (timeout_ms != null and self.wake_epoch.load(.acquire) == observed_epoch) return null;
         }
     }

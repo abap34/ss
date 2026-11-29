@@ -4,6 +4,22 @@ All notable changes to `ss` are recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- Defined CLI arguments, command help, and Bash/Zsh/Fish completion together.
+  Reject unsupported, duplicate, and conflicting options before execution;
+  support `--name=value`, `--`, and help after input filenames.
+- Use exit status 2 for invalid arguments and 1 for processing failures.
+  Write command results to stdout and diagnostics to stderr, with automatic
+  color and progress updates enabled only on terminals.
+
+### Fixed
+
+- Update shell completion files atomically while preserving existing symlinks
+  and permissions.
+- Cancel command I/O and clean up external child processes on interruption,
+  including interactive input and language-server shutdown.
+
 ## [0.9.2] - 2026-11-20
 
 ### Added

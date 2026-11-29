@@ -147,10 +147,10 @@ try {
   }
   await writeFile(path.join(deck, "ss.lock"), bytes);
   for (const args of [["--locked"], ["--git", base], ["wrapper"], ["--project"], ["--unknown"]]) {
-    assert.match((await status(args, { expected: 1 })).stderr, /usage:/);
+    assert.match((await status(args, { expected: 2 })).stderr, /Usage:/);
   }
   for (const args of [["--color"], ["--color", "unknown"]]) {
-    assert.match((await status(args, { expected: 1 })).stderr, /(?:missing value for|invalid) --color/);
+    assert.match((await status(args, { expected: 2 })).stderr, /(?:missing value for|invalid) --color/);
   }
   assert.match((await status([], { cwd: work, expected: 1 })).stderr, /PackageProjectNotFound/);
   console.log("Package status: read-only offline inspection, direct/transitive packages, missing sources, stale and invalid locks passed");

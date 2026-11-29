@@ -1,7 +1,7 @@
 const std = @import("std");
 const utils = @import("utils");
 
-const help = @import("help.zig");
+const scripts = @import("completion_scripts.zig");
 const input = @import("input.zig");
 
 pub const Shell = enum {
@@ -78,9 +78,10 @@ const zsh_completion_init =
 ;
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options) !void {
-    const script_text = help.completionScript(options.shell.label()) orelse return error.UnknownCompletionShell;
+    const script_text = try scripts.generate(allocator, std.meta.stringToEnum(scripts.Shell, options.shell.label()).?);
+    defer allocator.free(script_text);
     if (options.print) {
-        try utils.io.writeStdoutAll(script_text);
+        try utils.io.writeStdoutAll(io, script_text);
         return;
     }
 
@@ -88,7 +89,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options) !void {
     defer plan.deinit(allocator);
 
     try printPlan(io, allocator, &plan, script_text);
-    if (!options.yes and !try confirm()) {
+    if (!options.yes and !try confirm(io)) {
         std.debug.print("completion install cancelled\n", .{});
         return;
     }
@@ -115,15 +116,15 @@ fn printAction(state: ExistingState, path: []const u8) void {
 }
 
 fn install(io: std.Io, allocator: std.mem.Allocator, plan: *const InstallPlan, script_text: []const u8) !void {
-    try writeFileWithParents(io, plan.script_path, script_text);
+    try writeFileWithParents(io, allocator, plan.script_path, script_text);
     if (plan.zshrc_path) |path| try ensureZshInitBlock(io, allocator, path);
     std.debug.print("completion installed for {s}\n", .{plan.shell.label()});
 }
 
-fn confirm() !bool {
+fn confirm(io: std.Io) !bool {
     std.debug.print("Proceed? [y/N] ", .{});
     var buffer: [32]u8 = undefined;
-    const line = input.readLine(&buffer) catch |err| switch (err) {
+    const line = input.readLine(io, &buffer) catch |err| switch (err) {
         error.EndOfStream, error.InputTooLong => return false,
         else => return err,
     };
@@ -169,19 +170,30 @@ fn ensureZshInitBlock(io: std.Io, allocator: std.mem.Allocator, path: []const u8
         try out.appendSlice(allocator, zsh_completion_init);
         const owned = try out.toOwnedSlice(allocator);
         defer allocator.free(owned);
-        try writeFileWithParents(io, path, owned);
+        try writeFileWithParents(io, allocator, path, owned);
         return;
     }
-    try writeFileWithParents(io, path, zsh_completion_init);
+    try writeFileWithParents(io, allocator, path, zsh_completion_init);
 }
 
-fn writeFileWithParents(io: std.Io, path: []const u8, bytes: []const u8) !void {
-    if (std.fs.path.dirname(path)) |parent| try std.Io.Dir.cwd().createDirPath(io, parent);
-    try std.Io.Dir.cwd().writeFile(io, .{
-        .sub_path = path,
-        .data = bytes,
-        .flags = .{ .truncate = true },
-    });
+fn writeFileWithParents(io: std.Io, allocator: std.mem.Allocator, path: []const u8, bytes: []const u8) !void {
+    const cwd = std.Io.Dir.cwd();
+    if (std.fs.path.dirname(path)) |parent| try cwd.createDirPath(io, parent);
+    const resolved = cwd.realPathFileAlloc(io, path, allocator) catch |err| switch (err) {
+        error.FileNotFound => blk: {
+            // Preserve dangling user symlinks as well as links to existing files.
+            _ = cwd.statFile(io, path, .{ .follow_symlinks = false }) catch |stat_err| switch (stat_err) {
+                error.FileNotFound => break :blk null,
+                else => return stat_err,
+            };
+            return err;
+        },
+        else => return err,
+    };
+    defer if (resolved) |value| allocator.free(value);
+    const target = resolved orelse path;
+    const permissions = if (resolved != null) (try utils.fs.statFile(io, target)).permissions else null;
+    try utils.fs.writeFileWithPermissions(io, target, bytes, permissions);
 }
 
 fn readFileOrNull(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !?[]u8 {

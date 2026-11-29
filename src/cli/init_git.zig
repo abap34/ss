@@ -56,7 +56,7 @@ pub const Git = struct {
         var buffer: [512]u8 = undefined;
         while (true) {
             std.debug.print("Repository owner on {s} (empty to cancel): ", .{host});
-            const line = input.readLine(&buffer) catch |err| switch (err) {
+            const line = input.readLine(self.io, &buffer) catch |err| switch (err) {
                 error.EndOfStream => return error.InitCancelled,
                 error.InputTooLong => {
                     std.debug.print("Owner name is too long.\n", .{});

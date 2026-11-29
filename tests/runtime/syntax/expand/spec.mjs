@@ -54,7 +54,7 @@ end
   await writeFile(path.join(directory, "invalid.ss"), "page _\nstages s {}\nend\n");
   assert.match(run(["expand", "invalid.ss"], 1).stderr, /EmptyStages/);
   assert.match(run(["expand", "absent.ss"], 1).stderr, /InputNotFound/);
-  assert.match(run(["expand", "--invalid"], 1).stderr, /unknown flag/);
+  assert.match(run(["expand", "--invalid"], 2).stderr, /unknown flag/);
 } finally {
   await rm(directory, { recursive: true, force: true });
 }

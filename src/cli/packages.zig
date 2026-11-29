@@ -3,7 +3,7 @@ const project = @import("project");
 const packages = project.packages;
 const utils = @import("utils");
 
-const Options = struct {
+pub const Options = struct {
     name: ?[]const u8 = null,
     locked: bool = false,
     git: ?[]const u8 = null,
@@ -13,47 +13,11 @@ const Options = struct {
     project: ?[]const u8 = null,
 };
 
-fn parse(command: []const u8, args: []const []const u8) !Options {
-    var options = Options{};
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (std.mem.eql(u8, command, "status") and std.mem.eql(u8, arg, "--color")) {
-            if (i + 1 == args.len) return error.InvalidUsage;
-            const mode = std.meta.stringToEnum(utils.err.ColorMode, args[i + 1]) orelse return error.InvalidUsage;
-            utils.err.setColorMode(mode);
-            i += 1;
-        } else if (std.mem.eql(u8, arg, "--locked")) {
-            if (!std.mem.eql(u8, command, "fetch") or options.locked) return error.InvalidUsage;
-            options.locked = true;
-        } else if (std.mem.startsWith(u8, arg, "-")) {
-            if (i + 1 == args.len) return error.InvalidUsage;
-            const field = inline for (.{ "git", "tag", "branch", "rev", "project" }) |name| {
-                if (std.mem.eql(u8, arg, "--" ++ name)) break name;
-            } else return error.InvalidUsage;
-            if (!std.mem.eql(u8, command, "add") and !std.mem.eql(u8, field, "project")) return error.InvalidUsage;
-            inline for (.{ "git", "tag", "branch", "rev", "project" }) |name| {
-                if (std.mem.eql(u8, field, name)) {
-                    if (@field(options, name) != null) return error.InvalidUsage;
-                    @field(options, name) = args[i + 1];
-                }
-            }
-            i += 1;
-        } else {
-            if (options.name != null or !std.mem.eql(u8, command, "update")) return error.InvalidUsage;
-            options.name = arg;
-        }
-    }
-    if (std.mem.eql(u8, command, "add") and options.git == null) return error.InvalidUsage;
-    if (options.name) |name| if (!packages.manifest.validName(name)) return error.InvalidDependencyName;
-    return options;
-}
-
-pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, command: []const u8, args: []const []const u8) !void {
+pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, command: []const u8, options: Options) !void {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const temporary = arena.allocator();
-    const options = try parse(command, args);
+    if (options.name) |name| if (!packages.manifest.validName(name)) return error.InvalidDependencyName;
     const config_path = if (options.project) |arg| try project.projectArgumentPath(temporary, arg) else blk: {
         const directory = try packages.resolve.findRoot(temporary, io, ".", null);
         break :blk try std.fs.path.join(temporary, &.{ directory, "ss.toml" });
@@ -105,11 +69,17 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
     const resolved = try fetcher.fetch(if (next_manifest) |edited| edited.data else manifest.data, update);
     const current = try utils.fs.readFileAlloc(io, temporary, config_path);
     if (!std.mem.eql(u8, current, original)) return error.PackageManifestChanged;
-    if (next_source) |bytes| try utils.fs.writeFile(io, config_path, bytes);
-    packages.lock.write(temporary, io, root, resolved) catch |err| {
-        if (next_source != null) try utils.fs.writeFile(io, config_path, original);
-        return err;
-    };
+    {
+        // Finish or roll back the manifest/lock pair before honoring interruption.
+        // Network access and package resolution above remain cancelable.
+        const protection = io.swapCancelProtection(.blocked);
+        defer _ = io.swapCancelProtection(protection);
+        if (next_source) |bytes| try utils.fs.writeFile(io, config_path, bytes);
+        packages.lock.write(temporary, io, root, resolved) catch |err| {
+            if (next_source != null) try utils.fs.writeFile(io, config_path, original);
+            return err;
+        };
+    }
     for (resolved.packages) |package| {
         if (fetcher.previous_index.packages.contains(package.id)) continue;
         std.debug.print("  {s}@{s} ({s})\n    used by ", .{ package.name, package.commit[0..12], package.git });
@@ -164,7 +134,6 @@ fn quoted(a: std.mem.Allocator, value: []const u8) ![]const u8 {
 pub fn errorMessage(err: anyerror) ?[]const u8 {
     if (packages.resolve.errorMessage(err)) |message| return message;
     return switch (err) {
-        error.InvalidUsage => "usage: ss add --git URL [--tag TAG | --branch BRANCH | --rev COMMIT] [--project FILE_OR_DIR]; ss fetch [--locked] [--project FILE_OR_DIR]; ss update [NAME] [--project FILE_OR_DIR]; ss status [--project FILE_OR_DIR] [--color auto|always|never]",
         error.InvalidDependencyName => "InvalidDependencyName: use an identifier containing letters, digits and underscores",
         error.InvalidDependencySource => "InvalidDependencySource: specify a Git URL and at most one tag, branch or revision",
         error.DependencyAlreadyExists => "DependencyAlreadyExists: edit its source in ss.toml or use 'ss update NAME'",

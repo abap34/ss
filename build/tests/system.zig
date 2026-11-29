@@ -13,6 +13,11 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
     const ctx = suite.ctx;
     const b = ctx.b;
     const test_step = suite.all;
+    const cli_arguments_mod = createModule(ctx, "src/cli/arguments.zig", &.{}, null);
+    const cli_arguments_tests = createModule(ctx, "tests/cli/arguments/spec_tests.zig", &.{
+        import("cli_arguments", cli_arguments_mod),
+    }, null);
+    _ = suite.add(cli_arguments_tests, .{ .name = "test-cli-arguments", .description = "Check command argument contracts without I/O" });
     const profile_spec_mod = createModule(ctx, "tests/utils/profile/spec_tests.zig", &.{
         import("utils", modules.utils),
     }, true);

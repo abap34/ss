@@ -116,10 +116,15 @@ fn normalizePathError(io: std.Io, path: []const u8, err: anyerror) anyerror {
 }
 
 pub fn writeFile(io: std.Io, path: []const u8, bytes: []const u8) !void {
+    return writeFileWithPermissions(io, path, bytes, null);
+}
+
+pub fn writeFileWithPermissions(io: std.Io, path: []const u8, bytes: []const u8, permissions: ?std.Io.File.Permissions) !void {
     const cwd = std.Io.Dir.cwd();
     var atomic = try cwd.createFileAtomic(io, path, .{ .replace = true });
     defer atomic.deinit(io);
     try atomic.file.writeStreamingAll(io, bytes);
+    if (permissions) |value| try atomic.file.setPermissions(io, value);
     try atomic.replace(io);
 }
 

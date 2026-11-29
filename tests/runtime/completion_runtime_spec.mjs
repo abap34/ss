@@ -23,6 +23,7 @@ async function testCompletionPrintsScriptWithoutInstalling() {
     assert(result.code === 0, `completion --print failed:\n${combined(result)}`);
     assert(result.stdout.includes("# ss bash completion"), `bash script was not printed:\n${combined(result)}`);
     assertRenderFormatCompletion(result.stdout, "bash");
+    await assertCommandBoundaries(result.stdout, "bash", home);
     await assertCacheForceCompletion(result.stdout, "bash", home);
     await assertPackageCompletion(result.stdout, "bash", home);
     await assertInitCompletion(result.stdout, "bash", home);
@@ -30,6 +31,7 @@ async function testCompletionPrintsScriptWithoutInstalling() {
       const printed = await runCompletion(["completion", shell, "--print"], home, { XDG_DATA_HOME: xdgData });
       assert(printed.code === 0, `${shell} completion --print failed:\n${combined(printed)}`);
       assertRenderFormatCompletion(printed.stdout, shell);
+      await assertCommandBoundaries(printed.stdout, shell, home);
       await assertInitCompletion(printed.stdout, shell, home);
       await assertCacheForceCompletion(printed.stdout, shell, home);
       if (shell !== "zsh") await assertPackageCompletion(printed.stdout, shell, home);
@@ -372,4 +374,66 @@ async function assertInitCompletion(script, shell, home) {
   `, "--", scriptPath] : ["-n", scriptPath];
   assert(script.includes(shell === "fish" ? "-l package" : "--package"), `${shell} omitted --package`);
   await runShellCheck(shell, args, home, "init package completion");
+}
+
+
+async function assertCommandBoundaries(script, shell, home) {
+  const scriptPath = path.join(home, `boundaries.${shell}`);
+  await writeFile(scriptPath, script);
+  if (shell === "fish") {
+    await runShellCheck(shell, ["--no-config", "-c", `
+      source $argv[1]; or exit 1
+      function candidates
+        complete --do-complete "$argv[1]" | string split -f1 \\t
+      end
+      contains -- --version (candidates 'ss --v'); or exit 1
+      contains -- -V (candidates 'ss -'); or exit 1
+      for option in --format --interval-ms --diagnostics-json
+        contains -- $option (candidates 'ss dump --'); and exit 1
+      end
+      for option in --jobs --profile --quiet
+        contains -- $option (candidates 'ss expand --'); and exit 1
+      end
+      contains -- --output (candidates 'ss --color never help debug layout trace --'); or exit 1
+      contains -- html (candidates 'ss present --format '); or exit 1
+      contains -- pdf (candidates 'ss present --format '); and exit 1
+      contains -- --jobs (candidates 'ss render --jobs 2 --jobs'); and exit 1
+      exit 0
+    `, "--", scriptPath], home, "command argument boundaries");
+    return;
+  }
+  const setup = shell === "zsh" ? `
+    compdef() { :; }
+    compadd() { [[ "$1" == -- ]] && shift; COMPREPLY+=("$@"); }
+    _files() { :; }
+    complete_line() { COMPREPLY=(); words=("$@"); CURRENT=$#words; _ss; }
+  ` : `
+    complete_line() { COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _ss; }
+  `;
+  await runShellCheck(shell, ["-f", "-c", `
+    ${setup}
+    source "$1" || exit 1
+    expect() { [[ " \${COMPREPLY[*]} " == *" $1 "* ]] || { printf 'missing %s\\n' "$1" >&2; exit 1; }; }
+    absent() { [[ " \${COMPREPLY[*]} " != *" $1 "* ]] || { printf 'unexpected %s\\n' "$1" >&2; exit 1; }; }
+    complete_line ss --v
+    expect --version
+    complete_line ss -V
+    expect -V
+    complete_line ss dump --
+    expect --output
+    for option in --format --interval-ms --diagnostics-json; do absent "$option"; done
+    complete_line ss expand --
+    expect --output
+    for option in --jobs --profile --quiet; do absent "$option"; done
+    complete_line ss --color never help debug layout trace --
+    expect --output
+    complete_line ss present --format ''
+    expect html
+    absent pdf
+    complete_line ss render --jobs 2 --jobs
+    absent --jobs
+    complete_line ss help debug layout ''
+    expect trace
+    expect conflicts
+  `, "--", scriptPath], home, "command argument boundaries");
 }

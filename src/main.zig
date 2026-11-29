@@ -7,6 +7,7 @@ const project = @import("project");
 const lsp = @import("lsp.zig");
 const pdf = @import("render/pdf.zig");
 const render_compiler = @import("render/compile.zig");
+const cli_arguments = @import("cli/arguments.zig");
 const cli_init = @import("cli/init.zig");
 const cli_help = @import("cli/help.zig");
 const cli_packages = @import("cli/packages.zig");
@@ -15,10 +16,9 @@ const cli_completion = @import("cli/completion.zig");
 const cli_expand = @import("cli/expand.zig");
 const error_report = utils.err;
 
-fn failUsage(comptime fmt: []const u8, args: anytype) error{InvalidUsage} {
-    std.debug.print(fmt ++ "\n\n", args);
-    cli_help.general(.stderr);
-    return error.InvalidUsage;
+fn failUsage(comptime fmt: []const u8, args: anytype) error{CliUsage} {
+    std.debug.print(fmt ++ "\n", args);
+    return error.CliUsage;
 }
 
 fn failCli(comptime fmt: []const u8, args: anytype) error{InvalidUsage} {
@@ -26,10 +26,10 @@ fn failCli(comptime fmt: []const u8, args: anytype) error{InvalidUsage} {
     return error.InvalidUsage;
 }
 
-fn version() void {
+fn version(io: std.Io) !void {
     const native = render_compiler.nativeRuntimeVersions();
     var buffer: [2048]u8 = undefined;
-    const text = std.fmt.bufPrint(&buffer,
+    const text = try std.fmt.bufPrint(&buffer,
         \\ss {s}
         \\commit: {s}
         \\uncommitted changes: {s}
@@ -63,25 +63,25 @@ fn version() void {
         native.qpdf,
         pdf.cache_version,
         render_compiler.native_artifact_cache_version,
-    }) catch return;
-    utils.io.writeStdoutAll(text) catch {};
-    utils.io.writeStdoutAll(if (utils.profile.available) "profiling: Perfetto\n" else "profiling: disabled\n") catch {};
+    });
+    try utils.io.writeStdoutAll(io, text);
+    try utils.io.writeStdoutAll(io, if (utils.profile.available) "profiling: Perfetto\n" else "profiling: disabled\n");
 }
 
-fn printCacheStats(stats: utils.render_cache.Stats) void {
-    std.debug.print("render cache: {s}\n", .{utils.render_cache.path});
-    printCacheTotals(stats.files, stats.directories, stats.bytes);
+fn printCacheStats(io: std.Io, stats: utils.render_cache.Stats) !void {
+    try utils.io.print(io, .stdout, "render cache: {s}\n", .{utils.render_cache.path});
+    try printCacheTotals(io, stats.files, stats.directories, stats.bytes);
 }
 
-fn printCacheTotals(files: usize, directories: usize, bytes: u64) void {
-    std.debug.print("files: {d}\n", .{files});
-    std.debug.print("directories: {d}\n", .{directories});
-    std.debug.print("size: ", .{});
-    printByteSize(bytes);
-    std.debug.print("\n", .{});
+fn printCacheTotals(io: std.Io, files: usize, directories: usize, bytes: u64) !void {
+    try utils.io.print(io, .stdout, "files: {d}\n", .{files});
+    try utils.io.print(io, .stdout, "directories: {d}\n", .{directories});
+    try utils.io.print(io, .stdout, "size: ", .{});
+    try printByteSize(io, bytes);
+    try utils.io.print(io, .stdout, "\n", .{});
 }
 
-fn printByteSize(bytes: u64) void {
+fn printByteSize(io: std.Io, bytes: u64) !void {
     const units = [_][]const u8{ "B", "KiB", "MiB", "GiB", "TiB" };
     var unit_index: usize = 0;
     var divisor: u64 = 1;
@@ -91,36 +91,40 @@ fn printByteSize(bytes: u64) void {
     }
 
     if (unit_index == 0) {
-        std.debug.print("{d} {s}", .{ bytes, units[unit_index] });
+        try utils.io.print(io, .stdout, "{d} {s}", .{ bytes, units[unit_index] });
         return;
     }
 
     const scaled_tenths = (bytes / divisor) * 10 + ((bytes % divisor) * 10 + divisor / 2) / divisor;
-    std.debug.print("{d}.{d} {s}", .{
+    try utils.io.print(io, .stdout, "{d}.{d} {s}", .{
         scaled_tenths / 10,
         scaled_tenths % 10,
         units[unit_index],
     });
 }
 
-const CommandOptions = struct {
+const SourceOptions = struct {
     input_path: ?[]const u8 = null,
     output_path: ?[]const u8 = null,
     asset_base_dir: ?[]const u8 = null,
     project_path: ?[]const u8 = null,
     jobs: ?usize = null,
-    diagnostics_json_path: ?[]const u8 = null,
     diagnostic_level: ?error_report.DiagnosticLevel = null,
-    measure_profile: bool = false,
     quiet: bool = false,
-    no_open: bool = false,
-    interval_ms: u64 = 500,
-    format: RenderFormat = .pdf,
 };
 
-const RenderFormat = app.RenderFormat;
+const RenderOptions = struct {
+    source: SourceOptions,
+    format: app.RenderFormat,
+    diagnostics_json_path: ?[]const u8,
+    no_open: bool,
+};
 
-const InitOptions = cli_init.Options;
+const WatchOptions = struct {
+    source: SourceOptions,
+    format: app.RenderFormat,
+    interval_ms: u64,
+};
 
 const DoctorOptions = struct {
     input_path: ?[]const u8 = null,
@@ -129,159 +133,27 @@ const DoctorOptions = struct {
     strict: bool = false,
 };
 
-fn parseCompletionOptions(args: []const []const u8) !cli_completion.Options {
-    var shell: ?cli_completion.Shell = null;
-    var options = cli_completion.Options{ .shell = .bash };
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (std.mem.eql(u8, arg, "--print")) {
-            options.print = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--yes") or std.mem.eql(u8, arg, "-y")) {
-            options.yes = true;
-            continue;
-        }
-        if (std.mem.startsWith(u8, arg, "-")) return failUsage("unknown completion option: {s}", .{arg});
-        if (shell != null) return failUsage("unexpected completion argument: {s}", .{arg});
-        shell = cli_completion.Shell.parse(arg) orelse return failUsage("unknown completion shell: {s}", .{arg});
-    }
-    options.shell = shell orelse return failUsage("usage: ss completion bash|zsh|fish [--yes|--print]", .{});
-    return options;
+fn sourceOptions(parsed: cli_arguments.Parsed) SourceOptions {
+    return .{
+        .input_path = parsed.operands[0],
+        .output_path = parsed.value(.output),
+        .project_path = parsed.value(.project),
+        .asset_base_dir = parsed.value(.asset_base_dir),
+        .jobs = if (parsed.flag(.jobs)) @intCast(parsed.number(.jobs, 0)) else null,
+        .diagnostic_level = if (parsed.value(.diagnostic_level)) |level| error_report.parseDiagnosticLevel(level).? else if (parsed.flag(.warnings)) .@"error" else null,
+        .quiet = parsed.flag(.quiet),
+    };
 }
 
-fn parseCommandOptions(args: []const []const u8) !CommandOptions {
-    return parseRenderCommandOptions(args, false);
+fn renderFormat(parsed: cli_arguments.Parsed) app.RenderFormat {
+    return if (parsed.value(.format)) |format| std.meta.stringToEnum(app.RenderFormat, format).? else if (parsed.command == .present) .html else .pdf;
 }
 
-fn parseRenderCommandOptions(args: []const []const u8, presenting: bool) !CommandOptions {
-    var options = CommandOptions{ .format = if (presenting) .html else .pdf };
-    var positional_index: usize = 0;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (presenting and std.mem.eql(u8, arg, "--no-open")) {
-            options.no_open = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--asset-base-dir")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --asset-base-dir", .{});
-            options.asset_base_dir = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--project")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --project", .{});
-            options.project_path = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--output")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --output", .{});
-            if (options.output_path != null) return failUsage("output path specified more than once", .{});
-            options.output_path = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--format")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --format", .{});
-            const value = args[i + 1];
-            if (presenting and !std.mem.eql(u8, value, "html")) return failUsage("ss present requires HTML output", .{});
-            options.format = if (std.mem.eql(u8, value, "pdf"))
-                .pdf
-            else if (std.mem.eql(u8, value, "html"))
-                .html
-            else
-                return failUsage("invalid --format value: {s}", .{value});
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--jobs")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --jobs", .{});
-            options.jobs = std.fmt.parseUnsigned(usize, args[i + 1], 10) catch {
-                return failUsage("invalid --jobs value: {s}", .{args[i + 1]});
-            };
-            if (options.jobs.? == 0) return failUsage("--jobs must be greater than zero", .{});
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--diagnostics-json")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --diagnostics-json", .{});
-            options.diagnostics_json_path = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--diagnostic-level")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --diagnostic-level", .{});
-            const value = args[i + 1];
-            options.diagnostic_level = error_report.parseDiagnosticLevel(value) orelse {
-                return failUsage("invalid --diagnostic-level value: {s}", .{value});
-            };
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--warnings")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --warnings", .{});
-            const value = args[i + 1];
-            if (!std.mem.eql(u8, value, "off")) return failUsage("invalid --warnings value: {s}", .{value});
-            options.diagnostic_level = .@"error";
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--quiet")) {
-            options.quiet = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--measure-profile")) {
-            options.measure_profile = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--color")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --color", .{});
-            const value = args[i + 1];
-            if (!std.mem.eql(u8, value, "auto") and !std.mem.eql(u8, value, "always") and !std.mem.eql(u8, value, "never")) {
-                return failUsage("invalid --color value: {s}", .{value});
-            }
-            setColorMode(parseColorMode(value));
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--interval-ms")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --interval-ms", .{});
-            options.interval_ms = std.fmt.parseUnsigned(u64, args[i + 1], 10) catch {
-                return failUsage("invalid --interval-ms value: {s}", .{args[i + 1]});
-            };
-            if (options.interval_ms == 0) return failUsage("--interval-ms must be greater than zero", .{});
-            i += 1;
-            continue;
-        }
-        if (std.mem.startsWith(u8, arg, "--")) return failUsage("unknown flag: {s}", .{arg});
-        switch (positional_index) {
-            0 => options.input_path = arg,
-            1 => {
-                if (options.output_path != null) return failUsage("output path specified more than once", .{});
-                options.output_path = arg;
-            },
-            else => return failUsage("too many arguments: {s}", .{arg}),
-        }
-        positional_index += 1;
-    }
-    utils.profile.setEnabled(options.measure_profile);
-    return options;
-}
-
-fn parseColorMode(value: []const u8) error_report.ColorMode {
-    return std.meta.stringToEnum(error_report.ColorMode, value) orelse unreachable;
-}
-
-const setColorMode = error_report.setColorMode;
-
-fn applyDiagnosticOptions(options: CommandOptions, resolved: ?*const project.Resolved) void {
+fn applyDiagnosticOptions(options: SourceOptions, resolved: ?*const project.Resolved) void {
     error_report.setDiagnosticLevel(effectiveDiagnosticLevel(options, resolved));
 }
 
-fn effectiveDiagnosticLevel(options: CommandOptions, resolved: ?*const project.Resolved) error_report.DiagnosticLevel {
+fn effectiveDiagnosticLevel(options: SourceOptions, resolved: ?*const project.Resolved) error_report.DiagnosticLevel {
     if (options.quiet) return .@"error";
     if (options.diagnostic_level) |level| return level;
     if (resolved) |project_resolved| {
@@ -290,146 +162,15 @@ fn effectiveDiagnosticLevel(options: CommandOptions, resolved: ?*const project.R
     return .warning;
 }
 
-fn effectiveJobs(options: CommandOptions, resolved: *const project.Resolved) ?usize {
+fn effectiveJobs(options: SourceOptions, resolved: *const project.Resolved) ?usize {
     return options.jobs orelse resolved.cli.jobs;
 }
 
-fn commandProgress(total: usize, options: CommandOptions) utils.progress.Progress {
+fn commandProgress(total: usize, options: SourceOptions) utils.progress.Progress {
     return if (options.quiet)
         utils.progress.Progress.disabled(total)
     else
         utils.progress.Progress.init(total);
-}
-
-fn applyColorArgs(args: []const []const u8) !void {
-    var i: usize = 1;
-    while (i < args.len) : (i += 1) {
-        if (!std.mem.eql(u8, args[i], "--color")) continue;
-        if (i + 1 >= args.len) return failUsage("missing value for --color", .{});
-        const value = args[i + 1];
-        if (!std.mem.eql(u8, value, "auto") and !std.mem.eql(u8, value, "always") and !std.mem.eql(u8, value, "never")) {
-            return failUsage("invalid --color value: {s}", .{value});
-        }
-        setColorMode(parseColorMode(value));
-        i += 1;
-    }
-}
-
-fn isHelpArg(arg: []const u8) bool {
-    return std.mem.eql(u8, arg, "help") or std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h");
-}
-
-fn wantsCommandHelp(args: []const []const u8) bool {
-    var saw_help = false;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (isHelpArg(arg)) {
-            if (saw_help) return false;
-            saw_help = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--color")) {
-            if (i + 1 >= args.len) return false;
-            i += 1;
-            continue;
-        }
-        return false;
-    }
-    return saw_help;
-}
-
-fn helpTopic(args: []const []const u8) ?[]const u8 {
-    var topic: ?[]const u8 = null;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (isHelpArg(arg)) continue;
-        if (std.mem.eql(u8, arg, "--color")) {
-            if (i + 1 >= args.len) return null;
-            i += 1;
-            continue;
-        }
-        if (topic != null) return null;
-        topic = arg;
-    }
-    return topic;
-}
-
-fn parseInitOptions(args: []const []const u8) !InitOptions {
-    var options = InitOptions{};
-    var saw_dir = false;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (std.mem.eql(u8, arg, "--entry")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --entry", .{});
-            options.entry = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--user") or std.mem.eql(u8, arg, "--host")) {
-            if (i + 1 >= args.len or std.mem.startsWith(u8, args[i + 1], "--")) return failUsage("missing value for {s}", .{arg});
-            const field = if (std.mem.eql(u8, arg, "--user")) &options.git.user else &options.git.host;
-            if (field.* != null) return failUsage("duplicate option: {s}", .{arg});
-            field.* = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--no-git")) {
-            options.git.disabled = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--package")) {
-            options.package = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--force")) {
-            options.force = true;
-            continue;
-        }
-        if (std.mem.startsWith(u8, arg, "--")) return failUsage("unknown flag: {s}", .{arg});
-        if (saw_dir) return failUsage("too many arguments: {s}", .{arg});
-        options.dir = arg;
-        saw_dir = true;
-    }
-    if (!options.package and (options.git.user != null or options.git.host != null or options.git.disabled))
-        return failUsage("--user, --host and --no-git require --package", .{});
-    if (options.git.disabled and (options.git.user != null or options.git.host != null))
-        return failUsage("--no-git cannot be combined with --user or --host", .{});
-    return options;
-}
-
-fn parseDoctorOptions(args: []const []const u8) !DoctorOptions {
-    var options = DoctorOptions{};
-    var positional_index: usize = 0;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (std.mem.eql(u8, arg, "--asset-base-dir")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --asset-base-dir", .{});
-            options.asset_base_dir = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--project")) {
-            if (i + 1 >= args.len) return failUsage("missing value for --project", .{});
-            options.project_path = args[i + 1];
-            i += 1;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--strict")) {
-            options.strict = true;
-            continue;
-        }
-        if (std.mem.startsWith(u8, arg, "--")) return failUsage("unknown flag: {s}", .{arg});
-        switch (positional_index) {
-            0 => options.input_path = arg,
-            else => return failUsage("too many arguments: {s}", .{arg}),
-        }
-        positional_index += 1;
-    }
-    return options;
 }
 
 const DoctorTool = struct {
@@ -448,25 +189,25 @@ fn runDoctor(
     environ: std.process.Environ,
     options: DoctorOptions,
 ) !void {
-    std.debug.print("ss doctor\n", .{});
-    std.debug.print("version: {s} ({s})\n\n", .{ build_options.version, build_options.commit });
+    try utils.io.print(io, .stdout, "ss doctor\n", .{});
+    try utils.io.print(io, .stdout, "version: {s} ({s})\n\n", .{ build_options.version, build_options.commit });
 
     var highlight_config: ?utils.highlight.Config = null;
     defer if (highlight_config) |*cfg| cfg.deinit(allocator);
 
     var issues: usize = 0;
     issues += try doctorProject(io, allocator, options, &highlight_config);
-    issues += try doctorTools(allocator, environ);
+    issues += try doctorTools(io, allocator, environ);
     issues += try doctorTreeSitter(io, allocator, if (highlight_config) |*cfg| cfg.languages else null);
 
     if (issues == 0) {
-        std.debug.print("\ndoctor: ok\n", .{});
+        try utils.io.print(io, .stdout, "\ndoctor: ok\n", .{});
         return;
     }
 
-    std.debug.print("\ndoctor: {d} issue(s) found", .{issues});
-    if (!options.strict) std.debug.print(" (use --strict to fail on issues)", .{});
-    std.debug.print("\n", .{});
+    try utils.io.print(io, .stdout, "\ndoctor: {d} issue(s) found", .{issues});
+    if (!options.strict) try utils.io.print(io, .stdout, " (use --strict to fail on issues)", .{});
+    try utils.io.print(io, .stdout, "\n", .{});
     if (options.strict) return error.DoctorIssues;
 }
 
@@ -476,17 +217,17 @@ fn doctorProject(
     options: DoctorOptions,
     highlight_config: *?utils.highlight.Config,
 ) !usize {
-    std.debug.print("project:\n", .{});
+    try utils.io.print(io, .stdout, "project:\n", .{});
     if (options.input_path == null and options.project_path == null and options.asset_base_dir == null) {
         const discovered_path = try project.discoverPath(allocator, ".");
         if (discovered_path == null) {
-            std.debug.print("  warn project configuration: not found from current directory\n", .{});
+            try utils.io.print(io, .stdout, "  warn project configuration: not found from current directory\n", .{});
             return 1;
         }
         defer allocator.free(discovered_path.?);
         var config = project.loadFile(allocator, io, discovered_path.?) catch |err| {
             var reason_buf: [256]u8 = undefined;
-            std.debug.print("  fail project configuration {s}: {s}\n", .{
+            try utils.io.print(io, .stdout, "  fail project configuration {s}: {s}\n", .{
                 discovered_path.?,
                 project.configErrorMessage(err) orelse error_report.formatErrorReason(&reason_buf, err),
             });
@@ -506,9 +247,9 @@ fn doctorProject(
         var reason_buf: [256]u8 = undefined;
         const reason = project.configErrorMessage(err) orelse error_report.formatErrorReason(&reason_buf, err);
         if (project_config_path) |path| {
-            std.debug.print("  fail resolve {s}: {s}\n", .{ path, reason });
+            try utils.io.print(io, .stdout, "  fail resolve {s}: {s}\n", .{ path, reason });
         } else {
-            std.debug.print("  fail resolve: {s}\n", .{reason});
+            try utils.io.print(io, .stdout, "  fail resolve: {s}\n", .{reason});
         }
         return 1;
     };
@@ -527,59 +268,59 @@ fn doctorResolvedProject(
     project_file: []const u8,
     entry_path: []const u8,
     asset_base_dir: []const u8,
-) usize {
+) !usize {
     var issues: usize = 0;
     if (std.mem.eql(u8, project_file, "(explicit input)")) {
-        std.debug.print("  ok project: explicit input\n", .{});
+        try utils.io.print(io, .stdout, "  ok project: explicit input\n", .{});
     } else {
-        std.debug.print("  ok ss.toml: {s}\n", .{project_file});
+        try utils.io.print(io, .stdout, "  ok ss.toml: {s}\n", .{project_file});
     }
     const entry_stat = utils.fs.statFile(io, entry_path) catch |err| blk: {
         var reason_buf: [256]u8 = undefined;
-        std.debug.print("  fail entry: {s}: {s}\n", .{ entry_path, error_report.formatErrorReason(&reason_buf, err) });
+        try utils.io.print(io, .stdout, "  fail entry: {s}: {s}\n", .{ entry_path, error_report.formatErrorReason(&reason_buf, err) });
         issues += 1;
         break :blk null;
     };
     if (entry_stat) |stat| {
         if (stat.kind == .directory) {
-            std.debug.print("  fail entry: {s}: expected a file, but found a directory\n", .{entry_path});
+            try utils.io.print(io, .stdout, "  fail entry: {s}: expected a file, but found a directory\n", .{entry_path});
             issues += 1;
         } else {
-            std.debug.print("  ok entry: {s}\n", .{entry_path});
+            try utils.io.print(io, .stdout, "  ok entry: {s}\n", .{entry_path});
         }
     }
     const asset_base_stat = utils.fs.statFile(io, asset_base_dir) catch |err| blk: {
         var reason_buf: [256]u8 = undefined;
-        std.debug.print("  fail asset base: {s}: {s}\n", .{ asset_base_dir, error_report.formatErrorReason(&reason_buf, err) });
+        try utils.io.print(io, .stdout, "  fail asset base: {s}: {s}\n", .{ asset_base_dir, error_report.formatErrorReason(&reason_buf, err) });
         issues += 1;
         break :blk null;
     };
     if (asset_base_stat) |stat| {
         if (stat.kind != .directory) {
-            std.debug.print("  fail asset base: {s}: expected a directory\n", .{asset_base_dir});
+            try utils.io.print(io, .stdout, "  fail asset base: {s}: expected a directory\n", .{asset_base_dir});
             issues += 1;
         } else {
-            std.debug.print("  ok asset base: {s}\n", .{asset_base_dir});
+            try utils.io.print(io, .stdout, "  ok asset base: {s}\n", .{asset_base_dir});
         }
     }
     return issues;
 }
 
-fn doctorTools(allocator: std.mem.Allocator, environ: std.process.Environ) !usize {
-    std.debug.print("\nrender tools:\n", .{});
+fn doctorTools(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Environ) !usize {
+    try utils.io.print(io, .stdout, "\nrender tools:\n", .{});
     var available: usize = 0;
     for (doctor_tools) |tool| {
         const found = try findOnPath(allocator, environ, tool.name);
         if (found) |path| {
             defer allocator.free(path);
-            std.debug.print("  ok {s}: {s}\n", .{ tool.name, path });
+            try utils.io.print(io, .stdout, "  ok {s}: {s}\n", .{ tool.name, path });
             available += 1;
         } else {
-            std.debug.print("  info {s}: not found ({s})\n", .{ tool.name, tool.purpose });
+            try utils.io.print(io, .stdout, "  info {s}: not found ({s})\n", .{ tool.name, tool.purpose });
         }
     }
     if (available != 0) return 0;
-    std.debug.print("  warn LaTeX engine: neither pdflatex nor lualatex was found\n", .{});
+    try utils.io.print(io, .stdout, "  warn LaTeX engine: neither pdflatex nor lualatex was found\n", .{});
     return 1;
 }
 
@@ -588,13 +329,13 @@ fn doctorTreeSitter(
     allocator: std.mem.Allocator,
     configured_languages: ?[]const utils.highlight.Language,
 ) !usize {
-    std.debug.print("\ntree-sitter:\n", .{});
+    try utils.io.print(io, .stdout, "\ntree-sitter:\n", .{});
     if (utils.tree_sitter_cache.defaultRoot(allocator, build_options.tree_sitter_cache_subdir)) |cache_root| {
         defer allocator.free(cache_root);
         if (utils.tree_sitter_cache.pathExists(allocator, cache_root)) {
-            std.debug.print("  ok cache: {s}\n", .{cache_root});
+            try utils.io.print(io, .stdout, "  ok cache: {s}\n", .{cache_root});
         } else {
-            std.debug.print("  info cache: {s} not found\n", .{cache_root});
+            try utils.io.print(io, .stdout, "  info cache: {s} not found\n", .{cache_root});
         }
         const bundle_root = try utils.tree_sitter_cache.bundlePath(
             allocator,
@@ -603,16 +344,16 @@ fn doctorTreeSitter(
         );
         defer allocator.free(bundle_root);
         if (utils.tree_sitter_cache.pathExists(allocator, bundle_root)) {
-            std.debug.print("  ok bundle: {s}\n", .{bundle_root});
+            try utils.io.print(io, .stdout, "  ok bundle: {s}\n", .{bundle_root});
         } else {
-            std.debug.print("  info bundle: {s} not found\n", .{bundle_root});
+            try utils.io.print(io, .stdout, "  info bundle: {s} not found\n", .{bundle_root});
         }
     } else |err| switch (err) {
-        error.HomeNotFound => std.debug.print("  info cache: HOME is not set\n", .{}),
+        error.HomeNotFound => try utils.io.print(io, .stdout, "  info cache: HOME is not set\n", .{}),
         else => |other| return other,
     }
-    std.debug.print("  ok manifest hash: {s}\n", .{build_options.tree_sitter_manifest_hash});
-    std.debug.print("  ok runtime ABI range: {d}..{d}\n", .{
+    try utils.io.print(io, .stdout, "  ok manifest hash: {s}\n", .{build_options.tree_sitter_manifest_hash});
+    try utils.io.print(io, .stdout, "  ok runtime ABI range: {d}..{d}\n", .{
         render_compiler.tree_sitter_min_compatible_language_version,
         render_compiler.tree_sitter_language_version,
     });
@@ -628,22 +369,28 @@ fn doctorTreeSitter(
     defer report.deinit(allocator);
 
     if (report.items.len == 0) {
-        std.debug.print("  fail languages: no configured highlight languages\n", .{});
+        try utils.io.print(io, .stdout, "  fail languages: no configured highlight languages\n", .{});
         return 1;
     }
 
-    std.debug.print("  ok configured names: {d}\n", .{report.configured_languages});
+    try utils.io.print(io, .stdout, "  ok configured names: {d}\n", .{report.configured_languages});
     for (report.items) |item| {
         switch (item.status) {
-            .ok => std.debug.print(
+            .ok => try utils.io.print(
+                io,
+                .stdout,
                 "  ok {s}: parser={s}, query={s}, captures={d}, mapped={d}\n",
                 .{ item.name, item.parser, item.query, item.capture_count, item.mapped_capture_count },
             ),
-            .warning => std.debug.print(
+            .warning => try utils.io.print(
+                io,
+                .stdout,
                 "  warn {s}: parser={s}, query={s}: {s}\n",
                 .{ item.name, item.parser, item.query, item.detail },
             ),
-            .fail => std.debug.print(
+            .fail => try utils.io.print(
+                io,
+                .stdout,
                 "  fail {s}: parser={s}, query={s}: {s}\n",
                 .{ item.name, item.parser, item.query, item.detail },
             ),
@@ -682,7 +429,7 @@ fn isExecutable(allocator: std.mem.Allocator, path: []const u8) bool {
 fn resolveProjectOrUsage(
     allocator: std.mem.Allocator,
     io: std.Io,
-    options: CommandOptions,
+    options: SourceOptions,
 ) !project.Resolved {
     var resolved = project.resolve(allocator, io, options.input_path, options.project_path, options.asset_base_dir) catch |err| {
         if (err == error.MissingInputPath) {
@@ -708,7 +455,7 @@ fn resolveProjectOrUsage(
 
 fn printProjectConfigAccessErrorForOptions(
     allocator: std.mem.Allocator,
-    options: CommandOptions,
+    options: SourceOptions,
     err: anyerror,
 ) !bool {
     const maybe_config_path = try projectConfigPathForOptions(allocator, options);
@@ -754,7 +501,7 @@ const EntryPathProblem = enum {
 fn validateResolvedEntryPath(
     allocator: std.mem.Allocator,
     io: std.Io,
-    options: CommandOptions,
+    options: SourceOptions,
     resolved: *const project.Resolved,
 ) !void {
     const stat = utils.fs.statFile(io, resolved.entry_path) catch |err| switch (err) {
@@ -785,7 +532,7 @@ fn validateResolvedEntryPath(
 fn printEntryPathDiagnostic(
     allocator: std.mem.Allocator,
     io: std.Io,
-    options: CommandOptions,
+    options: SourceOptions,
     resolved: *const project.Resolved,
     problem: EntryPathProblem,
 ) !void {
@@ -846,7 +593,7 @@ fn printEntryPathDiagnostic(
 fn printProjectConfigErrorForOptions(
     allocator: std.mem.Allocator,
     io: std.Io,
-    options: CommandOptions,
+    options: SourceOptions,
     err: anyerror,
 ) !bool {
     const maybe_config_path = try projectConfigPathForOptions(allocator, options);
@@ -868,7 +615,7 @@ fn printProjectConfigErrorForOptions(
     return true;
 }
 
-fn projectConfigPathForOptions(allocator: std.mem.Allocator, options: CommandOptions) !?[]u8 {
+fn projectConfigPathForOptions(allocator: std.mem.Allocator, options: SourceOptions) !?[]u8 {
     if (options.project_path) |arg| {
         return try project.projectArgumentPath(allocator, arg);
     }
@@ -884,8 +631,9 @@ fn projectConfigPathForOptions(allocator: std.mem.Allocator, options: CommandOpt
 fn runWatchCommand(
     io: std.Io,
     allocator: std.mem.Allocator,
-    options: CommandOptions,
+    watch_options: WatchOptions,
 ) !void {
+    const options = watch_options.source;
     const configuration_paths = try project.configurationPaths(allocator, options.input_path, options.project_path);
     defer {
         for (configuration_paths) |path| allocator.free(path);
@@ -903,11 +651,11 @@ fn runWatchCommand(
                     try printWatchProjectError(io, generation_allocator, options, err);
                     std.debug.print("watch: project configuration is unavailable: {s}; waiting every {d}ms\n", .{
                         project.configErrorMessage(err) orelse "project configuration could not be loaded",
-                        @max(options.interval_ms, 50),
+                        @max(watch_options.interval_ms, 50),
                     });
                 }
                 last_error = err;
-                try configuration.waitForChange(io, options.interval_ms);
+                try configuration.waitForChange(io, watch_options.interval_ms);
                 continue;
             }
             if (err == error.MissingInputPath) return failUsage("missing input path or --project", .{});
@@ -921,14 +669,14 @@ fn runWatchCommand(
         if (last_error != null) std.debug.print("watch: project configuration is valid\n", .{});
         last_error = null;
         applyDiagnosticOptions(options, &resolved);
-        try runResolvedWatch(io, generation_allocator, options, &resolved, configuration);
+        try runResolvedWatch(io, generation_allocator, watch_options, &resolved, configuration);
     }
 }
 
 fn printWatchProjectError(
     io: std.Io,
     allocator: std.mem.Allocator,
-    options: CommandOptions,
+    options: SourceOptions,
     err: anyerror,
 ) !void {
     if (project.isConfigError(err)) {
@@ -964,7 +712,7 @@ fn printWatchProjectError(
     }
 }
 
-fn watchRecoverableProjectError(options: CommandOptions, err: anyerror) bool {
+fn watchRecoverableProjectError(options: SourceOptions, err: anyerror) bool {
     return project.isConfigError(err) or
         (options.input_path == null and err == error.MissingInputPath) or
         error_report.isFileSystemError(err);
@@ -973,14 +721,15 @@ fn watchRecoverableProjectError(options: CommandOptions, err: anyerror) bool {
 fn runResolvedWatch(
     io: std.Io,
     allocator: std.mem.Allocator,
-    options: CommandOptions,
+    watch_options: WatchOptions,
     resolved: *const project.Resolved,
     configuration: watcher.Configuration,
 ) !void {
+    const options = watch_options.source;
     const output_path = options.output_path orelse try utils.fs.siblingPathWithExtension(
         allocator,
         resolved.entry_path,
-        if (options.format == .pdf) "pdf" else "html",
+        if (watch_options.format == .pdf) "pdf" else "html",
     );
     try validateOutputParentOrCliError(io, output_path);
     try validateOutputPathConflicts(io, allocator, resolved, &.{.{ .path = output_path, .option = "--output" }});
@@ -990,90 +739,44 @@ fn runResolvedWatch(
         .asset_base_dir = resolved.asset_base_dir,
         .project_file = resolved.project_file,
         .highlight_languages = resolved.highlight.languages,
-        .format = options.format,
+        .format = watch_options.format,
         .jobs = effectiveJobs(options, resolved),
         .cache = resolved.cache,
-        .interval_ms = options.interval_ms,
+        .interval_ms = watch_options.interval_ms,
         .quiet = options.quiet,
         .configuration = configuration,
     });
 }
 
-fn runDebugCommand(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-) !void {
-    if (wantsCommandHelp(args) or (args.len == 2 and std.mem.eql(u8, args[0], "layout") and isHelpArg(args[1]))) {
-        _ = cli_help.command(.stdout, "debug");
-        return;
-    }
-    if (args.len == 2 and std.mem.eql(u8, args[0], "schedule") and isHelpArg(args[1])) {
-        _ = cli_help.command(.stdout, "debug");
-        return;
-    }
-    if (args.len == 3 and std.mem.eql(u8, args[0], "layout") and (std.mem.eql(u8, args[1], "conflicts") or std.mem.eql(u8, args[1], "trace")) and isHelpArg(args[2])) {
-        _ = cli_help.command(.stdout, "debug");
-        return;
-    }
-    if (args.len == 0) return failUsage("missing debug topic", .{});
-    const topic = args[0];
-
-    if (std.mem.eql(u8, topic, "schedule")) {
-        const options = try parseCommandOptions(args[1..]);
-        applyDiagnosticOptions(options, null);
-        const output_path = options.output_path orelse return failUsage("missing --output for ss debug schedule", .{});
-        try validateOutputParentOrCliError(io, output_path);
-        var resolved = try resolveProjectOrUsage(allocator, io, options);
-        defer resolved.deinit(allocator);
-        applyDiagnosticOptions(options, &resolved);
-        try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
-        var progress = commandProgress(5, options);
-        try app.writeScheduleTraceJson(io, allocator, .{
-            .input_path = resolved.entry_path,
-            .asset_base_dir = resolved.asset_base_dir,
-            .project_file = resolved.project_file,
-            .layout_jobs = effectiveJobs(options, &resolved),
-        }, output_path, &progress);
-        return;
-    }
-
-    if (std.mem.eql(u8, topic, "layout")) {
-        if (args.len < 2) return failUsage("missing debug layout topic", .{});
-        const layout_topic = args[1];
-        const options = try parseCommandOptions(args[2..]);
-        applyDiagnosticOptions(options, null);
-        const output_path = options.output_path orelse return failUsage("missing --output for ss debug layout {s}", .{layout_topic});
-        try validateOutputParentOrCliError(io, output_path);
-        var resolved = try resolveProjectOrUsage(allocator, io, options);
-        defer resolved.deinit(allocator);
-        applyDiagnosticOptions(options, &resolved);
-        try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
-
-        if (std.mem.eql(u8, layout_topic, "trace")) {
+fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_arguments.Command, options: SourceOptions) !void {
+    applyDiagnosticOptions(options, null);
+    const output_path = options.output_path.?;
+    try validateOutputParentOrCliError(io, output_path);
+    var resolved = try resolveProjectOrUsage(allocator, io, options);
+    defer resolved.deinit(allocator);
+    applyDiagnosticOptions(options, &resolved);
+    try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
+    const request = app.SourceRequest{
+        .input_path = resolved.entry_path,
+        .asset_base_dir = resolved.asset_base_dir,
+        .project_file = resolved.project_file,
+        .layout_jobs = effectiveJobs(options, &resolved),
+    };
+    switch (command) {
+        .debug_schedule => {
+            var progress = commandProgress(5, options);
+            try app.writeScheduleTraceJson(io, allocator, request, output_path, &progress);
+        },
+        .debug_layout_trace => {
             var progress = commandProgress(6, options);
-            try app.writeLayoutTraceJson(io, allocator, .{
-                .input_path = resolved.entry_path,
-                .asset_base_dir = resolved.asset_base_dir,
-                .project_file = resolved.project_file,
-                .layout_jobs = effectiveJobs(options, &resolved),
-            }, output_path, &progress);
-            return;
-        }
-        if (std.mem.eql(u8, layout_topic, "conflicts")) {
+            try app.writeLayoutTraceJson(io, allocator, request, output_path, &progress);
+        },
+        .debug_layout_conflicts => {
             var progress = commandProgress(8, options);
-            try app.writeLayoutConflictReportFile(io, allocator, .{
-                .input_path = resolved.entry_path,
-                .asset_base_dir = resolved.asset_base_dir,
-                .project_file = resolved.project_file,
-                .layout_jobs = effectiveJobs(options, &resolved),
-            }, output_path, &progress);
-            return;
-        }
-        return failUsage("unknown debug layout topic: {s}", .{layout_topic});
+            try app.writeLayoutConflictReportFile(io, allocator, request, output_path, &progress);
+        },
+        else => unreachable,
     }
-
-    return failUsage("unknown debug topic: {s}", .{topic});
 }
 
 fn validateOutputParentOrCliError(io: std.Io, output_path: []const u8) !void {
@@ -1151,88 +854,33 @@ fn validateOutputPathConflicts(
     }
 }
 
-fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8) !void {
-    if (wantsCommandHelp(args)) {
-        _ = cli_help.command(.stdout, "cache");
-        return;
-    }
-    if (args.len < 1) return failUsage("missing cache target", .{});
-    if (std.mem.eql(u8, args[0], "project")) return runProjectCacheCommand(io, allocator, args[1..]);
-    if (std.mem.eql(u8, args[0], "tree-sitter")) return runTreeSitterCacheCommand(io, allocator, args[1..]);
-    return failUsage("unknown cache target: {s}", .{args[0]});
-}
-
-fn runProjectCacheCommand(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8) !void {
-    if (wantsCommandHelp(args)) {
-        _ = cli_help.command(.stdout, "cache");
-        return;
-    }
-    if (args.len < 1) return failUsage("missing project cache command", .{});
-    if (std.mem.eql(u8, args[0], "clear")) {
-        var options: utils.render_cache.ClearOptions = .{};
-        for (args[1..]) |arg| {
-            if (isHelpArg(arg)) {
-                _ = cli_help.command(.stdout, "cache");
-                return;
-            }
-            if (!std.mem.eql(u8, arg, "--force")) {
-                return failUsage("unexpected argument after cache project clear: {s}", .{arg});
-            }
-            options.force = true;
-        }
-        utils.render_cache.clear(io, allocator, options) catch |err| switch (err) {
-            error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
-            else => return err,
-        };
-        std.debug.print("cleared project render cache: {s}\n", .{utils.render_cache.path});
-        return;
-    }
-    if (args.len == 1 and std.mem.eql(u8, args[0], "stats")) {
-        const stats = try utils.render_cache.stats(io, allocator);
-        printCacheStats(stats);
-        return;
-    }
-    return failUsage("unknown project cache command: {s}", .{args[0]});
-}
-
-fn runTreeSitterCacheCommand(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8) !void {
-    if (wantsCommandHelp(args)) {
-        _ = cli_help.command(.stdout, "cache");
-        return;
-    }
-    if (args.len < 1) return failUsage("missing tree-sitter cache command", .{});
-    const command = std.meta.stringToEnum(enum { stats, clear, prune }, args[0]) orelse
-        return failUsage("unknown tree-sitter cache command: {s}", .{args[0]});
-    if (args.len > 1) return failUsage("unexpected argument after tree-sitter cache {s}: {s}", .{ args[0], args[1] });
-
-    const cache_root = try treeSitterCacheRoot(allocator);
-    defer allocator.free(cache_root);
+fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_arguments.Command, force: bool) !void {
     switch (command) {
-        .stats => try printTreeSitterCacheStats(io, allocator, cache_root),
-        .clear => {
-            const before = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
-            try utils.tree_sitter_cache.clear(io, allocator, cache_root);
-            std.debug.print("cleared tree-sitter cache: {s}\n", .{cache_root});
-            std.debug.print("removed: ", .{});
-            printByteSize(before.bytes);
-            std.debug.print("\n", .{});
+        .cache_project_clear => {
+            utils.render_cache.clear(io, allocator, .{ .force = force }) catch |err| switch (err) {
+                error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
+                else => return err,
+            };
+            try utils.io.print(io, .stdout, "cleared project render cache: {s}\n", .{utils.render_cache.path});
         },
-        .prune => {
+        .cache_project_stats => try printCacheStats(io, try utils.render_cache.stats(io, allocator)),
+        else => {
+            const cache_root = try treeSitterCacheRoot(allocator);
+            defer allocator.free(cache_root);
+            if (command == .cache_tree_sitter_stats) return printTreeSitterCacheStats(io, allocator, cache_root);
             const before = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
-            const result = try utils.tree_sitter_cache.prune(
-                io,
-                allocator,
-                cache_root,
-                build_options.tree_sitter_manifest_hash,
-            );
-            const after = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
-            std.debug.print("pruned tree-sitter cache: {s}\n", .{cache_root});
-            std.debug.print("removed bundles: {d}\n", .{result.removed_bundles});
-            std.debug.print("removed build dirs: {d}\n", .{result.removed_build_dirs});
-            std.debug.print("removed source dirs: {d}\n", .{result.removed_source_dirs});
-            std.debug.print("freed: ", .{});
-            printByteSize(before.bytes -| after.bytes);
-            std.debug.print("\n", .{});
+            if (command == .cache_tree_sitter_clear) {
+                try utils.tree_sitter_cache.clear(io, allocator, cache_root);
+                try utils.io.print(io, .stdout, "cleared tree-sitter cache: {s}\nremoved: ", .{cache_root});
+                try printByteSize(io, before.bytes);
+            } else {
+                std.debug.assert(command == .cache_tree_sitter_prune);
+                const result = try utils.tree_sitter_cache.prune(io, allocator, cache_root, build_options.tree_sitter_manifest_hash);
+                const after = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
+                try utils.io.print(io, .stdout, "pruned tree-sitter cache: {s}\nremoved bundles: {d}\nremoved build dirs: {d}\nremoved source dirs: {d}\nfreed: ", .{ cache_root, result.removed_bundles, result.removed_build_dirs, result.removed_source_dirs });
+                try printByteSize(io, before.bytes -| after.bytes);
+            }
+            try utils.io.writeStdoutAll(io, "\n");
         },
     }
 }
@@ -1254,61 +902,43 @@ fn printTreeSitterCacheStats(io: std.Io, allocator: std.mem.Allocator, cache_roo
     const total = try utils.tree_sitter_cache.stats(io, allocator, cache_root);
     const current = try utils.tree_sitter_cache.stats(io, allocator, bundle_root);
     const bundles = try utils.tree_sitter_cache.bundleCount(io, allocator, cache_root);
-    std.debug.print("tree-sitter cache: {s}\n", .{cache_root});
-    std.debug.print("current manifest hash: {s}\n", .{build_options.tree_sitter_manifest_hash});
-    std.debug.print("current bundle: {s}\n", .{bundle_root});
-    std.debug.print("bundles: {d}\n", .{bundles});
-    std.debug.print("total:\n", .{});
-    printCacheTotals(total.files, total.directories, total.bytes);
-    std.debug.print("current bundle:\n", .{});
-    printCacheTotals(current.files, current.directories, current.bytes);
+    try utils.io.print(io, .stdout, "tree-sitter cache: {s}\n", .{cache_root});
+    try utils.io.print(io, .stdout, "current manifest hash: {s}\n", .{build_options.tree_sitter_manifest_hash});
+    try utils.io.print(io, .stdout, "current bundle: {s}\n", .{bundle_root});
+    try utils.io.print(io, .stdout, "bundles: {d}\n", .{bundles});
+    try utils.io.print(io, .stdout, "total:\n", .{});
+    try printCacheTotals(io, total.files, total.directories, total.bytes);
+    try utils.io.print(io, .stdout, "current bundle:\n", .{});
+    try printCacheTotals(io, current.files, current.directories, current.bytes);
 }
 
 fn run(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
-    const io = init.io;
-    const environ = init.minimal.environ;
     const args = try init.minimal.args.toSlice(allocator);
-    var filtered = std.ArrayList([]const u8).empty;
-    var directory: ?[]const u8 = null;
-    var limit: usize = utils.profile.default_buffer_kb;
-    var limit_supplied = false;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (i >= 2 and std.mem.eql(u8, arg, "--profile")) {
-            if (directory != null) return failUsage("--profile may only be specified once", .{});
-            i += 1;
-            if (i == args.len or args[i].len == 0 or std.mem.startsWith(u8, args[i], "--")) return failUsage("missing directory for --profile", .{});
-            directory = args[i];
-        } else if (i >= 2 and std.mem.eql(u8, arg, "--profile-buffer-kb")) {
-            if (limit_supplied) return failUsage("--profile-buffer-kb may only be specified once", .{});
-            limit_supplied = true;
-            i += 1;
-            if (i == args.len) return failUsage("missing value for --profile-buffer-kb", .{});
-            limit = std.fmt.parseUnsigned(usize, args[i], 10) catch return failUsage("invalid --profile-buffer-kb", .{});
-            if (limit < 64 or limit > 1024 * 1024) return failUsage("--profile-buffer-kb must be between 64 and 1048576", .{});
-        } else try filtered.append(allocator, arg);
-    }
-    if (limit_supplied and directory == null) return failUsage("--profile-buffer-kb requires --profile", .{});
-    if (directory == null or wantsCommandHelp(filtered.items[2..])) return runCommand(io, allocator, environ, filtered.items);
-    const cmd = args[1];
-    const supported = for ([_][]const u8{ "dump", "render", "present", "debug", "watch", "lsp" }) |name| {
-        if (std.mem.eql(u8, cmd, name)) break true;
-    } else false;
-    if (!supported) return failUsage("--profile is not supported for {s}", .{cmd});
+    var failure = cli_arguments.Failure{};
+    const parsed = cli_arguments.parse(if (args.len == 0) &.{} else args[1..], &failure) catch |err| {
+        var buffer: [4096]u8 = undefined;
+        std.debug.print("{s}\n\n", .{failure.message(&buffer)});
+        cli_help.brief(init.io, .stderr, failure.command) catch {};
+        return err;
+    };
+    if (parsed.value(.color)) |mode| error_report.setColorMode(std.meta.stringToEnum(error_report.ColorMode, mode).?);
+    if (parsed.help) return cli_help.show(init.io, .stdout, parsed.command);
+    utils.profile.setEnabled(parsed.flag(.measure_profile));
+    const directory = parsed.value(.profile) orelse return runCommand(init.io, allocator, init.minimal.environ, parsed);
     if (!utils.profile.available) return failCli("profiling is not included in this build; rebuild with -Dprofiling=true", .{});
-    var session = utils.profile.Session.init(std.heap.smp_allocator, io, directory.?, limit, .{
+    const name = cli_arguments.command(parsed.command).path;
+    var session = utils.profile.Session.init(std.heap.smp_allocator, init.io, directory, @intCast(parsed.number(.profile_buffer_kb, utils.profile.default_buffer_kb)), .{
         .version = build_options.version,
         .commit = build_options.commit,
         .dirty = build_options.uncommitted_changes,
-        .command = cmd,
-    }) catch |err| return failCli("cannot create profile directory '{s}': {s}", .{ directory.?, @errorName(err) });
+        .command = name,
+    }) catch |err| return failCli("cannot create profile directory '{s}': {s}", .{ directory, @errorName(err) });
     defer session.deinit();
     utils.profile.activate(&session);
     defer utils.profile.deactivate();
-    var operation = utils.profile.Operation.begin(cmd, .{});
-    runCommand(io, allocator, environ, filtered.items) catch |err| {
+    var operation = utils.profile.Operation.begin(name, .{});
+    runCommand(init.io, allocator, init.minimal.environ, parsed) catch |err| {
         operation.outcome = .failed;
         operation.finish();
         session.write(true) catch |write_err| std.debug.print("profile export failed: {s}\n", .{@errorName(write_err)});
@@ -1318,248 +948,154 @@ fn run(init: std.process.Init) !void {
     try session.write(true);
 }
 
-fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Environ, args: []const []const u8) !void {
-    try applyColorArgs(args);
-
-    if (args.len < 2) {
-        cli_help.general(.stdout);
-        return;
-    }
-
-    const cmd = args[1];
-    if (std.mem.eql(u8, cmd, "help")) {
-        if (helpTopic(args[2..])) |topic| {
-            if (!cli_help.command(.stdout, topic)) return failUsage("unknown help topic: {s}", .{topic});
-        } else {
-            cli_help.general(.stdout);
-        }
-        return;
-    }
-    if (std.mem.eql(u8, cmd, "--help") or std.mem.eql(u8, cmd, "-h")) {
-        cli_help.general(.stdout);
-        return;
-    }
-    if (std.mem.eql(u8, cmd, "--version") or std.mem.eql(u8, cmd, "-V") or std.mem.eql(u8, cmd, "version")) {
-        if (std.mem.eql(u8, cmd, "version") and wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "version");
-            return;
-        }
-        version();
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "add") or std.mem.eql(u8, cmd, "fetch") or std.mem.eql(u8, cmd, "update") or std.mem.eql(u8, cmd, "status")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, cmd);
-            return;
-        }
-        cli_packages.run(allocator, io, environ, cmd, args[2..]) catch |err| {
-            if (cli_packages.errorMessage(err)) |message| return failCli("{s}", .{message});
-            return err;
-        };
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "expand")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "expand");
-            return;
-        }
-        const options = try parseCommandOptions(args[2..]);
-        applyDiagnosticOptions(options, null);
-        var resolved = try resolveProjectOrUsage(allocator, io, options);
-        defer resolved.deinit(allocator);
-        applyDiagnosticOptions(options, &resolved);
-        if (options.output_path) |output_path| {
-            try validateOutputParentOrCliError(io, output_path);
-            try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
-        }
-        try cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "dump")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "dump");
-            return;
-        }
-        const options = try parseCommandOptions(args[2..]);
-        applyDiagnosticOptions(options, null);
-        var resolved = try resolveProjectOrUsage(allocator, io, options);
-        defer resolved.deinit(allocator);
-        applyDiagnosticOptions(options, &resolved);
-        if (options.output_path) |output_path| {
-            try validateOutputParentOrCliError(io, output_path);
-            try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
-            var progress = commandProgress(7, options);
-            try app.writeContextJson(io, allocator, .{
-                .input_path = resolved.entry_path,
-                .asset_base_dir = resolved.asset_base_dir,
-                .project_file = resolved.project_file,
-                .layout_jobs = effectiveJobs(options, &resolved),
-                .highlight_languages = resolved.highlight.languages,
-            }, output_path, &progress);
-        } else {
-            var progress = commandProgress(7, options);
-            try app.printContextJson(io, allocator, .{
-                .input_path = resolved.entry_path,
-                .asset_base_dir = resolved.asset_base_dir,
-                .project_file = resolved.project_file,
-                .layout_jobs = effectiveJobs(options, &resolved),
-                .highlight_languages = resolved.highlight.languages,
-            }, &progress);
-        }
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "render") or std.mem.eql(u8, cmd, "present")) {
-        const presenting = std.mem.eql(u8, cmd, "present");
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, cmd);
-            return;
-        }
-        const options = try parseRenderCommandOptions(args[2..], presenting);
-        applyDiagnosticOptions(options, null);
-        var resolved = try resolveProjectOrUsage(allocator, io, options);
-        defer resolved.deinit(allocator);
-        applyDiagnosticOptions(options, &resolved);
-        const output_path = options.output_path orelse if (presenting)
-            try cli_present.defaultOutputPath(allocator, io, resolved.entry_path)
-        else
-            try utils.fs.siblingPathWithExtension(
-                allocator,
-                resolved.entry_path,
-                if (options.format == .pdf) "pdf" else "html",
-            );
-        try validateOutputParentOrCliError(io, output_path);
-        if (options.diagnostics_json_path) |diagnostics_json_path| try validateOutputParentOrCliError(io, diagnostics_json_path);
-        var output_targets = [_]OutputTarget{
-            .{ .path = output_path, .option = "--output" },
-            .{ .path = options.diagnostics_json_path orelse output_path, .option = "--diagnostics-json" },
-        };
-        const output_target_count: usize = if (options.diagnostics_json_path == null) 1 else 2;
-        try validateOutputPathConflicts(io, allocator, &resolved, output_targets[0..output_target_count]);
-        var progress = commandProgress(app.render_progress_steps, options);
-        const jobs = effectiveJobs(options, &resolved);
-        const render_options = app.RenderOptions{
-            .jobs = jobs,
-            .cache = resolved.cache,
-            .highlight_languages = resolved.highlight.languages,
-        };
-        const source = app.SourceRequest{
-            .input_path = resolved.entry_path,
-            .asset_base_dir = resolved.asset_base_dir,
-            .project_file = resolved.project_file,
-            .layout_jobs = jobs,
-            .highlight_languages = resolved.highlight.languages,
-        };
-        switch (options.format) {
-            .pdf => try app.writePdf(io, allocator, .{
-                .source = source,
-                .output_path = output_path,
-                .options = .{
-                    .render = render_options,
-                    .diagnostics_json_path = options.diagnostics_json_path,
-                },
-            }, &progress),
-            .html => try app.writeHtml(io, allocator, .{
-                .source = source,
-                .output_path = output_path,
-                .start_presentation = presenting,
-                .options = .{
-                    .render = render_options,
-                    .diagnostics_json_path = options.diagnostics_json_path,
-                },
-            }, &progress),
-        }
-        if (presenting) {
-            const url = try cli_present.documentUrl(allocator, io, output_path);
-            try utils.io.writeStdoutAll(url);
-            try utils.io.writeStdoutAll("\n");
-            if (!options.no_open) cli_present.openBrowser(io, url) catch |err| {
-                return failCli("could not open the browser ({s}); open the URL above, or use --no-open", .{@errorName(err)});
+fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Environ, parsed: cli_arguments.Parsed) !void {
+    switch (parsed.command) {
+        .version => try version(io),
+        .init => try cli_init.run(io, allocator, environ, .{
+            .dir = parsed.operands[0] orelse ".",
+            .entry = parsed.value(.entry),
+            .package = parsed.flag(.package),
+            .force = parsed.flag(.force),
+            .git = .{ .user = parsed.value(.user), .host = parsed.value(.host), .disabled = parsed.flag(.no_git) },
+        }),
+        .doctor => try runDoctor(io, allocator, environ, .{
+            .input_path = parsed.operands[0],
+            .project_path = parsed.value(.project),
+            .asset_base_dir = parsed.value(.asset_base_dir),
+            .strict = parsed.flag(.strict),
+        }),
+        .add, .fetch, .update, .status => {
+            cli_packages.run(allocator, io, environ, cli_arguments.command(parsed.command).name, .{
+                .name = parsed.operands[0],
+                .locked = parsed.flag(.locked),
+                .project = parsed.value(.project),
+                .git = parsed.value(.git),
+                .tag = parsed.value(.tag),
+                .branch = parsed.value(.branch),
+                .rev = parsed.value(.rev),
+            }) catch |err| {
+                if (cli_packages.errorMessage(err)) |message| return failCli("{s}", .{message});
+                return err;
             };
-        }
-        return;
+        },
+        .dump, .expand => {
+            const options = sourceOptions(parsed);
+            applyDiagnosticOptions(options, null);
+            var resolved = try resolveProjectOrUsage(allocator, io, options);
+            defer resolved.deinit(allocator);
+            applyDiagnosticOptions(options, &resolved);
+            if (options.output_path) |output_path| {
+                try validateOutputParentOrCliError(io, output_path);
+                try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
+            }
+            if (parsed.command == .expand) return cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
+            var progress = commandProgress(7, options);
+            const request = app.SourceRequest{
+                .input_path = resolved.entry_path,
+                .asset_base_dir = resolved.asset_base_dir,
+                .project_file = resolved.project_file,
+                .layout_jobs = effectiveJobs(options, &resolved),
+                .highlight_languages = resolved.highlight.languages,
+            };
+            if (options.output_path) |output_path| {
+                try app.writeContextJson(io, allocator, request, output_path, &progress);
+            } else try app.printContextJson(io, allocator, request, &progress);
+        },
+        .render, .present => try runRenderCommand(io, allocator, .{
+            .source = sourceOptions(parsed),
+            .format = renderFormat(parsed),
+            .diagnostics_json_path = parsed.value(.diagnostics_json),
+            .no_open = parsed.flag(.no_open),
+        }, parsed.command == .present),
+        .watch_render => {
+            const options = sourceOptions(parsed);
+            applyDiagnosticOptions(options, null);
+            try runWatchCommand(io, allocator, .{ .source = options, .format = renderFormat(parsed), .interval_ms = parsed.number(.interval_ms, 500) });
+        },
+        .debug_schedule, .debug_layout_trace, .debug_layout_conflicts => try runDebugCommand(io, allocator, parsed.command, sourceOptions(parsed)),
+        .cache_project_clear, .cache_project_stats, .cache_tree_sitter_clear, .cache_tree_sitter_prune, .cache_tree_sitter_stats => try runCacheCommand(io, allocator, parsed.command, parsed.flag(.force)),
+        .lsp => try lsp.run(io, std.heap.smp_allocator),
+        .completion => try cli_completion.run(io, allocator, .{
+            .shell = cli_completion.Shell.parse(parsed.operands[0].?).?,
+            .print = parsed.flag(.print),
+            .yes = parsed.flag(.yes),
+        }),
+        else => unreachable,
     }
+}
 
-    if (std.mem.eql(u8, cmd, "init")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "init");
-            return;
-        }
-        const options = try parseInitOptions(args[2..]);
-        try cli_init.run(io, allocator, environ, options);
-        return;
+fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: RenderOptions, presenting: bool) !void {
+    const options = render_options.source;
+    applyDiagnosticOptions(options, null);
+    var resolved = try resolveProjectOrUsage(allocator, io, options);
+    defer resolved.deinit(allocator);
+    applyDiagnosticOptions(options, &resolved);
+    const output_path = options.output_path orelse if (presenting)
+        try cli_present.defaultOutputPath(allocator, io, resolved.entry_path)
+    else
+        try utils.fs.siblingPathWithExtension(
+            allocator,
+            resolved.entry_path,
+            if (render_options.format == .pdf) "pdf" else "html",
+        );
+    try validateOutputParentOrCliError(io, output_path);
+    if (render_options.diagnostics_json_path) |diagnostics_json_path| try validateOutputParentOrCliError(io, diagnostics_json_path);
+    var output_targets = [_]OutputTarget{
+        .{ .path = output_path, .option = "--output" },
+        .{ .path = render_options.diagnostics_json_path orelse output_path, .option = "--diagnostics-json" },
+    };
+    const output_target_count: usize = if (render_options.diagnostics_json_path == null) 1 else 2;
+    try validateOutputPathConflicts(io, allocator, &resolved, output_targets[0..output_target_count]);
+    var progress = commandProgress(app.render_progress_steps, options);
+    const jobs = effectiveJobs(options, &resolved);
+    const backend_options = app.RenderOptions{
+        .jobs = jobs,
+        .cache = resolved.cache,
+        .highlight_languages = resolved.highlight.languages,
+    };
+    const source = app.SourceRequest{
+        .input_path = resolved.entry_path,
+        .asset_base_dir = resolved.asset_base_dir,
+        .project_file = resolved.project_file,
+        .layout_jobs = jobs,
+        .highlight_languages = resolved.highlight.languages,
+    };
+    switch (render_options.format) {
+        .pdf => try app.writePdf(io, allocator, .{
+            .source = source,
+            .output_path = output_path,
+            .options = .{
+                .render = backend_options,
+                .diagnostics_json_path = render_options.diagnostics_json_path,
+            },
+        }, &progress),
+        .html => try app.writeHtml(io, allocator, .{
+            .source = source,
+            .output_path = output_path,
+            .start_presentation = presenting,
+            .options = .{
+                .render = backend_options,
+                .diagnostics_json_path = render_options.diagnostics_json_path,
+            },
+        }, &progress),
     }
-
-    if (std.mem.eql(u8, cmd, "doctor")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "doctor");
-            return;
-        }
-        const options = try parseDoctorOptions(args[2..]);
-        try runDoctor(io, allocator, environ, options);
-        return;
+    if (presenting) {
+        const url = try cli_present.documentUrl(allocator, io, output_path);
+        try utils.io.writeStdoutAll(io, url);
+        try utils.io.writeStdoutAll(io, "\n");
+        if (!render_options.no_open) cli_present.openBrowser(io, url) catch |err| {
+            return failCli("could not open the browser ({s}); open the URL above, or use --no-open", .{@errorName(err)});
+        };
     }
-
-    if (std.mem.eql(u8, cmd, "debug")) {
-        try runDebugCommand(io, allocator, args[2..]);
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "lsp")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "lsp");
-            return;
-        }
-        for (args[2..]) |arg| {
-            if (std.mem.eql(u8, arg, "--measure-profile")) utils.profile.setEnabled(true);
-        }
-        try lsp.run(io, std.heap.smp_allocator);
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "watch")) {
-        if (wantsCommandHelp(args[2..]) or (args.len >= 3 and std.mem.eql(u8, args[2], "render") and wantsCommandHelp(args[3..]))) {
-            _ = cli_help.command(.stdout, "watch");
-            return;
-        }
-        if (args.len < 3) {
-            return failUsage("missing watch mode", .{});
-        }
-        if (!std.mem.eql(u8, args[2], "render")) {
-            return failUsage("unknown watch mode: {s}", .{args[2]});
-        }
-        const options = try parseCommandOptions(args[3..]);
-        applyDiagnosticOptions(options, null);
-        try runWatchCommand(io, allocator, options);
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "cache")) {
-        try runCacheCommand(io, allocator, args[2..]);
-        return;
-    }
-
-    if (std.mem.eql(u8, cmd, "completion")) {
-        if (wantsCommandHelp(args[2..])) {
-            _ = cli_help.command(.stdout, "completion");
-            return;
-        }
-        const options = try parseCompletionOptions(args[2..]);
-        try cli_completion.run(io, allocator, options);
-        return;
-    }
-
-    return failUsage("unknown command: {s}", .{cmd});
+    return;
 }
 
 pub fn main(init: std.process.Init) void {
-    run(init) catch |err| {
-        if (!error_report.isExpectedCliError(err)) error_report.printUnexpectedCliError(err);
+    const status = @import("cli/interrupt.zig").run(init, run) catch |err| {
+        if (err != error.CliUsage and !error_report.isExpectedCliError(err)) error_report.printUnexpectedCliError(err);
         utils.profile.printIfEnabled();
-        std.process.exit(1);
+        std.process.exit(if (err == error.CliUsage) 2 else 1);
     };
     utils.profile.printIfEnabled();
+    if (status != 0) std.process.exit(status);
 }

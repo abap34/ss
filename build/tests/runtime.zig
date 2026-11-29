@@ -15,6 +15,8 @@ pub fn register(suite: Suite, exe: std.Build.LazyPath) void {
     const b = suite.ctx.b;
     const test_step = suite.all;
     const specs = [_]Spec{
+        .{ .path = "tests/runtime/cli/arguments/spec.mjs", .name = "test-cli", .description = "Check CLI validation, help, output streams and completion update failures" },
+        .{ .path = "tests/runtime/cli/interrupt/spec.mjs", .name = "test-cli-interrupt", .description = "Check CLI signal cancellation and child-process cleanup" },
         .{ .path = "tests/runtime/packages/completion_spec.mjs", .name = "test-package-completion", .description = "Check package import completion, dependency scope and offline module discovery" },
         .{ .path = "tests/runtime/packages/cache_spec.mjs", .name = "test-package-cache", .description = "Check analysis invalidation without file notifications after dependency changes" },
         .{ .path = "tests/runtime/packages/graph_spec.mjs", .name = "test-package-graph", .description = "Check graph-wide Git selections, package identity, names and locked restoration" },

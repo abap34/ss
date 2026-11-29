@@ -72,7 +72,10 @@ try {
   assert.equal(await config(), beforeConfig);
   assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeLock);
   fail(/DependencyAlreadyExists/, "add", "--git", base);
-  fail(/InvalidDependencySource/, "add", "--git", base, "--tag", "v1", "--branch", "main");
+  const conflicting = command(ssBin, ["add", "--git", base, "--tag", "v1", "--branch", "main"], deck, 2);
+  assert.match(conflicting.stderr, /--tag cannot be combined with --branch/);
+  assert.equal(await config(), beforeConfig);
+  assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeLock);
   fail(/UnknownPackage/, "update", "unknown");
   ss("fetch", "--locked");
   assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeLock);
