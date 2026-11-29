@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { imageSourceIs, displayLeaf } from "../../support/display.mjs";
+import { imageSourceIs, displayLeaf } from "../../../support/display.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, copyFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { root, ssBin } from "../harness.mjs";
+import { root, ssBin } from "../../harness.mjs";
 
 const scratch = path.join(root, ".test-tmp/typed-latex");
 await mkdir(scratch, { recursive: true });
@@ -23,7 +23,7 @@ end
   const unused = JSON.parse(await readFile(path.join(project, "unused.json"), "utf8"));
   assert.deepEqual(unused.diagnostics, []);
   assert(!unused.nodes.some(node => node.placement));
-  await copyFile(path.join(root, "tests/fixtures/typed-display/latex.ss"), path.join(project, "slide.ss"));
+  await copyFile(path.join(root, "tests/fixtures/display/latex.ss"), path.join(project, "slide.ss"));
   const probe = spawnSync("pdflatex", ["--version"], { timeout: 10000 });
   if (probe.error?.code !== "ENOENT") {
     assert.ifError(probe.error);

@@ -15,7 +15,7 @@ import {
   requestCompleteCompletion,
   root,
   withLspClient,
-} from "./harness.mjs";
+} from "../../harness.mjs";
 
 const fixtureDirectory = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-completion-"));
 await cp(path.join(root, "tests", "fixtures", "project-basic"), fixtureDirectory, {

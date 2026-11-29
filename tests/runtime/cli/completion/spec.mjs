@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { assert, root, ssBin } from "./harness.mjs";
+import { assert, root, ssBin } from "../../harness.mjs";
 
 const execFileAsync = promisify(execFile);
 

@@ -212,7 +212,7 @@ test "typed queries: inline group registration supplies children before querying
 }
 
 test "typed queries: a preceding table of contents waits for generated headings and preserves construction order" {
-    const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/fixtures/typed-query/slide.ss", testing.allocator, .limited(64 * 1024));
+    const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/fixtures/query/slide.ss", testing.allocator, .limited(64 * 1024));
     defer testing.allocator.free(source);
     var state = try document(source);
     defer state.deinit();

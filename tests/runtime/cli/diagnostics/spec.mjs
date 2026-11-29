@@ -3,8 +3,8 @@ import { spawn } from "node:child_process";
 import { access, link, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assert, ssBin } from "./harness.mjs";
-import { terminateProcessTree } from "./process.mjs";
+import { assert, ssBin } from "../../harness.mjs";
+import { terminateProcessTree } from "../../process.mjs";
 
 await testColoredDiagnosticsHighlightProgramBody();
 await testImportedModuleImportFailureReportsBothFiles();

@@ -12,7 +12,7 @@ import {
   positionAt,
   root,
   withLspClient,
-} from "./harness.mjs";
+} from "../harness.mjs";
 
 const textModule = path.join(root, "stdlib", "text.ss");
 const textModuleUri = pathToFileURL(textModule).toString();

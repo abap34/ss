@@ -646,7 +646,7 @@ test "native image display: missing assets report their placement and page befor
     var state = try documentWithModules(
         \\import std:assets as assets
         \\page first
-        \\  let missing = place!(assets::image("tests/fixtures/typed-display/absent-image.png"))
+        \\  let missing = place!(assets::image("tests/fixtures/display/absent-image.png"))
         \\end
     );
     defer state.deinit();
@@ -661,7 +661,7 @@ test "native image display: missing assets report their placement and page befor
     try testing.expectEqual(page, diagnostic.page_id.?);
     try testing.expectEqual(root, diagnostic.node_id.?);
     try testing.expect(diagnostic.origin != null);
-    try testing.expectEqualStrings("tests/fixtures/typed-display/absent-image.png", diagnostic.data.asset_not_found.requested_path);
+    try testing.expectEqualStrings("tests/fixtures/display/absent-image.png", diagnostic.data.asset_not_found.requested_path);
 }
 
 test "native text display: nominal identity and complete input are required" {
@@ -899,7 +899,7 @@ test "display plan: exact cycles and growing type arguments are rejected before 
 }
 
 test "typed placement: source calls schedule distinct display units and preserve page ownership" {
-    const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/fixtures/typed-display/slide.ss", testing.allocator, .limited(64 * 1024));
+    const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/fixtures/display/slide.ss", testing.allocator, .limited(64 * 1024));
     defer testing.allocator.free(source);
     var state = try documentWithModules(source);
     defer state.deinit();
@@ -1139,7 +1139,7 @@ test "typed placement: generic displays run each concrete stage through the exec
 
 test "paired placement: imported constructors preserve values defaults and concrete display plans" {
     var state = try documentWithModules(
-        \\import ./tests/fixtures/typed-display/constructors as widgets
+        \\import ./tests/fixtures/display/constructors as widgets
         \\fn default_prefix() -> String = "Caller: "
         \\fn invoke!(action: (String, String) -> Placed<widgets::Label>) -> Placed<widgets::Label>
         \\  return action("Indirect", "Callback: ")
@@ -1378,7 +1378,7 @@ test "math display: public constructors preserve source, configuration and typed
 
 test "math display: complete formula and Latex examples evaluate without external tools" {
     for ([_][]const u8{ "math", "latex" }) |name| {
-        const path = try std.fmt.allocPrint(testing.allocator, "tests/fixtures/typed-display/{s}.ss", .{name});
+        const path = try std.fmt.allocPrint(testing.allocator, "tests/fixtures/display/{s}.ss", .{name});
         defer testing.allocator.free(path);
         const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, path, testing.allocator, .limited(64 * 1024));
         defer testing.allocator.free(source);
@@ -1779,7 +1779,7 @@ test "native path display: nominal contracts and finite positive dimensions are 
 }
 
 test "native icon display: immutable inputs preserve identity, paint and bundled dependencies" {
-    const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/fixtures/typed-display/icon.ss", testing.allocator, .limited(64 * 1024));
+    const source = try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/fixtures/display/icon.ss", testing.allocator, .limited(64 * 1024));
     defer testing.allocator.free(source);
     var state = try documentWithModules(source);
     defer state.deinit();

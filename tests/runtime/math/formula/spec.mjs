@@ -15,7 +15,7 @@ function run(...args) {
 }
 const close = (a, b) => assert(Math.abs(a - b) < 0.1, a + " != " + b);
 try {
-  await copyFile(path.join(root, "tests/fixtures/typed-display/math.ss"), path.join(project, "slide.ss"));
+  await copyFile(path.join(root, "tests/fixtures/display/math.ss"), path.join(project, "slide.ss"));
   const probe = spawnSync("pdflatex", ["--version"], { timeout: 10000 });
   if (probe.error?.code === "ENOENT") {
     console.log("Math rendering skipped: pdflatex is unavailable");

@@ -33,7 +33,7 @@ Run the focused source-packaging check and the upstream MD4C tests from the
 repository root:
 
 ```sh
-python3 tests/release/release_tools_spec.py
+python3 tests/release/tools_spec.py
 python3 third_party/tools/md4c/test.py
 ```
 

@@ -8,7 +8,7 @@ import { root, ssBin } from "../../harness.mjs";
 const scratch = path.join(root, ".test-tmp/typed-group");
 await mkdir(scratch, { recursive: true });
 const output = await mkdtemp(path.join(scratch, "display-"));
-const source = path.join(root, "tests/fixtures/typed-display/group.ss");
+const source = path.join(root, "tests/fixtures/display/group.ss");
 function run(...args) {
   const result = spawnSync(ssBin, args, { cwd: output, encoding: "utf8", timeout: 60000 });
   assert.ifError(result.error);

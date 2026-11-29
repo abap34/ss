@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assert, ssBin } from "./harness.mjs";
+import { assert, ssBin } from "../../harness.mjs";
 
 await testRenderCacheGenerations();
 await testAssetBasePathsInvalidateTheFilesActuallyRead();

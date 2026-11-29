@@ -887,7 +887,7 @@ end
 }
 
 async function testFixture() {
-  const fixture = path.join(root, "tests", "fixtures", "layout-composition", "slide.ss");
+  const fixture = path.join(root, "tests", "fixtures", "layout", "composition", "slide.ss");
   const dumpPath = path.join(output, "fixture.json");
   expectSuccess(await runSs(["debug", "dump", "--quiet", fixture, dumpPath], output), "composition fixture dump");
   const dump = JSON.parse(await readFile(dumpPath, "utf8"));

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { root, ssBin } from "../harness.mjs";
+import { root, ssBin } from "../../harness.mjs";
 
-const scratch = path.join(root, ".test-tmp/typed-document");
+const scratch = path.join(root, ".test-tmp/page-numbers");
 await mkdir(scratch, { recursive: true });
 const output = await mkdtemp(path.join(scratch, "pages-"));
-const source = path.join(root, "tests/fixtures/typed-document/slide.ss");
+const source = path.join(root, "tests/fixtures/document/slide.ss");
 
 function run(...args) {
   const result = spawnSync(ssBin, args, { cwd: output, encoding: "utf8", timeout: 60000 });
@@ -45,7 +45,7 @@ try {
   assert.equal(dump.nodes.filter(node => node.kind === "object").length, placed.length);
   run("render", "--quiet", source, "--output", path.join(output, "slides.pdf"));
   assert.equal((await readFile(path.join(output, "slides.pdf"))).subarray(0, 5).toString(), "%PDF-");
-  const numbering = path.join(root, "tests/fixtures/typed-document/numbering.ss");
+  const numbering = path.join(root, "tests/fixtures/document/numbering.ss");
   run("debug", "dump", "--quiet", numbering, "--output", path.join(output, "numbering.json"));
   const numbered = JSON.parse(await readFile(path.join(output, "numbering.json"), "utf8"));
   assert.deepEqual(numbered.diagnostics, []);

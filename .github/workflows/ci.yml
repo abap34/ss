@@ -96,7 +96,7 @@ jobs:
       - name: Check release metadata
         run: |
           release/tools/preflight.py
-          python3 tests/release/release_tools_spec.py
+          python3 tests/release/tools_spec.py
           python3 tests/release/notes_spec.py
           python3 tests/release/vscode/spec.py
 

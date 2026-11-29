@@ -33,10 +33,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     }, true);
     _ = suite.add(dump_spec_mod, .{ .layout_fixture = true, .name = "test-dump", .description = "Check typed placement inputs and display metadata in dumps" });
 
-    const typed_query_spec_mod = createModule(ctx, "tests/eval/query/spec_tests.zig", &.{
+    const query_spec_mod = createModule(ctx, "tests/eval/query/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(typed_query_spec_mod, .{ .name = "test-typed-query", .description = "Check typed placement queries and execution dependencies" });
+    _ = suite.add(query_spec_mod, .{ .name = "test-eval-query", .description = "Check placement queries and execution dependencies" });
     const execution_spec_mod = createModule(ctx, "tests/analysis/execution/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);

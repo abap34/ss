@@ -9,7 +9,7 @@ import { pdfAsset } from "../../support/assets/pdf.mjs";
 const scratch = path.join(root, ".test-tmp/typed-pdf");
 await mkdir(scratch, { recursive: true });
 const project = await mkdtemp(path.join(scratch, "display-"));
-const source = await readFile(path.join(root, "tests/fixtures/typed-display/pdf.ss"), "utf8");
+const source = await readFile(path.join(root, "tests/fixtures/display/pdf.ss"), "utf8");
 
 function run(...args) {
   const result = spawnSync(ssBin, args, { cwd: project, encoding: "utf8", timeout: 60000 });
