@@ -8,8 +8,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
     defer allocator.free(path);
     const source = utils.fs.readFileAlloc(io, allocator, path) catch |err| {
         var buffer: [4096]u8 = undefined;
-        std.debug.print("{s}\n", .{utils.err.formatPathFailure(&buffer, "InputReadFailed", "read input", path, err)});
-        return error.InvalidUsage;
+        return utils.err.failCommand("{s}", .{utils.err.formatPathFailure(&buffer, "InputReadFailed", "read input", path, err)});
     };
     defer allocator.free(source);
     var failure: syntax.ParseFailure = .{};
@@ -20,7 +19,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
         if (err == error.OutOfMemory) return err;
         @import("../app/diagnostics.zig").printLoadDiagnostics(&diagnostics);
         utils.err.printParseError(path, source, err, failure.diagnostic);
-        return error.InvalidUsage;
+        return error.Reported;
     };
     defer module.deinit(allocator);
     const text = try syntax.printExpandedAlloc(allocator, module);
@@ -28,8 +27,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
     if (output) |target| {
         utils.fs.writeFile(io, target, text) catch |err| {
             var buffer: [4096]u8 = undefined;
-            std.debug.print("{s}\n", .{utils.err.formatPathFailure(&buffer, "OutputWriteFailed", "write output", target, err)});
-            return error.InvalidUsage;
+            return utils.err.failCommand("{s}", .{utils.err.formatPathFailure(&buffer, "OutputWriteFailed", "write output", target, err)});
         };
     } else try utils.io.writeStdoutAll(io, text);
 }

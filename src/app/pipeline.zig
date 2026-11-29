@@ -370,7 +370,10 @@ fn printImportReadFailureDiagnostic(
 
 fn reportLayoutFailure(state: *core.DocumentState, err: anyerror) !void {
     switch (err) {
-        error.ConstraintConflict, error.NegativeFrameSize => error_report.printConstraintFailure(state.projectPath(), state.projectSource(), state, &core.layout.Document{}, err),
+        error.ConstraintConflict, error.NegativeFrameSize => {
+            error_report.printConstraintFailure(state.projectPath(), state.projectSource(), state, &core.layout.Document{}, err);
+            return error.DiagnosticsFailed;
+        },
         else => {
             error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
             if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;

@@ -100,7 +100,7 @@ end
     assert.notEqual(invalid.status, 0);
     assert.match(invalid.stderr, name === "icon" ? /InvalidFontAwesomeIcon/ : /AssetNotFound/);
     assert.match(invalid.stderr, /invalid\.ss:/);
-    assert.doesNotMatch(invalid.stderr, /BuildFailed|unexpected failure/);
+    assert.doesNotMatch(invalid.stderr, /BuildFailed|CommandFailed/);
   }
 
   await writeFile(path.join(project, "options.ss"), `import std:assets as a

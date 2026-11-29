@@ -427,7 +427,7 @@ fn inferRecordUpdateInfo(
         return error.InvalidType;
     }
     if (target_info.ty.kind == .record) _ = target_info.ty.nominalId() orelse {
-        try addUserReport(state, origin, "InvalidValueUpdate", "ss produced a type without a resolved declaration while checking this update; report this as an ss bug with the source file", .{});
+        try addUserReport(state, origin, "InvalidValueUpdate", "the updated value has a record type without a resolved declaration", .{});
         return error.InvalidType;
     };
 
@@ -566,7 +566,7 @@ fn inferMemberInfoFromTargetInfo(
     }
     if (target_info.ty.kind == .record) {
         const record_id = target_info.ty.nominalId() orelse {
-            try addUserReportAtSpan(state, origin, member_span, "InvalidType", "ss produced a type without a resolved declaration; report this as an ss bug with the source file", .{});
+            try addUserReportAtSpan(state, origin, member_span, "InvalidType", "this value has a record type without a resolved declaration", .{});
             return error.InvalidType;
         };
         const field_type = (try sema.recordFieldType(allocator, target_info.ty, member_name)) orelse {
@@ -1747,7 +1747,7 @@ fn validateNestedPropertySetPath(
         return error.InvalidType;
     }
     _ = root_type.nominalId() orelse {
-        try addUserReportAtSpan(state, origin, path[0].span, "InvalidValueUpdatePath", "ss produced a type without a resolved declaration while checking this update; report this as an ss bug with the source file", .{});
+        try addUserReportAtSpan(state, origin, path[0].span, "InvalidValueUpdatePath", "the updated value has a record type without a resolved declaration", .{});
         return error.InvalidType;
     };
     var current_type = try root_type.clone(allocator);

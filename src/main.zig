@@ -21,10 +21,7 @@ fn failUsage(comptime fmt: []const u8, args: anytype) error{CliUsage} {
     return error.CliUsage;
 }
 
-fn failCli(comptime fmt: []const u8, args: anytype) error{InvalidUsage} {
-    std.debug.print(fmt ++ "\n", args);
-    return error.InvalidUsage;
-}
+const failCli = error_report.failCommand;
 
 fn version(io: std.Io) !void {
     try utils.io.print(io, .stdout, "ss {s}\n", .{build_options.version});
@@ -214,7 +211,7 @@ fn runDoctor(
     try utils.io.print(io, .stdout, "\ndoctor: {d} issue(s) found", .{issues});
     if (!options.strict) try utils.io.print(io, .stdout, " (use --strict to fail on issues)", .{});
     try utils.io.print(io, .stdout, "\n", .{});
-    if (options.strict) return error.DoctorIssues;
+    if (options.strict) return error.Reported;
 }
 
 fn doctorProject(
@@ -1134,7 +1131,7 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
 
 pub fn main(init: std.process.Init) void {
     const status = @import("cli/interrupt.zig").run(init, run) catch |err| {
-        if (err != error.CliUsage and !error_report.isExpectedCliError(err)) error_report.printUnexpectedCliError(err);
+        if (err != error.CliUsage and !error_report.isReported(err)) error_report.printCommandFailure(err);
         utils.profile.printIfEnabled();
         std.process.exit(if (err == error.CliUsage) 2 else 1);
     };

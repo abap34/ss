@@ -125,7 +125,7 @@ try {
   await writeFile(child, 'page Broken\n  let value =\nend\n');
   const syntaxError = run(["debug", "dump", "--quiet", main], false).stderr;
   assert.match(syntaxError, /parts\/body\.ss:2:14: ExpectedExpression/);
-  assert.doesNotMatch(syntaxError, /unexpected failure/);
+  assert.doesNotMatch(syntaxError, /CommandFailed|operation failed/);
   await writeFile(main, 'import ./library as *\npage Main\n  text!(caption())\nend\n');
   await writeFile(path.join(directory, "library.ss"), 'const title: String = "Library"\ninclude "parts/body.ss"\n');
   await writeFile(child, 'fn caption() -> String = title\n');

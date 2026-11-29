@@ -406,11 +406,7 @@ pub fn formatErrorReason(buf: []u8, err: anyerror) []const u8 {
         error.MarkdownCodeLineHighlightOutOfBounds => "Markdown code line highlight refers to a line outside the code block",
         error.InvalidMarkdownTableColumnWidth => "invalid Markdown table column width; use auto, a positive width in pt, or a positive weight in fr",
         error.CurrentWorkingDirectoryUnavailable, error.CurrentDirUnlinked => "the current working directory is no longer accessible",
-        else => std.fmt.bufPrint(
-            buf,
-            "an unexpected failure occurred (diagnostic code: {s}); please report this as an ss bug",
-            .{@errorName(err)},
-        ) catch "an unexpected failure occurred; please report this as an ss bug",
+        else => std.fmt.bufPrint(buf, "the operation failed ({s})", .{@errorName(err)}) catch "the operation failed",
     };
 }
 
@@ -480,10 +476,22 @@ pub fn formatPathFailure(
 pub fn formatBuildFailure(buf: []u8, err: anyerror) []const u8 {
     var reason_buf: [256]u8 = undefined;
     return std.fmt.bufPrint(buf, "BuildFailed: {s}", .{formatErrorReason(&reason_buf, err)}) catch
-        "BuildFailed: an unexpected failure occurred; please report this as an ss bug";
+        "BuildFailed: the document could not be built";
 }
 
-pub fn printUnexpectedCliError(err: anyerror) void {
+/// Prints a command failure and returns the error that tells the CLI entry
+/// point the failure has already been described.
+pub fn failCommand(comptime fmt: []const u8, args: anytype) error{Reported} {
+    std.debug.print(fmt ++ "\n", args);
+    return error.Reported;
+}
+
+/// Whether a command already wrote the message for this failure.
+pub fn isReported(err: anyerror) bool {
+    return err == error.Reported or err == error.DiagnosticsFailed;
+}
+
+pub fn printCommandFailure(err: anyerror) void {
     var reason_buf: [256]u8 = undefined;
     std.debug.print("CommandFailed: {s}\n", .{formatErrorReason(&reason_buf, err)});
 }
@@ -915,72 +923,6 @@ fn constraintTargetLabel(allocator: std.mem.Allocator, state: anytype, constrain
 fn nodeLabel(state: anytype, node_id: anytype) []const u8 {
     const node = state.getNode(node_id) orelse return "unknown";
     return node.name;
-}
-
-pub fn isExpectedCliError(err: anyerror) bool {
-    return switch (err) {
-        error.UnknownFunction,
-        error.UnknownQuery,
-        error.UnknownIdentifier,
-        error.EmptyStages,
-        error.DuplicateStageName,
-        error.DuplicateStageValue,
-        error.InvalidStageInteger,
-        error.InvalidStageRange,
-        error.MixedStageEntries,
-        error.DuplicateStagesDeclaration,
-        error.UnknownStage,
-        error.InvalidStagesLocation,
-        error.DrawingConditionTypeMismatch,
-        error.DrawingConditionHasEffects,
-        error.UnknownType,
-        error.ExpectedString,
-        error.ExpectedIdentifier,
-        error.InvalidImportSpec,
-        error.ExpectedKeyword,
-        error.ExpectedChar,
-        error.ExpectedLineBreak,
-        error.ExpectedEnd,
-        error.ExpectedNumber,
-        error.ExpectedTypeAnnotation,
-        error.InvalidTypeAnnotation,
-        error.AssignmentRequiresLet,
-        error.ZeroArgCallRequiresParens,
-        error.MixedCompositionDirections,
-        error.ExpectedReturn,
-        error.UnterminatedString,
-        error.UnterminatedBlockString,
-        error.UnknownAnchor,
-        error.ReturnOutsideFunction,
-        error.NoCurrentPage,
-        error.InvalidLibraryModule,
-        error.InvalidArity,
-        error.InvalidValueTag,
-        error.EmptySelection,
-        error.InvalidSelectionItemType,
-        error.UnknownImport,
-        error.RecursiveFunction,
-        error.ExpectedSelection,
-        error.ExpectedConstraintSet,
-        error.ExpectedStringArgument,
-        error.ExpectedNumberArgument,
-        error.ExpectedAnchor,
-        error.ExpectedObject,
-        error.PageCannotBeConstraintTarget,
-        error.FunctionDidNotReturnValue,
-        error.InvalidSelectionMutation,
-        error.ExecutionDependencyCycle,
-        error.DuplicatePropertyDefinition,
-        error.ConstraintConflict,
-        error.NegativeFrameSize,
-        error.DiagnosticsFailed,
-        error.DoctorIssues,
-        error.InitEntryMustBeRelative,
-        error.InitTargetExists,
-        error.InvalidUsage,
-        => true,
-        else => false,
-    };
 }
 
 pub fn formatParseDiagnostic(buf: []u8, diagnostic: anytype) []const u8 {

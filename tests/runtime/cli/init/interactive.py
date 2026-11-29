@@ -20,7 +20,7 @@ root.mkdir()
 prompt = b"(empty to cancel): "
 
 
-def run(name, replies, flags=(), configured="", success=True):
+def run(name, replies, flags=(), configured="", success=True, cancelled=False):
     cwd = root / name
     cwd.mkdir()
     config = cwd / "gitconfig"
@@ -59,7 +59,10 @@ def run(name, replies, flags=(), configured="", success=True):
         assert sent == len(replies), (name, sent, output)
         assert config.read_text() == configured, "init must not change global Git configuration"
         package = cwd / "pkg"
-        if not success:
+        if cancelled:
+            assert b"init cancelled" in output, (name, output)
+            assert b"CommandFailed" not in output, (name, output)
+        if cancelled or not success:
             assert not package.exists(), "cancellation must not leave partially generated files"
         return package, output
     finally:
@@ -84,8 +87,10 @@ package, _ = run("retry", [b"../alice\n", b"alice\n"])
 assert origin(package) == "https://github.com/alice/pkg.ss"
 package, _ = run("long_line", [b"x" * 600 + b"\n", b"alice\n"])
 assert origin(package) == "https://github.com/alice/pkg.ss"
-run("blank", [b"\n"], success=False)
-run("eof", [b"\x04"], success=False)
+# Cancelling the prompt succeeds without writing files, like declining
+# `ss completion`.
+run("blank", [b"\n"], cancelled=True)
+run("eof", [b"\x04"], cancelled=True)
 package, _ = run("custom_host", [b"team/subgroup\n"], flags=["--host", "git.example.com"])
 assert origin(package) == "https://git.example.com/team/subgroup/pkg.ss"
 package, _ = run("configured", [], configured="[github]\nuser = bob\n")

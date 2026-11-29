@@ -14,6 +14,7 @@ await testBashCompletionInstallsWithYes();
 await testFishCompletionAsksBeforeWriting();
 await testDeniedCompletionInstallDoesNotWrite();
 await testZshCompletionAddsInitBlockOnce();
+await testMissingHomeIsReported();
 
 async function testCompletionPrintsScriptWithoutInstalling() {
   const home = await mkdtempHome("ss-completion-print-");
@@ -247,6 +248,13 @@ async function testFishCompletionAsksBeforeWriting() {
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+}
+
+async function testMissingHomeIsReported() {
+  const result = await runCompletion(["completion", "fish", "--yes"], "", { HOME: undefined, XDG_CONFIG_HOME: undefined });
+  assert(result.code === 1, `completion without HOME should fail:\n${combined(result)}`);
+  assert(result.stderr.includes("HOME is not set"), `missing HOME was not explained:\n${combined(result)}`);
+  assert(!result.stderr.includes("CommandFailed"), `missing HOME was reported as an unexpected failure:\n${combined(result)}`);
 }
 
 async function testDeniedCompletionInstallDoesNotWrite() {

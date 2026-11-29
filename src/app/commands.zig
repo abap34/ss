@@ -61,6 +61,7 @@ pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request:
     try app_output.validateOutputPathAgainstSources(io, allocator, &analyzed.state, output_path, .schedule_trace);
     const json = lowering.scheduleTraceJsonFromGraph(allocator, &analyzed.state, analyzed.executionGraph()) catch |err| {
         error_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
+        if (error_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
         return err;
     };
     defer allocator.free(json);

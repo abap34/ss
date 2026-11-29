@@ -43,6 +43,10 @@ All notable changes to `ss` are recorded here.
 
 - Documented the actual `ss.toml` editor settings and the `#:schema` directive
   in the VS Code extension README.
+- Failures that a command already explains, such as invalid `ss init`
+  options or a missing `HOME` for `ss completion`, no longer add a generic
+  failure line. Cancelling the `ss init` owner prompt exits successfully, like
+  declining `ss completion`.
 - Update shell completion files atomically while preserving existing symlinks
   and permissions.
 - Cancel command I/O and clean up external child processes on interruption,

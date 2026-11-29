@@ -19,8 +19,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Enviro
     const a = arena.allocator();
     const entry = options.entry orelse if (options.package) "lib.ss" else "slide.ss";
     if (std.fs.path.isAbsolute(entry) or relativePathEscapesRoot(entry)) {
-        std.debug.print("init: --entry must stay inside the project directory\n", .{});
-        return error.InitEntryMustBeRelative;
+        return utils.err.failCommand("init: --entry must stay inside the project directory", .{});
     }
     const directory = try utils.fs.absolutePath(io, a, options.dir);
     const files = if (options.package)
@@ -33,14 +32,12 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Enviro
         file.path = try std.fs.path.resolve(a, &.{ directory, file.path });
         for (files[0..i]) |other| {
             if (conflicts(file.path, other.path)) {
-                std.debug.print("init: --entry conflicts with generated file: {s}\n", .{other.path});
-                return error.InitEntryConflictsWithTemplate;
+                return utils.err.failCommand("init: --entry conflicts with generated file: {s}", .{other.path});
             }
         }
         if (utils.fs.statFile(io, file.path)) |stat| {
             if (!options.force or stat.kind != .file) {
-                std.debug.print("init: {s} already exists; pass --force to overwrite files\n", .{file.path});
-                return error.InitTargetExists;
+                return utils.err.failCommand("init: {s} already exists; pass --force to overwrite files", .{file.path});
             }
         } else |err| switch (err) {
             error.FileNotFound => {},
@@ -53,7 +50,13 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Enviro
     for ([_][]const u8{ "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES" }) |key|
         _ = environment.swapRemove(key);
     const git = init_git.Git{ .allocator = a, .io = io, .environment = &environment };
-    const setup = if (options.package) try git.prepare(directory, try packageName(directory), options.git) else null;
+    const setup = if (options.package) git.prepare(directory, try packageName(directory), options.git) catch |err| switch (err) {
+        error.InitCancelled => {
+            std.debug.print("init cancelled\n", .{});
+            return;
+        },
+        else => return err,
+    } else null;
     if (setup) |value| {
         const quoted_url = try shellQuote(a, value.url);
         for (files) |*file| {
@@ -88,13 +91,11 @@ fn deckFiles(a: std.mem.Allocator, entry: []const u8) ![]File {
 fn packageFiles(a: std.mem.Allocator, directory: []const u8, entry: []const u8) ![]File {
     const name = try packageName(directory);
     if (!project.packages.manifest.validRelativePath(entry) or !std.mem.endsWith(u8, entry, ".ss")) {
-        std.debug.print("init: --entry must be a relative .ss file path\n", .{});
-        return error.InvalidPackageEntry;
+        return utils.err.failCommand("init: --entry must be a relative .ss file path", .{});
     }
     const stem = entry[0 .. entry.len - 3];
     if (std.mem.indexOfScalar(u8, stem, '"') != null or std.fs.path.extension(stem).len != 0) {
-        std.debug.print("init: --entry must be importable: no quotes or additional file extensions\n", .{});
-        return error.InvalidPackageEntry;
+        return utils.err.failCommand("init: --entry must be importable: no quotes or additional file extensions", .{});
     }
     const import_path = try std.fmt.allocPrint(a, "../{s}", .{stem});
     const files = try a.alloc(File, 4);
@@ -111,8 +112,7 @@ fn packageName(directory: []const u8) ![]const u8 {
     var name = std.fs.path.basename(directory);
     if (std.mem.endsWith(u8, name, ".ss")) name = name[0 .. name.len - 3];
     if (!project.packages.manifest.validName(name)) {
-        std.debug.print("init: directory name must be a valid package identifier (optionally followed by .ss): {s}\n", .{name});
-        return error.InvalidPackageName;
+        return utils.err.failCommand("init: directory name must be a valid package identifier (optionally followed by .ss): {s}", .{name});
     }
     return name;
 }

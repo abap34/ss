@@ -354,7 +354,7 @@ fn resolveAnchorPathInfo(
             return error.InvalidType;
         }
         const record_id = info.ty.nominalId() orelse {
-            try addUserReport(state, origin, "InvalidType", "ss produced a type without a resolved declaration; report this as an ss bug with the source file", .{});
+            try addUserReport(state, origin, "InvalidType", "this value has a record type without a resolved declaration", .{});
             return error.InvalidType;
         };
         const field_type = (try sema.recordFieldType(state.inferenceAllocator(), info.ty, field_name)) orelse {

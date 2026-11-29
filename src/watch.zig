@@ -366,7 +366,7 @@ fn runOnce(io: std.Io, backing_allocator: std.mem.Allocator, options: Options, e
             .options = .{ .render = render_options, .diagnostics_json_path = options.diagnostics_json_path },
         }, &progress),
     }) catch |err| {
-        if (!utils.err.isExpectedCliError(err)) {
+        if (!utils.err.isReported(err)) {
             var reason_buf: [256]u8 = undefined;
             std.debug.print("watch: render failed: {s}\n", .{utils.err.formatErrorReason(&reason_buf, err)});
         }

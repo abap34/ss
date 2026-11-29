@@ -129,7 +129,7 @@ pub fn htmlMaterializationFailed(path: []const u8, operation: []const u8, err: a
     var reason_buf: [256]u8 = undefined;
     const message = std.fmt.bufPrint(
         &message_buf,
-        "HtmlMaterializationFailed: could not {s} for '{s}': {s}; retry, and report this as an ss bug if the failure persists",
+        "HtmlMaterializationFailed: could not {s} for '{s}': {s}; retry the command",
         .{ operation, path, outputFailureReason(&reason_buf, err) },
     ) catch "HtmlMaterializationFailed: HTML materialization failed and its diagnostic message was too long";
     error_report.print(.{
@@ -147,7 +147,7 @@ pub fn layoutTraceMaterializationFailed(path: []const u8, operation: []const u8,
     var reason_buf: [256]u8 = undefined;
     const message = std.fmt.bufPrint(
         &message_buf,
-        "LayoutTraceGenerationFailed: could not {s} for '{s}': {s}; retry, and report this as an ss bug if the failure persists",
+        "LayoutTraceGenerationFailed: could not {s} for '{s}': {s}; retry the command",
         .{ operation, path, outputFailureReason(&reason_buf, err) },
     ) catch "LayoutTraceGenerationFailed: layout trace generation failed and its diagnostic message was too long";
     error_report.print(.{
@@ -254,7 +254,7 @@ fn printPdfWriteFailure(failure: *const pdf.WriteFailure, fallback_output_path: 
     const message = switch (failure.kind) {
         .preparation => std.fmt.bufPrint(
             &message_buf,
-            "PdfPreparationFailed: could not {s} for '{s}': {s}; retry, and report this as an ss bug if the failure persists",
+            "PdfPreparationFailed: could not {s} for '{s}': {s}; retry, or run 'ss cache clear' if the failure persists",
             .{ failure.operation, path, detail },
         ) catch "PdfPreparationFailed: PDF preparation failed and its diagnostic message was too long",
         .output => std.fmt.bufPrint(
@@ -292,9 +292,9 @@ fn printUnclassifiedPdfFailure(path: []const u8, err: anyerror) void {
     var reason_buf: [256]u8 = undefined;
     const message = std.fmt.bufPrint(
         &message_buf,
-        "PdfPreparationFailed: PDF generation stopped before ss could record the failing operation for '{s}': {s}; report this as an ss bug",
+        "PdfPreparationFailed: PDF generation failed for '{s}': {s}",
         .{ path, outputFailureReason(&reason_buf, err) },
-    ) catch "PdfPreparationFailed: PDF generation failed before ss could record the failing operation; report this as an ss bug";
+    ) catch "PdfPreparationFailed: PDF generation failed";
     error_report.print(.{
         .path = path,
         .source = "",

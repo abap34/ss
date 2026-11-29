@@ -242,7 +242,8 @@ fn configHome(allocator: std.mem.Allocator) ![]const u8 {
 }
 
 fn homeDir(allocator: std.mem.Allocator) ![]const u8 {
-    return (try envOwned(allocator, "HOME")) orelse error.HomeNotSet;
+    return (try envOwned(allocator, "HOME")) orelse
+        utils.err.failCommand("completion: HOME is not set; set HOME, or print the script with --print and install it yourself", .{});
 }
 
 fn envOwned(allocator: std.mem.Allocator, name: [:0]const u8) !?[]const u8 {

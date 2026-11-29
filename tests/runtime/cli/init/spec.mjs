@@ -278,7 +278,9 @@ async function testGitSetup() {
     ["--host", "git.example.com"], ["--no-git", "--user", "alice"],
     ["--user"], ["--host"], ["--user", "alice", "--user", "bob"],
   ]) {
-    assert.notEqual(run(invalid, "init", "--package", "target", ...flags).status, 0, flags.join(" "));
+    const result = run(invalid, "init", "--package", "target", ...flags);
+    assert.notEqual(result.status, 0, flags.join(" "));
+    assert.doesNotMatch(result.stderr, /CommandFailed/, `${flags.join(" ")}: an invalid option was reported as an unexpected failure`);
     assert.deepEqual(await readdir(invalid), []);
   }
   for (const flags of [["--user", "alice"], ["--host", "example.com"], ["--no-git"]]) {
@@ -289,6 +291,7 @@ async function testGitSetup() {
   const noninteractive = run(invalid, "init", "--package", "target");
   assert.notEqual(noninteractive.status, 0);
   assert(noninteractive.stderr.includes("--user NAME or --no-git"));
+  assert.doesNotMatch(noninteractive.stderr, /CommandFailed/);
   assert(!noninteractive.stderr.includes("(empty to cancel):"));
   assert.deepEqual(await readdir(invalid), []);
 }

@@ -65,7 +65,7 @@ try {
     assert.equal(failure?.code, 1, `${code}: expected a source error`);
     assert(failure.stderr.includes(code) && failure.stderr.includes(guidance), `${code}: missing useful diagnosis: ${failure.stderr}`);
     assert.match(failure.stderr, /slide\.ss:\d+:\d+:/, `${code}: missing source location`);
-    assert.doesNotMatch(failure.stderr, /unexpected failure|report this as an ss bug/, `${code}: a source mistake was reported as an internal failure`);
+    assert.doesNotMatch(failure.stderr, /CommandFailed|operation failed/, `${code}: a source mistake was reported as an internal failure`);
     if (code === "DuplicateStagesDeclaration") {
       assert(failure.stderr.includes("slide.ss:4:1:"), `duplicate declaration must point to the second stages keyword: ${failure.stderr}`);
       assert.equal((failure.stderr.match(/^ERROR:/gm) ?? []).length, 1, "duplicate declarations must not produce cascading errors");

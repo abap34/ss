@@ -459,7 +459,7 @@ fn formatGenericLowerDiagnostic(buf: []u8, err: anyerror) []const u8 {
         buf,
         "document evaluation could not finish: {s}",
         .{utils.err.formatErrorReason(&reason_buf, err)},
-    ) catch "document evaluation could not finish; please report this as an ss bug";
+    ) catch "document evaluation could not finish";
 }
 
 fn lowerErrorMessage(err: anyerror) ?[]const u8 {
@@ -1090,7 +1090,7 @@ fn materializePropertyRecord(
         return try slot.value.record.clone(state.allocator);
     }
     const record_id = ty.nominalId() orelse {
-        try reportRecordUpdateError(state, origin, "InvalidValueUpdatePath", "ss produced a type without a resolved declaration while evaluating this update; report this as an ss bug with the source file", .{});
+        try reportRecordUpdateError(state, origin, "InvalidValueUpdatePath", "the updated value has a record type without a resolved declaration", .{});
         return error.InvalidType;
     };
     return evalRecordDefaults(evaluation, page_id, scope, origin, record_id);
