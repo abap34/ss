@@ -291,16 +291,16 @@ test "cycle diagnostics include the resource of a self dependency" {
 test "cycle diagnostics retain every edge of a longer closed path" {
     try expectCyclePath(
         \\document
-        \\  let downstream = docctx().layout_h
-        \\  let third = docctx().layout_h
-        \\  docctx().layout_h = docctx().layout_v
-        \\  docctx().layout_v = third
+        \\  let downstream = docctx().layout_h_center_offset
+        \\  let third = docctx().layout_h_center_offset
+        \\  docctx().layout_h_center_offset = docctx().layout_v_center_offset
+        \\  docctx().layout_v_center_offset = third
         \\end
     , &.{
-        "let third = docctx().layout_h",
-        "docctx().layout_h = docctx().layout_v",
-        "docctx().layout_v = third",
-    }, &.{ "layout_h", "layout_v" });
+        "let third = docctx().layout_h_center_offset",
+        "docctx().layout_h_center_offset = docctx().layout_v_center_offset",
+        "docctx().layout_v_center_offset = third",
+    }, &.{ "layout_h_center_offset", "layout_v_center_offset" });
 }
 
 test "nested record anchors depend on both immutable root bindings" {
