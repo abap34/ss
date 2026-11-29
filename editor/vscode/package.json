@@ -32,7 +32,7 @@
     "onCommand:ss.editor.open",
     "onCommand:ss.editor.revealPage",
     "onCommand:ss.editor.build",
-    "onCommand:ss.editor.restart",
+    "onCommand:ss.restartLanguageServer",
     "onCommand:ss.editor.presentation"
   ],
   "categories": [
@@ -68,14 +68,13 @@
       {
         "language": "ss-slide",
         "scopeName": "source.ss",
-        "path": "./syntaxes/ss.tmLanguage.json",
-        "unbalancedBracketScopes": ["keyword.operator.compound.ss"]
+        "path": "./syntaxes/ss.tmLanguage.json"
       }
     ],
     "commands": [
       {
-        "command": "ss.editor.restart",
-        "title": "ss: Restart WYSIWYG",
+        "command": "ss.restartLanguageServer",
+        "title": "ss: Restart Language Server",
         "icon": "$(debug-restart)"
       },
       {
@@ -111,7 +110,7 @@
       ],
       "commandPalette": [
         { "command": "ss.editor.revealPage", "when": "false" },
-        { "command": "ss.editor.restart" },
+        { "command": "ss.restartLanguageServer" },
         {
           "command": "ss.editor.open"
         },
@@ -172,10 +171,10 @@
           "enum": ["classic", "lilac-ember", "teal-peach", "sage-rose", "meadow"],
           "enumDescriptions": [
             "Original four-color page guides (blue, red, green, gold).",
-            "05: Soft lilac and pink.",
-            "06: Teal and peach.",
-            "07: Sage green and rose.",
-            "18: Meadow green, blue, peach, and lilac."
+            "Soft lilac and pink.",
+            "Teal and peach.",
+            "Sage green and rose.",
+            "Meadow green, blue, peach, and lilac."
           ],
           "scope": "window",
           "description": "Color palette for page guide decorations."

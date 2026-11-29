@@ -23,7 +23,7 @@ export function withRequestDeadline<T>(
     }
     subscription = cancellation.token.onCancellationRequested(cancelled);
     timer = setTimeout(() => {
-      reject(new Error("The language server did not respond within 60 seconds. Use Restart WYSIWYG to recover."));
+      reject(new Error("The language server did not respond within 60 seconds. Run 'ss: Restart Language Server' to recover."));
       cancellation.cancel();
     }, timeoutMs);
     Promise.resolve().then(() => {

@@ -163,7 +163,7 @@ export class IconController {
   expireCatalogRequest(requestId) {
     if (requestId !== this.latestCatalogRequestId ||
         !this.state.iconCatalogPending) return false;
-    const message = "Icon catalog request timed out. Use Restart WYSIWYG if retrying does not help.";
+    const message = "Icon catalog request timed out. Restart the language server if retrying does not help.";
     this.state.iconCatalogPending = false;
     this.state.iconCatalogError = message;
     this.actions.render();

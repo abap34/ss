@@ -36,7 +36,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   editorController = new EditorController(context, output, () => client, restart);
 
   context.subscriptions.push(output, pageGuide, editorController);
-  context.subscriptions.push(vscode.commands.registerCommand("ss.editor.restart", restart));
+  context.subscriptions.push(vscode.commands.registerCommand("ss.restartLanguageServer", restart));
   context.subscriptions.push(vscode.commands.registerCommand("ss.editor.open", () =>
     editorController?.open(vscode.window.activeTextEditor?.document)
   ));

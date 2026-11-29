@@ -42,7 +42,7 @@ assert.equal(cancelled.listeners.size, 0);
 const stalled = cancellationSource();
 await assert.rejects(
   withRequestDeadline(() => new Promise(() => {}), stalled, 5),
-  /Restart WYSIWYG/,
+  /Restart Language Server/,
 );
 assert.equal(stalled.token.isCancellationRequested, true);
 assert.equal(stalled.listeners.size, 0);

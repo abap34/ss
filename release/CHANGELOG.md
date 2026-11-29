@@ -28,9 +28,15 @@ All notable changes to `ss` are recorded here.
 - Use exit status 2 for invalid arguments and 1 for processing failures.
   Write command results to stdout and diagnostics to stderr, with automatic
   color and progress updates enabled only on terminals.
+- Renamed the VS Code `ss: Restart WYSIWYG` command to
+  `ss: Restart Language Server`, matching what it restarts.
+- VS Code pairs only parentheses and braces, and no longer inserts `>>` on the
+  line that opens a `<<` block string.
 
 ### Fixed
 
+- Documented the actual `ss.toml` editor settings and the `#:schema` directive
+  in the VS Code extension README.
 - Update shell completion files atomically while preserving existing symlinks
   and permissions.
 - Cancel command I/O and clean up external child processes on interruption,

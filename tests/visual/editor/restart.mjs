@@ -8,7 +8,7 @@ export async function exerciseRestart(browser, baseUrl, snapshot) {
     await page.goto(`${baseUrl}/index.html`, { waitUntil: "networkidle" });
     await post(page, { type: "snapshot", revision: 1, documentVersion: 1, buildDurationMs: 1, snapshot });
     await page.waitForSelector(".page-shell");
-    const restart = page.getByRole("button", { name: "Restart WYSIWYG language server", exact: true });
+    const restart = page.getByRole("button", { name: "Restart language server", exact: true });
     assert.equal(await restart.locator("svg").count(), 1);
     await page.locator(".zoom-select").selectOption("actual");
     await restart.click();

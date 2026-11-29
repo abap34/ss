@@ -469,7 +469,7 @@ export class WorkspaceView {
     }
     const restart = element("button", "restart-button");
     restart.type = "button";
-    restart.title = "Restart WYSIWYG language server";
+    restart.title = "Restart language server";
     restart.setAttribute("aria-label", restart.title);
     restart.disabled = this.state.buildStatus === "restarting";
     restart.append(toolIcon("restart"));

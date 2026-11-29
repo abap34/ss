@@ -25,38 +25,33 @@ asset_base_dir = "."
 `entry` is required. `asset_base_dir` defaults to the entry file's parent
 directory when omitted.
 
-Editor behavior can also be configured in `ss.toml`:
+Editor behavior can also be configured in `ss.toml`. Every key is optional and
+defaults to `true`:
 
 ```toml
 [editor.lsp]
 enabled = true
-debounce = 120
-diagnostics = true
-completion = true
-hover = true
-definition = true
-document_symbols = true
-folding_ranges = true
-semantic_tokens = true
-colors = true
 
 [editor.wysiwyg]
 enabled = true
-debounce = 140
-max_wait = 700
 
 [editor.wysiwyg.refresh]
 automatic = true
-dependency = true
 
 [editor.page_guide]
 enabled = true
-body_background = true
-boundary = true
-boundary_background = true
-gutter_icon = true
-overview_ruler = true
 ```
+
+- `[editor.lsp].enabled` turns diagnostics, completion, hover, go to
+  definition, document symbols, folding ranges, semantic tokens, and color
+  decorations on or off.
+- `[editor.wysiwyg].enabled` allows opening the WYSIWYG editor.
+- `[editor.wysiwyg.refresh].automatic` rebuilds the WYSIWYG preview after
+  source edits.
+- `[editor.page_guide].enabled` shows page boundaries and page colors in the
+  source editor.
+
+Unknown keys are reported as configuration errors.
 
 Page guides use the original four colors by default. In VS Code settings, set
 `ss.pageGuide.palette` to `lilac-ember`, `teal-peach`, `sage-rose`,
@@ -64,14 +59,15 @@ or `meadow` to use one of the alternative palettes. Set it to `classic` to
 return to the original four colors. Changes apply to open slide editors without
 restarting the extension.
 
-The repository ships a JSON Schema for `ss.toml` at
-`src/project/ss-toml.schema.json`. TOML language servers such as Taplo can use it
-for completion and validation. In a deck repository, add a Taplo rule like:
+A JSON Schema for `ss.toml` is published with the project. TOML language
+servers such as Taplo (used by Even Better TOML) can use it for completion and
+validation when the file starts with a schema directive:
 
 ```toml
-[[rule]]
-include = ["**/ss.toml"]
-schema.path = "src/project/ss-toml.schema.json"
+#:schema https://raw.githubusercontent.com/abap34/ss/main/src/project/ss-toml.schema.json
+
+[project]
+entry = "slide.ss"
 ```
 
 ## If `.ss` Opens As Scheme
@@ -92,20 +88,18 @@ Add this to your workspace settings:
 
 Run `ss: Open WYSIWYG Editor` from the command palette or the editor title
 button. The editor uses the open VS Code buffers through the language server, so
-unsaved source edits are reflected after the configured debounce interval. If
-editing continues, `max_wait` bounds how long the next preview update can be
-postponed.
+unsaved source edits are reflected shortly after you stop typing.
 
 The editor always builds its initial preview when opened. Set
 `[editor.wysiwyg.refresh].automatic = false` to keep that preview after later
 source edits until an explicit build. Run `ss: Build WYSIWYG Preview` or press
 `Ctrl+Shift+B` (`Cmd+Shift+B` on macOS) to rebuild it.
 
-The editor displays the shared HTML document used by the PDF and HTML renderers together
-with the compiler's page structure and anchor relations. Pages and the document
-outline are available from the activity rail. Use Single page or Continuous in
-the toolbar to switch page presentation. The theme button at the bottom of the
-activity rail switches between the light and dark editor themes. Selecting an
+The editor displays the shared HTML document used by the PDF and HTML renderers
+together with the compiler's page structure and anchor relations. The activity
+rail opens the page list and the document outline, starts a presentation, and
+switches between the light and dark editor themes. The toolbar holds the zoom
+control, selection and pan modes, and the shape and icon tools. Selecting an
 object opens its bounds and constraints in the bottom sheet. Open in Editor
 reveals the existing source tab when one is already open.
 
@@ -114,3 +108,22 @@ replaces the page-local position constraints with page-relative `left` and
 `top` constraints. Shift-drag keeps existing horizontal and vertical anchor
 relations and changes their offsets. The language server recompiles the proposed
 source before returning the workspace edit.
+
+## Commands
+
+- `ss: Open WYSIWYG Editor` opens the WYSIWYG editor for the active slide file,
+  or for the project entry when no slide file is active.
+- `ss: Build WYSIWYG Preview` rebuilds the active WYSIWYG preview, opening the
+  editor first when needed.
+- `ss: Start Presentation` opens the WYSIWYG editor and starts presenting from
+  the first page.
+- `ss: Restart Language Server` stops and restarts `ss lsp`. Open WYSIWYG
+  editors rebuild their previews after the restart.
+
+## Settings
+
+- `ss.cli.path`: path to the `ss` executable used to launch `ss lsp`
+  (default `ss`). Changing it restarts the language server.
+- `ss.lsp.trace.server`: trace communication with the language server in the
+  `ss` output channel (`off`, `messages`, or `verbose`).
+- `ss.pageGuide.palette`: page guide color palette.

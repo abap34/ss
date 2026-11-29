@@ -108,7 +108,7 @@ const { activate, deactivate, ServerProcess } = await import(
 );
 await activate({ subscriptions: [] });
 assert.equal(clients.length, 1);
-const restart = commands.get("ss.editor.restart");
+const restart = commands.get("ss.restartLanguageServer");
 assert.equal(typeof restart, "function");
 assert.equal(mock.restart, restart, "webview and command palette use different restart paths");
 
