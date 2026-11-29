@@ -1,4 +1,5 @@
 const std = @import("std");
+const layout_testing = @import("layout_testing");
 const compiler = @import("compiler");
 const utils = @import("utils");
 
@@ -51,7 +52,7 @@ fn analyzeAndFinalizeDocumentState(io: std.Io, allocator: std.mem.Allocator, sta
 }
 
 fn solveDocumentAndDiscard(state: *core.DocumentState) !void {
-    var document = try lowering.solveDocument(state, null, .{});
+    var document = try lowering.solveDocument(state, null, .{ .measurement_provider = .{ .context = state, .measure = layout_testing.fixedContentMeasurement } });
     defer document.deinit(state.allocator);
     try document.validate();
 }
@@ -281,7 +282,7 @@ pub fn expectDumpContains(
     var state = try buildFinalizedDocumentState(io, allocator, path, source);
     defer state.deinit();
 
-    var layouts = try lowering.solveDocument(&state, null, .{});
+    var layouts = try lowering.solveDocument(&state, null, .{ .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(state.allocator);
     const text = try compiler.dump.toOwnedString(allocator, &state, &layouts);
     defer allocator.free(text);
@@ -300,7 +301,7 @@ pub fn expectVariableTypes(
     var state = try buildFinalizedDocumentState(io, allocator, path, source);
     defer state.deinit();
 
-    var layouts = try lowering.solveDocument(&state, null, .{});
+    var layouts = try lowering.solveDocument(&state, null, .{ .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(state.allocator);
     const text = try compiler.dump.toOwnedString(allocator, &state, &layouts);
     defer allocator.free(text);
@@ -541,7 +542,7 @@ pub fn expectLoweredDiagnosticWithOrigin(
 ) !void {
     var state = try buildFinalizedDocumentState(io, allocator, path, source);
     defer state.deinit();
-    var layouts = try lowering.solveDocument(&state, null, .{});
+    var layouts = try lowering.solveDocument(&state, null, .{ .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(allocator);
     var diagnostics = std.ArrayList(core.Diagnostic).empty;
     defer diagnostics.deinit(allocator);

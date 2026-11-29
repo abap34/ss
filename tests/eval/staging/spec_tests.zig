@@ -1,4 +1,5 @@
 const std = @import("std");
+const layout_testing = @import("layout_testing");
 const compiler = @import("compiler");
 const allocation_testing = @import("allocation_testing");
 const core = compiler.core;
@@ -142,7 +143,7 @@ test "staging: bindings from separate show blocks compose outside the blocks" {
     );
     defer state.deinit();
     try evaluate(&state);
-    var layouts = try compiler.lowering.solveDocument(&state, null, .{});
+    var layouts = try compiler.lowering.solveDocument(&state, null, .{ .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(testing.allocator);
     try layouts.validate();
     var expected: [3]core.Frame = undefined;
@@ -185,7 +186,7 @@ test "staging: flattened scopes preserve stage predicates and captured values" {
     );
     defer state.deinit();
     try evaluate(&state);
-    var layouts = try compiler.lowering.solveDocument(&state, null, .{});
+    var layouts = try compiler.lowering.solveDocument(&state, null, .{ .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(testing.allocator);
     try layouts.validate();
     for (state.graph.page_order.items, 0..) |page, stage| {
@@ -319,7 +320,7 @@ test "staging: false predicates retain query membership and layout constraints" 
     var selection = try state.selectTypedPlacements(testing.allocator, .{ .page = state.graph.page_order.items[0] }, input_type);
     defer selection.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 1), selection.ids.items.len);
-    var layouts = try compiler.lowering.solveDocument(&state, null, .{});
+    var layouts = try compiler.lowering.solveDocument(&state, null, .{ .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(testing.allocator);
     try layouts.validate();
     const frame = layouts.nodeFrame(roots[0]).?;

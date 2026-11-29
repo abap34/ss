@@ -1822,7 +1822,7 @@ test "layout solver: vertical axis observes width-dependent wrapped height" {
     try solveDocumentState(&state_layout);
 
     const wrapped_node = state.getNode(wrapped).?;
-    const expected_height = metrics.intrinsicHeight(try state_layout.work(), wrapped_node, (try state_layout.frame(wrapped_node.id)).*);
+    const expected_height = try metrics.intrinsicHeight(try state_layout.work(), wrapped_node, (try state_layout.frame(wrapped_node.id)).*);
     try testing.expect(expected_height > 28);
     try expectFloat(expected_height, (try state_layout.frame(wrapped)).*.height);
 }
@@ -1899,6 +1899,45 @@ fn fakeLayoutMeasurement(
             break :blk .{ .width = width, .height = 87 };
         },
     };
+}
+
+test "Markdown block metrics require renderer measurements" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var fixture = LayoutFixture.init(&state);
+    defer fixture.deinit();
+    const page = try state.addPage("Page");
+    const object = try document_testing.native(&state, page, "table", .text, "| Name | Value |\n| --- | --- |\n| Alpha | Beta |");
+    try setTextParse(&state, object, "block");
+    const node = state.getNode(object).?;
+    (try fixture.frame(object)).width = 140;
+    const workspace = try fixture.work();
+    var absent = metrics.MeasurementCache.initWithRenderProvider(testing.allocator, null);
+    defer absent.deinit();
+    var context = FakeMeasurementContext{ .target = object + 1 };
+    var supplied = metrics.MeasurementCache.initWithRenderProvider(testing.allocator, .{ .context = &context, .measure = fakeLayoutMeasurement });
+    defer supplied.deinit();
+
+    for ([_][]const u8{ "off", "on" }) |wrap| {
+        try setLayoutWrap(&state, object, wrap);
+        const frame = workspace.frame(object).*;
+        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeight(workspace, node, frame));
+        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeightCached(workspace, node, frame, &absent));
+        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeightCached(workspace, node, frame, &supplied));
+        if (std.mem.eql(u8, wrap, "off")) {
+            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidth(workspace, node));
+            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidthCached(workspace, node, &absent));
+            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidthCached(workspace, node, &supplied));
+        }
+    }
+
+    context.target = object;
+    for ([_][]const u8{ "off", "on" }) |wrap| {
+        try setLayoutWrap(&state, object, wrap);
+        try expectFloat(87, try metrics.intrinsicHeightCached(workspace, node, workspace.frame(object).*, &supplied));
+        try expectFloat(140, context.last_constrained_width);
+        if (std.mem.eql(u8, wrap, "off")) try expectFloat(321, try metrics.intrinsicWidthCached(workspace, node, &supplied));
+    }
 }
 
 const FailingMeasurementContext = struct {
@@ -2218,56 +2257,7 @@ test "layout metrics use measured font width for wrapped text height" {
     const node = state.getNode(object).?;
     (try state_layout.frame(object)).*.width = 480;
 
-    try expectFloat(43.5, metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*));
-}
-
-test "layout metrics use render atom widths for CJK emoji markdown text" {
-    var state = try initEmptyDocumentState();
-    defer state.deinit();
-    var state_layout = LayoutFixture.init(&state);
-    defer state_layout.deinit();
-
-    const page = try state.addPage("Page");
-    const object = try document_testing.native(&state, page, "body", .text, "✅ 最初のエラー報告までの時間が短縮できる");
-    try setLayoutWrap(&state, object, "on");
-    try setTextParse(&state, object, "block");
-    try setTextFontFamily(&state, object, "Helvetica");
-    try setTextFontWeight(&state, object, "700");
-    try setTextSize(&state, object, "30");
-    try setTextLineHeight(&state, object, "31");
-
-    const node = state.getNode(object).?;
-    try setLayoutWrap(&state, object, "off");
-    const measured_width = metrics.intrinsicWidth(try state_layout.work(), node);
-    try testing.expect(measured_width > 1);
-    try setLayoutWrap(&state, object, "on");
-    (try state_layout.frame(object)).*.width = measured_width - 1;
-
-    try expectFloat(62, metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*));
-}
-
-test "layout solver keeps CJK emoji markdown text on one line when measured atom width fits" {
-    var state = try initEmptyDocumentState();
-    defer state.deinit();
-    var state_layout = LayoutFixture.init(&state);
-    defer state_layout.deinit();
-
-    const page = try state.addPage("Page");
-    const object = try document_testing.native(&state, page, "body", .text, "✅ 最初のエラー報告までの時間が短縮できる");
-    try setLayoutWrap(&state, object, "on");
-    try setTextParse(&state, object, "block");
-    try setTextFontFamily(&state, object, "Helvetica");
-    try setTextFontWeight(&state, object, "700");
-    try setTextSize(&state, object, "30");
-    try setTextLineHeight(&state, object, "31");
-
-    const expected_width = metrics.intrinsicWidth(try state_layout.work(), state.getNode(object).?);
-    try testing.expect(expected_width > 1);
-
-    try solveDocumentState(&state_layout);
-
-    try expectFloat(expected_width, (try state_layout.frame(object)).*.width);
-    try expectFloat(31, (try state_layout.frame(object)).*.height);
+    try expectFloat(43.5, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 }
 
 test "layout metrics: chrome padding is part of visual bounds and yields a content frame" {
@@ -2284,8 +2274,8 @@ test "layout metrics: chrome padding is part of visual bounds and yields a conte
 
     const plain_node = state.getNode(plain).?;
     const padded_node = state.getNode(padded).?;
-    try expectFloat(metrics.intrinsicWidth(try state_layout.work(), plain_node) + 24, metrics.intrinsicWidth(try state_layout.work(), padded_node));
-    try expectFloat(metrics.intrinsicHeight(try state_layout.work(), plain_node, (try state_layout.frame(plain_node.id)).*) + 16, metrics.intrinsicHeight(try state_layout.work(), padded_node, (try state_layout.frame(padded_node.id)).*));
+    try expectFloat((try metrics.intrinsicWidth(try state_layout.work(), plain_node)) + 24, (try metrics.intrinsicWidth(try state_layout.work(), padded_node)));
+    try expectFloat((try metrics.intrinsicHeight(try state_layout.work(), plain_node, (try state_layout.frame(plain_node.id)).*)) + 16, (try metrics.intrinsicHeight(try state_layout.work(), padded_node, (try state_layout.frame(padded_node.id)).*)));
 
     (try state_layout.frame(padded)).* = .{ .x = 10, .y = 20, .width = 100, .height = 50, .x_set = true, .y_set = true };
     const content = core.layout.contentFrame(try state_layout.work(), state.getNode(padded).?, (try state_layout.frame(padded)).*);
@@ -2317,7 +2307,7 @@ test "layout metrics: unwrapped text width includes visual glyph bounds" {
         atom_width += try core.render_text_measure.advanceWidth(testing.allocator, slice, font, style.font_size);
     }
 
-    try testing.expect(metrics.intrinsicWidth(try state_layout.work(), node) >= atom_width + 40);
+    try testing.expect((try metrics.intrinsicWidth(try state_layout.work(), node)) >= atom_width + 40);
 }
 
 test "layout solver: group chrome padding expands tight group bounds" {
@@ -2385,7 +2375,7 @@ test "layout diagnostics: fixed-height object reports frame too small" {
 
     const node = state.getNode(object).?;
     try expectFloat(20, (try state_layout.frame(object)).*.height);
-    const required_height = metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*);
+    const required_height = try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*);
     try testing.expect(required_height > (try state_layout.frame(object)).*.height);
 
     var found = false;
@@ -2447,7 +2437,7 @@ test "layout font size resolves consistently for measurement and rendering" {
     try setTextLineHeight(&state, object, "45");
 
     const node = state.getNode(object).?;
-    try expectFloat(90, metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*));
+    try expectFloat(90, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(30, resolved.content.text.typography.font_size);
     try expectFloat(45, resolved.content.text.typography.line_height);
@@ -2464,7 +2454,7 @@ test "layout metrics derive line height from explicit text size" {
     try setTextSize(&state, object, "30");
 
     const node = state.getNode(object).?;
-    try expectFloat(87, metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*));
+    try expectFloat(87, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(30, resolved.content.text.typography.font_size);
@@ -2481,13 +2471,13 @@ test "layout metrics honor explicit text and layout line heights" {
     const text_only = try document_testing.native(&state, page, "text-only", .text, "one\ntwo");
     try setTextSize(&state, text_only, "30");
     try setTextLineHeight(&state, text_only, "45");
-    try expectFloat(90, metrics.intrinsicHeight(try state_layout.work(), state.getNode(text_only).?, (try state_layout.frame(text_only)).*));
+    try expectFloat(90, (try metrics.intrinsicHeight(try state_layout.work(), state.getNode(text_only).?, (try state_layout.frame(text_only)).*)));
 
     const layout_override = try document_testing.native(&state, page, "layout-override", .text, "one\ntwo");
     try setTextSize(&state, layout_override, "30");
     try setTextLineHeight(&state, layout_override, "45");
     try setTextLineHeight(&state, layout_override, "50");
-    try expectFloat(100, metrics.intrinsicHeight(try state_layout.work(), state.getNode(layout_override).?, (try state_layout.frame(layout_override)).*));
+    try expectFloat(100, (try metrics.intrinsicHeight(try state_layout.work(), state.getNode(layout_override).?, (try state_layout.frame(layout_override)).*)));
 
     const resolved = core.render_policy.resolve(&state, state.getNode(layout_override).?);
     try expectFloat(50, resolved.content.text.typography.line_height);
@@ -2506,7 +2496,7 @@ test "layout metrics treat zero line heights as automatic" {
     try setTextLineHeight(&state, object, "0");
 
     const node = state.getNode(object).?;
-    try expectFloat(87, metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*));
+    try expectFloat(87, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(43.5, resolved.content.text.typography.line_height);
@@ -2644,55 +2634,6 @@ test "render policy: markdown quote style resolves as text paint" {
     try expectFloat(3, quote.bar.dash.?.off);
 }
 
-test "layout metrics include markdown quote padding" {
-    var state = try initEmptyDocumentState();
-    defer state.deinit();
-    var state_layout = LayoutFixture.init(&state);
-    defer state_layout.deinit();
-
-    const page = try state.addPage("Page");
-    const compact = try document_testing.native(&state, page, "compact", .text, "> Quoted paragraph");
-    const padded = try document_testing.native(&state, page, "padded", .text, "> Quoted paragraph");
-    for ([_]model.NodeId{ compact, padded }) |object| {
-        try setLayoutWrap(&state, object, "on");
-        try setTextParse(&state, object, "block");
-        try setTextFontFamily(&state, object, "Helvetica");
-        try setTextSize(&state, object, "20");
-        try setTextLineHeight(&state, object, "29");
-        try setRecordPathValue(&state, object, "markdown", &.{ "quote", "inset" }, .{ .number = 0 });
-        try setRecordPathValue(&state, object, "markdown", &.{ "quote", "pad_x" }, .{ .number = 0 });
-        (try state_layout.frame(object)).*.width = 1000;
-    }
-    try setRecordPathValue(&state, compact, "markdown", &.{ "quote", "pad_y" }, .{ .number = 0 });
-    try setRecordPathValue(&state, padded, "markdown", &.{ "quote", "pad_y" }, .{ .number = 12 });
-
-    const compact_height = metrics.intrinsicHeight(try state_layout.work(), state.getNode(compact).?, (try state_layout.frame(compact)).*);
-    const padded_height = metrics.intrinsicHeight(try state_layout.work(), state.getNode(padded).?, (try state_layout.frame(padded)).*);
-    try expectFloat(24, padded_height - compact_height);
-}
-
-test "layout metrics wrap Markdown cells using annotated column widths" {
-    var state = try initEmptyDocumentState();
-    defer state.deinit();
-    var state_layout = LayoutFixture.init(&state);
-    defer state_layout.deinit();
-
-    const page = try state.addPage("Page");
-    const narrow = try document_testing.native(&state, page, "narrow", .text, "| Name | Value |\n| ---{75pt} | ---{1fr} |\n| Several words wrap inside the first column | 123 |");
-    const wide = try document_testing.native(&state, page, "wide", .text, "| Name | Value |\n| ---{300pt} | ---{1fr} |\n| Several words wrap inside the first column | 123 |");
-    for ([_]model.NodeId{ narrow, wide }) |object| {
-        try setLayoutWrap(&state, object, "on");
-        try setTextParse(&state, object, "block");
-        try setTextFontFamily(&state, object, "Helvetica");
-        try setTextSize(&state, object, "20");
-        try setTextLineHeight(&state, object, "24");
-        (try state_layout.frame(object)).*.width = 600;
-    }
-    const narrow_height = metrics.intrinsicHeight(try state_layout.work(), state.getNode(narrow).?, (try state_layout.frame(narrow)).*);
-    const wide_height = metrics.intrinsicHeight(try state_layout.work(), state.getNode(wide).?, (try state_layout.frame(wide)).*);
-    try testing.expect(narrow_height > wide_height);
-}
-
 test "render policy: markdown headings resolve their own text paint" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
@@ -2731,36 +2672,6 @@ test "render policy: markdown headings resolve their own text paint" {
     try testing.expectEqual(core.render_paint.MathFit.shrink, selected.math.display_fit);
     try testing.expectEqual(core.render_paint.HorizontalAlign.left, selected.math.horizontal_align);
     try expectFloat(0.25, selected.typography.emoji_spacing);
-}
-
-test "layout metrics use the markdown block gap after a heading" {
-    var state = try initEmptyDocumentState();
-    defer state.deinit();
-    var state_layout = LayoutFixture.init(&state);
-    defer state_layout.deinit();
-
-    const page = try state.addPage("Page");
-    const compact = try document_testing.native(&state, page, "compact", .text, "## Heading\n\nBody");
-    const relaxed = try document_testing.native(&state, page, "relaxed", .text, "## Heading\n\nBody");
-    for ([_]model.NodeId{ compact, relaxed }) |object| {
-        try setLayoutWrap(&state, object, "on");
-        try setTextParse(&state, object, "block");
-        try setTextFontFamily(&state, object, "Helvetica");
-        try setTextSize(&state, object, "23");
-        try setTextLineHeight(&state, object, "31");
-        try setRecordPathValue(&state, object, "headings", &.{ "h2", "font", "family" }, .{ .string = "Helvetica" });
-        try setRecordPathValue(&state, object, "headings", &.{ "h2", "size" }, .{ .number = 30 });
-        try setRecordPathValue(&state, object, "headings", &.{ "h2", "line_height" }, .{ .number = 37 });
-        // Standalone heading layout spacing must not override spacing inside a Markdown document.
-        try setRecordPathValue(&state, object, "headings", &.{ "h2", "spacing_after" }, .{ .number = 97 });
-        (try state_layout.frame(object)).*.width = 1000;
-    }
-    try setRecordNumberField(&state, compact, "markdown", "block_gap", 8);
-    try setRecordNumberField(&state, relaxed, "markdown", "block_gap", 20);
-
-    const compact_height = metrics.intrinsicHeight(try state_layout.work(), state.getNode(compact).?, (try state_layout.frame(compact)).*);
-    const relaxed_height = metrics.intrinsicHeight(try state_layout.work(), state.getNode(relaxed).?, (try state_layout.frame(relaxed)).*);
-    try expectFloat(12, relaxed_height - compact_height);
 }
 
 test "render policy: native payloads determine rendering kinds without properties" {

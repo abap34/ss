@@ -1,4 +1,5 @@
 const std = @import("std");
+const layout_testing = @import("layout_testing");
 const compiler = @import("compiler");
 const core = compiler.core;
 const json = @import("utils").json;
@@ -64,7 +65,7 @@ test "dump preserves generic inputs and distinguishes repeated placements from d
         \\end
     );
     defer state.deinit();
-    var layouts = try core.layout.solveDocument(&state, null, .{ .jobs = 1 });
+    var layouts = try core.layout.solveDocument(&state, null, .{ .jobs = 1, .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layouts.deinit(testing.allocator);
     const text = try compiler.dump.toOwnedString(testing.allocator, &state, &layouts);
     defer testing.allocator.free(text);

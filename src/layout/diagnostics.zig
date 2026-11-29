@@ -143,11 +143,11 @@ fn frameRequirement(state: *Workspace, node: *const Node, measurement_cache: ?*m
         else if (measurement_cache) |cache|
             try metrics.intrinsicWidthCached(state, node, cache)
         else
-            metrics.intrinsicWidth(state, node),
+            try metrics.intrinsicWidth(state, node),
         .height = if (measurement_cache) |cache|
             try metrics.intrinsicHeightCached(state, node, state.frame(node.id).*, cache)
         else
-            metrics.intrinsicHeight(state, node, state.frame(node.id).*),
+            try metrics.intrinsicHeight(state, node, state.frame(node.id).*),
     };
 }
 

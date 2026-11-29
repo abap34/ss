@@ -25,13 +25,13 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const staging_spec_mod = createModule(ctx, "tests/eval/staging/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(staging_spec_mod, .{ .name = "test-staging", .description = "Check stage expansion and deferred drawing predicates" });
+    _ = suite.add(staging_spec_mod, .{ .layout_fixture = true, .name = "test-staging", .description = "Check stage expansion and deferred drawing predicates" });
 
     const dump_spec_mod = createModule(ctx, "tests/compiler/dump/spec_tests.zig", &.{
         import("compiler", compiler_mod),
         import("utils", modules.utils),
     }, true);
-    _ = suite.add(dump_spec_mod, .{ .name = "test-dump", .description = "Check typed placement inputs and display metadata in dumps" });
+    _ = suite.add(dump_spec_mod, .{ .layout_fixture = true, .name = "test-dump", .description = "Check typed placement inputs and display metadata in dumps" });
 
     const typed_query_spec_mod = createModule(ctx, "tests/eval/query/spec_tests.zig", &.{
         import("compiler", compiler_mod),
@@ -105,6 +105,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const compiler_semantics_support_mod = createModule(ctx, "tests/compiler/semantics/support.zig", &.{
         import("utils", modules.utils),
         import("compiler", compiler_mod),
+        import("layout_testing", suite.layout_testing),
     }, true);
     const compiler_semantics_mod = createModule(ctx, "tests/compiler/semantics/spec_tests.zig", &.{
         import("compiler_semantics", compiler_semantics_support_mod),

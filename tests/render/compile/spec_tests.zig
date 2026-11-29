@@ -2971,3 +2971,159 @@ test "text shaping keeps concurrent fallback results consistent across requested
         try testing.expectEqual(work.digests[0], try work.shape());
     }
 }
+
+fn markdownLayoutMeasurement(fixture: *LayoutFixture, node: *const core.Node) !core.LayoutMeasurement {
+    var prepared = try core.prepared.prepare(testing.allocator, fixture.source);
+    defer prepared.deinit(testing.allocator);
+    const environment = try render_compile.acquireFontEnvironment();
+    var scope = try render_compile.LayoutMeasurementScope.init(testing.allocator, testing.io, fixture.source, &prepared, .{ .cache_dir = test_cache_dir, .font_environment = environment });
+    defer scope.deinit();
+    var cache = core.layout.metrics.MeasurementCache.initWithRenderProvider(testing.allocator, scope.provider());
+    defer cache.deinit();
+    const workspace = try fixture.work();
+    return .{
+        .width = try core.layout.metrics.intrinsicWidthCached(workspace, node, &cache),
+        .height = try core.layout.metrics.intrinsicHeightCached(workspace, node, workspace.frame(node.id).*, &cache),
+    };
+}
+
+fn solveMarkdownLayout(fixture: *LayoutFixture) !void {
+    var prepared = try core.prepared.prepare(testing.allocator, fixture.source);
+    defer prepared.deinit(testing.allocator);
+    const environment = try render_compile.acquireFontEnvironment();
+    var scope = try render_compile.LayoutMeasurementScope.init(testing.allocator, testing.io, fixture.source, &prepared, .{ .cache_dir = test_cache_dir, .font_environment = environment });
+    defer scope.deinit();
+    try fixture.solve(null, .{ .measurement_provider = scope.provider(), .jobs = 1 }, false);
+}
+
+fn expectLayoutFloat(expected: f32, actual: f32) !void {
+    try testing.expectApproxEqAbs(expected, actual, core.layout.graph.ConstraintTolerance);
+}
+
+test "Markdown measurement wraps CJK and emoji using rendered widths" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var state_layout = LayoutFixture.init(&state);
+    defer state_layout.deinit();
+
+    const page = try state.addPage("Page");
+    const object = try document_testing.native(&state, page, "body", .text, "✅ 最初のエラー報告までの時間が短縮できる");
+    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+    try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
+    try document_testing.setPath(&state, object, "font", &.{"weight"}, .{ .string = "700" });
+    try document_testing.setField(&state, object, "size", .{ .string = "30" });
+    try document_testing.setField(&state, object, "line_height", .{ .string = "31" });
+
+    const node = state.getNode(object).?;
+    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "off" } });
+    const measured_width = (try markdownLayoutMeasurement(&state_layout, node)).width;
+    try testing.expect(measured_width > 1);
+    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+    (try state_layout.frame(object)).*.width = measured_width - 1;
+
+    try expectLayoutFloat(62, (try markdownLayoutMeasurement(&state_layout, node)).height);
+}
+
+test "Markdown layout keeps CJK and emoji on one line when their measured width fits" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var state_layout = LayoutFixture.init(&state);
+    defer state_layout.deinit();
+
+    const page = try state.addPage("Page");
+    const object = try document_testing.native(&state, page, "body", .text, "✅ 最初のエラー報告までの時間が短縮できる");
+    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+    try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
+    try document_testing.setPath(&state, object, "font", &.{"weight"}, .{ .string = "700" });
+    try document_testing.setField(&state, object, "size", .{ .string = "30" });
+    try document_testing.setField(&state, object, "line_height", .{ .string = "31" });
+
+    const expected_width = (try markdownLayoutMeasurement(&state_layout, state.getNode(object).?)).width;
+    try testing.expect(expected_width > 1);
+
+    try solveMarkdownLayout(&state_layout);
+
+    try expectLayoutFloat(expected_width, (try state_layout.frame(object)).*.width);
+    try expectLayoutFloat(31, (try state_layout.frame(object)).*.height);
+}
+
+test "layout metrics include markdown quote padding" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var state_layout = LayoutFixture.init(&state);
+    defer state_layout.deinit();
+
+    const page = try state.addPage("Page");
+    const compact = try document_testing.native(&state, page, "compact", .text, "> Quoted paragraph");
+    const padded = try document_testing.native(&state, page, "padded", .text, "> Quoted paragraph");
+    for ([_]core.NodeId{ compact, padded }) |object| {
+        try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+        try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+        try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
+        try document_testing.setField(&state, object, "size", .{ .string = "20" });
+        try document_testing.setField(&state, object, "line_height", .{ .string = "29" });
+        try document_testing.setPath(&state, object, "markdown", &.{ "quote", "inset" }, .{ .number = 0 });
+        try document_testing.setPath(&state, object, "markdown", &.{ "quote", "pad_x" }, .{ .number = 0 });
+        (try state_layout.frame(object)).*.width = 1000;
+    }
+    try document_testing.setPath(&state, compact, "markdown", &.{ "quote", "pad_y" }, .{ .number = 0 });
+    try document_testing.setPath(&state, padded, "markdown", &.{ "quote", "pad_y" }, .{ .number = 12 });
+
+    const compact_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(compact).?)).height;
+    const padded_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(padded).?)).height;
+    try expectLayoutFloat(24, padded_height - compact_height);
+}
+
+test "layout metrics wrap Markdown cells using annotated column widths" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var state_layout = LayoutFixture.init(&state);
+    defer state_layout.deinit();
+
+    const page = try state.addPage("Page");
+    const narrow = try document_testing.native(&state, page, "narrow", .text, "| Name | Value |\n| ---{75pt} | ---{1fr} |\n| Several words wrap inside the first column | 123 |");
+    const wide = try document_testing.native(&state, page, "wide", .text, "| Name | Value |\n| ---{300pt} | ---{1fr} |\n| Several words wrap inside the first column | 123 |");
+    for ([_]core.NodeId{ narrow, wide }) |object| {
+        try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+        try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+        try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
+        try document_testing.setField(&state, object, "size", .{ .string = "20" });
+        try document_testing.setField(&state, object, "line_height", .{ .string = "24" });
+        (try state_layout.frame(object)).*.width = 600;
+    }
+    const narrow_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(narrow).?)).height;
+    const wide_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(wide).?)).height;
+    try testing.expect(narrow_height > wide_height);
+}
+
+test "layout metrics use the markdown block gap after a heading" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var state_layout = LayoutFixture.init(&state);
+    defer state_layout.deinit();
+
+    const page = try state.addPage("Page");
+    const compact = try document_testing.native(&state, page, "compact", .text, "## Heading\n\nBody");
+    const relaxed = try document_testing.native(&state, page, "relaxed", .text, "## Heading\n\nBody");
+    for ([_]core.NodeId{ compact, relaxed }) |object| {
+        try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+        try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+        try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
+        try document_testing.setField(&state, object, "size", .{ .string = "23" });
+        try document_testing.setField(&state, object, "line_height", .{ .string = "31" });
+        try document_testing.setPath(&state, object, "headings", &.{ "h2", "font", "family" }, .{ .string = "Helvetica" });
+        try document_testing.setPath(&state, object, "headings", &.{ "h2", "size" }, .{ .number = 30 });
+        try document_testing.setPath(&state, object, "headings", &.{ "h2", "line_height" }, .{ .number = 37 });
+        // Standalone heading layout spacing must not override spacing inside a Markdown document.
+        try document_testing.setPath(&state, object, "headings", &.{ "h2", "spacing_after" }, .{ .number = 97 });
+        (try state_layout.frame(object)).*.width = 1000;
+    }
+    try document_testing.setPath(&state, compact, "markdown", &.{"block_gap"}, .{ .number = 8 });
+    try document_testing.setPath(&state, relaxed, "markdown", &.{"block_gap"}, .{ .number = 20 });
+
+    const compact_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(compact).?)).height;
+    const relaxed_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(relaxed).?)).height;
+    try expectLayoutFloat(12, relaxed_height - compact_height);
+}

@@ -1,6 +1,13 @@
 const std = @import("std");
 const core = @import("core");
 
+/// Supply fixed content geometry in evaluation tests independently of rendering.
+pub fn fixedContentMeasurement(_: *anyopaque, state: *core.layout.Workspace, node: *const core.Node, _: f32, _: core.LayoutMeasurementMode) !?core.LayoutMeasurement {
+    const payload = core.nodePayloadKind(node) orelse return null;
+    if (payload == .text and !core.markdown.shouldParseBlocksNode(state.source, node)) return null;
+    return .{ .width = 100, .height = 36 };
+}
+
 /// Test fixtures may seed geometry independently of evaluated source objects.
 /// Full solves replace result; graph and measurement unit tests use work().
 pub const Fixture = struct {
