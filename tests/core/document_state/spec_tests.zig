@@ -981,14 +981,14 @@ test "document state spec: explicit field reads ignore shared settings defaults"
     const page = try state.addPage("Page");
     const page_node = state.getNode(page).?;
 
-    try testing.expectEqualStrings("top_flow", core.fields.read(state.allocator, &state, page_node, "layout_v", &.{}, .text).?);
+    try testing.expectEqualStrings("top", core.fields.read(state.allocator, &state, page_node, "layout_v", &.{}, .text).?);
     try testing.expect(core.fields.readExplicit(page_node, "layout_v", &.{}, .text) == null);
 
     const default_offset = core.fields.read(state.allocator, &state, page_node, "layout_v_center_offset", &.{}, .number).?;
     try testing.expectApproxEqAbs(@as(f32, 0), default_offset, 0.0001);
     try testing.expect(core.fields.readExplicit(page_node, "layout_v_center_offset", &.{}, .number) == null);
 
-    try state.setNodeFieldValue(page, "layout_v", .{ .enum_case = .{ .enum_name = "LayoutPolicy", .case_name = "center" } });
+    try state.setNodeFieldValue(page, "layout_v", .{ .enum_case = .{ .enum_name = "VerticalFlow", .case_name = "center" } });
     try state.setNodeFieldValue(page, "layout_v_center_offset", .{ .number = 40 });
     const explicit_page_node = state.getNode(page).?;
 
@@ -1016,8 +1016,8 @@ fn initDocumentStateWithLayoutSettingsDefaults() !core.DocumentState {
     });
     try program.records.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "layout_v"),
-        .value_type = ast.Type.enumType("LayoutPolicy"),
-        .default_property_value = try allocator.dupe(u8, "top_flow"),
+        .value_type = ast.Type.enumType("VerticalFlow"),
+        .default_property_value = try allocator.dupe(u8, "top"),
         .span = zeroSpan(),
     });
     try program.records.items[0].fields.append(allocator, .{

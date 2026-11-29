@@ -26,7 +26,7 @@ const failures = [];
 
 for (const policy of ["left", "center", "right"]) {
   const dump = await runCase(`pair-${policy}`, `page example
-hflow(LayoutPolicy.${policy})
+hflow(HorizontalFlow.${policy})
 ${pair}
 ~ a.left == page.left + 160
 ~ a.top == page.top - 80
@@ -41,9 +41,9 @@ for (const [documentPolicy, pagePolicy, expected] of [
   ["right", "left", "left"], ["left", "center", "center"],
 ]) {
   const dump = await runCase(`inherit-${documentPolicy}-${pagePolicy}`, `
-${documentPolicy ? `document\nhflow_doc(LayoutPolicy.${documentPolicy})\nend` : ""}
+${documentPolicy ? `document\nhflow_doc(HorizontalFlow.${documentPolicy})\nend` : ""}
 page example
-${pagePolicy ? `hflow(LayoutPolicy.${pagePolicy})` : ""}
+${pagePolicy ? `hflow(HorizontalFlow.${pagePolicy})` : ""}
 ${pair}
 ~ a.left == page.left + 160
 end`);
@@ -54,7 +54,7 @@ end`);
 
 for (const policy of ["left", "center", "right"]) {
   const dump = await runCase(`page-${policy}`, `page example
-hflow(LayoutPolicy.${policy}, 25)
+hflow(HorizontalFlow.${policy}, 25)
 place!(box("A", 120, 80) // box("B", 240, 60))
 end`);
   const a = node(dump, "A"), b = node(dump, "B");
@@ -66,7 +66,7 @@ end`);
 
 for (const policy of ["left", "center", "right"]) {
   const dump = await runCase(`cell-${policy}`, `page example
-hflow(LayoutPolicy.${policy})
+hflow(HorizontalFlow.${policy})
 let a = box("A", 240, 80)
 let b = box("B", 120, 60)
 let c = box("C", 160, 180)
@@ -84,7 +84,7 @@ end`);
 
 for (const axisAnchor of ["left", "center_x", "right"]) {
   const dump = await runCase(`explicit-${axisAnchor}`, `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 ${pair}
 ~ a.left == page.left + 160
 ~ b.${axisAnchor} == page.left + 500
@@ -94,7 +94,7 @@ end`);
 }
 
 const updated = await runCase("update", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 ${pair}
 ~ a.left == page.left + 160
 ~!~ b.right == a.right + 15
@@ -102,17 +102,17 @@ end`);
 close(node(updated, "B").x + node(updated, "B").width, node(updated, "A").x + 255, "constraint update priority");
 
 const pages = await runCase("page-overrides", `document
-hflow_doc(LayoutPolicy.center, 40)
+hflow_doc(HorizontalFlow.center, 40)
 end
 page inherited
 let a = place!(box("Inherited", 120, 80))
 end
 page overridden
-hflow(LayoutPolicy.left)
+hflow(HorizontalFlow.left)
 let b = place!(box("Overridden", 120, 80))
 end
 page reset_offset
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 let c = place!(box("Reset", 120, 80))
 end
 page inherited_again
@@ -124,14 +124,14 @@ close(anchor(node(pages, "Reset"), "center"), 640, "page offset reset");
 close(anchor(node(pages, "Inherited again"), "center"), 680, "page override did not leak");
 
 const row = await runCase("horizontal-row", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 place!(box("A", 120, 80) || box("B", 240, 60))
 end`);
 close(node(row, "B").x, node(row, "A").x + 152, "horizontal adjacency");
 close((node(row, "A").x + node(row, "B").x + 240) / 2, 640, "complete row centered");
 
 const fixedTarget = await runCase("fixed-lower", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 ${pair}
 ~ b.left == page.left + 900
 end`);
@@ -139,7 +139,7 @@ close(node(fixedTarget, "B").x, 900, "fixed lower operand");
 close(anchor(node(fixedTarget, "A"), "center"), 640, "fixed target did not pull its source");
 
 const manyStacks = await runCase("many-independent-stacks", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 ${Array.from({ length: 12 }, (_, index) => `
 let stack${index} = place!(box("A${index}", 240, 80) // box("B${index}", 120, 60))
 ~ stack${index}.top == page.top - 80`).join("\n")}
@@ -151,7 +151,7 @@ for (let index = 0; index < 12; index++) {
 
 for (const operator of ["||", "|=|"]) {
   const dump = await runCase(operator === "||" ? "natural-columns" : "natural-equal-columns", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 let a = box("A", 240, 80)
 let b = box("B", 120, 60)
 let c = box("C", 240, 180)
@@ -172,7 +172,7 @@ end`);
 }
 
 const deleted = await runCase("deleted-alignment", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 ${pair}
 ~ a.left == page.left + 160
 ~!~ b.center_x
@@ -181,7 +181,7 @@ assert(!deleted.constraints.some(constraint => constraint.default_alignment && c
 
 const code = "```ss\n" + 'let value = text!("Example line")\n'.repeat(12) + "```";
 const naturalText = await runCase("natural-text-columns", `page example
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 let a = text("A description above an illustration")
 let b = box("B", 160, 160)
 let c = text(<<
@@ -206,7 +206,7 @@ for (const item of [description, illustration, codeBlock, caption]) {
 assert(illustration.y >= 0 && caption.y >= 0, "natural columns extended below the page");
 
 const editorSource = `${prelude}page example
-hflow(LayoutPolicy.left)
+hflow(HorizontalFlow.left)
 ${pair}
 ~ a.left == page.left + 160
 end\n`;
@@ -215,7 +215,7 @@ const uri = pathToFileURL(path.join(directory, "slide.ss")).href;
 await withLspClient({ cwd: directory }, async (client) => {
   await client.initialize();
   for (const [index, policy] of ["left", "center", "right"].entries()) {
-    const source = editorSource.replace("hflow(LayoutPolicy.left)", `hflow(LayoutPolicy.${policy})`);
+    const source = editorSource.replace("hflow(HorizontalFlow.left)", `hflow(HorizontalFlow.${policy})`);
     const diagnostics = client.waitForDiagnostics(uri);
     if (index === 0) client.openDocument({ uri, text: source });
     else client.changeDocument({ uri, text: source, version: index + 1 });

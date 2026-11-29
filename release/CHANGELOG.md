@@ -6,6 +6,9 @@ All notable changes to `ss` are recorded here.
 
 ### Changed
 
+- Split page flow policies into `HorizontalFlow { left center right }` and
+  `VerticalFlow { top center }`, including the document defaults. Removed
+  `LayoutPolicy` and its synonymous vertical cases.
 - Consolidated live rendering into `ss render --watch`, moved document dumps and
   syntax expansion under `ss debug`, and grouped cache operations as
   `ss cache stats|clear|prune --scope project|global` (default: project).

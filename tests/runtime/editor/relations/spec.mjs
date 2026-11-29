@@ -285,13 +285,13 @@ async function testRelativeEditsCompleteMovedAxes() {
       item: 'let item = image!("figure.svg", ImageStyle {} with { scale = 0.9 })',
       guide: 'let guide = text!("A sufficiently wide guide for this image", TextBlockStyle {} with { layout.wrap = WrapMode.off })',
       header: 'heading! "Monte Carlo"',
-      policy: 'hflow(LayoutPolicy.center)',
+      policy: 'hflow(HorizontalFlow.center)',
       fixGuide: false,
     },
     {
       name: "centered-reference-chain",
       body: 'let bridge = text!("Bridge", TextBlockStyle {} with { layout.wrap = WrapMode.off })\n~ bridge.left == guide.right + 24\n~ bridge.top == guide.top\n~ item.left == bridge.right + 32\n~ item.top == bridge.top',
-      policy: 'hflow(LayoutPolicy.center)',
+      policy: 'hflow(HorizontalFlow.center)',
       fixGuide: false,
     },
     {
@@ -299,7 +299,7 @@ async function testRelativeEditsCompleteMovedAxes() {
       body: '',
       composition: "||",
       fixGuide: false,
-      policy: 'vflow(LayoutPolicy.center)',
+      policy: 'vflow(VerticalFlow.center)',
     },
   ];
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-relative-axes-"));
@@ -312,7 +312,7 @@ async function testRelativeEditsCompleteMovedAxes() {
         const uri = pathToFileURL(slide).toString();
         const source = `import std:themes/default as *
 page demo
-${scenario.policy ?? "vflow(LayoutPolicy.top)"}
+${scenario.policy ?? "vflow(VerticalFlow.top)"}
 ${scenario.header ?? ""}
 ${scenario.composition ? `let pair = place!(text("${scenario.reverse ? "Move me" : "Guide"}", TextBlockStyle {} with { layout.wrap = WrapMode.off }) ${scenario.composition} text("${scenario.reverse ? "Guide" : "Move me"}", TextBlockStyle {} with { layout.wrap = WrapMode.off }))
 let ${scenario.reverse ? "item" : "guide"} = first(select<Text>(pair))

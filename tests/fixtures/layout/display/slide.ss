@@ -23,7 +23,7 @@ fn head!(title: String) -> Placed<Group<Heading, PathShape>>
 end
 
 page list_and_pdf
-  vflow(LayoutPolicy.center)
+  vflow(VerticalFlow.center)
   head!("Reachability analysis")
   text!("## Context-free conditions in program analysis", body)
   text!(<<
@@ -37,7 +37,7 @@ page list_and_pdf
 end
 
 page code_and_pdf
-  vflow(LayoutPolicy.center)
+  vflow(VerticalFlow.center)
   head!("Field-sensitive analysis")
   text!("A false positive reports a leak even though no password can escape.", body)
   text!(<<

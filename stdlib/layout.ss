@@ -1,22 +1,22 @@
-import std:layout/types as { Align, LayoutPolicy, WrapMode, FitPolicy, TextLayout, BlockLayout }
+import std:layout/types as { Align, HorizontalFlow, VerticalFlow, WrapMode, FitPolicy, TextLayout, BlockLayout }
 import std:document/settings as settings
 
-fn hflow(policy: LayoutPolicy, center_offset: Number = 0) -> Void
+fn hflow(policy: HorizontalFlow, center_offset: Number = 0) -> Void
   pagectx().layout_h = policy
   pagectx().layout_h_center_offset = center_offset
 end
 
-fn hflow_doc(policy: LayoutPolicy, center_offset: Number = 0) -> Void
+fn hflow_doc(policy: HorizontalFlow, center_offset: Number = 0) -> Void
   docctx().layout_h = policy
   docctx().layout_h_center_offset = center_offset
 end
 
-fn vflow(policy: LayoutPolicy, center_offset: Number = 0) -> Void
+fn vflow(policy: VerticalFlow, center_offset: Number = 0) -> Void
   pagectx().layout_v = policy
   pagectx().layout_v_center_offset = center_offset
 end
 
-fn vflow_doc(policy: LayoutPolicy, center_offset: Number = 0) -> Void
+fn vflow_doc(policy: VerticalFlow, center_offset: Number = 0) -> Void
   docctx().layout_v = policy
   docctx().layout_v_center_offset = center_offset
 end

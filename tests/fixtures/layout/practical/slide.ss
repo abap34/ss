@@ -2,7 +2,7 @@ import std:themes/default as *
 
 ;; Synthetic regression examples. No content is taken from a real slide deck.
 const column_width: Number = 1000
-const column_policy: LayoutPolicy = LayoutPolicy.top
+const column_policy: VerticalFlow = VerticalFlow.top
 
 const theme: Theme = default_theme()
 
@@ -160,7 +160,7 @@ write_report(valid)
 end
 
 page flow
-  vflow(LayoutPolicy.top)
+  vflow(VerticalFlow.top)
   heading!("A heading followed by ordinary document flow", 1, theme.text)
   let intro = text!("Flow introduction: a longer paragraph should wrap naturally without pushing the next item into its last line.")
   ~ intro.width == 680

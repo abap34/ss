@@ -689,7 +689,7 @@ fn verticalFallbackPolicy(state: *Workspace, page_id: NodeId) VerticalFallbackPo
         const document = state.source.getNode(state.source.graph.document_id) orelse return .top_flow;
         break :blk fields.read(state.allocator, state.source, document, "layout_v", &.{}, .text) orelse return .top_flow;
     };
-    if (std.mem.eql(u8, value, "center") or std.mem.eql(u8, value, "center_stack")) return .center_stack;
+    if (std.mem.eql(u8, value, "center")) return .center_stack;
     return .top_flow;
 }
 
@@ -699,7 +699,7 @@ fn horizontalPolicyAnchor(state: *Workspace, page_id: NodeId) model.Anchor {
         const document = state.source.getNode(state.source.graph.document_id) orelse return .left;
         break :blk fields.read(state.allocator, state.source, document, "layout_h", &.{}, .text) orelse return .left;
     };
-    if (std.mem.eql(u8, value, "center") or std.mem.eql(u8, value, "center_stack")) return .center_x;
+    if (std.mem.eql(u8, value, "center")) return .center_x;
     if (std.mem.eql(u8, value, "right")) return .right;
     return .left;
 }

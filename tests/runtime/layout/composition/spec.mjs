@@ -71,7 +71,7 @@ end
 async function testNestedUnplacedObjectsAndOrdinaryGroup() {
   const { dump, source } = await dumpSource("nested-values", `${prelude}
 page main
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 ${boxes}
 let placed = place!(a || (b // c))
 ${anchor}
@@ -102,7 +102,7 @@ async function testIntermediateBinding() {
   ]) {
     variants.push((await dumpSource(name, `${prelude}
 page main
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 ${boxes}
 ${binding}
 let placed = place!(${expression})
@@ -134,7 +134,7 @@ end
 async function testNestedOrdinaryGroupBounds() {
   const { dump } = await dumpSource("nested-bounds", `${prelude}
 page main
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 ${boxes}
 let placed = place!(box("D", 100, 180) || ((a || b) // c))
 let outer = first(select<Group<Group<Box, Box>, Box>>(placed))
@@ -189,7 +189,7 @@ let c = text("Third item")`;
     for (const spacing of [24, 48]) {
       const { dump } = await dumpSource(`equal-${name}-${spacing}`, `${prelude}
 page equal
-vflow(LayoutPolicy.center)
+vflow(VerticalFlow.center)
 ${leaves}
 let g = place!((${expression}) with { gap = ${spacing} })
 ~ g.width == 1000
@@ -211,7 +211,7 @@ end
     const horizontal = operator === "|=|";
     const split = await dumpSource(`natural-split-${horizontal}`, `${prelude}
 page natural
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 let g = place!(text("Short") ${operator} text("A longer line for natural measurement"))
 end
 `);
@@ -278,7 +278,7 @@ end
     const { operator, policy, offset } = scenario;
     const { dump } = await dumpSource(`equal-first-update-${index}`, `import std:themes/default as *
 page update
-vflow(LayoutPolicy.${policy})
+vflow(VerticalFlow.${policy})
 let g = place!(text("Move me") ${operator} text("Guide"))
 ~ g.left == page.left + 80
 ~ g.top == page.top - 100
@@ -325,7 +325,7 @@ async function testNestedSplitPlacement() {
     for (const fixedWidth of [false, true]) {
       for (const positioned of [false, true]) {
         const { dump } = await dumpSource(`nested-split-${policy}-${fixedWidth}-${positioned}`, `page nested
-vflow(LayoutPolicy.${policy})
+vflow(VerticalFlow.${policy})
 let g = place!(group(text("Short"), text("Second line") |=| text("Third")))
 ${fixedWidth ? "let inner = first(select<Group<Text, Text>>(g))\n~ inner.width == 400" : ""}
 ${positioned ? "~ g.left == page.left + 96\n~ g.top == page.top - 80" : ""}
@@ -348,7 +348,7 @@ async function testMeasuredSplitFlow() {
   for (const policy of ["center", "top"]) {
     for (const expression of ["a |=| b", "a /=/ b", "a |=| (b /=/ c)", "a /=/ (b |=| c)"]) {
       const { dump } = await dumpSource(`measured-flow-${policy}-${caseCount}`, `page main
-vflow(LayoutPolicy.${policy})
+vflow(VerticalFlow.${policy})
 text!("Before split")
 let a = text("Short")
 let b = text("${"Words wrap at the allocated width. ".repeat(5)}")
@@ -434,7 +434,7 @@ end
       const { dump } = await dumpSource(`horizontal-inferred-${policy}-${scale}`, `import std:themes/default as *
 import std:text as { Text, TextContent }
 page example
-hflow(LayoutPolicy.${policy})
+hflow(HorizontalFlow.${policy})
 let pair = place!(Text { content = TextContent { source = "Short" } } |=| image("${asset}", ImageStyle {} with { scale = ${scale} }))
 ~ pair.left == page.left + 72
 ~ pair.width == 1136
@@ -511,7 +511,7 @@ end
 
   for (const policy of ["left", "center", "right"]) {
     const { dump } = await dumpSource(`vertical-width-policy-${policy}`, `page main
-hflow(LayoutPolicy.${policy})
+hflow(HorizontalFlow.${policy})
 let g = place!(text("Short") /=/ text("${"Words wrap within the available row width. ".repeat(12)}"))
 ~ g.height == 400
 end
@@ -580,7 +580,7 @@ async function testEqualChains() {
     const operands = Array.from({ length: count }, (_, index) => `text("Item ${index}")`);
     if (nested) operands[1] = `(text("Nested one") ${operator} text("Nested two") ${operator} text("Nested three"))`;
     const { dump } = await dumpSource(`equal-chain-${operator === "|=|" ? "h" : "v"}-${count}-${nested}`, `page main
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 let g = place!(${operands.join(` ${operator} `)})
 ~ g.width == 1024
 ~ g.height == 640
@@ -772,7 +772,7 @@ end
 async function testPlacedGroupConstraintUpdate() {
   const { dump } = await dumpSource("placed-group-update", `${prelude}
 page main
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 let placed = place!(box("A", 120, 80) || box("B", 180, 60))
 ${anchor}
 ~!~ placed.left == page.left + 240
@@ -833,7 +833,7 @@ async function testImportedFunctionComposition() {
   const { dump } = await dumpSource("imported-composition", `import ./component as component
 ${prelude}
 page main
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 ${boxes}
 let placed = place!(component::combine(a, b, c))
 ${anchor}
@@ -898,9 +898,9 @@ async function testFixture() {
 
 function policyPairSource({ documentPolicy, pagePolicy, before = "", after = "", fixedLeft = true } = {}) {
   return `${prelude}
-${documentPolicy ? `document\nvflow_doc(LayoutPolicy.${documentPolicy})\nend\n` : ""}
+${documentPolicy ? `document\nvflow_doc(VerticalFlow.${documentPolicy})\nend\n` : ""}
 page main
-${pagePolicy ? `vflow(LayoutPolicy.${pagePolicy})` : ""}
+${pagePolicy ? `vflow(VerticalFlow.${pagePolicy})` : ""}
 let placed = place!(box("A", 120, 80) || box("B", 180, 60))
 let a = first(select<Box>(placed))
 let b = first(select<Box>(placed) - selection(a))
@@ -928,7 +928,7 @@ function assertHorizontalPolicy(dump, centered) {
 }
 
 async function testHorizontalPolicyVariants() {
-  for (const policy of ["top", "top_flow", "center", "center_stack"]) {
+  for (const policy of ["top", "center"]) {
     const { dump } = await dumpSource(`policy-${policy}`, policyPairSource({ pagePolicy: policy }));
     assertHorizontalPolicy(dump, policy.startsWith("center"));
     assert.equal(groupNodes(dump).length, 1, "policy lost its placed group");
@@ -954,7 +954,7 @@ async function testHorizontalPolicyInheritance() {
 async function testNestedHorizontalPolicy() {
   const { dump } = await dumpSource("policy-nested", `${prelude}
 page main
-vflow(LayoutPolicy.center)
+vflow(VerticalFlow.center)
 ${boxes}
 let placed = place!(a || (b // c))
 ${anchor}
@@ -975,7 +975,7 @@ async function testPolicyAfterPagePlacement() {
 document
 let destination = new_page(docctx(), "generated")
 place_on!(destination, box("A", 120, 80) || box("B", 180, 60))
-destination.layout_v = LayoutPolicy.center
+destination.layout_v = VerticalFlow.center
 end
 `);
   assertHorizontalPolicy(dump, true);
@@ -1032,7 +1032,7 @@ async function testDefaultAlignmentUpdates() {
 async function testCenteredChainAndVerticalComposition() {
   const { dump } = await dumpSource("centered-chain", `${prelude}
 page main
-vflow(LayoutPolicy.center_stack)
+vflow(VerticalFlow.center)
 ${boxes}
 let placed = place!(a || b || c)
 ${anchor}
@@ -1046,7 +1046,7 @@ end
   assert.equal(groupNodes(dump).length, 2);
   const vertical = await dumpSource("vertical-policy", `${prelude}
 page main
-vflow(LayoutPolicy.center)
+vflow(VerticalFlow.center)
 let placed = place!(box("A", 120, 80) // box("B", 180, 60))
 ${anchor}
 end

@@ -105,8 +105,8 @@ fn setRecordPathValue(state: *core.DocumentState, node_id: model.NodeId, root_ke
     try document_testing.setPath(state, node_id, root_key, path, value);
 }
 
-fn setLayoutPolicy(state: *core.DocumentState, node_id: model.NodeId, case_name: []const u8) !void {
-    try setEnumField(state, node_id, "layout_v", "LayoutPolicy", case_name);
+fn setVerticalFlow(state: *core.DocumentState, node_id: model.NodeId, case_name: []const u8) !void {
+    try setEnumField(state, node_id, "layout_v", "VerticalFlow", case_name);
 }
 
 fn setLayoutCenterOffset(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
@@ -953,7 +953,7 @@ test "layout solver: a page-positioned object does not affect page flow" {
 }
 
 test "layout solver: page-positioned components leave unrelated vertical flow unchanged" {
-    for ([_][]const u8{ "top_flow", "center" }) |policy| {
+    for ([_][]const u8{ "top", "center" }) |policy| {
         for ([_]bool{ false, true }) |anchor_group| {
             {
                 var state = try initEmptyDocumentState();
@@ -961,7 +961,7 @@ test "layout solver: page-positioned components leave unrelated vertical flow un
                 var state_layout = LayoutFixture.init(&state);
                 defer state_layout.deinit();
                 const page = try state.addPage("Page anchors");
-                try setLayoutPolicy(&state, page, policy);
+                try setVerticalFlow(&state, page, policy);
 
                 const heading = try document_testing.native(&state, page, "heading", .text, "Heading");
                 const note = try document_testing.native(&state, page, "note", .text, "Note");
@@ -1082,7 +1082,7 @@ test "layout solver: centered page-dependent group children receive local vertic
     var state_layout = LayoutFixture.init(&state);
     defer state_layout.deinit();
 
-    try setLayoutPolicy(&state, state.graph.document_id, "center");
+    try setVerticalFlow(&state, state.graph.document_id, "center");
 
     const page = try state.addPage("Page");
     const ruler = try document_testing.native(&state, page, "rule", .text, "");
@@ -1152,9 +1152,7 @@ fn addFixedSize(state: *core.DocumentState, node_id: model.NodeId, width: f32, h
 test "layout solver: row defaults follow effective page policy independently of declaration order" {
     const cases = [_]struct { document: []const u8, page: ?[]const u8, anchor: model.Anchor }{
         .{ .document = "top", .page = null, .anchor = .top },
-        .{ .document = "top_flow", .page = null, .anchor = .top },
         .{ .document = "center", .page = null, .anchor = .center_y },
-        .{ .document = "center_stack", .page = null, .anchor = .center_y },
         .{ .document = "center", .page = "top", .anchor = .top },
         .{ .document = "top", .page = "center", .anchor = .center_y },
     };
@@ -1165,8 +1163,8 @@ test "layout solver: row defaults follow effective page policy independently of 
             var state_layout = LayoutFixture.init(&state);
             defer state_layout.deinit();
             const page = try state.addPage("Row policy");
-            try setLayoutPolicy(&state, state.graph.document_id, case.document);
-            if (case.page) |policy| try setLayoutPolicy(&state, page, policy);
+            try setVerticalFlow(&state, state.graph.document_id, case.document);
+            if (case.page) |policy| try setVerticalFlow(&state, page, policy);
             const first = try document_testing.native(&state, page, "first", .text, "A");
             const second = try document_testing.native(&state, page, "second", .text, "B");
             const a = if (reverse) second else first;
@@ -1223,7 +1221,7 @@ test "layout solver: row defaults align nested column bounds with fixed or flowi
                 var state_layout = LayoutFixture.init(&state);
                 defer state_layout.deinit();
                 const page = try state.addPage("Nested default alignment");
-                try setLayoutPolicy(&state, state.graph.document_id, policy);
+                try setVerticalFlow(&state, state.graph.document_id, policy);
                 const a = try document_testing.native(&state, page, "a", .text, "A");
                 const b = try document_testing.native(&state, page, "b", .text, "B");
                 const c = try document_testing.native(&state, page, "c", .text, "C");
@@ -1325,7 +1323,7 @@ test "layout solver: positioned nested groups preserve internal default alignmen
         var state_layout = LayoutFixture.init(&state);
         defer state_layout.deinit();
         const page = try state.addPage("Nested positioned group");
-        try setLayoutPolicy(&state, page, policy);
+        try setVerticalFlow(&state, page, policy);
         const a_leaf = try document_testing.native(&state, page, "a", .text, "A");
         const b_leaf = try document_testing.native(&state, page, "b", .text, "B");
         const c_leaf = try document_testing.native(&state, page, "c", .text, "C");
@@ -1457,7 +1455,7 @@ test "layout solver: horizontal policy measures the complete row through display
             var state_layout = LayoutFixture.init(&state);
             defer state_layout.deinit();
             const page = try state.addPage("Wrapped row");
-            try setEnumField(&state, page, "layout_h", "LayoutPolicy", policy);
+            try setEnumField(&state, page, "layout_h", "HorizontalFlow", policy);
             var a = try document_testing.native(&state, page, "a", .text, "A");
             var b = try document_testing.native(&state, page, "b", .text, "B");
             try addFixedSize(&state, a, 120, 80);
@@ -1586,7 +1584,7 @@ test "layout solver: constrained group source forms one fallback unit" {
     var state_layout = LayoutFixture.init(&state);
     defer state_layout.deinit();
 
-    try setLayoutPolicy(&state, state.graph.document_id, "center");
+    try setVerticalFlow(&state, state.graph.document_id, "center");
 
     const page = try state.addPage("Page");
     const left_title = try document_testing.native(&state, page, "left-title", .text, "Left");
@@ -1618,7 +1616,7 @@ test "layout solver: centered vflow treats vertically aligned groups as one row"
     var state_layout = LayoutFixture.init(&state);
     defer state_layout.deinit();
 
-    try setLayoutPolicy(&state, state.graph.document_id, "center");
+    try setVerticalFlow(&state, state.graph.document_id, "center");
 
     const page = try state.addPage("Page");
     const left_title = try document_testing.native(&state, page, "left-title", .text, "Left");
@@ -1661,7 +1659,7 @@ test "layout solver: centered vflow ignores the space occupied by fixed top comp
     var state_layout = LayoutFixture.init(&state);
     defer state_layout.deinit();
 
-    try setLayoutPolicy(&state, state.graph.document_id, "center");
+    try setVerticalFlow(&state, state.graph.document_id, "center");
 
     const page = try state.addPage("Page");
     const header = try document_testing.native(&state, page, "title", .text, "Title");
@@ -1685,7 +1683,7 @@ test "layout solver: document centered vflow is not shadowed by page default pol
     var state_layout = LayoutFixture.init(&state);
     defer state_layout.deinit();
 
-    try setLayoutPolicy(&state, state.graph.document_id, "center");
+    try setVerticalFlow(&state, state.graph.document_id, "center");
     try setLayoutCenterOffset(&state, state.graph.document_id, "40");
 
     const page = try state.addPage("Page");
@@ -1715,7 +1713,7 @@ test "layout solver: centered vflow preserves page center for side-by-side rows"
     var state_layout = LayoutFixture.init(&state);
     defer state_layout.deinit();
 
-    try setLayoutPolicy(&state, state.graph.document_id, "center");
+    try setVerticalFlow(&state, state.graph.document_id, "center");
 
     const page = try state.addPage("Page");
     const title = try document_testing.native(&state, page, "title", .text, "Title");

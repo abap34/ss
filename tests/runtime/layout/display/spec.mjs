@@ -103,7 +103,7 @@ fn display<T>(self: Placed<Wrapper<T>>) -> T = self.value.content
         let expression = `(${value})`;
         for (let layer = 0; layer < depth; layer++) expression = `wrap(${expression})`;
         source += `page _
-vflow(LayoutPolicy.${policy})
+vflow(VerticalFlow.${policy})
 text!("Before row")
 let row = place!(text(${JSON.stringify(guide)}) ${operator} ${expression})
 ~ row.width == 1000

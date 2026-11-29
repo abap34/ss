@@ -25,20 +25,20 @@ fn decoration!() -> Void
 end
 
 page baseline
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 block!("First block")
 block!("Second block")
 end
 
 page anchored
-vflow(LayoutPolicy.top)
+vflow(VerticalFlow.top)
 decoration!()
 block!("First block")
 block!("Second block")
 end
 
 page centered
-vflow(LayoutPolicy.center)
+vflow(VerticalFlow.center)
 decoration!()
 block!("First block")
 block!("Second block")

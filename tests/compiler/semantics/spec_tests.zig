@@ -2796,11 +2796,44 @@ test "compiler semantics: ordinary field defaults evaluate with their declared t
     , "case.ss:bytes:", "InvalidFieldDefault");
 }
 
+test "compiler semantics: flow settings distinguish horizontal and vertical policies" {
+    try buildSource(
+        \\document
+        \\  hflow_doc(HorizontalFlow.right, 12)
+        \\  vflow_doc(VerticalFlow.top, 24)
+        \\end
+        \\page main
+        \\  hflow(HorizontalFlow.center)
+        \\  vflow(VerticalFlow.center)
+        \\end
+    );
+    try expectDiagnostic(
+        \\page main
+        \\  hflow(VerticalFlow.center)
+        \\end
+    , "case.ss:bytes:", "TypeMismatch: expected HorizontalFlow, got VerticalFlow");
+    try expectDiagnostic(
+        \\document
+        \\  vflow_doc(HorizontalFlow.center)
+        \\end
+    , "case.ss:bytes:", "TypeMismatch: expected VerticalFlow, got HorizontalFlow");
+    try expectDiagnostic(
+        \\page main
+        \\  pagectx().layout_h = VerticalFlow.center
+        \\end
+    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects HorizontalFlow, got VerticalFlow");
+    try expectDiagnostic(
+        \\document
+        \\  docctx().layout_v = HorizontalFlow.center
+        \\end
+    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_v' expects VerticalFlow, got HorizontalFlow");
+}
+
 test "compiler semantics: resource settings and immutable styles retain declared enum types" {
     try expectObjectContent(
-        \\fn label(policy: LayoutPolicy) -> String = "center"
+        \\fn label(policy: HorizontalFlow) -> String = "center"
         \\document
-        \\  docctx().layout_h = LayoutPolicy.center
+        \\  docctx().layout_h = HorizontalFlow.center
         \\end
         \\page main
         \\  text!(label(docctx().layout_h))
@@ -2811,7 +2844,7 @@ test "compiler semantics: resource settings and immutable styles retain declared
         \\document
         \\  docctx().layout_h = "left"
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects LayoutPolicy, got String");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects HorizontalFlow, got String");
 
     try expectDiagnostic(
         \\page main
@@ -3244,7 +3277,7 @@ test "compiler semantics: expression-bodied functions evaluate like return state
         \\fn bang(value: String) -> String = value ++ "!"
         \\
         \\fn remember() -> Void =
-        \\  hflow_doc(LayoutPolicy.center, 41)
+        \\  hflow_doc(HorizontalFlow.center, 41)
         \\
         \\document
         \\  remember()
@@ -3286,7 +3319,7 @@ test "compiler semantics: expression-bodied functions are checked against result
         \\import std:themes/default as *
         \\
         \\fn side_effect() -> Void =
-        \\  hflow_doc(LayoutPolicy.center, 42)
+        \\  hflow_doc(HorizontalFlow.center, 42)
         \\
         \\page bad
         \\  let value = side_effect()
@@ -7975,19 +8008,19 @@ test "compiler semantics: document and page settings use the shared nominal valu
         \\type PageSettings { layout_h: String = "Unrelated" }
         \\fn offset(value: Number) -> Number = value
         \\document
-        \\  let horizontal: LayoutPolicy = docctx().layout_h
-        \\  let vertical: LayoutPolicy = docctx().layout_v
+        \\  let horizontal: HorizontalFlow = docctx().layout_h
+        \\  let vertical: VerticalFlow = docctx().layout_v
         \\  let x: Number = offset(docctx().layout_h_center_offset)
         \\  let y: Number = offset(docctx().layout_v_center_offset)
         \\  let fill: Color? = docctx().background_fill
         \\end
         \\page main
-        \\  let horizontal: LayoutPolicy = pagectx().layout_h
-        \\  let vertical: LayoutPolicy = pagectx().layout_v
+        \\  let horizontal: HorizontalFlow = pagectx().layout_h
+        \\  let vertical: VerticalFlow = pagectx().layout_v
         \\  let x: Number = offset(pagectx().layout_h_center_offset)
         \\  let y: Number = offset(pagectx().layout_v_center_offset)
         \\  let fill: Color? = pagectx().background_fill
-        \\  pagectx().layout_h = LayoutPolicy.center
+        \\  pagectx().layout_h = HorizontalFlow.center
         \\end
     );
     try expectDiagnostic(

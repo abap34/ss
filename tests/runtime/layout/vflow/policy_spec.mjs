@@ -41,13 +41,13 @@ async function testDocumentAndPageVflowPolicies() {
     assert(pageCentered.fields.layout_v_center_offset === "-80", `page vflow should set explicit offset, got ${JSON.stringify(pageCentered.fields)}`);
     assertStackCenter(dump, "Page Centered Title", "Page Centered Subtitle", pageHeight / 2 + 80);
 
-    const topFlowPage = pageByName(dump, "top_flow_override");
-    assert(topFlowPage.fields.layout_v === "top_flow", `page top_flow override should be explicit, got ${JSON.stringify(topFlowPage.fields)}`);
+    const topFlowPage = pageByName(dump, "top_override");
+    assert(topFlowPage.fields.layout_v === "top", `page top override should be explicit, got ${JSON.stringify(topFlowPage.fields)}`);
     const topAnchor = nodeByContent(dump, "Top Flow Anchor");
     const topTitle = nodeByContent(dump, "Top Flow Title");
     assert(
       Math.abs(topTitle.y + topTitle.height - 660) <= 0.01,
-      `top_flow title should use its default position independently of the fixed anchor, anchor ${frameSummary(topAnchor)}, title ${frameSummary(topTitle)}`,
+      `top title should use its default position independently of the fixed anchor, anchor ${frameSummary(topAnchor)}, title ${frameSummary(topTitle)}`,
     );
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -101,7 +101,7 @@ async function testPageAnchorFixture() {
 async function testPageNumbersPreserveContentLayout() {
   const project = await mkdtempProject("page-number-comparison-");
   const imports = "import std:themes/default as *\n";
-  const policies = ["", "vflow_doc(LayoutPolicy.top)", "vflow_doc(LayoutPolicy.center)", "vflow_doc(LayoutPolicy.center, 40)"];
+  const policies = ["", "vflow_doc(VerticalFlow.top)", "vflow_doc(VerticalFlow.center)", "vflow_doc(VerticalFlow.center, 40)"];
   let comparisons = 0;
   try {
     for (const policy of policies) {
@@ -181,7 +181,7 @@ function vflowPolicySource() {
   return `import std:themes/default as *
 
 document
-vflow_doc(LayoutPolicy.center, 40)
+vflow_doc(VerticalFlow.center, 40)
 end
 
 page inherited
@@ -192,12 +192,12 @@ ${stackSource("Inherited Title", "Inherited Subtitle")}
 end
 
 page page_centered
-vflow(LayoutPolicy.center, -80)
+vflow(VerticalFlow.center, -80)
 ${stackSource("Page Centered Title", "Page Centered Subtitle")}
 end
 
-page top_flow_override
-vflow(LayoutPolicy.top_flow)
+page top_override
+vflow(VerticalFlow.top)
 let anchor = text!("Top Flow Anchor")
 ~ anchor.bottom == page.top - 20
 

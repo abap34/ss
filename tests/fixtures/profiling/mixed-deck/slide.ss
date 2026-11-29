@@ -1223,7 +1223,7 @@ page _
 
 item068!("毛布へ蒸気たかさ砂糖春風階へ郭なつ")
 
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 
 pdf!("assets/g10/figure089.pdf", theme.image with { scale = 1.3 })
 ||
@@ -1254,7 +1254,7 @@ page _
 
 item066! "衣服藤はるなつ A-砂糖春風階"
 
-hflow(LayoutPolicy.center)
+hflow(HorizontalFlow.center)
 
 text! <<
 $\mathcal{B}(U)$ も音量昼間 ($\because$ BOXに音楽)

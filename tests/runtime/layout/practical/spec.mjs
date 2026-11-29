@@ -25,7 +25,7 @@ assertPractical(warm);
 assert.deepEqual(geometry(warm), geometry(baseline), "parallel solving or persistent caches changed layout");
 
 const variants = [
-  { name: "center", source: source.replace("column_policy: LayoutPolicy = LayoutPolicy.top", "column_policy: LayoutPolicy = LayoutPolicy.center"), options: { centered: true } },
+  { name: "center", source: source.replace("column_policy: VerticalFlow = VerticalFlow.top", "column_policy: VerticalFlow = VerticalFlow.center"), options: { centered: true } },
   { name: "narrow", source: source.replace("column_width: Number = 1000", "column_width: Number = 880"), options: { width: 880 } },
   { name: "longer", source: source.replace("A synthetic paragraph explains how a small collection is checked before processing.", "A synthetic paragraph explains how a small collection is checked before processing. Additional records require careful review so that every missing value is reported with enough context."), options: {} },
   { name: "larger-font", source: source.replace("theme.text with { size = 24 }", "theme.text with { size = 28 }"), options: {} },

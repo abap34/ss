@@ -1,6 +1,8 @@
 enum Align { left center right }
 
-enum LayoutPolicy { left right top top_flow center center_stack }
+enum HorizontalFlow { left center right }
+
+enum VerticalFlow { top center }
 
 enum WrapMode { on off }
 
