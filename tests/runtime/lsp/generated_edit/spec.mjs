@@ -47,8 +47,6 @@ end
     await writeFile(slide, source);
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
-[editor.lsp]
-debounce = 0
 [editor.wysiwyg.refresh]
 automatic = false
 `);
@@ -109,8 +107,6 @@ end
     await writeFile(slide, source);
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
-[editor.lsp]
-debounce = 0
 [editor.wysiwyg.refresh]
 automatic = false
 `);

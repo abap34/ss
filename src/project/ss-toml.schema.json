@@ -84,54 +84,7 @@
             "enabled": {
               "type": "boolean",
               "default": true,
-              "description": "Enable language server backed editor features."
-            },
-            "debounce": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 120,
-              "maximum": 2147483647,
-              "description": "Debounce time for language server project analysis in milliseconds."
-            },
-            "diagnostics": {
-              "type": "boolean",
-              "default": true,
-              "description": "Publish diagnostics."
-            },
-            "completion": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide completion items."
-            },
-            "hover": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide hover information."
-            },
-            "definition": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide go-to-definition."
-            },
-            "document_symbols": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide document symbols."
-            },
-            "folding_ranges": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide folding ranges."
-            },
-            "semantic_tokens": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide semantic tokens."
-            },
-            "colors": {
-              "type": "boolean",
-              "default": true,
-              "description": "Provide color decorators and presentations."
+              "description": "Enable language diagnostics, completion, and navigation."
             }
           }
         },
@@ -145,20 +98,6 @@
               "default": true,
               "description": "Enable the WYSIWYG editor."
             },
-            "debounce": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 140,
-              "maximum": 2147483647,
-              "description": "Debounce time for WYSIWYG updates in milliseconds."
-            },
-            "max_wait": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 700,
-              "maximum": 2147483647,
-              "description": "Maximum time before a pending WYSIWYG update starts, even while edits continue, in milliseconds."
-            },
             "refresh": {
               "type": "object",
               "description": "WYSIWYG refresh triggers.",
@@ -168,11 +107,6 @@
                   "type": "boolean",
                   "default": true,
                   "description": "Refresh the WYSIWYG preview automatically after source changes."
-                },
-                "dependency": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "Refresh when a dependency file changes."
                 }
               }
             }
@@ -187,31 +121,6 @@
               "type": "boolean",
               "default": true,
               "description": "Enable page guide decorations."
-            },
-            "body_background": {
-              "type": "boolean",
-              "default": true,
-              "description": "Decorate the slide body background."
-            },
-            "boundary": {
-              "type": "boolean",
-              "default": true,
-              "description": "Decorate the slide boundary."
-            },
-            "boundary_background": {
-              "type": "boolean",
-              "default": true,
-              "description": "Decorate the area outside the slide boundary."
-            },
-            "gutter_icon": {
-              "type": "boolean",
-              "default": true,
-              "description": "Show page markers in the gutter."
-            },
-            "overview_ruler": {
-              "type": "boolean",
-              "default": true,
-              "description": "Show page markers in the overview ruler."
             }
           }
         }

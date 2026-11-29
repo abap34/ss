@@ -7,16 +7,16 @@ const testing = std.testing;
 
 test "project spec: TOML strings, dotted keys, inline tables, and integer bases normalize equally" {
     const inputs = [_][]const u8{
-        "project.entry = 'slides/main.ss'\neditor.lsp.debounce = 0x19\ncli.jobs = 0b110\n",
-        "[\"project\"]\n\"entry\" = \"slides/\\u006dain.ss\"\n[editor.lsp]\ndebounce = +2_5\n[cli]\njobs = 0o6\n",
-        "project = { entry = '''slides/main.ss''' }\neditor = { lsp = { debounce = 25 } }\ncli = { jobs = 6 }\n",
-        "[project]\nentry = \"\"\"\nslides/\\\n   main.ss\"\"\"\n[editor.lsp]\ndebounce = 25\n[cli]\njobs = 6\n",
+        "project.entry = 'slides/main.ss'\ncache.max_size_mib = 0x19\ncli.jobs = 0b110\n",
+        "[\"project\"]\n\"entry\" = \"slides/\\u006dain.ss\"\n[cache]\nmax_size_mib = +2_5\n[cli]\njobs = 0o6\n",
+        "project = { entry = '''slides/main.ss''' }\ncache = { max_size_mib = 25 }\ncli = { jobs = 6 }\n",
+        "[project]\nentry = \"\"\"\nslides/\\\n   main.ss\"\"\"\n[cache]\nmax_size_mib = 25\n[cli]\njobs = 6\n",
     };
     for (inputs) |input| {
         var config = try project.parseSource(testing.allocator, "/tmp/deck/ss.toml", input);
         defer config.deinit(testing.allocator);
         try testing.expectEqualStrings("/tmp/deck/slides/main.ss", config.entry);
-        try testing.expectEqual(@as(u64, 25), config.lsp.debounce_ms);
+        try testing.expectEqual(@as(u64, 25), config.cache.max_size_mib);
         try testing.expectEqual(@as(?usize, 6), config.cli.jobs);
     }
     var config = try project.parseSource(
@@ -54,13 +54,9 @@ test "project spec: malformed TOML is rejected before configuration interpretati
 test "project spec: settings reject incorrect TOML types and unsupported fields" {
     const cases = [_]struct { suffix: []const u8, err: anyerror }{
         .{ .suffix = "editor.lsp.enabled = 'false'", .err = error.InvalidEditorSetting },
-        .{ .suffix = "editor.lsp.debounce = 1.0", .err = error.InvalidEditorSetting },
-        .{ .suffix = "editor.lsp.debounce = -1", .err = error.InvalidEditorSetting },
-        .{ .suffix = "editor.lsp.debounce = 2147483648", .err = error.InvalidEditorSetting },
-        .{ .suffix = "editor.wysiwyg.max_wait = 0.5", .err = error.InvalidEditorSetting },
         .{ .suffix = "editor.wysiwyg.refresh.automatic = 0", .err = error.InvalidEditorSetting },
         .{ .suffix = "editor.page_guide = false", .err = error.InvalidConfigTable },
-        .{ .suffix = "editor.lsp.completions = false", .err = error.UnknownConfigKey },
+        .{ .suffix = "editor.lsp.unknown = false", .err = error.UnknownConfigKey },
         .{ .suffix = "unknown.value = true", .err = error.UnknownConfigKey },
         .{ .suffix = "cli.diagnostic_level = false", .err = error.InvalidDiagnosticLevel },
         .{ .suffix = "cli.jobs = 1.0", .err = error.InvalidCliJobs },
@@ -171,32 +167,24 @@ test "project spec: editor settings parse from ss.toml" {
         \\entry = "slides/main.ss"
         \\
         \\[editor.lsp]
-        \\debounce = 25
-        \\diagnostics = false
+        \\enabled = false
         \\
         \\[editor.wysiwyg]
-        \\debounce = 50
-        \\max_wait = 325
+        \\enabled = false
         \\
         \\[editor.wysiwyg.refresh]
         \\automatic = false
-        \\dependency = false
         \\
         \\[editor.page_guide]
         \\enabled = false
-        \\gutter_icon = false
         \\
     );
     defer cfg.deinit(testing.allocator);
 
-    try testing.expect(!cfg.lsp.diagnostics);
-    try testing.expectEqual(@as(u64, 25), cfg.lsp.debounce_ms);
-    try testing.expectEqual(@as(u64, 50), cfg.wysiwyg.debounce_ms);
-    try testing.expectEqual(@as(u64, 325), cfg.wysiwyg.max_wait_ms);
+    try testing.expect(!cfg.lsp.enabled);
+    try testing.expect(!cfg.wysiwyg.enabled);
     try testing.expect(!cfg.wysiwyg.refresh_automatically);
-    try testing.expect(!cfg.wysiwyg.refresh_on_dependency_change);
     try testing.expect(!cfg.page_guide.enabled);
-    try testing.expect(!cfg.page_guide.gutter_icon);
 }
 
 test "project spec: cli settings parse from ss.toml" {

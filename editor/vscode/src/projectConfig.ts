@@ -9,32 +9,15 @@ export interface ProjectSettings {
 
 export interface LspSettings {
   enabled: boolean;
-  debounceMs: number;
-  diagnostics: boolean;
-  completion: boolean;
-  hover: boolean;
-  definition: boolean;
-  documentSymbols: boolean;
-  foldingRanges: boolean;
-  semanticTokens: boolean;
-  colors: boolean;
 }
 
 export interface WysiwygSettings {
   enabled: boolean;
-  debounceMs: number;
-  maxWaitMs: number;
   refreshAutomatically: boolean;
-  refreshOnDependencyChange: boolean;
 }
 
 export interface PageGuideSettings {
   enabled: boolean;
-  bodyBackground: boolean;
-  boundary: boolean;
-  boundaryBackground: boolean;
-  gutterIcon: boolean;
-  overviewRuler: boolean;
 }
 
 export interface ProjectSettingsResponse {

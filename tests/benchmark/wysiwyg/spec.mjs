@@ -122,9 +122,6 @@ async function prepareProject() {
     `[project]
 entry = "slide.ss"
 
-[editor.lsp]
-debounce = 0
-
 [editor.wysiwyg.refresh]
 automatic = true
 `,

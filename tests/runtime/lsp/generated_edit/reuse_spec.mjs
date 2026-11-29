@@ -53,7 +53,7 @@ let next = text!("Next")
 end
 `;
     await writeFile(path.join(project, "slide.ss"), source);
-    await writeFile(path.join(project, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.lsp]\ndebounce=0\n[editor.wysiwyg.refresh]\nautomatic=false\n');
+    await writeFile(path.join(project, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.wysiwyg.refresh]\nautomatic=false\n');
     await withLspClient({ cwd: project, measureProfile: true }, async (client) => {
       await client.initialize();
       const diagnostics = client.waitForDiagnostics(uri);

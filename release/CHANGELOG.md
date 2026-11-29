@@ -6,6 +6,9 @@ All notable changes to `ss` are recorded here.
 
 ### Changed
 
+- Reduced project editor settings to language support, WYSIWYG, automatic
+  preview refresh, and page-guide switches. Scheduling delays are internal;
+  automatic refresh follows both source and dependency changes.
 - Reduced prelude graphics to basic shapes and solid paint helpers. Import
   advanced shapes, path commands, gradients, and patterns explicitly. Unified
   gradient constructors as `linear_fill` and `radial_fill`; use record updates

@@ -13,7 +13,7 @@ const query = { textDocument: { uri } };
 const initial = 'import std:themes/default as *\npage _\n  text!("First")\nend\n';
 let cases = 0;
 try {
-  await writeFile(path.join(directory, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.lsp]\ndebounce=60000\n[editor.wysiwyg.refresh]\nautomatic=false\n');
+  await writeFile(path.join(directory, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.wysiwyg.refresh]\nautomatic=false\n');
   await writeFile(entry, initial);
   await withLspClient({ cwd: directory, measureProfile: true }, async client => {
     await client.initialize();

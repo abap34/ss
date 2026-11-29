@@ -7,7 +7,6 @@ const error_report = utils.err;
 pub const toml = @import("project/toml.zig");
 pub const packages = @import("project/packages.zig");
 pub const ConfigDiagnostic = toml.Diagnostic;
-pub const max_editor_delay_ms = std.math.maxInt(i32);
 
 pub const Config = struct {
     path: []u8,
@@ -32,32 +31,15 @@ pub const Config = struct {
 
 pub const LspConfig = struct {
     enabled: bool = true,
-    debounce_ms: u64 = 120,
-    diagnostics: bool = true,
-    completion: bool = true,
-    hover: bool = true,
-    definition: bool = true,
-    document_symbols: bool = true,
-    folding_ranges: bool = true,
-    semantic_tokens: bool = true,
-    colors: bool = true,
 };
 
 pub const WysiwygConfig = struct {
     enabled: bool = true,
-    debounce_ms: u64 = 140,
-    max_wait_ms: u64 = 700,
     refresh_automatically: bool = true,
-    refresh_on_dependency_change: bool = true,
 };
 
 pub const PageGuideConfig = struct {
     enabled: bool = true,
-    body_background: bool = true,
-    boundary: bool = true,
-    boundary_background: bool = true,
-    gutter_icon: bool = true,
-    overview_ruler: bool = true,
 };
 
 pub const CliConfig = struct {
@@ -247,7 +229,7 @@ pub fn configErrorMessage(err: anyerror) ?[]const u8 {
         error.InvalidDependencySource => "InvalidDependencySource: declare a Git URL and at most one tag, branch or revision",
         error.InvalidDependencyName => "InvalidDependencyName: dependency names must be identifiers",
         error.InvalidProjectPath => "InvalidProjectPath: use a string path without NUL characters and a non-empty project entry",
-        error.InvalidEditorSetting => "InvalidEditorSetting: use booleans for switches and integers from 0 to 2147483647 for millisecond delays",
+        error.InvalidEditorSetting => "InvalidEditorSetting: use booleans for editor switches",
         error.MissingProjectEntry => "MissingProjectEntry: add or set 'entry = \"path/to/slides.ss\"' under [project] using a quoted path",
         error.UnknownHighlightLanguageField => "UnknownHighlightLanguageField: remove the unsupported key from the highlight language section",
         error.BuiltinHighlightLanguageReserved => "BuiltinHighlightLanguageReserved: rename the custom language because its name is reserved by a built-in language",
@@ -372,40 +354,23 @@ pub fn tomlKeySpan(text: []const u8, section_name: []const u8, key: []const u8) 
     return document.span(toml.get(table, key));
 }
 
-fn settingKey(comptime field: []const u8) []const u8 {
-    return if (std.mem.endsWith(u8, field, "_ms")) field[0 .. field.len - 3] else field;
-}
-
 fn parseFlatSettings(comptime T: type, document: *const toml.Document, table: toml.Value) !T {
     const fields = comptime std.meta.fieldNames(T);
-    const keys = comptime blk: {
-        var names: [fields.len][]const u8 = undefined;
-        for (fields, 0..) |field_name, i| names[i] = settingKey(field_name);
-        break :blk names;
-    };
-    try document.keys(table, &keys, error.UnknownConfigKey);
+    try document.keys(table, fields, error.UnknownConfigKey);
     var result = T{};
     inline for (fields) |field_name| {
-        const key = comptime settingKey(field_name);
-        @field(result, field_name) = switch (@TypeOf(@field(result, field_name))) {
-            bool => try document.boolean(table, key, @field(result, field_name), error.InvalidEditorSetting),
-            u64 => (try document.integer(table, key, @field(result, field_name), 0, max_editor_delay_ms, error.InvalidEditorSetting)).?,
-            else => @compileError("Unsupported project setting type"),
-        };
+        @field(result, field_name) = try document.boolean(table, field_name, @field(result, field_name), error.InvalidEditorSetting);
     }
     return result;
 }
 
 fn parseWysiwygConfig(document: *const toml.Document, table: toml.Value) !WysiwygConfig {
-    try document.keys(table, &.{ "enabled", "debounce", "max_wait", "refresh" }, error.UnknownConfigKey);
+    try document.keys(table, &.{ "enabled", "refresh" }, error.UnknownConfigKey);
     const refresh = try document.table(table, "refresh");
-    try document.keys(refresh, &.{ "automatic", "dependency" }, error.UnknownConfigKey);
+    try document.keys(refresh, &.{"automatic"}, error.UnknownConfigKey);
     var config = WysiwygConfig{};
     config.enabled = try document.boolean(table, "enabled", config.enabled, error.InvalidEditorSetting);
-    config.debounce_ms = (try document.integer(table, "debounce", config.debounce_ms, 0, max_editor_delay_ms, error.InvalidEditorSetting)).?;
-    config.max_wait_ms = (try document.integer(table, "max_wait", config.max_wait_ms, 0, max_editor_delay_ms, error.InvalidEditorSetting)).?;
     config.refresh_automatically = try document.boolean(refresh, "automatic", config.refresh_automatically, error.InvalidEditorSetting);
-    config.refresh_on_dependency_change = try document.boolean(refresh, "dependency", config.refresh_on_dependency_change, error.InvalidEditorSetting);
     return config;
 }
 

@@ -13,7 +13,7 @@ pub const Context = struct {
 };
 
 pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot, .semantic_tokens)) return try ctx.allocator.dupe(u8, "{\"data\":[]}");
+    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot)) return try ctx.allocator.dupe(u8, "{\"data\":[]}");
     var doc = try lsp_state.documentTextFromParams(ctx.io, ctx.allocator, ctx.documents, params) orelse return try ctx.allocator.dupe(u8, "{\"data\":[]}");
     defer doc.deinit(ctx.allocator);
     return jsonWithIndex(ctx.allocator, doc.line_index);

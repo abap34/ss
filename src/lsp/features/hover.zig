@@ -16,7 +16,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     var position = try lsp_state.requestPosition(ctx.allocator, ctx.documents, params) orelse return nullJson(ctx.allocator);
     defer position.deinit(ctx.allocator);
     const snapshot = try ctx.provider.forDocument(position.doc_path) orelse return nullJson(ctx.allocator);
-    if (!lsp_state.featureEnabledForAnalysis(snapshot, .hover)) return nullJson(ctx.allocator);
+    if (!lsp_state.featureEnabledForAnalysis(snapshot)) return nullJson(ctx.allocator);
     var hover = try analysis_snapshot.hoverAt(ctx.allocator, snapshot, .{
         .path = position.doc_path,
         .source = position.source,

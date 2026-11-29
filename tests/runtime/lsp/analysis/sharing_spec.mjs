@@ -14,7 +14,7 @@ for (const independent of [false, true]) {
     const changed = ";; Changed positions\n\npage first\nlet value: Number = 2\nlet result = value\nend\n";
     await writeFile(path.join(project, "slide.ss"), "page entry\nend\n");
     await writeFile(file, initial);
-    await writeFile(path.join(project, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.lsp]\ndebounce=2000\n');
+    await writeFile(path.join(project, "ss.toml"), '[project]\nentry="slide.ss"\n');
     await withLspClient({ cwd: project, measureProfile: true }, async (client) => {
       await client.initialize();
       const firstDiagnostics = client.waitForDiagnostics(uri);
@@ -54,7 +54,7 @@ try {
   const uri = pathToFileURL(file).toString();
   const source = "page sample\nlet value: Number = 1\nlet result = value\nend\n";
   await writeFile(file, source);
-  await writeFile(path.join(project, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.lsp]\ndebounce=2000\n');
+  await writeFile(path.join(project, "ss.toml"), '[project]\nentry="slide.ss"\n');
   await withLspClient({ cwd: project }, async (client) => {
     await client.initialize();
     const opened = client.waitForDiagnostics(uri);

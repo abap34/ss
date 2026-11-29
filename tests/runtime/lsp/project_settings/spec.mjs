@@ -22,17 +22,16 @@ try {
       for (const [key, value] of Object.entries(property.properties)) {
         if (key === "refresh") {
           assert.equal(target.refreshAutomatically, value.properties.automatic.default);
-          assert.equal(target.refreshOnDependencyChange, value.properties.dependency.default);
         } else {
-          const name = key === "debounce" ? "debounceMs" : key === "max_wait" ? "maxWaitMs" : camel(key);
+          const name = camel(key);
           assert.equal(target[name], value.default, `default differs from the schema: ${section}.${key}`);
         }
       }
     }
 
     const valid = `project.entry = "\\u006dain.ss"
-editor.lsp = { debounce = 0x19, completion = false }
-editor.wysiwyg = { debounce = 0o62, max_wait = 3_25, refresh = { automatic = false, dependency = false } }
+editor.lsp.enabled = false
+editor.wysiwyg = { enabled = false, refresh = { automatic = false } }
 editor.page_guide.enabled = false
 cli.jobs = 0b10
 `;
@@ -41,16 +40,16 @@ cli.jobs = 0b10
     assert.equal(normalized.entryPath, slide);
     assert.equal(normalized.error, undefined);
     assert.deepEqual(normalized.settings, {
-      lsp: { ...defaults.settings.lsp, debounceMs: 25, completion: false },
-      wysiwyg: { enabled: true, debounceMs: 50, maxWaitMs: 325, refreshAutomatically: false, refreshOnDependencyChange: false },
+      lsp: { enabled: false },
+      wysiwyg: { enabled: false, refreshAutomatically: false },
       pageGuide: { ...defaults.settings.pageGuide, enabled: false },
     });
     checkCli(projectFile);
 
     for (const [configuration, code] of [
       ["project.entry = 'main.ss'\nproject.entry = 'other.ss'", "InvalidToml"],
-      ["project.entry = 'main.ss'\neditor.lsp.enabled = false\neditor.lsp.debounce = 1.0", "InvalidEditorSetting"],
-      ["project.entry = 'main.ss'\neditor.wysiwyg.max_wait = 2147483648", "InvalidEditorSetting"],
+      ["project.entry = 'main.ss'\neditor.lsp.enabled = 1.0", "InvalidEditorSetting"],
+      ["project.entry = 'main.ss'\neditor.wysiwyg.refresh.automatic = 42", "InvalidEditorSetting"],
       ["project.entry = 'main.ss'\ncli.diagnostic_level = true", "InvalidDiagnosticLevel"],
       ["project.entry = 'main.ss'\neditor.page_guide = []", "InvalidConfigTable"],
       ["project.entry = 'main.ss'\neditor.wysiwyg.unknown = false", "UnknownConfigKey"],

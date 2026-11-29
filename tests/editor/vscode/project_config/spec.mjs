@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const require = createRequire(import.meta.url);
 const esbuild = require(path.join(root, "editor/vscode/node_modules/esbuild"));
 const files = new Map();
+const revisions = new WeakMap();
 const reads = new Map();
 let searches = 0;
 const watches = new Set();
@@ -119,7 +120,7 @@ try {
   assert.equal((await config.projectSettings(Uri.file("/one/other/slide.ss"))), first);
   assert.equal(reads.get("/one/ss.toml"), 1, "folders sharing a project parsed separate copies");
   assert.throws(() => { first.lsp.enabled = false; }, TypeError);
-  assert.throws(() => { first.wysiwyg.maxWaitMs = 1; }, TypeError);
+  assert.throws(() => { first.wysiwyg.refreshAutomatically = false; }, TypeError);
 
   let observed;
   let changedFiles;
@@ -130,17 +131,17 @@ try {
   files.set("/one/ss.toml", source("second.ss", 250));
   fire("/one", "change");
   await config.projectSettings(firstUri);
-  assert.equal(observed.wysiwyg.debounceMs, 250, "listeners received old settings");
+  assert.equal(revisions.get(observed), 250, "listeners received old settings");
   assert.ok(changedFiles.includes("/one/ss.toml"), "configuration changes did not report the server input");
   assert.equal((await config.projectEntryUri(firstUri)).fsPath, "/one/second.ss");
   assert.equal(reads.get("/one/ss.toml"), 2);
   files.set("/one/slides/ss.toml", source("nested.ss", 350));
   fire("/one/slides", "create");
-  assert.equal((await config.projectSettings(firstUri)).wysiwyg.debounceMs, 350);
+  assert.equal(revisions.get((await config.projectSettings(firstUri))), 350);
   assert.equal((await config.projectEntryUri(firstUri)).fsPath, "/one/slides/nested.ss");
   files.delete("/one/slides/ss.toml");
   fire("/one/slides", "delete");
-  assert.equal((await config.projectSettings(firstUri)).wysiwyg.debounceMs, 250);
+  assert.equal(revisions.get((await config.projectSettings(firstUri))), 250);
   assert.equal((await config.projectEntryUri(firstUri)).fsPath, "/one/second.ss");
   changes.dispose();
 
@@ -154,7 +155,7 @@ try {
   workspace.workspaceFolders = [{ uri: Uri.file("/two") }];
   workspaceChanges.fire({ added: workspace.workspaceFolders, removed: [] });
   assert.equal((await config.projectEntryUri(undefined)).fsPath, "/two/two.ss");
-  assert.equal((await config.projectSettings(undefined)).wysiwyg.debounceMs, 450);
+  assert.equal(revisions.get((await config.projectSettings(undefined))), 450);
 
   const missingUri = Uri.file("/missing/deck/slide.ss");
   const defaults = (await config.projectSettings(missingUri));
@@ -166,38 +167,38 @@ try {
   assert.deepEqual((await config.projectSettings(missingUri)), defaults);
   files.set("/missing/ss.toml", source("recovered.ss", 650));
   fire("/missing", "change");
-  assert.equal((await config.projectSettings(missingUri)).wysiwyg.debounceMs, 650);
+  assert.equal(revisions.get((await config.projectSettings(missingUri))), 650);
 
   files.set("/folder/ss.toml", source("outer.ss", 700));
   files.set("/folder/child/ss.toml", source("inner.ss", 800));
   const childUri = Uri.file("/folder/child/slide.ss");
-  assert.equal((await config.projectSettings(childUri)).wysiwyg.debounceMs, 800);
+  assert.equal(revisions.get((await config.projectSettings(childUri))), 800);
   const beforeUnrelatedChange = searches;
   fire("/folder", "change", "/folder/unrelated.txt");
-  assert.equal((await config.projectSettings(childUri)).wysiwyg.debounceMs, 800);
+  assert.equal(revisions.get((await config.projectSettings(childUri))), 800);
   assert.equal(searches, beforeUnrelatedChange);
   files.delete("/folder/child/ss.toml");
   fire("/folder", "delete", "/folder/child");
-  assert.equal((await config.projectSettings(childUri)).wysiwyg.debounceMs, 700);
+  assert.equal(revisions.get((await config.projectSettings(childUri))), 700);
   files.set("/folder/child/ss.toml", source("restored.ss", 900));
   fire("/folder", "create", "/folder/child");
-  assert.equal((await config.projectSettings(childUri)).wysiwyg.debounceMs, 900);
+  assert.equal(revisions.get((await config.projectSettings(childUri))), 900);
 
   files.set("/failed/ss.toml", source("fresh.ss", 1100));
   const failedUri = Uri.file("/failed/sub/deep/slide.ss");
   const watchesBeforeFailure = watches.size;
   failingDirectory = "/failed/sub";
-  assert.equal((await config.projectSettings(failedUri)).wysiwyg.debounceMs, 1100);
+  assert.equal(revisions.get((await config.projectSettings(failedUri))), 1100);
   assert.equal(watches.size, watchesBeforeFailure, "partial observation setup leaked watches");
   files.set("/failed/ss.toml", source("fresh.ss", 1200));
-  assert.equal((await config.projectSettings(failedUri)).wysiwyg.debounceMs, 1200);
+  assert.equal(revisions.get((await config.projectSettings(failedUri))), 1200);
   assert.equal(watches.size, watchesBeforeFailure);
   failingDirectory = undefined;
 
   for (let index = 0; index < 160; index++) {
     const directory = `/bounded/p${index}`;
     files.set(`${directory}/ss.toml`, source("slide.ss", index));
-    assert.equal((await config.projectSettings(Uri.file(`${directory}/slide.ss`))).wysiwyg.debounceMs, index);
+    assert.equal(revisions.get((await config.projectSettings(Uri.file(`${directory}/slide.ss`)))), index);
     assert.ok(watches.size <= 256, `retained ${watches.size} directory watches`);
   }
   const recent = (await config.projectSettings(Uri.file("/bounded/p159/slide.ss")));
@@ -210,9 +211,9 @@ try {
   const deep = `/deep/${Array(260).fill("child").join("/")}/slide.ss`;
   files.set("/deep/ss.toml", source("deep.ss", 750));
   const previousWatches = watches.size;
-  assert.equal((await config.projectSettings(Uri.file(deep))).wysiwyg.debounceMs, 750);
+  assert.equal(revisions.get((await config.projectSettings(Uri.file(deep)))), 750);
   files.set("/deep/ss.toml", source("deep.ss", 850));
-  assert.equal((await config.projectSettings(Uri.file(deep))).wysiwyg.debounceMs, 850);
+  assert.equal(revisions.get((await config.projectSettings(Uri.file(deep)))), 850);
   assert.equal(watches.size, previousWatches, "unretained deep path leaked watches");
   const concurrent = Array.from({ length: 200 }, (_, index) => {
     const directory = `/concurrent/p${index}`;
@@ -221,7 +222,7 @@ try {
   });
   const concurrentSettings = await Promise.all(concurrent);
   for (let index = 0; index < concurrentSettings.length; index++) {
-    assert.equal(concurrentSettings[index].wysiwyg.debounceMs, index);
+    assert.equal(revisions.get(concurrentSettings[index]), index);
     assert.equal(reads.get(`/concurrent/p${index}/ss.toml`), 1, "capacity eviction retried a live request");
   }
   assert.ok(watches.size <= 256);
@@ -277,9 +278,9 @@ try {
   const latestRequest = config.projectSettings(asyncUri);
   assert.equal(pending.length, 2);
   pending[1].resolve(source("/async/new.ss", 200));
-  assert.equal((await latestRequest).wysiwyg.debounceMs, 200);
+  assert.equal(revisions.get((await latestRequest)), 200);
   pending[0].resolve(source("/async/old.ss", 100));
-  assert.equal((await firstRequest).wysiwyg.debounceMs, 200, "stale response replaced current settings");
+  assert.equal(revisions.get((await firstRequest)), 200, "stale response replaced current settings");
   assert.equal(await sameRequest, await latestRequest);
 
   fire("/async", "change");
@@ -288,14 +289,14 @@ try {
   const recoveredRequest = config.projectSettings(asyncUri);
   pending[3].resolve(source("/async/recovered.ss", 300));
   pending[2].reject(new Error("stale request failed"));
-  assert.equal((await failedOldRequest).wysiwyg.debounceMs, 300);
+  assert.equal(revisions.get((await failedOldRequest)), 300);
   assert.equal(await failedOldRequest, await recoveredRequest);
 
   fire("/async", "change");
   const priorServerRequest = config.projectSettings(asyncUri);
   config.setProjectSettingsProvider(async () => source("/async/restarted.ss", 400));
   pending[4].resolve(source("/async/previous-server.ss", 350));
-  assert.equal((await priorServerRequest).wysiwyg.debounceMs, 400, "previous server response survived restart");
+  assert.equal(revisions.get((await priorServerRequest)), 400, "previous server response survived restart");
 
   config.setProjectSettingsProvider((file) => new Promise((resolve, reject) => pending.push({ file, resolve, reject })));
   const disposedRequest = config.projectSettings(asyncUri);
@@ -312,16 +313,18 @@ try {
 }
 console.log("Project settings cache tests passed: 2,000 repeated settings/entry requests used one read and no repeated discovery");
 
-function source(entry, debounce) {
-  return {
+function source(entry, revision) {
+  const response = {
     schema: 1,
     entryPath: entry,
     settings: {
-      lsp: { enabled: true, debounceMs: 120, diagnostics: true, completion: true, hover: true, definition: true, documentSymbols: true, foldingRanges: true, semanticTokens: true, colors: true },
-      wysiwyg: { enabled: true, debounceMs: debounce, maxWaitMs: 700, refreshAutomatically: true, refreshOnDependencyChange: true },
-      pageGuide: { enabled: true, bodyBackground: true, boundary: true, boundaryBackground: true, gutterIcon: true, overviewRuler: true },
+      lsp: { enabled: true },
+      wysiwyg: { enabled: true, refreshAutomatically: true },
+      pageGuide: { enabled: true },
     },
   };
+  revisions.set(response.settings, revision);
+  return response;
 }
 
 function event() {

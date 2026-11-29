@@ -19,7 +19,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     defer if (position) |*pos| pos.deinit(ctx.allocator);
     if (position) |*pos| {
         const snapshot = try ctx.provider.forDocument(pos.doc_path) orelse return json(ctx.allocator, .{ .items = &.{}, .is_incomplete = true });
-        if (!lsp_state.featureEnabledForAnalysis(snapshot, .completion)) return emptyJson(ctx.allocator);
+        if (!lsp_state.featureEnabledForAnalysis(snapshot)) return emptyJson(ctx.allocator);
         var completion_result = try analysis_snapshot.completeAt(ctx.allocator, snapshot, .{
             .path = pos.doc_path,
             .source = pos.source,

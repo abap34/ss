@@ -27,7 +27,7 @@ async function assertLenses(client, text, version, label, names = ["Before", '"A
   }
 }
 try {
-  await writeFile(path.join(directory, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.lsp]\ndebounce=60000\n[editor.wysiwyg.refresh]\nautomatic=false\n');
+  await writeFile(path.join(directory, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.wysiwyg.refresh]\nautomatic=false\n');
   await writeFile(entry, source);
   await withLspClient({ cwd: directory, measureProfile: true }, async client => {
     await client.initialize();

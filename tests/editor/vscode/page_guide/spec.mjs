@@ -55,8 +55,7 @@ globalThis.__ssPageGuideTest = {
   OverviewRulerLane: { Left: 1 },
   onDidChangeProjectSettings: subscribe,
   projectSettings: async () => settingsAvailable ? ({ pageGuide: {
-    enabled, bodyBackground: true, boundary: true,
-    boundaryBackground: true, gutterIcon: true, overviewRuler: true,
+    enabled,
   } }) : undefined,
 };
 const output = await esbuild.build({

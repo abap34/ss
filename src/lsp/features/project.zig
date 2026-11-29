@@ -127,11 +127,7 @@ fn appendSettingsGroup(allocator: std.mem.Allocator, out: *std.ArrayList(u8), se
         };
         try protocol.appendJsonString(allocator, out, name);
         try out.append(allocator, ':');
-        switch (@TypeOf(@field(settings, field_name))) {
-            bool => try protocol.appendBool(allocator, out, @field(settings, field_name)),
-            u64 => try protocol.appendInt(allocator, out, @field(settings, field_name)),
-            else => @compileError("Unsupported project setting type"),
-        }
+        try protocol.appendBool(allocator, out, @field(settings, field_name));
     }
     try out.append(allocator, '}');
 }

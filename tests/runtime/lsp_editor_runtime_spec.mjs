@@ -219,8 +219,7 @@ entry = "slide.ss"
 asset_base_dir = "."
 
 [editor.lsp]
-diagnostics = false
-completion = false
+enabled = false
 `, "utf8");
     const disabledSource = `import std:prelude as *
 
@@ -530,8 +529,8 @@ async function testLspFeatureSurface() {
 
       const projectInfo = await client.request("ss/projectInfo", { textDocument: { uri } });
       assert(projectInfo.entryPath === slide, `feature surface projectInfo entry mismatch: ${JSON.stringify(projectInfo)}`);
-      assert(projectInfo.settings?.lsp?.completion === true, `feature surface projectInfo missing LSP settings: ${JSON.stringify(projectInfo)}`);
-      assert(projectInfo.settings?.wysiwyg?.maxWaitMs === 700, `feature surface projectInfo missing WYSIWYG max wait: ${JSON.stringify(projectInfo)}`);
+      assert(projectInfo.settings?.lsp?.enabled === true, `feature surface projectInfo missing LSP settings: ${JSON.stringify(projectInfo)}`);
+      assert(projectInfo.settings?.wysiwyg?.enabled === true, `feature surface projectInfo missing WYSIWYG switch: ${JSON.stringify(projectInfo)}`);
       assert(projectInfo.settings?.wysiwyg?.refreshAutomatically === true, `feature surface projectInfo missing WYSIWYG automatic refresh: ${JSON.stringify(projectInfo)}`);
 
       const conflicts = await client.request("ss/layoutConflicts", { textDocument: { uri } });
@@ -676,8 +675,6 @@ async function testLspDebouncesDocumentChanges() {
 entry = "slide.ss"
 asset_base_dir = "."
 
-[editor.lsp]
-debounce = 120
 `, "utf8");
     const initial = `page initial
 end

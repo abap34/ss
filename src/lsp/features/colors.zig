@@ -16,14 +16,14 @@ pub const Context = struct {
 };
 
 pub fn documentColorsResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot, .colors)) return try ctx.allocator.dupe(u8, "[]");
+    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot)) return try ctx.allocator.dupe(u8, "[]");
     var doc = try lsp_state.documentTextFromParams(ctx.io, ctx.allocator, ctx.documents, params) orelse return try ctx.allocator.dupe(u8, "[]");
     defer doc.deinit(ctx.allocator);
     return documentColorsWithIndex(ctx.allocator, doc.line_index);
 }
 
 pub fn colorPresentationResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot, .colors)) return try ctx.allocator.dupe(u8, "[]");
+    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot)) return try ctx.allocator.dupe(u8, "[]");
     const color = if (params) |p| protocol.objectField(p, "color") else null;
     const red = if (color) |c| protocol.numberField(c, "red") orelse 0 else 0;
     const green = if (color) |c| protocol.numberField(c, "green") orelse 0 else 0;

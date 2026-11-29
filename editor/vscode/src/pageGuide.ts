@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { onDidChangeProjectSettings, PageGuideSettings, projectSettings } from "./projectConfig";
+import { onDidChangeProjectSettings, projectSettings } from "./projectConfig";
 import { withRequestDeadline } from "./editor/request";
 
 export interface PageRangesResponse {
@@ -123,8 +123,8 @@ export class PageGuideDecorations implements vscode.Disposable {
     this.disposables.length = 0;
   }
 
-  private rebuildDecorations(settings: PageGuideSettings, palette: PaletteEntry[], paletteName: PagePaletteName): void {
-    const signature = JSON.stringify({ settings, paletteName });
+  private rebuildDecorations(palette: PaletteEntry[], paletteName: PagePaletteName): void {
+    const signature = paletteName;
     if (signature === this.decorationSignature) {
       return;
     }
@@ -135,33 +135,27 @@ export class PageGuideDecorations implements vscode.Disposable {
         isWholeLine: true,
         rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
       };
-      if (settings.bodyBackground) {
-        options.backgroundColor = entry.background;
-      }
-      if (settings.gutterIcon) {
-        options.gutterIconPath = pageGuideIconUri(entry.icon);
-        options.gutterIconSize = "contain";
-      }
-      if (settings.overviewRuler) {
-        options.overviewRulerColor = entry.ruler;
-        options.overviewRulerLane = vscode.OverviewRulerLane.Left;
-      }
+      options.backgroundColor = entry.background;
+      options.gutterIconPath = pageGuideIconUri(entry.icon);
+      options.gutterIconSize = "contain";
+      options.overviewRulerColor = entry.ruler;
+      options.overviewRulerLane = vscode.OverviewRulerLane.Left;
       return vscode.window.createTextEditorDecorationType(options);
     });
     this.startDecorations = palette.map((entry) => vscode.window.createTextEditorDecorationType({
       isWholeLine: true,
-      backgroundColor: settings.boundaryBackground ? entry.boundaryBackground : undefined,
-      borderColor: settings.boundary ? entry.boundary : undefined,
-      borderStyle: settings.boundary ? "solid" : undefined,
-      borderWidth: settings.boundary ? "2px 0 0 0" : undefined,
+      backgroundColor: entry.boundaryBackground,
+      borderColor: entry.boundary,
+      borderStyle: "solid",
+      borderWidth: "2px 0 0 0",
       rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
     }));
     this.endDecorations = palette.map((entry) => vscode.window.createTextEditorDecorationType({
       isWholeLine: true,
-      backgroundColor: settings.boundaryBackground ? entry.boundaryBackground : undefined,
-      borderColor: settings.boundary ? entry.boundary : undefined,
-      borderStyle: settings.boundary ? "solid" : undefined,
-      borderWidth: settings.boundary ? "0 0 2px 0" : undefined,
+      backgroundColor: entry.boundaryBackground,
+      borderColor: entry.boundary,
+      borderStyle: "solid",
+      borderWidth: "0 0 2px 0",
       rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
     }));
   }
@@ -226,7 +220,7 @@ export class PageGuideDecorations implements vscode.Disposable {
     const configuredPalette = vscode.workspace.getConfiguration("ss").get<string>("pageGuide.palette", "classic");
     const paletteName = isPagePaletteName(configuredPalette) ? configuredPalette : "classic";
     const palette = pagePalettes[paletteName];
-    this.rebuildDecorations(settings, palette, paletteName);
+    this.rebuildDecorations(palette, paletteName);
     const buckets = computePageDecorationBuckets(document, response.pages, palette.length);
     for (let index = 0; index < palette.length; index += 1) {
       editor.setDecorations(this.bodyDecorations[index], buckets.bodies[index]);

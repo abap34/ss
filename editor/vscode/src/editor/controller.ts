@@ -39,6 +39,8 @@ type SourceEditMessage = Exclude<
 >;
 
 const immediateRefreshDelayMs = 0;
+const previewRefreshDelayMs = 140;
+const previewMaximumWaitMs = 700;
 const languageServerUnavailableMessage = "Language server is not running.";
 const sourceDocumentChangedMessage =
   "The document changed before the edit was applied.";
@@ -840,13 +842,12 @@ export class EditorController implements vscode.Disposable {
       const settings = session.settings;
       if (!settings || session.disposed) continue;
       const direct = session.document.uri.toString() === uri.toString();
-      const dependency = session.dependencyPaths.has(changedPath) &&
-        settings.refreshOnDependencyChange;
+      const dependency = session.dependencyPaths.has(changedPath);
       if (direct || dependency) {
         this.scheduleAutomatic(
           session,
-          delayMs ?? settings.debounceMs,
-          delayMs ?? settings.maxWaitMs,
+          delayMs ?? previewRefreshDelayMs,
+          delayMs ?? previewMaximumWaitMs,
         );
       }
     }

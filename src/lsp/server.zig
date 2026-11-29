@@ -30,6 +30,8 @@ const feature_symbols = @import("features/symbols.zig");
 const feature_tokens = @import("features/tokens.zig");
 const transport = @import("transport.zig");
 
+const analysis_delay_ms: u64 = 120;
+
 const JsonValue = protocol.JsonValue;
 const AnalysisSnapshot = lsp_state.AnalysisSnapshot;
 const DocumentStore = lsp_state.DocumentStore;
@@ -174,7 +176,7 @@ const Server = struct {
     ) !void {
         self.rebuildOnce(changed_path, layout_build, prefer_translation_patch) catch |err| {
             if (err == error.Canceled and self.pending_rebuild_path == null) {
-                try self.enqueueRebuild(changed_path, layout_build, prefer_translation_patch, @max(1, self.lspDebounceMs()));
+                try self.enqueueRebuild(changed_path, layout_build, prefer_translation_patch, analysis_delay_ms);
             }
             return err;
         };
@@ -282,10 +284,10 @@ const Server = struct {
     fn publishAnalysisDiagnostics(self: *Server, diagnostics: *DiagnosticSet) !void {
         var combined = DiagnosticSet.init(self.allocator);
         defer combined.deinit();
-        if (self.analysis.?.project.lsp.enabled and self.analysis.?.project.lsp.diagnostics) try combined.appendFrom(diagnostics);
+        if (self.analysis.?.project.lsp.enabled) try combined.appendFrom(diagnostics);
         for (self.other_analyses.entries.items) |*entry| {
             if (entry.snapshot.generation != self.documents.generation or entry.watched_revision != self.watched_files_revision) continue;
-            if (entry.snapshot.project.lsp.enabled and entry.snapshot.project.lsp.diagnostics) try combined.appendFrom(&entry.diagnostics);
+            if (entry.snapshot.project.lsp.enabled) try combined.appendFrom(&entry.diagnostics);
         }
         try self.publishDiagnostics(&combined);
         var editor_diagnostics = std.ArrayList(u8).empty;
@@ -369,17 +371,7 @@ const Server = struct {
     }
 
     fn scheduleRebuildWithDisplayMode(self: *Server, changed_path: []const u8, prefer_translation_patch: bool) !void {
-        const delay_ms = self.lspDebounceMs();
-        if (delay_ms == 0) {
-            self.clearPendingRebuild();
-            try self.rebuild(
-                changed_path,
-                if (prefer_translation_patch) .required else .configured,
-                prefer_translation_patch,
-            );
-            return;
-        }
-        try self.enqueueRebuild(changed_path, if (prefer_translation_patch) .required else .configured, prefer_translation_patch, delay_ms);
+        try self.enqueueRebuild(changed_path, if (prefer_translation_patch) .required else .configured, prefer_translation_patch, analysis_delay_ms);
     }
 
     fn enqueueRebuild(self: *Server, changed_path: []const u8, layout_build: LayoutBuildMode, prefer_translation_patch: bool, delay_ms: u64) !void {
@@ -437,10 +429,6 @@ const Server = struct {
         const now = monotonicMillis();
         if (now >= self.pending_rebuild_due_ms) return 0;
         return self.pending_rebuild_due_ms - now;
-    }
-
-    fn lspDebounceMs(self: *const Server) u64 {
-        return if (self.analysis) |*snapshot| snapshot.project.lsp.debounce_ms else (project.LspConfig{}).debounce_ms;
     }
 
     fn clearPendingRebuild(self: *Server) void {
@@ -857,7 +845,7 @@ fn resolveAnalysisForFeature(context: *anyopaque, path: []const u8, options: ?an
     return buildSharedAnalysis(server, path) catch |err| {
         try server.checkCanceled();
         if (err != error.Canceled) return err;
-        if (server.pending_rebuild_path == null) try server.enqueueRebuild(path, .configured, false, @max(1, server.lspDebounceMs()));
+        if (server.pending_rebuild_path == null) try server.enqueueRebuild(path, .configured, false, analysis_delay_ms);
         return null;
     };
 }

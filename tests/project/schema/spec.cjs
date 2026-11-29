@@ -27,13 +27,11 @@ assert.strictEqual(cache.prune_interval_seconds.type, "integer");
 assert.strictEqual(cache.prune_interval_seconds.minimum, 0);
 assert.strictEqual(cache.prune_interval_seconds.default, 300);
 
-assert.strictEqual(wysiwyg.debounce.type, "integer");
-assert.strictEqual(wysiwyg.debounce.default, 140);
-assert.strictEqual(wysiwyg.max_wait.type, "integer");
-assert.strictEqual(wysiwyg.max_wait.default, 700);
+assert.strictEqual(editor.lsp.properties.enabled.default, true);
+assert.strictEqual(wysiwyg.enabled.default, true);
+assert.strictEqual(editor.page_guide.properties.enabled.default, true);
 assert.strictEqual(wysiwyg.refresh.properties.automatic.type, "boolean");
 assert.strictEqual(wysiwyg.refresh.properties.automatic.default, true);
-assert.strictEqual(wysiwyg.refresh.properties.dependency.type, "boolean");
 
 assert.deepStrictEqual(schema.anyOf, [{ required: ["project"] }, { required: ["package"] }]);
 assert.strictEqual(properties.package.properties.entry.default, "lib.ss");

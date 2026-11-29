@@ -169,36 +169,27 @@ function createMiddleware(): Middleware {
   return {
     provideCodeLenses: provideCurrentCodeLenses,
     provideCompletionItem: async (document, position, context, token, next) =>
-      (await featureEnabled(document, "completion", token)) ? next(document, position, context, token) : undefined,
+      (await featureEnabled(document, token)) ? next(document, position, context, token) : undefined,
     provideHover: async (document, position, token, next) =>
-      (await featureEnabled(document, "hover", token)) ? next(document, position, token) : null,
+      (await featureEnabled(document, token)) ? next(document, position, token) : null,
     provideDefinition: async (document, position, token, next) =>
-      (await featureEnabled(document, "definition", token)) ? next(document, position, token) : null,
+      (await featureEnabled(document, token)) ? next(document, position, token) : null,
     provideDocumentSymbols: async (document, token, next) =>
-      (await featureEnabled(document, "documentSymbols", token)) ? next(document, token) : [],
+      (await featureEnabled(document, token)) ? next(document, token) : [],
     provideFoldingRanges: async (document, context, token, next) =>
-      (await featureEnabled(document, "foldingRanges", token)) ? next(document, context, token) : [],
+      (await featureEnabled(document, token)) ? next(document, context, token) : [],
     provideDocumentSemanticTokens: async (document, token, next) =>
-      (await featureEnabled(document, "semanticTokens", token)) ? next(document, token) : undefined,
+      (await featureEnabled(document, token)) ? next(document, token) : undefined,
     provideDocumentSemanticTokensEdits: async (document, previousResultId, token, next) =>
-      (await featureEnabled(document, "semanticTokens", token)) ? next(document, previousResultId, token) : undefined,
+      (await featureEnabled(document, token)) ? next(document, previousResultId, token) : undefined,
     provideDocumentColors: async (document, token, next) =>
-      (await featureEnabled(document, "colors", token)) ? next(document, token) : [],
+      (await featureEnabled(document, token)) ? next(document, token) : [],
     provideColorPresentations: async (color, context, token, next) =>
-      (await featureEnabled(context.document, "colors", token)) ? next(color, context, token) : [],
+      (await featureEnabled(context.document, token)) ? next(color, context, token) : [],
   };
 }
 
-type LspFeatureName =
-  "completion" |
-  "hover" |
-  "definition" |
-  "documentSymbols" |
-  "foldingRanges" |
-  "semanticTokens" |
-  "colors";
-
-async function featureEnabled(document: vscode.TextDocument, feature: LspFeatureName, token: vscode.CancellationToken): Promise<boolean> {
+async function featureEnabled(document: vscode.TextDocument, token: vscode.CancellationToken): Promise<boolean> {
   const settings = (await projectSettings(document.uri))?.lsp;
-  return !token.isCancellationRequested && Boolean(settings?.enabled && settings[feature]);
+  return !token.isCancellationRequested && Boolean(settings?.enabled);
 }

@@ -68,6 +68,7 @@ await testDisposingSessionCancelsSourceEditRequest();
 await testPendingOpenDoesNotSurviveDisposal();
 await testOpeningManualPreviewBuildsInitialSnapshot();
 await testDocumentMetadataDoesNotRebuildPreview();
+await testDependencyChangesFollowAutomaticRefresh();
 await testPreviewDiagnosticsPreserveEditorState();
 await testManualPositionEditRequestsReconciliation();
 await testNewSourceEditReschedulesReconciliation();
@@ -432,8 +433,6 @@ async function testDocumentMetadataDoesNotRebuildPreview() {
       session.settings = {
         ...session.settings,
         refreshAutomatically: automatic,
-        debounceMs: 0,
-        maxWaitMs: 0,
       };
       const serial = session.serial;
       const messageCount = messages.length;
@@ -447,6 +446,31 @@ async function testDocumentMetadataDoesNotRebuildPreview() {
     await waitFor(() => messages.some((message) => message.type === "snapshot"));
     assert.equal(requests.length, 1, "a source edit did not build exactly once");
   });
+}
+
+async function testDependencyChangesFollowAutomaticRefresh() {
+  for (const automatic of [false, true]) {
+    await withManualSession(async ({ session, requests, messages }) => {
+      session.settings = { ...session.settings, refreshAutomatically: automatic };
+      const dependency = {
+        uri: mock.Uri.file(path.join(path.dirname(session.document.uri.fsPath), "part.ss")),
+        languageId: "ss-slide",
+        version: 1,
+      };
+      session.dependencyPaths.add(dependency.uri.fsPath);
+      mock.change(dependency);
+      if (automatic) {
+        await waitFor(() => messages.some((message) => message.type === "snapshot"));
+        assert.equal(requests.filter((request) => request.method === "ss/editorSnapshot").length, 1);
+      } else {
+        await waitFor(() => messages.some((message) =>
+          message.type === "buildStatus" && message.status === "manual"
+        ));
+        assert.equal(requests.length, 0, "a dependency edit ignored the manual-refresh setting");
+        assert.equal(session.timer, undefined, "a dependency edit scheduled an automatic build");
+      }
+    });
+  }
 }
 
 async function testPreviewDiagnosticsPreserveEditorState() {
@@ -1082,10 +1106,6 @@ async function withManualSession(run) {
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
 
-[editor.wysiwyg]
-debounce = 0
-max_wait = 0
-
 [editor.wysiwyg.refresh]
 automatic = false
 `, "utf8");
@@ -1477,9 +1497,9 @@ function settingsResponse(entryPath, manual = false) {
     schema: 1,
     entryPath,
     settings: {
-      lsp: { enabled: true, debounceMs: 120, diagnostics: true, completion: true, hover: true, definition: true, documentSymbols: true, foldingRanges: true, semanticTokens: true, colors: true },
-      wysiwyg: { enabled: true, debounceMs: manual ? 0 : 140, maxWaitMs: manual ? 0 : 700, refreshAutomatically: !manual, refreshOnDependencyChange: true },
-      pageGuide: { enabled: true, bodyBackground: true, boundary: true, boundaryBackground: true, gutterIcon: true, overviewRuler: true },
+      lsp: { enabled: true },
+      wysiwyg: { enabled: true, refreshAutomatically: !manual },
+      pageGuide: { enabled: true },
     },
   };
 }

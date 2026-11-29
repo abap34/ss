@@ -11,7 +11,7 @@ await mkdir(scratch, { recursive: true });
 const work = await mkdtemp(path.join(scratch, "cache-"));
 const deck = path.join(work, "deck");
 const source = 'import pkg:wrapper\npage main\n  let item = text!(wrapper::caption())\n  ~!~ item.left == page.left + 20\n  ~!~ item.top == page.top - 40\n  ~ item.width == 300\n  ~ item.height == 80\nend\n';
-const config = '[project]\nentry = "slide.ss"\n[editor.lsp]\ndebounce = 0\n';
+const config = '[project]\nentry = "slide.ss"\n';
 const ss = (...args) => command(ssBin, args, deck);
 const lockPath = path.join(deck, "ss.lock");
 const uri = pathToFileURL(path.join(deck, "slide.ss")).href;

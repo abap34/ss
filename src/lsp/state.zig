@@ -276,36 +276,12 @@ pub fn documentTextFromParams(
     return .{ .path = doc_path, .source = owned, .line_index = try source.LineIndex.init(allocator, owned), .owned_source = owned };
 }
 
-pub const Feature = enum {
-    completion,
-    hover,
-    definition,
-    document_symbols,
-    folding_ranges,
-    semantic_tokens,
-    colors,
-};
-
-pub fn featureEnabledInConfig(cfg: project.LspConfig, feature: Feature) bool {
-    if (!cfg.enabled) return false;
-    return switch (feature) {
-        .completion => cfg.completion,
-        .hover => cfg.hover,
-        .definition => cfg.definition,
-        .document_symbols => cfg.document_symbols,
-        .folding_ranges => cfg.folding_ranges,
-        .semantic_tokens => cfg.semantic_tokens,
-        .colors => cfg.colors,
-    };
+pub fn featureEnabledForAnalysis(snapshot: *const AnalysisSnapshot) bool {
+    return snapshot.project.lsp.enabled;
 }
 
-pub fn featureEnabledForAnalysis(snapshot: *const AnalysisSnapshot, feature: Feature) bool {
-    return featureEnabledInConfig(snapshot.project.lsp, feature);
-}
-
-pub fn featureEnabledForCurrent(snapshot: ?*const AnalysisSnapshot, feature: Feature) bool {
-    const cfg = if (snapshot) |value| value.project.lsp else project.LspConfig{};
-    return featureEnabledInConfig(cfg, feature);
+pub fn featureEnabledForCurrent(snapshot: ?*const AnalysisSnapshot) bool {
+    return if (snapshot) |value| value.project.lsp.enabled else true;
 }
 
 pub const AnalysisProvider = struct {

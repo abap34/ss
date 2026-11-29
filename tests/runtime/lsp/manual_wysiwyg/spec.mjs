@@ -29,9 +29,6 @@ end
   await writeFile(path.join(project, "ss.toml"), `[project]
 entry = "slide.ss"
 
-[editor.lsp]
-debounce = 250
-
 [editor.wysiwyg.refresh]
 automatic = false
 `, "utf8");
@@ -151,17 +148,16 @@ automatic = false
   await rm(project, { recursive: true, force: true });
 }
 
-await testContinuousPositionEdits(5000);
-await testContinuousPositionEdits(0);
+await testContinuousPositionEdits();
 await testSignedZeroPositionEdits();
 await testPageSpaceFillForcesFullDisplay();
 await testReadlinesForcesFullDisplay();
 await testWatchedModuleChangeForcesFullDisplay();
 await testExternalVectorAssetForcesFullDisplay();
 
-async function testContinuousPositionEdits(debounceMs) {
+async function testContinuousPositionEdits() {
   const fixture = await mkdtemp(
-    path.join(os.tmpdir(), `ss-lsp-manual-position-${debounceMs}-`),
+    path.join(os.tmpdir(), "ss-lsp-manual-position-"),
   );
   try {
     const slide = path.join(fixture, "slide.ss");
@@ -182,9 +178,6 @@ end
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
 
-[editor.lsp]
-debounce = ${debounceMs}
-
 [editor.wysiwyg.refresh]
 automatic = false
 `, "utf8");
@@ -196,7 +189,7 @@ automatic = false
       client.openDocument({ uri, text: source, version: 1 });
       assert(
         (await initialDiagnostics).params.diagnostics.length === 0,
-        `manual position fixture produced diagnostics with debounce ${debounceMs}`,
+        `manual position fixture produced diagnostics`,
       );
 
       const initial = await client.request("ss/editorSnapshot", {
@@ -217,7 +210,7 @@ automatic = false
       );
       assert(
         firstEdit.status === "ok",
-        `first manual position edit failed with debounce ${debounceMs}: ${JSON.stringify(firstEdit)}`,
+        `first manual position edit failed: ${JSON.stringify(firstEdit)}`,
       );
       source = applyProtocolEdits(
         source,
@@ -232,9 +225,9 @@ automatic = false
       assert(
         afterFirst.display?.kind === "translation_patch" &&
           afterFirst.display.base_snapshot_id === initial.snapshot_id,
-        `first manual position edit rebuilt the display with debounce ${debounceMs}: ${JSON.stringify(afterFirst.display)}`,
+        `first manual position edit rebuilt the display: ${JSON.stringify(afterFirst.display)}`,
       );
-      assertPosition(afterFirst, "item", 120, 140, `first edit with debounce ${debounceMs}`);
+      assertPosition(afterFirst, "item", 120, 140, `first edit`);
 
       const secondTarget = editingTarget(afterFirst, "item");
       const secondFrom = previewBounds(afterFirst, secondTarget.node_id);
@@ -251,7 +244,7 @@ automatic = false
       );
       assert(
         secondEdit.status === "ok",
-        `second manual position edit failed with debounce ${debounceMs}: ${JSON.stringify(secondEdit)}`,
+        `second manual position edit failed: ${JSON.stringify(secondEdit)}`,
       );
       source = applyProtocolEdits(
         source,
@@ -269,13 +262,13 @@ automatic = false
       assert(
         afterSecond.display?.kind === "translation_patch" &&
           afterSecond.display.base_snapshot_id === afterFirst.snapshot_id,
-        `second manual position edit broke the patch chain with debounce ${debounceMs}: ${JSON.stringify(afterSecond.display)}`,
+        `second manual position edit broke the patch chain: ${JSON.stringify(afterSecond.display)}`,
       );
-      assertPosition(afterSecond, "item", 155, 140, `second edit with debounce ${debounceMs}`);
+      assertPosition(afterSecond, "item", 155, 140, `second edit`);
       assert(
         source.includes("~!~ item.left == page.left + 155") &&
           source.includes("~!~ item.top == page.top - 140"),
-        `second manual position edit did not reach source with debounce ${debounceMs}: ${source}`,
+        `second manual position edit did not reach source: ${source}`,
       );
 
       const thirdTarget = editingTarget(afterSecond, "item");
@@ -293,7 +286,7 @@ automatic = false
       );
       assert(
         thirdEdit.status === "ok",
-        `third manual position edit failed with debounce ${debounceMs}: ${JSON.stringify(thirdEdit)}`,
+        `third manual position edit failed: ${JSON.stringify(thirdEdit)}`,
       );
       source = applyProtocolEdits(
         source,
@@ -308,13 +301,13 @@ automatic = false
       assert(
         afterThird.display?.kind === "translation_patch" &&
           afterThird.display.base_snapshot_id === afterSecond.snapshot_id,
-        `third manual position edit broke the single-axis patch chain with debounce ${debounceMs}: ${JSON.stringify(afterThird.display)}`,
+        `third manual position edit broke the single-axis patch chain: ${JSON.stringify(afterThird.display)}`,
       );
-      assertPosition(afterThird, "item", 185, 140, `third edit with debounce ${debounceMs}`);
+      assertPosition(afterThird, "item", 185, 140, `third edit`);
       assert(
         source.includes("~!~ item.left == page.left + 185") &&
           source.includes("~!~ item.top == page.top - 140"),
-        `third manual position edit did not reach source with debounce ${debounceMs}: ${source}`,
+        `third manual position edit did not reach source: ${source}`,
       );
       if (responseDelayLibrary) {
         assert(
@@ -346,9 +339,6 @@ end
 `;
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
-
-[editor.lsp]
-debounce = 0
 
 [editor.wysiwyg.refresh]
 automatic = false
@@ -463,9 +453,6 @@ end
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
 
-[editor.lsp]
-debounce = 0
-
 [editor.wysiwyg.refresh]
 automatic = false
 `, "utf8");
@@ -557,9 +544,6 @@ end
 `;
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
-
-[editor.lsp]
-debounce = 0
 
 [editor.wysiwyg.refresh]
 automatic = false
@@ -656,9 +640,6 @@ end
     );
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
-
-[editor.lsp]
-debounce = 5000
 
 [editor.wysiwyg.refresh]
 automatic = false
@@ -759,9 +740,6 @@ end
 `;
     await writeFile(path.join(fixture, "ss.toml"), `[project]
 entry = "slide.ss"
-
-[editor.lsp]
-debounce = 0
 
 [editor.wysiwyg.refresh]
 automatic = false
