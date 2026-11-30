@@ -110,12 +110,12 @@ fn retainQueryTypes(allocator: std.mem.Allocator) !void {
     const function = ast.Type{ .kind = .function, .fn_params = &params, .fn_result = &record };
     const retained = try storage.retain(function);
     try testing.expect(ast.Type.eql(function, retained));
-    try testing.expect(retained.fn_result.?.class_name.?.ptr != record.class_name.?.ptr);
-    try testing.expect(retained.fn_params[0].optional_child.?.class_name.?.ptr != record.class_name.?.ptr);
+    try testing.expect(retained.fn_result.?.type_name.?.ptr != record.type_name.?.ptr);
+    try testing.expect(retained.fn_params[0].optional_child.?.type_name.?.ptr != record.type_name.?.ptr);
     try testing.expectEqual(@as(?u32, 12), retained.fn_params[0].optional_child.?.nominal_module_id);
     nested_name[0] = 'N';
-    try testing.expectEqualStrings("Text", retained.fn_result.?.arguments[0].class_name.?);
-    try testing.expectEqualStrings("Text", retained.fn_params[0].optional_child.?.arguments[0].class_name.?);
+    try testing.expectEqualStrings("Text", retained.fn_result.?.arguments[0].type_name.?);
+    try testing.expectEqualStrings("Text", retained.fn_params[0].optional_child.?.arguments[0].type_name.?);
     try testing.expectEqual(@as(?u32, 13), retained.fn_result.?.arguments[0].nominal_module_id);
 }
 
@@ -393,7 +393,7 @@ test "recovered holes retain module identity and owned nominal type names" {
             try testing.expectEqual(ast.Type.Kind.string, ty.kind);
             found_import = true;
         }
-        if (ty.class_name) |name| {
+        if (ty.type_name) |name| {
             if (hole.module_id == 0) {
                 try testing.expectEqualStrings("Local", name);
                 found_local = true;

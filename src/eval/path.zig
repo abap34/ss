@@ -21,7 +21,7 @@ pub fn build(allocator: std.mem.Allocator, values: []const core.Value) !core.Pat
             .record => |record| record,
             else => return error.ExpectedPathCommand,
         };
-        if (!std.mem.eql(u8, record.ty.class_name orelse return error.ExpectedPathCommand, "PathCommand")) return error.ExpectedPathCommand;
+        if (!std.mem.eql(u8, record.ty.type_name orelse return error.ExpectedPathCommand, "PathCommand")) return error.ExpectedPathCommand;
         const verb = try enumField(record, "verb", "PathVerb");
 
         if (std.mem.eql(u8, verb, "move")) {

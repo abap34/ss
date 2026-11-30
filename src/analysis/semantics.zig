@@ -62,28 +62,28 @@ pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.Document
             try checkTypeParameterNames(state, origin_path, func.type_params.items);
         }
 
-        for (module.syntax.records.items) |record_decl| {
-            try checkTypeParameterNames(state, origin_path, record_decl.type_params.items);
-            if (isBuiltinTypeName(record_decl.name)) {
-                const origin = core.SourceOrigin.at(origin_path, record_decl.span);
+        for (module.syntax.types.items) |type_decl| {
+            try checkTypeParameterNames(state, origin_path, type_decl.type_params.items);
+            if (isBuiltinTypeName(type_decl.name)) {
+                const origin = core.SourceOrigin.at(origin_path, type_decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "type '{s}' conflicts with a built-in type", .{record_decl.name}) },
+                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "type '{s}' conflicts with a built-in type", .{type_decl.name}) },
                 });
                 return error.UnknownType;
             }
-            if (names.get(record_decl.name)) |existing_kind| {
-                const origin = core.SourceOrigin.at(origin_path, record_decl.span);
+            if (names.get(type_decl.name)) |existing_kind| {
+                const origin = core.SourceOrigin.at(origin_path, type_decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "{s} type '{s}' is already defined in this module", .{ existing_kind, record_decl.name }) },
+                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "{s} type '{s}' is already defined in this module", .{ existing_kind, type_decl.name }) },
                 });
                 return error.UnknownType;
             }
-            try names.put(record_decl.name, "value");
+            try names.put(type_decl.name, "record");
         }
 
-        for (module.syntax.types.items) |decl| {
+        for (module.syntax.enums.items) |decl| {
             if (isBuiltinTypeName(decl.name)) {
                 const origin = core.SourceOrigin.at(origin_path, decl.span);
 
@@ -138,8 +138,8 @@ pub fn checkTypeAnnotations(
         const module = state.moduleById(module_id) orelse continue;
         const origin_path = checker.originPathForModule(module);
 
-        for (module.syntax.records.items) |record_decl| {
-            for (record_decl.fields.items) |field| {
+        for (module.syntax.types.items) |type_decl| {
+            for (type_decl.fields.items) |field| {
                 const diagnostic_count = state.diagnostics.entries.items.len;
                 checkFieldTypeAnnotation(allocator, state, sema, module_id, origin_path, field) catch |err| {
                     try checker.continueAfterDiagnostic(state, diagnostic_count, err);
@@ -266,9 +266,9 @@ fn resolveModuleTypeReferences(
     module_id: core.SourceModuleId,
     sema: *const SemanticEnv,
 ) !void {
-    for (program.records.items) |*record_decl| {
-        const scoped_sema = sema.forTypeParameters(module_id, record_decl.type_params.items, record_decl.span.start);
-        for (record_decl.fields.items) |*field| {
+    for (program.types.items) |*type_decl| {
+        const scoped_sema = sema.forTypeParameters(module_id, type_decl.type_params.items, type_decl.span.start);
+        for (type_decl.fields.items) |*field| {
             try resolveTypeReference(&field.value_type, module_id, &scoped_sema);
             if (field.default_value) |default_value| try resolveExprTypeReferences(allocator, default_value, module_id, &scoped_sema);
         }
@@ -394,8 +394,8 @@ fn resolveModuleEnumCaseExpressions(
     sema: *const SemanticEnv,
     program: *ast.Module,
 ) !void {
-    for (program.records.items) |*record_decl| {
-        try resolveFieldEnumCaseExpressions(allocator, module_id, sema, record_decl.fields.items);
+    for (program.types.items) |*type_decl| {
+        try resolveFieldEnumCaseExpressions(allocator, module_id, sema, type_decl.fields.items);
     }
     for (program.functions.items) |*func| {
         try resolveFunctionEnumCases(allocator, module_id, sema, func);
@@ -441,9 +441,9 @@ fn resolveModuleFieldDefaults(
     sema: *const SemanticEnv,
     program: *ast.Module,
 ) !void {
-    for (program.records.items) |*record_decl| {
-        if (record_decl.type_params.items.len != 0) continue;
-        try materializeFieldDefaults(allocator, module_id, sema, record_decl.fields.items);
+    for (program.types.items) |*type_decl| {
+        if (type_decl.type_params.items.len != 0) continue;
+        try materializeFieldDefaults(allocator, module_id, sema, type_decl.fields.items);
     }
 }
 
@@ -586,7 +586,7 @@ fn resolveRecordTypeName(
     const resolved = sema.resolveTypeNameInContext(module_id, record.type_name) orelse return;
     record.module_id = resolved.nominal_module_id;
     const resolved_name = switch (resolved.kind) {
-        .record => resolved.class_name orelse return,
+        .record => resolved.type_name orelse return,
         .enum_type => resolved.enum_name orelse return,
         else => return,
     };
@@ -748,17 +748,17 @@ fn resolveTypeReference(
 ) !void {
     for (ty.mutableArguments()) |*argument| try resolveTypeReference(argument, module_id, sema);
     switch (ty.kind) {
-        .unresolved => if (ty.class_name) |name| {
+        .unresolved => if (ty.type_name) |name| {
             if (sema.resolveTypeNameInContext(module_id, name)) |resolved| {
-                const class_name_span = ty.class_name_span;
+                const type_name_span = ty.type_name_span;
                 const arguments = ty.arguments;
                 const owns_arguments = ty.owns_arguments;
                 ty.* = resolved;
                 ty.arguments = arguments;
                 ty.owns_arguments = owns_arguments;
                 switch (ty.kind) {
-                    .record, .parameter => ty.class_name_span = class_name_span,
-                    .enum_type => ty.enum_name_span = class_name_span,
+                    .record, .parameter => ty.type_name_span = type_name_span,
+                    .enum_type => ty.enum_name_span = type_name_span,
                     else => {},
                 }
             }
@@ -953,7 +953,7 @@ fn checkTypeAnnotation(
         });
         return error.InvalidType;
     }
-    if (ty.kind == .unresolved) return reportUnknownType(state, origin, ty.class_name orelse "");
+    if (ty.kind == .unresolved) return reportUnknownType(state, origin, ty.type_name orelse "");
     for (ty.arguments) |argument| try checkTypeAnnotation(state, sema, module_id, argument, origin);
     if (ty.kind == .selection or ty.kind == .reference or ty.kind == .placed) try semantic_types.ensureTypeArgumentCount(state, 1, ty.arguments.len, origin);
     if (ty.kind != .selection and ty.kind != .reference and ty.kind != .placed and ty.kind != .group and ty.kind != .record) try semantic_types.ensureTypeArgumentCount(state, 0, ty.arguments.len, origin);
@@ -972,7 +972,7 @@ fn checkTypeAnnotation(
         return;
     }
     if (ty.kind == .record) {
-        const record_name = ty.class_name orelse return;
+        const record_name = ty.type_name orelse return;
         const declaration = sema.record(ty.nominal_module_id, record_name) orelse return reportUnknownType(state, origin, record_name);
         try semantic_types.ensureTypeArgumentCount(state, declaration.decl.type_params.items.len, ty.arguments.len, origin);
     }

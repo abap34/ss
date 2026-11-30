@@ -638,7 +638,7 @@ fn appendOutlineNode(
 fn outlineLabel(allocator: std.mem.Allocator, node: *const core.Node) ![]u8 {
     const placement = node.placement orelse return allocator.dupe(u8, node.name);
     const ty = placement.value.presentationType() orelse return allocator.dupe(u8, node.name);
-    const type_name = ty.class_name orelse ty.label();
+    const type_name = ty.type_name orelse ty.label();
     if (placement.display != .native or placement.display.native != .text) return allocator.dupe(u8, type_name);
     const content = core.nodeContent(node) orelse return allocator.dupe(u8, type_name);
     const view = std.unicode.Utf8View.init(content) catch return allocator.dupe(u8, type_name);

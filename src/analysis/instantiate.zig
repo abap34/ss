@@ -15,7 +15,7 @@ pub const Transform = struct {
             try self.ty(&decl.value_type);
             try self.expr(&decl.value);
         }
-        for (value.records.items) |*decl| for (decl.fields.items) |*field| {
+        for (value.types.items) |*decl| for (decl.fields.items) |*field| {
             try self.ty(&field.value_type);
             if (field.default_value) |default| try self.expr(default);
         };
@@ -30,7 +30,7 @@ pub const Transform = struct {
         }
     }
 
-    pub fn record(self: *Transform, value: *ast.RecordDecl) !void {
+    pub fn record(self: *Transform, value: *ast.TypeDecl) !void {
         for (value.fields.items) |*field| {
             try self.ty(&field.value_type);
             if (field.default_value) |default| try self.expr(default);

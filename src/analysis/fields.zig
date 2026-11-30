@@ -14,21 +14,21 @@ pub fn checkTypeFields(allocator: std.mem.Allocator, state: *core.DocumentState,
         const module = state.moduleById(module_id) orelse continue;
         const origin_path = originPathForModule(module);
         const module_sema = sema.forModule(module_id);
-        for (module.syntax.records.items) |record_decl| {
-            try checkRecordDeclaration(allocator, state, &module_sema, origin_path, record_decl);
+        for (module.syntax.types.items) |type_decl| {
+            try checkTypeDeclaration(allocator, state, &module_sema, origin_path, type_decl);
         }
     }
 }
 
-fn checkRecordDeclaration(
+fn checkTypeDeclaration(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
     origin_path: []const u8,
-    record_decl: ast.RecordDecl,
+    type_decl: ast.TypeDecl,
 ) !void {
-    if (record_decl.type_params.items.len != 0) return;
-    try checkFields(allocator, state, sema, origin_path, record_decl.fields.items);
+    if (type_decl.type_params.items.len != 0) return;
+    try checkFields(allocator, state, sema, origin_path, type_decl.fields.items);
 }
 
 fn checkFields(

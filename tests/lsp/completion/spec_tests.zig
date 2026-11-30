@@ -1070,10 +1070,10 @@ fn ownQuerySyntax(allocator: std.mem.Allocator) !void {
     const tree = storage.forSource("owned.ss", retained_source) orelse return error.TestUnexpectedResult;
     try testing.expectEqual(@as(usize, 1), tree.functions.items.len);
     const function = tree.functions.items[0];
-    try testing.expectEqualStrings("first::Card", function.result_type.class_name.?);
-    try testing.expectEqualStrings("first::Card", function.params.items[0].ty.optional_child.?.class_name.?);
-    try testing.expectEqualStrings("second::Card", function.params.items[1].ty.fn_params[0].class_name.?);
-    try testing.expectEqualStrings("first::Card", function.params.items[1].ty.fn_result.?.class_name.?);
+    try testing.expectEqualStrings("first::Card", function.result_type.type_name.?);
+    try testing.expectEqualStrings("first::Card", function.params.items[0].ty.optional_child.?.type_name.?);
+    try testing.expectEqualStrings("second::Card", function.params.items[1].ty.fn_params[0].type_name.?);
+    try testing.expectEqualStrings("first::Card", function.params.items[1].ty.fn_result.?.type_name.?);
     try testing.expect(storage.forSource("owned.ss", "page changed\nend\n") == null);
     try storage.replace("owned.ss", "page changed\nend\n", null);
     try testing.expect(storage.forSource("owned.ss", retained_source) == null);

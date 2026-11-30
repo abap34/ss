@@ -98,19 +98,19 @@ fn writeModuleSyntax(allocator: std.mem.Allocator, object: *json.Object, program
     }
     try top_level_items.end();
 
-    var types = try program_object.arrayField("types");
-    for (program.types.items) |type_decl| {
-        var item = try types.objectItem();
-        try item.stringField("name", type_decl.name);
-        try writeEnumCasesField(&item, "cases", type_decl.cases.items);
-        try writeSpan(&item, type_decl.span);
+    var enums = try program_object.arrayField("enums");
+    for (program.enums.items) |enum_decl| {
+        var item = try enums.objectItem();
+        try item.stringField("name", enum_decl.name);
+        try writeEnumCasesField(&item, "cases", enum_decl.cases.items);
+        try writeSpan(&item, enum_decl.span);
         try item.end();
     }
-    try types.end();
+    try enums.end();
 
-    var records = try program_object.arrayField("records");
-    for (program.records.items) |record_decl| try writeRecordDeclaration(allocator, &records, record_decl);
-    try records.end();
+    var types = try program_object.arrayField("types");
+    for (program.types.items) |type_decl| try writeTypeDeclaration(allocator, &types, type_decl);
+    try types.end();
 
     var constants = try program_object.arrayField("constants");
     for (program.constants.items) |constant_decl| {
@@ -194,11 +194,11 @@ fn writeImportMode(object: *json.Object, mode: ast.ImportDecl.Mode) !void {
     try object.boolField("unqualified", mode.unqualified);
 }
 
-fn writeRecordDeclaration(allocator: std.mem.Allocator, records: *json.Array, record_decl: ast.RecordDecl) !void {
-    var item = try records.objectItem();
-    try item.stringField("name", record_decl.name);
-    try writeFieldsField(allocator, &item, record_decl.fields.items);
-    try writeSpan(&item, record_decl.span);
+fn writeTypeDeclaration(allocator: std.mem.Allocator, types: *json.Array, type_decl: ast.TypeDecl) !void {
+    var item = try types.objectItem();
+    try item.stringField("name", type_decl.name);
+    try writeFieldsField(allocator, &item, type_decl.fields.items);
+    try writeSpan(&item, type_decl.span);
     try item.end();
 }
 

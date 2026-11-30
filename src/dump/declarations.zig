@@ -8,15 +8,15 @@ pub fn writeField(root: *json.Object, allocator: std.mem.Allocator, state: *core
 
     var object = try root.objectField("declarations");
 
-    var types = try object.arrayField("types");
-    for (index.types.items) |ty| {
-        var item = try types.objectItem();
-        try item.stringField("name", ty.name);
-        try writeEnumCasesField(&item, "cases", ty.cases);
-        try item.intField("moduleId", ty.module_id);
+    var enums = try object.arrayField("enums");
+    for (index.enums.items) |descriptor| {
+        var item = try enums.objectItem();
+        try item.stringField("name", descriptor.name);
+        try writeEnumCasesField(&item, "cases", descriptor.cases);
+        try item.intField("moduleId", descriptor.module_id);
         try item.end();
     }
-    try types.end();
+    try enums.end();
 
     var records = try object.arrayField("records");
     for (index.records.items) |record| {

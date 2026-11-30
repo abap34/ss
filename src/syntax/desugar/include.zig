@@ -102,7 +102,7 @@ const Context = struct {
         const document_start = target.document_blocks.items.len;
         const page_start = target.pages.items.len;
         for (child.document_blocks.items) |*block| block.statement_start += target.document_statements.items.len;
-        inline for (.{ "imports", "types", "records", "constants", "functions", "document_blocks", "document_statements", "pages" }) |name| {
+        inline for (.{ "imports", "enums", "types", "constants", "functions", "document_blocks", "document_statements", "pages" }) |name| {
             try @field(target, name).appendSlice(self.allocator, @field(child, name).items);
             @field(child, name).clearRetainingCapacity();
         }

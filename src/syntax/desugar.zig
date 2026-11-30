@@ -89,8 +89,8 @@ const Context = struct {
             .page => |i| try result.top_level_items.append(self.allocator, .{ .page = i }),
             .include => {},
         };
+        result.enums = try self.convert(@TypeOf(result.enums), input.enums);
         result.types = try self.convert(@TypeOf(result.types), input.types);
-        result.records = try self.convert(@TypeOf(result.records), input.records);
         result.constants = try self.convert(@TypeOf(result.constants), input.constants);
         for (input.functions.items) |original| {
             var func = try self.convert(ast.FunctionDecl, original);

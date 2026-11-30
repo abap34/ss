@@ -57,7 +57,7 @@ test "declaration index: source type names resolve in their lexical declaration 
     const mode = function.params.items[1].ty;
     const result = function.result_type;
     try testing.expectEqual(.record, input.kind);
-    try testing.expectEqualStrings("Box", input.class_name.?);
+    try testing.expectEqualStrings("Box", input.type_name.?);
     try testing.expectEqual(@as(core.SourceModuleId, 0), input.nominal_module_id.?);
     try testing.expectEqual(.enum_type, mode.kind);
     try testing.expectEqualStrings("Mode", mode.enum_name.?);
@@ -66,7 +66,7 @@ test "declaration index: source type names resolve in their lexical declaration 
     try testing.expect(!input.containsUnresolvedName());
     try testing.expect(!mode.containsUnresolvedName());
     try testing.expect(!result.containsUnresolvedName());
-    try testing.expect(input.class_name_span != null);
+    try testing.expect(input.type_name_span != null);
     try testing.expect(mode.enum_name_span != null);
     const parameter = input.arguments[0];
     try testing.expectEqual(.parameter, parameter.kind);
@@ -96,7 +96,7 @@ test "declaration index: document moves and graph disposal preserve shared decla
 
     const descriptor = state.declaration_index.recordField(.{ .module_id = 0, .name = "Card" }, "style").?;
     try testing.expectEqualStrings("Card", descriptor.record_name);
-    try testing.expectEqualStrings("Style", descriptor.value_type.class_name.?);
+    try testing.expectEqualStrings("Style", descriptor.value_type.type_name.?);
     const index_fields = state.declaration_index.record_fields.items.ptr;
     var previous_fields: ?[*]core.RecordFieldValue = null;
     for (0..1000) |_| {
@@ -194,8 +194,8 @@ test "declaration index: display lookup uses the input declaration and retains i
     const label = sema.displayForType(compiler.language.Type.recordType("Label").inModule(0)).?;
     const caption = sema.displayForType(compiler.language.Type.recordType("Caption").inModule(0)).?;
     try testing.expect(!label.key.eql(caption.key));
-    try testing.expectEqualStrings("RenderLabel", label.decl.result_type.class_name.?);
-    try testing.expectEqualStrings("RenderCaption", caption.decl.result_type.class_name.?);
+    try testing.expectEqualStrings("RenderLabel", label.decl.result_type.type_name.?);
+    try testing.expectEqualStrings("RenderCaption", caption.decl.result_type.type_name.?);
     try testing.expect(sema.function("display") == null);
     try testing.expect(sema.displayForType(compiler.language.Type.recordType("Label").inModule(1)) == null);
     var box = try compiler.language.Type.recordType("Box").inModule(0).withArguments(testing.allocator, &.{compiler.language.Type.number});

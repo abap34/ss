@@ -206,14 +206,14 @@ pub const SemanticEnv = struct {
 
     pub fn enumHasCase(self: *const SemanticEnv, id: core.NominalId, case_name: []const u8) bool {
         const index = self.declarationIndex() orelse return false;
-        const descriptor = index.typeInModule(id.module_id, id.name) orelse return false;
+        const descriptor = index.enumInModule(id.module_id, id.name) orelse return false;
         return type_defs.enumCasesContain(descriptor.cases, case_name);
     }
 
     pub fn enumExists(self: *const SemanticEnv, module_id: ?core.SourceModuleId, name: []const u8) bool {
         if (module_id) |id| {
             const index = self.declarationIndex() orelse return false;
-            return index.typeInModule(id, name) != null;
+            return index.enumInModule(id, name) != null;
         }
         const ty = self.resolveTypeNameInContext(self.module_id, name) orelse return false;
         return ty.kind == .enum_type;
@@ -368,7 +368,7 @@ const TypeResolver = struct {
             .ty = ast.Type.recordType(decl.name).inModule(module_id),
             .target = {},
         };
-        if (index.typeInModule(module_id, name)) |decl| return .{
+        if (index.enumInModule(module_id, name)) |decl| return .{
             .kind = .enum_type,
             .ty = ast.Type.enumType(decl.name).inModule(module_id),
             .target = {},

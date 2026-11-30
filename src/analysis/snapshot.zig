@@ -419,7 +419,7 @@ pub const AnalysisSnapshot = struct {
         snapshot.variable_bindings = try collectVariableBindings(allocator, type_storage, state);
         snapshot.records = try collectRecords(allocator, declaration_index.records.items);
         snapshot.record_fields = try collectRecordFields(allocator, type_storage, declaration_index.record_fields.items);
-        snapshot.enum_cases = try collectEnumCases(allocator, declaration_index.types.items);
+        snapshot.enum_cases = try collectEnumCases(allocator, declaration_index.enums.items);
         try snapshot.indexDeclarations();
         return snapshot;
     }
@@ -1276,8 +1276,8 @@ fn collectTypeDefinitions(allocator: std.mem.Allocator, state: *const core.Docum
     }
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
-        for (module.syntax.records.items) |decl| try appendTypeDefinition(allocator, &out, module.*, .record, decl.name, decl.name_span);
-        for (module.syntax.types.items) |decl| try appendTypeDefinition(allocator, &out, module.*, .enum_type, decl.name, decl.name_span);
+        for (module.syntax.types.items) |decl| try appendTypeDefinition(allocator, &out, module.*, .record, decl.name, decl.name_span);
+        for (module.syntax.enums.items) |decl| try appendTypeDefinition(allocator, &out, module.*, .enum_type, decl.name, decl.name_span);
     }
     return out.toOwnedSlice(allocator);
 }
@@ -1514,13 +1514,13 @@ fn deinitRecordFieldItems(allocator: std.mem.Allocator, fields: []RecordFieldFac
     }
 }
 
-fn collectEnumCases(allocator: std.mem.Allocator, types: []const declarations.TypeDescriptor) ![]EnumCaseFact {
+fn collectEnumCases(allocator: std.mem.Allocator, enums: []const declarations.EnumDescriptor) ![]EnumCaseFact {
     var out = std.ArrayList(EnumCaseFact).empty;
     errdefer {
         deinitEnumCaseItems(allocator, out.items);
         out.deinit(allocator);
     }
-    for (types) |item| {
+    for (enums) |item| {
         for (item.cases) |case_decl| try out.append(allocator, .{
             .name = try allocator.dupe(u8, case_decl.name),
             .enum_name = try allocator.dupe(u8, item.name),

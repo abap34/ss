@@ -45,7 +45,7 @@ fn moduleExpectedTypes(
     for (program.pages.items) |page| {
         for (page.statements.items) |stmt| try statementExpectedTypes(allocator, sema, stmt, holes, null);
     }
-    for (program.records.items) |decl| try objectFieldDefaultExpectedTypes(allocator, sema, decl.fields.items, holes);
+    for (program.types.items) |decl| try objectFieldDefaultExpectedTypes(allocator, sema, decl.fields.items, holes);
 }
 
 fn statementExpectedTypes(

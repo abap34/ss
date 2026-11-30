@@ -342,19 +342,19 @@ fn resolveType(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: any
     }
     var base = ty;
     if (ty.parameter_id == null and ty.nominal_module_id == null) {
-        if (ty.class_name orelse ty.enum_name) |name| {
+        if (ty.type_name orelse ty.enum_name) |name| {
             var parameter: ?ast.Type = null;
             for (snapshot.modules) |module| {
                 if (module.id != module_id or offset < module.source_offset or offset - module.source_offset > module.source.len) continue;
                 const local_offset = offset - module.source_offset;
                 if (snapshot.syntaxForSource(module.path orelse module.spec, module.source)) |program| {
-                    inline for (.{ program.records.items, program.functions.items }) |declarations| {
+                    inline for (.{ program.types.items, program.functions.items }) |declarations| {
                         for (declarations) |declaration| {
                             if (expired(budget)) return null;
                             if (local_offset < declaration.span.start or local_offset > declaration.span.end) continue;
                             for (declaration.type_params.items, 0..) |item, index| {
                                 if (!std.mem.eql(u8, item.name, name)) continue;
-                                parameter = .{ .kind = .parameter, .class_name = item.name, .parameter_id = .{ .module_id = module_id, .declaration_start = module.offset(declaration.span.start), .index = @intCast(index) } };
+                                parameter = .{ .kind = .parameter, .type_name = item.name, .parameter_id = .{ .module_id = module_id, .declaration_start = module.offset(declaration.span.start), .index = @intCast(index) } };
                             }
                         }
                     }

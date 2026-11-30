@@ -1049,8 +1049,8 @@ fn findRecordDecl(state: *const core.DocumentState, module_id: ?core.SourceModul
     return state.declaration_index.record(.{ .module_id = module_id orelse return null, .name = type_name });
 }
 
-fn findEnumDecl(state: *const core.DocumentState, module_id: ?core.SourceModuleId, type_name: []const u8) ?declarations.TypeDescriptor {
-    return state.declaration_index.typeInModule(module_id orelse return null, type_name);
+fn findEnumDecl(state: *const core.DocumentState, module_id: ?core.SourceModuleId, type_name: []const u8) ?declarations.EnumDescriptor {
+    return state.declaration_index.enumInModule(module_id orelse return null, type_name);
 }
 
 fn putRecordFieldValue(allocator: std.mem.Allocator, record: *core.RecordValue, name: []const u8, value: core.Value, explicit: bool) !void {
@@ -1107,7 +1107,7 @@ fn cloneTaggedRecordForRuntime(state: *core.DocumentState, record: core.RecordVa
 }
 
 fn retainTypeNames(state: *core.DocumentState, ty: *ast.Type) anyerror!void {
-    if (ty.class_name) |name| ty.class_name = try state.copyString(name);
+    if (ty.type_name) |name| ty.type_name = try state.copyString(name);
     if (ty.enum_name) |name| ty.enum_name = try state.copyString(name);
     for (ty.mutableArguments()) |*argument| try retainTypeNames(state, argument);
     for (ty.fn_params) |*parameter| try retainTypeNames(state, parameter);

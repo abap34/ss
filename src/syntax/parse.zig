@@ -11,8 +11,8 @@ const color_utils = utils.color;
 
 const Allocator = std.mem.Allocator;
 const Module = ast.Module;
+const EnumDecl = ast.EnumDecl;
 const TypeDecl = ast.TypeDecl;
-const RecordDecl = ast.RecordDecl;
 const ConstDecl = ast.ConstDecl;
 const FunctionDecl = ast.FunctionDecl;
 const PageDecl = ast.PageDecl;
@@ -227,12 +227,12 @@ const Parser = struct {
             imports_allowed.* = false;
             var decl = try self.parseEnumAfterKeyword(item_start);
             errdefer decl.deinit(self.allocator);
-            try module.types.append(self.allocator, decl);
+            try module.enums.append(self.allocator, decl);
         } else if (try self.consumeKeyword("type")) {
             imports_allowed.* = false;
             var decl = try self.parseTypeAfterKeyword(item_start);
             errdefer decl.deinit(self.allocator);
-            try module.records.append(self.allocator, decl);
+            try module.types.append(self.allocator, decl);
         } else if (try self.consumeKeyword("document")) {
             imports_allowed.* = false;
             var statements = try self.parseBodyStatements();
@@ -501,7 +501,7 @@ const Parser = struct {
         };
     }
 
-    fn parseTypeAfterKeyword(self: *Parser, start: usize) !RecordDecl {
+    fn parseTypeAfterKeyword(self: *Parser, start: usize) !TypeDecl {
         const name = try self.parseIdentifierWithSpan();
         var name_moved = false;
         errdefer if (!name_moved) self.allocator.free(name.text);
@@ -511,13 +511,13 @@ const Parser = struct {
         if (self.peekChar('=')) return self.fail(error.ExpectedTypeAnnotation);
         if (!self.peekChar('{')) return self.fail(error.ExpectedPunctuation);
         name_moved = true;
-        var decl = try self.parseRecordDeclBody(start, name);
+        var decl = try self.parseTypeDeclBody(start, name);
         decl.type_params = parameters;
         parameters = .empty;
         return decl;
     }
 
-    fn parseEnumAfterKeyword(self: *Parser, start: usize) !TypeDecl {
+    fn parseEnumAfterKeyword(self: *Parser, start: usize) !EnumDecl {
         const name = try self.parseIdentifierWithSpan();
         errdefer self.allocator.free(name.text);
         try self.expectChar('{');
@@ -549,12 +549,12 @@ const Parser = struct {
         };
     }
 
-    fn parseRecordDeclBody(self: *Parser, start: usize, name: ParsedName) !RecordDecl {
+    fn parseTypeDeclBody(self: *Parser, start: usize, name: ParsedName) !TypeDecl {
         var name_moved = false;
         errdefer if (!name_moved) self.allocator.free(name.text);
         source.skipTriviaFrom(self.source, &self.pos);
         try self.expectChar('{');
-        var decl = RecordDecl{
+        var decl = TypeDecl{
             .name = name.text,
             .name_span = name.span,
             .fields = .empty,
@@ -768,9 +768,9 @@ const Parser = struct {
             self.allocator.free(name.text);
             return try self.parseNamedTypeArguments(.{ .kind = .placed });
         }
-        const class_name = self.source[name.span.start..name.span.end];
+        const type_name = self.source[name.span.start..name.span.end];
         self.allocator.free(name.text);
-        return try self.parseNamedTypeArguments(ast.Type.unresolvedNameAt(class_name, name.span));
+        return try self.parseNamedTypeArguments(ast.Type.unresolvedNameAt(type_name, name.span));
     }
 
     fn parseQualifiedTypeNameWithSpan(self: *Parser) anyerror!ParsedName {

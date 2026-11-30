@@ -164,7 +164,7 @@ test "document state spec: repeated input registration creates independent place
         const node = state.getNode(id).?;
         const input = node.placement.?.value.record;
         try testing.expectEqual(@as(?u32, 7), input.ty.nominal_module_id);
-        try testing.expectEqualStrings("Labeled", input.ty.class_name.?);
+        try testing.expectEqualStrings("Labeled", input.ty.type_name.?);
         try testing.expectEqual(ast.Type.Kind.number, input.ty.arguments[0].kind);
         try testing.expectEqualStrings("Count", input.field("label").?.string);
         try testing.expectEqual(@as(f32, 3), input.field("value").?.number);
@@ -1024,18 +1024,18 @@ fn initDocumentStateWithLayoutSettingsDefaults() !core.DocumentState {
     var program = ast.Module.init();
     errdefer program.deinit(allocator);
 
-    try program.records.append(allocator, .{
+    try program.types.append(allocator, .{
         .name = try allocator.dupe(u8, "PageSettings"),
         .fields = .empty,
         .span = zeroSpan(),
     });
-    try program.records.items[0].fields.append(allocator, .{
+    try program.types.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "layout_v"),
         .value_type = ast.Type.enumType("VerticalFlow"),
         .default_property_value = try allocator.dupe(u8, "top"),
         .span = zeroSpan(),
     });
-    try program.records.items[0].fields.append(allocator, .{
+    try program.types.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "layout_v_center_offset"),
         .value_type = ast.Type.number,
         .default_property_value = try allocator.dupe(u8, "0"),
@@ -1246,7 +1246,7 @@ fn exerciseTypeInstanceStore(allocator: std.mem.Allocator) !void {
     defer nested.deinit(allocator);
     var ty = try ast.Type.recordType("Box").inModule(7).withArguments(allocator, &.{nested});
     defer ty.deinit(allocator);
-    var declaration = ast.RecordDecl{
+    var declaration = ast.TypeDecl{
         .name = try allocator.dupe(u8, "Box"),
         .span = .{ .start = 10, .end = 20 },
         .fields = .empty,

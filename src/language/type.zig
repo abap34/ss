@@ -35,8 +35,10 @@ pub const Type = struct {
 
     kind: Kind,
     nominal_module_id: ?u32 = null,
-    class_name: ?[]const u8 = null,
-    class_name_span: ?SourceSpan = null,
+    /// Source-level name of a record type, a type parameter, or a name that
+    /// is not yet resolved. Enum types carry their name in `enum_name`.
+    type_name: ?[]const u8 = null,
+    type_name_span: ?SourceSpan = null,
     arguments: []const Type = &.{},
     owns_arguments: bool = false,
     enum_name: ?[]const u8 = null,
@@ -94,7 +96,7 @@ pub const Type = struct {
 
     /// A source-level name awaiting resolution in its declaration environment.
     pub fn unresolvedNameAt(name: []const u8, span: SourceSpan) Type {
-        return .{ .kind = .unresolved, .class_name = name, .class_name_span = span };
+        return .{ .kind = .unresolved, .type_name = name, .type_name_span = span };
     }
 
     pub fn enumType(name: []const u8) Type {
@@ -102,7 +104,7 @@ pub const Type = struct {
     }
 
     pub fn recordType(name: []const u8) Type {
-        return .{ .kind = .record, .class_name = name };
+        return .{ .kind = .record, .type_name = name };
     }
 
     pub fn inModule(self: Type, module_id: u32) Type {
@@ -116,7 +118,7 @@ pub const Type = struct {
         if (self.kind == .unresolved) return null;
         return .{
             .module_id = self.nominal_module_id orelse return null,
-            .name = (if (self.kind == .enum_type) self.enum_name else self.class_name) orelse return null,
+            .name = (if (self.kind == .enum_type) self.enum_name else self.type_name) orelse return null,
         };
     }
 
@@ -125,7 +127,7 @@ pub const Type = struct {
     }
 
     pub fn parameter(id: ParameterId, name: []const u8, span: ?SourceSpan) Type {
-        return .{ .kind = .parameter, .parameter_id = id, .class_name = name, .class_name_span = span };
+        return .{ .kind = .parameter, .parameter_id = id, .type_name = name, .type_name_span = span };
     }
 
     pub fn optional(allocator: std.mem.Allocator, child: Type) !Type {
@@ -334,7 +336,7 @@ pub const Type = struct {
             return true;
         }
         return a.nominal_module_id == b.nominal_module_id and
-            optionalStringEql(a.class_name, b.class_name) and
+            optionalStringEql(a.type_name, b.type_name) and
             optionalStringEql(a.enum_name, b.enum_name);
     }
 
@@ -420,7 +422,7 @@ pub const Type = struct {
             },
             else => {
                 std.hash.autoHash(hasher, self.nominal_module_id);
-                hashName(hasher, self.class_name);
+                hashName(hasher, self.type_name);
                 hashName(hasher, self.enum_name);
             },
         }
@@ -486,7 +488,7 @@ pub const Type = struct {
                 try out.appendSlice(allocator, name)
             else
                 try out.appendSlice(allocator, displayName(self.kind)),
-            .record, .parameter, .unresolved => if (self.class_name) |name|
+            .record, .parameter, .unresolved => if (self.type_name) |name|
                 try out.appendSlice(allocator, name)
             else
                 try out.appendSlice(allocator, displayName(self.kind)),

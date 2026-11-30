@@ -156,20 +156,20 @@ pub const ImportDecl = struct {
     }
 };
 
-pub const TypeDecl = struct {
+pub const EnumDecl = struct {
     name: []const u8,
     name_span: ?Span = null,
     cases: std.ArrayList(EnumCaseDecl),
     span: Span,
 
-    pub fn deinit(self: *TypeDecl, allocator: Allocator) void {
+    pub fn deinit(self: *EnumDecl, allocator: Allocator) void {
         allocator.free(self.name);
         for (self.cases.items) |*case_decl| case_decl.deinit(allocator);
         self.cases.deinit(allocator);
     }
 
-    pub fn clone(self: TypeDecl, allocator: Allocator) !TypeDecl {
-        var result = TypeDecl{
+    pub fn clone(self: EnumDecl, allocator: Allocator) !EnumDecl {
+        var result = EnumDecl{
             .name = try allocator.dupe(u8, self.name),
             .name_span = self.name_span,
             .cases = .empty,

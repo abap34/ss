@@ -29,8 +29,8 @@ pub fn collect(allocator: std.mem.Allocator, _: []const u8, program: ast.Module)
     for (program.functions.items) |decl| try appendFromSpan(allocator, &out, decl.name, .function, decl.span, decl.name_span);
     for (program.constants.items) |decl| try appendFromSpan(allocator, &out, decl.name, .constant, decl.span, decl.name_span);
     for (program.pages.items) |decl| try appendFromSpan(allocator, &out, decl.name, .page, decl.span, decl.name_span);
-    for (program.types.items) |decl| try appendFromSpan(allocator, &out, decl.name, .enum_type, decl.span, decl.name_span);
-    for (program.records.items) |decl| try appendFromSpan(allocator, &out, decl.name, .record, decl.span, decl.name_span);
+    for (program.enums.items) |decl| try appendFromSpan(allocator, &out, decl.name, .enum_type, decl.span, decl.name_span);
+    for (program.types.items) |decl| try appendFromSpan(allocator, &out, decl.name, .record, decl.span, decl.name_span);
 
     return out.toOwnedSlice(allocator);
 }

@@ -416,11 +416,11 @@ test "syntax spec: declaration names preserve source spans" {
     var parsed = try parse(source_text);
     defer parsed.deinit();
 
-    try expectSpanText(source_text, parsed.module.types.items[0].name_span.?, "Mode");
-    try expectSpanText(source_text, parsed.module.records.items[0].name_span.?, "Widget");
-    try expectSpanText(source_text, parsed.module.records.items[0].fields.items[0].name_span.?, "title");
-    try expectSpanText(source_text, parsed.module.records.items[1].name_span.?, "Theme");
-    try expectSpanText(source_text, parsed.module.records.items[1].fields.items[0].name_span.?, "accent");
+    try expectSpanText(source_text, parsed.module.enums.items[0].name_span.?, "Mode");
+    try expectSpanText(source_text, parsed.module.types.items[0].name_span.?, "Widget");
+    try expectSpanText(source_text, parsed.module.types.items[0].fields.items[0].name_span.?, "title");
+    try expectSpanText(source_text, parsed.module.types.items[1].name_span.?, "Theme");
+    try expectSpanText(source_text, parsed.module.types.items[1].fields.items[0].name_span.?, "accent");
     try expectSpanText(source_text, parsed.module.constants.items[0].name_span.?, "accent");
     try expectSpanText(source_text, parsed.module.functions.items[0].name_span.?, "helper");
     try expectSpanText(source_text, parsed.module.pages.items[0].name_span.?, "First");
@@ -761,9 +761,9 @@ test "syntax spec: user type annotations retain unresolved names until name reso
 
     const keep = parsed.module.functions.items[0];
     try testing.expectEqual(Type.Kind.unresolved, keep.params.items[0].ty.kind);
-    try testing.expectEqualStrings("Text", keep.params.items[0].ty.class_name.?);
+    try testing.expectEqualStrings("Text", keep.params.items[0].ty.type_name.?);
     try testing.expectEqual(Type.Kind.unresolved, keep.result_type.kind);
-    try testing.expectEqualStrings("Text", keep.result_type.class_name.?);
+    try testing.expectEqualStrings("Text", keep.result_type.type_name.?);
 }
 
 test "syntax spec: enum declarations and optional types parse" {
@@ -777,12 +777,12 @@ test "syntax spec: enum declarations and optional types parse" {
     );
     defer parsed.deinit();
 
-    try testing.expectEqual(@as(usize, 1), parsed.module.types.items.len);
-    try testing.expectEqualStrings("Align", parsed.module.types.items[0].name);
-    try testing.expectEqual(@as(usize, 3), parsed.module.types.items[0].cases.items.len);
-    try testing.expectEqualStrings("left", parsed.module.types.items[0].cases.items[0].name);
-    try testing.expectEqualStrings("center", parsed.module.types.items[0].cases.items[1].name);
-    try testing.expectEqualStrings("right", parsed.module.types.items[0].cases.items[2].name);
+    try testing.expectEqual(@as(usize, 1), parsed.module.enums.items.len);
+    try testing.expectEqualStrings("Align", parsed.module.enums.items[0].name);
+    try testing.expectEqual(@as(usize, 3), parsed.module.enums.items[0].cases.items.len);
+    try testing.expectEqualStrings("left", parsed.module.enums.items[0].cases.items[0].name);
+    try testing.expectEqualStrings("center", parsed.module.enums.items[0].cases.items[1].name);
+    try testing.expectEqualStrings("right", parsed.module.enums.items[0].cases.items[2].name);
     try expectSpanText(
         \\enum Align { left center right }
         \\
@@ -790,7 +790,7 @@ test "syntax spec: enum declarations and optional types parse" {
         \\  return value
         \\end
         \\
-    , parsed.module.types.items[0].cases.items[1].name_span.?, "center");
+    , parsed.module.enums.items[0].cases.items[1].name_span.?, "center");
 
     const keep = parsed.module.functions.items[0];
     try testing.expectEqual(Type.Kind.optional, keep.params.items[0].ty.kind);
@@ -810,12 +810,12 @@ test "syntax spec: enum braces preserve multiline cases and source spans" {
     ;
     var parsed = try parse(text);
     defer parsed.deinit();
-    try testing.expectEqual(@as(usize, 2), parsed.module.types.items.len);
-    const mode = parsed.module.types.items[0];
+    try testing.expectEqual(@as(usize, 2), parsed.module.enums.items.len);
+    const mode = parsed.module.enums.items[0];
     try testing.expectEqual(@as(usize, 2), mode.cases.items.len);
     try expectSpanText(text, mode.cases.items[1].name_span.?, "beta");
     try expectSpanText(text, mode.name_span.?, "Mode");
-    try testing.expectEqualStrings("none", parsed.module.types.items[1].cases.items[0].name);
+    try testing.expectEqualStrings("none", parsed.module.enums.items[1].cases.items[0].name);
     try allocation_testing.checkAllAllocationFailures(testing.allocator, parseAndDeinitSource, .{text});
 }
 
@@ -992,7 +992,7 @@ test "syntax spec: optional types compose with functions and selections" {
     try testing.expectEqual(Type.Kind.optional, items.kind);
     try testing.expectEqual(Type.Kind.selection, items.optional_child.?.kind);
     try testing.expectEqual(Type.Kind.unresolved, items.optional_child.?.selectionItem().kind);
-    try testing.expectEqualStrings("Text", items.optional_child.?.selectionItem().class_name.?);
+    try testing.expectEqualStrings("Text", items.optional_child.?.selectionItem().type_name.?);
 }
 
 test "syntax spec: failed function declarations release parsed ownership" {
@@ -1101,14 +1101,14 @@ test "syntax spec: qualified type names parse in annotations and type parameters
 
     const keep = parsed.module.functions.items[0];
     try testing.expectEqual(Type.Kind.unresolved, keep.params.items[0].ty.kind);
-    try testing.expectEqualStrings("classes::TextStyle", keep.params.items[0].ty.class_name.?);
-    try testing.expectEqualStrings("classes::TextStyle", source[keep.params.items[0].ty.class_name_span.?.start..keep.params.items[0].ty.class_name_span.?.end]);
+    try testing.expectEqualStrings("classes::TextStyle", keep.params.items[0].ty.type_name.?);
+    try testing.expectEqualStrings("classes::TextStyle", source[keep.params.items[0].ty.type_name_span.?.start..keep.params.items[0].ty.type_name_span.?.end]);
     try testing.expectEqual(Type.Kind.selection, keep.params.items[1].ty.kind);
-    try testing.expectEqualStrings("classes::Text", keep.params.items[1].ty.selectionItem().class_name.?);
-    try testing.expectEqualStrings("classes::Text", source[keep.params.items[1].ty.selectionItem().class_name_span.?.start..keep.params.items[1].ty.selectionItem().class_name_span.?.end]);
+    try testing.expectEqualStrings("classes::Text", keep.params.items[1].ty.selectionItem().type_name.?);
+    try testing.expectEqualStrings("classes::Text", source[keep.params.items[1].ty.selectionItem().type_name_span.?.start..keep.params.items[1].ty.selectionItem().type_name_span.?.end]);
     try testing.expectEqual(Type.Kind.placed, keep.result_type.kind);
-    try testing.expectEqualStrings("classes::Text", keep.result_type.placedInput().?.class_name.?);
-    try testing.expectEqualStrings("classes::Text", source[keep.result_type.placedInput().?.class_name_span.?.start..keep.result_type.placedInput().?.class_name_span.?.end]);
+    try testing.expectEqualStrings("classes::Text", keep.result_type.placedInput().?.type_name.?);
+    try testing.expectEqualStrings("classes::Text", source[keep.result_type.placedInput().?.type_name_span.?.start..keep.result_type.placedInput().?.type_name_span.?.end]);
 }
 
 test "syntax spec: qualified record literals and enum targets parse" {
@@ -1182,7 +1182,7 @@ test "syntax spec: type field defaults are parsed as expressions" {
     );
     defer parsed.deinit();
 
-    const card = parsed.module.records.items[0];
+    const card = parsed.module.types.items[0];
     try testing.expectEqual(@as(usize, 7), card.fields.items.len);
     try expectNumber(card.fields.items[0].default_value.?.*, 1.02);
     try testing.expect(card.fields.items[0].default_property_value == null);
@@ -2386,11 +2386,11 @@ test "syntax spec: recovering parse keeps type expression holes" {
     try testing.expectEqual(Type.Kind.hole, binding.type_annotation.?.kind);
     try testing.expectEqual(@as(ast.HoleId, 2), binding.type_annotation.?.hole_id.?);
 
-    const record_field = parsed.result.module.records.items[0].fields.items[0];
+    const record_field = parsed.result.module.types.items[0].fields.items[0];
     try testing.expectEqual(Type.Kind.hole, record_field.value_type.kind);
     try testing.expectEqual(@as(ast.HoleId, 3), record_field.value_type.hole_id.?);
 
-    const second_field = parsed.result.module.records.items[1].fields.items[0];
+    const second_field = parsed.result.module.types.items[1].fields.items[0];
     try testing.expectEqual(Type.Kind.hole, second_field.value_type.kind);
     try testing.expectEqual(@as(ast.HoleId, 4), second_field.value_type.hole_id.?);
 }
@@ -2479,13 +2479,13 @@ test "syntax spec: ordinary type declarations preserve field defaults and spans"
     ;
     var parsed = try parse(source_text);
     defer parsed.deinit();
-    try testing.expectEqual(@as(usize, 3), parsed.module.records.items.len);
-    const card = parsed.module.records.items[1];
+    try testing.expectEqual(@as(usize, 3), parsed.module.types.items.len);
+    const card = parsed.module.types.items[1];
     try expectSpanText(source_text, card.name_span.?, "Card");
     try expectSpanText(source_text, card.fields.items[0].name_span.?, "title");
     try testing.expect(card.fields.items[0].default_value == null);
     try testing.expect(card.fields.items[1].default_value != null);
-    try testing.expectEqual(@as(usize, 0), parsed.module.records.items[2].fields.items.len);
+    try testing.expectEqual(@as(usize, 0), parsed.module.types.items[2].fields.items.len);
     try allocation_testing.checkAllAllocationFailures(testing.allocator, parseAndDeinitSource, .{source_text});
     try allocation_testing.checkAllAllocationFailures(testing.allocator, cloneAndDeinitModule, .{&parsed.module});
     try expectParseErrorWithoutLeaks(error.ExpectedTypeAnnotation, "type Card { title }\n");
@@ -2538,7 +2538,7 @@ test "syntax spec: generic declarations and applications preserve type arguments
     ;
     var parsed = try parse(source_text);
     defer parsed.deinit();
-    const box = parsed.module.records.items[0];
+    const box = parsed.module.types.items[0];
     try testing.expectEqualStrings("T", box.type_params.items[0].name);
     try testing.expectEqualStrings("T", source_text[box.type_params.items[0].span.start..box.type_params.items[0].span.end]);
     const identity = parsed.module.functions.items[0];
@@ -2548,10 +2548,10 @@ test "syntax spec: generic declarations and applications preserve type arguments
     try testing.expectEqualStrings("T", paired.type_params.items[0].name);
     try testing.expectEqual(Type.Kind.placed, paired.result_type.kind);
     const input_type = paired.result_type.placedInput().?;
-    try testing.expectEqualStrings("Box", input_type.class_name.?);
-    try testing.expectEqualStrings("T", input_type.arguments[0].class_name.?);
+    try testing.expectEqualStrings("Box", input_type.type_name.?);
+    try testing.expectEqualStrings("T", input_type.arguments[0].type_name.?);
     const forwarded = paired.statements.items[0].kind.return_expr.call.args.items[1].call;
-    try testing.expectEqualStrings("T", forwarded.type_args.items[0].class_name.?);
+    try testing.expectEqualStrings("T", forwarded.type_args.items[0].type_name.?);
     const statements = parsed.module.pages.items[0].statements.items;
     const constructed = statements[0].kind.let_binding.expr.record;
     try testing.expectEqualStrings("Box", constructed.type_name);
@@ -2560,7 +2560,7 @@ test "syntax spec: generic declarations and applications preserve type arguments
     try testing.expectEqual(Type.Kind.number, explicit.type_args.items[0].kind);
     const qualified = statements[2].kind.let_binding.expr.call;
     try testing.expectEqualStrings("lib", qualified.callee.qualifier.?);
-    try testing.expectEqualStrings("Box", qualified.type_args.items[0].class_name.?);
+    try testing.expectEqualStrings("Box", qualified.type_args.items[0].type_name.?);
     try testing.expectEqual(Type.Kind.page, qualified.type_args.items[0].arguments[0].selectionItem().kind);
     const placed = statements[3].kind.expr_stmt.call;
     try testing.expectEqualStrings("wrap!", placed.callee.name);
@@ -2608,7 +2608,7 @@ test "syntax spec: incomplete generic input preserves subsequent declarations" {
     }
     var recovered = try syntax.parseRecoveringWithSourceName(testing.allocator, sources[0], "generics.ss");
     defer recovered.deinit(testing.allocator);
-    try testing.expectEqualStrings("Kept", recovered.module.records.items[0].name);
+    try testing.expectEqualStrings("Kept", recovered.module.types.items[0].name);
 }
 
 test "syntax spec: parenthesized qualified expressions are distinct from typed lambdas" {
@@ -2633,7 +2633,7 @@ test "syntax spec: parenthesized qualified expressions are distinct from typed l
     const group = try expectComposition(statements[3].kind.let_binding.expr, .vertical);
     try testing.expectEqualStrings("library::Item", group.args.items[0].record.type_name);
     const lambda = statements[4].kind.let_binding.expr.lambda;
-    try testing.expectEqualStrings("library::Item", lambda.params.items[0].ty.class_name.?);
+    try testing.expectEqualStrings("library::Item", lambda.params.items[0].ty.type_name.?);
     try allocation_testing.checkAllAllocationFailures(testing.allocator, parseAndDeinitSource, .{source});
 }
 

@@ -24,7 +24,7 @@ pub const Index = struct {
     pub fn collectModule(self: *Index, module: ast.Module) !void {
         for (module.constants.items) |constant| try self.expr(constant.value, null);
         for (module.functions.items) |function| try self.collectFunction(function);
-        for (module.records.items) |record| try self.fields(record.fields.items);
+        for (module.types.items) |record| try self.fields(record.fields.items);
         try self.statements(module.document_statements.items);
         for (module.pages.items) |page| try self.statements(page.statements.items);
     }
@@ -36,7 +36,7 @@ pub const Index = struct {
         try self.statements(function.statements.items);
     }
 
-    pub fn collectRecord(self: *Index, record: ast.RecordDecl) !void {
+    pub fn collectRecord(self: *Index, record: ast.TypeDecl) !void {
         try self.fields(record.fields.items);
     }
 

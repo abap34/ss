@@ -93,11 +93,11 @@ test "desugar: the surface tree retains syntax and expansion produces only core 
     try testing.expect(placing.callee.resolution == .intrinsic);
     try testing.expect(placing.args.items[0].call.callee.resolution == .intrinsic);
     try testing.expect(placing.args.items[1].call.callee.resolution == .function);
-    try testing.expectEqualStrings("T", placing.args.items[1].call.type_args.items[0].class_name.?);
+    try testing.expectEqualStrings("T", placing.args.items[1].call.type_args.items[0].type_name.?);
     const double = expanded.functions.items[2];
     try testing.expectEqualStrings("add", double.statements.items[0].kind.return_expr.call.callee.name);
     try testing.expectEqualStrings("mul", double.params.items[0].default_value.?.call.callee.name);
-    try testing.expectEqualStrings("add", expanded.records.items[0].fields.items[1].default_value.?.call.callee.name);
+    try testing.expectEqualStrings("add", expanded.types.items[0].fields.items[1].default_value.?.call.callee.name);
     try testing.expectEqual(@as(usize, 2), expanded.pages.items.len);
     const statements = expanded.pages.items[0].statements.items;
     try testing.expectEqual(@as(usize, 6), statements.len);
@@ -282,7 +282,7 @@ fn parseExpandClone(allocator: std.mem.Allocator) !void {
     expanded.deinit(allocator);
     expanded_alive = false;
     const generic = cloned.functions.items[1].statements.items[0].kind.return_expr.call.args.items[1].call.type_args.items[0];
-    try testing.expectEqualStrings("T", generic.class_name.?);
+    try testing.expectEqualStrings("T", generic.type_name.?);
 }
 
 test "desugar: partial trees release allocations and generic references survive cloning" {

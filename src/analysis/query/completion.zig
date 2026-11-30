@@ -324,7 +324,7 @@ fn appendTypeNameCompletions(builder: *CandidateBuilder, snapshot: anytype, prog
         try builder.add(.{ .label = builtin.name, .kind = .type_decl, .detail = "builtin type" });
     }
     if (program) |parsed| {
-        inline for (.{ parsed.records.items, parsed.functions.items }) |declarations| {
+        inline for (.{ parsed.types.items, parsed.functions.items }) |declarations| {
             for (declarations) |declaration| {
                 try builder.checkBudget();
                 if (req.offset < declaration.span.start or req.offset > declaration.span.end) continue;
@@ -342,12 +342,12 @@ fn appendTypeNameCompletions(builder: *CandidateBuilder, snapshot: anytype, prog
 fn appendParsedTypeNameCompletions(builder: *CandidateBuilder, program: ?*const ast.Module, source: []const u8) !void {
     try builder.checkBudget();
     const parsed = program orelse return;
-    for (parsed.types.items) |decl| {
+    for (parsed.enums.items) |decl| {
         try builder.checkBudget();
         const label = spanText(source, decl.name_span) orelse continue;
         try builder.add(.{ .label = label, .kind = .type_decl, .detail = "enum" });
     }
-    for (parsed.records.items) |decl| {
+    for (parsed.types.items) |decl| {
         try builder.checkBudget();
         const label = spanText(source, decl.name_span) orelse continue;
         try builder.add(.{ .label = label, .kind = .type_decl, .detail = "type" });

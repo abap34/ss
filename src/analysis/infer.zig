@@ -395,7 +395,7 @@ fn checkRecordInstanceDefaults(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
-    declaration: ast.RecordDecl,
+    declaration: ast.TypeDecl,
     options: InferenceOptions,
 ) !void {
     var env = TypeEnv.init(allocator);
@@ -472,7 +472,7 @@ fn inferRecordUpdateField(
     for (update_field.path.items, 0..) |segment, index| {
         if (segment.name_hole != null) return;
         var field_type = (try sema.recordFieldType(allocator, current_type, segment.name)) orelse {
-            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.class_name orelse current_type.label(), segment.name });
+            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.type_name orelse current_type.label(), segment.name });
             return error.InvalidType;
         };
         defer field_type.deinit(allocator);
@@ -1755,7 +1755,7 @@ fn validateNestedPropertySetPath(
     for (path[1..], 1..) |segment, index| {
         if (segment.name_hole != null) return;
         var field_type = (try sema.recordFieldType(allocator, current_type, segment.name)) orelse {
-            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.class_name.?, segment.name });
+            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.type_name.?, segment.name });
             return error.InvalidType;
         };
         defer field_type.deinit(allocator);

@@ -13,7 +13,7 @@ pub fn append(allocator: std.mem.Allocator, out: *std.ArrayList(u8), ty: Type) a
 pub fn write(object: *json.Object, ty: Type) anyerror!void {
     if (ty.kind == .parameter or ty.kind == .hole or ty.kind == .unresolved) return error.InvalidValueTag;
     try object.enumTagField("kind", ty.kind);
-    if (ty.class_name orelse ty.enum_name) |name| try object.stringField("name", name);
+    if (ty.type_name orelse ty.enum_name) |name| try object.stringField("name", name);
     if (ty.nominal_module_id) |id| try object.intField("module", id);
     if (ty.arguments.len != 0) try writeTypes(object, "arguments", ty.arguments);
     if (ty.optional_child) |child| try writeField(object, "child", child.*);
@@ -52,14 +52,14 @@ pub fn parse(allocator: std.mem.Allocator, value: json.Value) anyerror!Type {
         if (name_value.* != .string or name_value.string.len == 0) return error.InvalidValueTag;
         const name = name_value.string;
         switch (kind) {
-            .record => ty.class_name = try allocator.dupe(u8, name),
+            .record => ty.type_name = try allocator.dupe(u8, name),
             .enum_type => ty.enum_name = try allocator.dupe(u8, name),
             else => return error.InvalidValueTag,
         }
     } else if (kind == .record or kind == .enum_type) return error.InvalidValueTag;
     if (json.fieldValue(object, "module")) |module| {
         if (module.* != .integer or module.integer < 0 or module.integer > std.math.maxInt(u32)) return error.InvalidValueTag;
-        if (ty.class_name == null and ty.enum_name == null) return error.InvalidValueTag;
+        if (ty.type_name == null and ty.enum_name == null) return error.InvalidValueTag;
         ty.nominal_module_id = @intCast(module.integer);
     }
     if (json.fieldValue(object, "arguments")) |arguments| {
@@ -110,7 +110,7 @@ pub fn deinit(allocator: std.mem.Allocator, ty: *Type) void {
 }
 
 fn freeNames(allocator: std.mem.Allocator, ty: Type) void {
-    if (ty.class_name) |name| allocator.free(name);
+    if (ty.type_name) |name| allocator.free(name);
     if (ty.enum_name) |name| allocator.free(name);
     for (ty.arguments) |argument| freeNames(allocator, argument);
     for (ty.fn_params) |parameter| freeNames(allocator, parameter);

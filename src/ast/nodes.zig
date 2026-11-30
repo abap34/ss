@@ -18,7 +18,7 @@ pub fn Tree(comptime surface: bool) type {
         pub const IncludeDecl = common.IncludeDecl;
         pub const SourceFile = common.SourceFile;
         pub const ImportDecl = common.ImportDecl;
-        pub const TypeDecl = common.TypeDecl;
+        pub const EnumDecl = common.EnumDecl;
         pub const EnumCaseDecl = common.EnumCaseDecl;
         pub const TypeParameter = common.TypeParameter;
         pub const StagesDecl = common.StagesDecl;
@@ -107,8 +107,8 @@ pub fn Tree(comptime surface: bool) type {
             source_files: std.ArrayList(SourceFile) = .empty,
             imports: std.ArrayList(ImportDecl),
             top_level_items: std.ArrayList(TopLevelItem),
+            enums: std.ArrayList(EnumDecl),
             types: std.ArrayList(TypeDecl),
-            records: std.ArrayList(RecordDecl),
             constants: std.ArrayList(ConstDecl),
             functions: std.ArrayList(FunctionDecl),
             document_blocks: std.ArrayList(DocumentBlockDecl),
@@ -116,7 +116,7 @@ pub fn Tree(comptime surface: bool) type {
             pages: std.ArrayList(PageDecl),
 
             pub fn init() Module {
-                return .{ .imports = .empty, .top_level_items = .empty, .types = .empty, .records = .empty, .constants = .empty, .functions = .empty, .document_blocks = .empty, .document_statements = .empty, .pages = .empty };
+                return .{ .imports = .empty, .top_level_items = .empty, .enums = .empty, .types = .empty, .constants = .empty, .functions = .empty, .document_blocks = .empty, .document_statements = .empty, .pages = .empty };
             }
 
             pub fn deinit(self: *Module, allocator: Allocator) void {
@@ -127,10 +127,10 @@ pub fn Tree(comptime surface: bool) type {
                 for (self.imports.items) |*import_decl| import_decl.deinit(allocator);
                 self.imports.deinit(allocator);
                 self.top_level_items.deinit(allocator);
+                for (self.enums.items) |*enum_decl| enum_decl.deinit(allocator);
+                self.enums.deinit(allocator);
                 for (self.types.items) |*type_decl| type_decl.deinit(allocator);
                 self.types.deinit(allocator);
-                for (self.records.items) |*record| record.deinit(allocator);
-                self.records.deinit(allocator);
                 for (self.constants.items) |*constant| constant.deinit(allocator);
                 self.constants.deinit(allocator);
                 for (self.functions.items) |*func| func.deinit(allocator);
@@ -158,10 +158,10 @@ pub fn Tree(comptime surface: bool) type {
                 try result.imports.ensureTotalCapacity(allocator, self.imports.items.len);
                 for (self.imports.items) |value| result.imports.appendAssumeCapacity(try value.clone(allocator));
                 try result.top_level_items.appendSlice(allocator, self.top_level_items.items);
+                try result.enums.ensureTotalCapacity(allocator, self.enums.items.len);
+                for (self.enums.items) |value| result.enums.appendAssumeCapacity(try value.clone(allocator));
                 try result.types.ensureTotalCapacity(allocator, self.types.items.len);
                 for (self.types.items) |value| result.types.appendAssumeCapacity(try value.clone(allocator));
-                try result.records.ensureTotalCapacity(allocator, self.records.items.len);
-                for (self.records.items) |value| result.records.appendAssumeCapacity(try value.clone(allocator));
                 try result.constants.ensureTotalCapacity(allocator, self.constants.items.len);
                 for (self.constants.items) |value| result.constants.appendAssumeCapacity(try value.clone(allocator));
                 try result.functions.ensureTotalCapacity(allocator, self.functions.items.len);
@@ -223,22 +223,22 @@ pub fn Tree(comptime surface: bool) type {
             }
         };
 
-        pub const RecordDecl = struct {
+        pub const TypeDecl = struct {
             type_params: std.ArrayList(TypeParameter) = .empty,
             name: []const u8,
             name_span: ?Span = null,
             fields: std.ArrayList(FieldDecl),
             span: Span,
 
-            pub fn deinit(self: *RecordDecl, allocator: Allocator) void {
+            pub fn deinit(self: *TypeDecl, allocator: Allocator) void {
                 self.type_params.deinit(allocator);
                 allocator.free(self.name);
                 for (self.fields.items) |*field| field.deinit(allocator);
                 self.fields.deinit(allocator);
             }
 
-            pub fn clone(self: RecordDecl, allocator: Allocator) anyerror!RecordDecl {
-                var result = RecordDecl{
+            pub fn clone(self: TypeDecl, allocator: Allocator) anyerror!TypeDecl {
+                var result = TypeDecl{
                     .name = try allocator.dupe(u8, self.name),
                     .name_span = self.name_span,
                     .fields = .empty,

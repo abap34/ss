@@ -88,7 +88,7 @@ test "display evaluation: concrete generic results retain input type and placeme
     for ([_]struct { id: core.NodeId, page: core.NodeId }{ .{ .id = first, .page = first_page }, .{ .id = repeated, .page = second_page } }) |case| {
         var result = try evaluation.displayValue(case.id, number_target);
         defer result.deinit(testing.allocator);
-        try testing.expectEqualStrings("Output", result.record.ty.class_name.?);
+        try testing.expectEqualStrings("Output", result.record.ty.type_name.?);
         try testing.expect(Type.eql(Type.number, result.record.ty.arguments[0]));
         try testing.expectEqual(@as(f32, 12), result.record.field("value").?.number);
         try testing.expectEqual(case.page, result.record.field("page").?.page);
@@ -217,7 +217,7 @@ test "display expansion: each placement publishes its own child exactly once" {
         try testing.expectEqual(case.parent, placed.parent_id);
         try testing.expectEqual(case.page, placed.page_id);
         try testing.expectEqual(case.page, placed.value.record.field("page").?.page);
-        try testing.expectEqualStrings("Output", placed.value.record.ty.class_name.?);
+        try testing.expectEqualStrings("Output", placed.value.record.ty.type_name.?);
         try testing.expect(placed.display == .pending);
     }
     var other_target = target;
@@ -1017,7 +1017,7 @@ test "page numbers: standard display waits for all pages and retains custom form
         const roots = state.placementRootsOf(page);
         try testing.expectEqual(@as(usize, 1), roots.len);
         const number = state.getNode(roots[0]).?;
-        try testing.expectEqualStrings("PageNumber", number.placement.?.value.record.ty.class_name.?);
+        try testing.expectEqualStrings("PageNumber", number.placement.?.value.record.ty.type_name.?);
         try testing.expectEqual(@as(usize, 0), number.fields.items.len);
         const child = state.getNode(state.childrenOf(number.id).?[0]).?;
         try testing.expectEqualStrings(expected, core.nodeDisplayContent(child));
@@ -1177,7 +1177,7 @@ test "paired placement: imported constructors preserve values defaults and concr
         try testing.expectEqual(core.native_display.Kind.text, node.placement.?.display.native);
     }
     const first = state.getNode(roots[0]).?.placement.?;
-    try testing.expectEqualStrings("Label", first.value.record.ty.class_name.?);
+    try testing.expectEqualStrings("Label", first.value.record.ty.type_name.?);
     try testing.expectEqualStrings("Module default: ", first.value.record.field("prefix").?.string);
     const third = state.getNode(roots[3]).?.placement.?;
     const fourth = state.getNode(roots[4]).?.placement.?;
@@ -1352,7 +1352,7 @@ test "math display: public constructors preserve source, configuration and typed
     const wrapped = state.childrenOf(wrapper).?[0];
     for ([_]core.NodeId{ roots[0], roots[1], roots[2], wrapped }, 0..) |id, index| {
         const input = state.getNode(id).?.placement.?;
-        try testing.expectEqualStrings("Math", input.value.record.ty.class_name.?);
+        try testing.expectEqualStrings("Math", input.value.record.ty.type_name.?);
         try testing.expectEqualStrings(if (index == 2) "y^2" else "x^2", input.value.record.field("source").?.string);
         try testing.expectEqual(if (index == 3) pages[1] else pages[0], input.page_id);
         const children = state.childrenOf(id).?;
@@ -1721,7 +1721,7 @@ test "native path display: immutable geometry, paint and markers survive reuse a
     for ([_]core.NodeId{ roots[1], roots[2], reused }, 0..) |id, index| {
         const node = state.getNode(id).?;
         try testing.expectEqual(core.native_display.Kind.path_shape, node.placement.?.display.native);
-        try testing.expectEqualStrings("PathShape", node.placement.?.value.record.ty.class_name.?);
+        try testing.expectEqualStrings("PathShape", node.placement.?.value.record.ty.type_name.?);
         try testing.expectEqual(if (index == 2) pages[1] else pages[0], node.placement.?.page_id);
         try testing.expectEqual(@as(usize, 0), node.fields.items.len);
         const paint = core.render_policy.resolve(&state, node).content.vector_path;

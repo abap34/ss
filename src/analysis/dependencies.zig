@@ -1975,7 +1975,7 @@ pub const Analyzer = struct {
         const scalar = self.withAlternatives(.{}, .bottom, control.presence(ty));
         if (self.propertyTargetForType(ty)) |target| return self.withPropertyTarget(scalar, target);
         if (ty.kind != .record) return scalar;
-        const record = self.sema.record(ty.nominal_module_id, ty.class_name orelse return .{}) orelse return .{};
+        const record = self.sema.record(ty.nominal_module_id, ty.type_name orelse return .{}) orelse return .{};
         var fields = std.ArrayList(AbstractValue.Field).empty;
         for (record.decl.fields.items) |field| {
             var field_type = (try self.sema.recordFieldType(allocator, ty, field.name)) orelse continue;
@@ -3273,7 +3273,7 @@ fn appendTypeKey(allocator: std.mem.Allocator, out: *std.ArrayList(u8), ty: ast.
         else => {
             try out.append(allocator, if (ty.nominal_module_id != null) 's' else 'n');
             if (ty.nominal_module_id) |id| try appendKeyInt(allocator, out, id);
-            try appendOptionalBytesKey(allocator, out, ty.class_name);
+            try appendOptionalBytesKey(allocator, out, ty.type_name);
             try appendOptionalBytesKey(allocator, out, ty.enum_name);
         },
     }

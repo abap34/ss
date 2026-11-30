@@ -191,7 +191,7 @@ test "type argument ownership and source spans do not affect equality or hashing
     const borrowed = Type.selectionType(Type.recordType("Text").inModule(7));
     var owned = try borrowed.clone(testing.allocator);
     defer owned.deinit(testing.allocator);
-    owned.mutableArguments()[0].class_name_span = .{ .start = 10, .end = 14 };
+    owned.mutableArguments()[0].type_name_span = .{ .start = 10, .end = 14 };
     try testing.expect(Type.eql(borrowed, owned));
     try testing.expectEqual(typeHash(borrowed), typeHash(owned));
     try testing.expect(borrowed.arguments.ptr != owned.arguments.ptr);

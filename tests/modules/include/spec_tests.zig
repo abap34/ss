@@ -252,5 +252,5 @@ fn cloneIncludedTypes(allocator: std.mem.Allocator, overlay: *const compiler.mod
     defer copy.deinit(allocator);
     parsed.?.deinit(allocator);
     parsed = null;
-    try testing.expectEqualStrings("Label", copy.records.items[0].fields.items[0].value_type.class_name.?);
+    try testing.expectEqualStrings("Label", copy.types.items[0].fields.items[0].value_type.type_name.?);
 }

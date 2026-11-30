@@ -16,7 +16,7 @@ const TypeContext = struct {
 
 pub const Instance = struct {
     ty: ast.Type,
-    declaration: ast.RecordDecl,
+    declaration: ast.TypeDecl,
     status: enum { checking, checked, failed } = .checking,
 };
 
@@ -57,7 +57,7 @@ pub const Store = struct {
     }
 
     /// Adopts the declaration on success and clones the complete concrete type.
-    pub fn add(self: *Store, ty: ast.Type, declaration: ast.RecordDecl) !*Instance {
+    pub fn add(self: *Store, ty: ast.Type, declaration: ast.TypeDecl) !*Instance {
         var owned_type = try ty.clone(self.allocator);
         errdefer owned_type.deinit(self.allocator);
         const entry = try self.allocator.create(Instance);
@@ -71,7 +71,7 @@ pub const Store = struct {
 };
 
 /// The substitutions borrow their replacements from the applied type.
-pub fn substitutions(allocator: std.mem.Allocator, ty: ast.Type, decl: ast.RecordDecl) ![]ast.Type.Substitution {
+pub fn substitutions(allocator: std.mem.Allocator, ty: ast.Type, decl: ast.TypeDecl) ![]ast.Type.Substitution {
     if (ty.arguments.len != decl.type_params.items.len) return error.InvalidType;
     const result = try allocator.alloc(ast.Type.Substitution, ty.arguments.len);
     for (result, ty.arguments, 0..) |*binding, argument, index| {

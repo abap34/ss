@@ -16,7 +16,7 @@ pub const Storage = struct {
     pub fn retain(self: *Storage, source: Type) anyerror!Type {
         const allocator = self.arena.allocator();
         var result = source;
-        if (source.class_name) |name| result.class_name = try allocator.dupe(u8, name);
+        if (source.type_name) |name| result.type_name = try allocator.dupe(u8, name);
         const arguments = try allocator.alloc(Type, source.arguments.len);
         for (source.arguments, arguments) |argument, *retained| retained.* = try self.retain(argument);
         result.arguments = arguments;

@@ -94,7 +94,7 @@ fn parsedState(source: []const u8) !core.DocumentState {
 fn materializeDefaults(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
     // Only generated defaults use the failing allocator; syntax and declarations
     // belong to the surrounding fixture and remain valid for the next attempt.
-    defer for (state.projectSyntax().records.items) |*record| {
+    defer for (state.projectSyntax().types.items) |*record| {
         for (record.fields.items) |*field| {
             if (field.default_property_value) |value| allocator.free(value);
             field.default_property_value = null;
@@ -102,7 +102,7 @@ fn materializeDefaults(allocator: std.mem.Allocator, state: *core.DocumentState)
     };
     const sema = compiler.semantic_env.SemanticEnv.init(state, state.declaration_index, &state.functions);
     try compiler.analysis_semantics.resolveEnumCaseExpressionsAndDefaults(allocator, state, &sema);
-    const value = state.projectSyntax().records.items[2].fields.items[0].default_property_value.?;
+    const value = state.projectSyntax().types.items[2].fields.items[0].default_property_value.?;
     try testing.expect(std.mem.indexOf(u8, value, "override") != null);
 }
 

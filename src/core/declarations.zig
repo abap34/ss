@@ -3,7 +3,7 @@ const ast = @import("ast");
 const model = @import("model");
 
 pub const RecordDescriptor = struct {
-    decl: *const ast.RecordDecl,
+    decl: *const ast.TypeDecl,
     name: []const u8,
     module_id: u32,
 };
@@ -23,7 +23,7 @@ pub const RecordFieldDescriptor = struct {
     module_id: u32,
 };
 
-pub const TypeDescriptor = struct {
+pub const EnumDescriptor = struct {
     name: []const u8,
     cases: []const ast.EnumCaseDecl,
     module_id: u32,
@@ -73,10 +73,10 @@ const DisplayMap = std.HashMap(ModuleNameKey, DisplayDescriptor, ModuleNameKeyCo
 pub const DeclarationIndex = struct {
     settings_module_id: ?u32 = null,
     allocator: std.mem.Allocator,
-    types: std.ArrayList(TypeDescriptor),
+    enums: std.ArrayList(EnumDescriptor),
     records: std.ArrayList(RecordDescriptor),
     record_fields: std.ArrayList(RecordFieldDescriptor),
-    type_by_module: ModuleNameMap,
+    enum_by_module: ModuleNameMap,
     record_by_module: ModuleNameMap,
     display_by_type: DisplayMap,
     record_field_by_record: MemberMap,
@@ -84,10 +84,10 @@ pub const DeclarationIndex = struct {
     pub fn init(allocator: std.mem.Allocator) DeclarationIndex {
         return .{
             .allocator = allocator,
-            .types = .empty,
+            .enums = .empty,
             .records = .empty,
             .record_fields = .empty,
-            .type_by_module = ModuleNameMap.init(allocator),
+            .enum_by_module = ModuleNameMap.init(allocator),
             .record_by_module = ModuleNameMap.init(allocator),
             .display_by_type = DisplayMap.init(allocator),
             .record_field_by_record = MemberMap.init(allocator),
@@ -95,10 +95,10 @@ pub const DeclarationIndex = struct {
     }
 
     pub fn deinit(self: *DeclarationIndex) void {
-        self.types.deinit(self.allocator);
+        self.enums.deinit(self.allocator);
         self.records.deinit(self.allocator);
         self.record_fields.deinit(self.allocator);
-        self.type_by_module.deinit();
+        self.enum_by_module.deinit();
         self.record_by_module.deinit();
         self.display_by_type.deinit();
         self.record_field_by_record.deinit();
@@ -113,9 +113,9 @@ pub const DeclarationIndex = struct {
         return self.display_by_type.get(id);
     }
 
-    pub fn typeInModule(self: *const DeclarationIndex, module_id: u32, name: []const u8) ?TypeDescriptor {
-        const index = self.type_by_module.get(.{ .module_id = module_id, .name = name }) orelse return null;
-        return self.types.items[index];
+    pub fn enumInModule(self: *const DeclarationIndex, module_id: u32, name: []const u8) ?EnumDescriptor {
+        const index = self.enum_by_module.get(.{ .module_id = module_id, .name = name }) orelse return null;
+        return self.enums.items[index];
     }
 
     pub fn recordField(self: *const DeclarationIndex, id: model.NominalId, field_name: []const u8) ?RecordFieldDescriptor {
@@ -157,17 +157,17 @@ fn indexModule(index: *DeclarationIndex, module: anytype) !void {
         const entry = try index.display_by_type.getOrPut(id);
         if (!entry.found_existing) entry.value_ptr.* = .{ .decl = function, .module_id = module.id };
     }
-    for (module.syntax.types.items) |decl| {
-        const type_index = index.types.items.len;
-        try index.types.append(index.allocator, .{
+    for (module.syntax.enums.items) |decl| {
+        const enum_index = index.enums.items.len;
+        try index.enums.append(index.allocator, .{
             .name = decl.name,
             .cases = decl.cases.items,
             .module_id = module.id,
         });
-        try index.type_by_module.put(.{ .module_id = module.id, .name = decl.name }, type_index);
+        try index.enum_by_module.put(.{ .module_id = module.id, .name = decl.name }, enum_index);
     }
 
-    for (module.syntax.records.items) |*decl| {
+    for (module.syntax.types.items) |*decl| {
         const record_index = index.records.items.len;
         try index.records.append(index.allocator, .{
             .decl = decl,

@@ -65,7 +65,7 @@ pub const CallableTarget = struct {
 
 pub fn callableAt(budget: ?QueryBudget, program: *const ast.Module, offset: usize) ?CallableTarget {
     if (expired(budget)) return null;
-    for (program.records.items) |record| {
+    for (program.types.items) |record| {
         if (expired(budget)) return null;
         if (callableInFields(budget, record.fields.items, offset)) |target| return target;
     }
@@ -104,7 +104,7 @@ pub fn sourceNameAt(budget: ?QueryBudget, program: *const ast.Module, offset: us
             };
         }
     }
-    for (program.records.items) |record| {
+    for (program.types.items) |record| {
         if (expired(budget)) return null;
         for (record.type_params.items) |parameter| {
             if (expired(budget)) return null;
@@ -144,7 +144,7 @@ pub fn sourceNameAt(budget: ?QueryBudget, program: *const ast.Module, offset: us
 }
 
 pub fn visibleTypeParameter(budget: ?QueryBudget, program: *const ast.Module, offset: usize, name: []const u8) ?ast.TypeParameter {
-    for (program.records.items) |record| {
+    for (program.types.items) |record| {
         if (expired(budget)) return null;
         if (!spanContainsOffset(record.span, offset)) continue;
         for (record.type_params.items) |parameter| {
@@ -165,7 +165,7 @@ pub fn visibleTypeParameter(budget: ?QueryBudget, program: *const ast.Module, of
 
 pub fn recordUpdatePathAt(budget: ?QueryBudget, program: *const ast.Module, offset: usize) ?RecordUpdatePathTarget {
     if (expired(budget)) return null;
-    for (program.records.items) |record| {
+    for (program.types.items) |record| {
         if (expired(budget)) return null;
         if (recordUpdatePathInFields(budget, record.fields.items, offset)) |target| return target;
     }
@@ -193,7 +193,7 @@ pub fn recordUpdatePathAt(budget: ?QueryBudget, program: *const ast.Module, offs
 
 pub fn recordUpdateCompletionAt(budget: ?QueryBudget, program: *const ast.Module, offset: usize) ?RecordUpdateCompletionTarget {
     if (expired(budget)) return null;
-    for (program.records.items) |record| {
+    for (program.types.items) |record| {
         if (expired(budget)) return null;
         if (recordUpdateCompletionInFields(budget, record.fields.items, offset)) |target| return target;
     }
@@ -221,7 +221,7 @@ pub fn recordUpdateCompletionAt(budget: ?QueryBudget, program: *const ast.Module
 
 pub fn memberAt(budget: ?QueryBudget, program: *const ast.Module, offset: usize) ?MemberTarget {
     if (expired(budget)) return null;
-    for (program.records.items) |record| {
+    for (program.types.items) |record| {
         if (expired(budget)) return null;
         if (memberInFields(budget, record.fields.items, offset)) |target| return target;
     }
@@ -607,8 +607,8 @@ fn sourceNameInType(budget: ?QueryBudget, ty: ast.Type, offset: usize) ?SourceNa
         if (sourceNameInType(budget, argument, offset)) |target| return target;
     }
     return switch (ty.kind) {
-        .record, .parameter, .unresolved => if (spanContainsOptional(ty.class_name_span, offset)) .{
-            .text = ty.class_name orelse "",
+        .record, .parameter, .unresolved => if (spanContainsOptional(ty.type_name_span, offset)) .{
+            .text = ty.type_name orelse "",
             .kind = .type_name,
         } else null,
         .enum_type => if (spanContainsOptional(ty.enum_name_span, offset)) .{

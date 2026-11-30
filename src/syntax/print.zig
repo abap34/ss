@@ -82,7 +82,7 @@ const Printer = struct {
     fn module(self: *Printer, value: ast.Module) !void {
         const Item = struct {
             start: usize,
-            kind: union(enum) { import: usize, type_decl: usize, record: usize, constant: usize, function: usize, document: usize, page: usize },
+            kind: union(enum) { import: usize, enum_decl: usize, type_decl: usize, constant: usize, function: usize, document: usize, page: usize },
             fn less(tree: ast.Module, a: @This(), b: @This()) bool {
                 var left = a.start;
                 var right = b.start;
@@ -106,8 +106,8 @@ const Printer = struct {
         var items = std.ArrayList(Item).empty;
         defer items.deinit(self.allocator);
         for (value.imports.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .import = i } });
+        for (value.enums.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .enum_decl = i } });
         for (value.types.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .type_decl = i } });
-        for (value.records.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .record = i } });
         for (value.constants.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .constant = i } });
         for (value.functions.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .function = i } });
         for (value.document_blocks.items, 0..) |decl, i| try items.append(self.allocator, .{ .start = decl.span.start, .kind = .{ .document = i } });
@@ -136,8 +136,8 @@ const Printer = struct {
                     } else if (decl.mode.alias == null) try self.text(" as *");
                     try self.text("\n");
                 },
-                .type_decl => |i| {
-                    const decl = value.types.items[i];
+                .enum_decl => |i| {
+                    const decl = value.enums.items[i];
                     try self.text("enum ");
                     try self.text(decl.name);
                     try self.text(" {");
@@ -147,8 +147,8 @@ const Printer = struct {
                     }
                     try self.text(" }\n");
                 },
-                .record => |i| {
-                    const decl = value.records.items[i];
+                .type_decl => |i| {
+                    const decl = value.types.items[i];
                     try self.text("type ");
                     try self.text(decl.name);
                     try self.typeParams(decl.type_params.items);

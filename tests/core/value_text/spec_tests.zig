@@ -33,9 +33,9 @@ test "core value text spec: tagged property value deinit frees duplicated names 
     var value = try core.value_text.parsePropertyValue(testing.allocator, tagged_style_json);
     defer core.value_text.deinitParsedPropertyValue(testing.allocator, &value);
 
-    try testing.expectEqualStrings("TextStyle", value.record.ty.class_name.?);
+    try testing.expectEqualStrings("TextStyle", value.record.ty.type_name.?);
     const font = value.record.field("font").?.record;
-    try testing.expectEqualStrings("FontFace", font.ty.class_name.?);
+    try testing.expectEqualStrings("FontFace", font.ty.type_name.?);
     try testing.expectEqualStrings("Helvetica", font.field("family").?.string);
     const weight = font.field("weight").?.enum_case;
     try testing.expectEqualStrings("FontWeight", weight.enum_name);
@@ -52,7 +52,7 @@ test "core value text spec: class record defaults stay alive for the document st
         var slot = (try core.fields.get(testing.allocator, &state, document, "style")).?;
         try testing.expect(!slot.owned);
         try testing.expect(!slot.owns_tagged_text);
-        try testing.expectEqualStrings("TextStyle", slot.value.record.ty.class_name.?);
+        try testing.expectEqualStrings("TextStyle", slot.value.record.ty.type_name.?);
         const font = slot.value.record.field("font").?.record;
         const family = font.field("family").?.string;
         try testing.expectEqualStrings("Helvetica", family);
@@ -137,19 +137,19 @@ fn initDocumentStateWithTaggedRecordDefault() !core.DocumentState {
     var program = ast.Module.init();
     errdefer program.deinit(allocator);
 
-    try program.records.append(allocator, .{
+    try program.types.append(allocator, .{
         .name = try allocator.dupe(u8, "PageSettings"),
         .fields = .empty,
         .span = zeroSpan(),
     });
-    try program.records.items[0].fields.append(allocator, .{
+    try program.types.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "style"),
         .value_type = ast.Type.recordType("TextStyle"),
         .default_property_value = try allocator.dupe(u8, tagged_style_json),
         .span = zeroSpan(),
     });
     for (0..ConcurrentDefaultReads.field_count) |index| {
-        try program.records.items[0].fields.append(allocator, .{
+        try program.types.items[0].fields.append(allocator, .{
             .name = try std.fmt.allocPrint(allocator, "style_{d}", .{index}),
             .value_type = ast.Type.recordType("TextStyle"),
             .default_property_value = try allocator.dupe(u8, tagged_style_json),
@@ -193,7 +193,7 @@ fn exerciseAppliedRecordTypes(allocator: std.mem.Allocator) !void {
     var decoded = try core.value_text.typedPropertyValue(allocator, encoded, record.ty);
     defer core.value_text.deinitParsedPropertyValue(allocator, &decoded);
     try testing.expect(Type.eql(record.ty, decoded.record.ty));
-    try testing.expectEqualStrings("Inner", decoded.record.ty.arguments[0].fn_params[0].optional_child.?.class_name.?);
+    try testing.expectEqualStrings("Inner", decoded.record.ty.arguments[0].fn_params[0].optional_child.?.type_name.?);
     try testing.expectEqual(@as(?u32, 7), decoded.record.ty.arguments[0].fn_params[0].optional_child.?.nominal_module_id);
     if (core.value_text.typedPropertyValue(allocator, encoded, copy.ty)) |value| {
         var unexpected = value;

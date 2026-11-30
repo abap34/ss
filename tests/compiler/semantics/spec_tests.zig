@@ -1294,7 +1294,7 @@ test "compiler semantics: type names share one namespace" {
         \\page bad
         \\end
         \\
-    , "case.ss:bytes:", "DuplicateType: value type 'Mode' is already defined in this module");
+    , "case.ss:bytes:", "DuplicateType: record type 'Mode' is already defined in this module");
 
     try buildSource(
         \\import std:themes/default as *
@@ -2728,7 +2728,7 @@ test "compiler semantics: ordinary field defaults evaluate with their declared t
     const roots = state.placementRootsOf(state.graph.page_order.items[0]);
     try testing.expectEqual(@as(usize, 1), roots.len);
     const card = state.getNode(roots[0]).?.placement.?.value.record;
-    try testing.expectEqualStrings("Card", card.ty.class_name.?);
+    try testing.expectEqualStrings("Card", card.ty.type_name.?);
     try testing.expectEqual(@as(f32, 1.02), card.field("size").?.number);
     try testing.expectEqual(@as(f32, -1.5), card.field("offset").?.number);
     try testing.expectEqualStrings("0.2,0.26666668,0.33333334", card.field("accent").?.string);
@@ -2737,9 +2737,9 @@ test "compiler semantics: ordinary field defaults evaluate with their declared t
     try testing.expect(card.field("enabled").?.boolean);
     try testing.expectEqualStrings("default label", card.field("label").?.string);
     const outer = card.field("config").?.record;
-    try testing.expectEqualStrings("Outer", outer.ty.class_name.?);
+    try testing.expectEqualStrings("Outer", outer.ty.type_name.?);
     const inner = outer.field("inner").?.record;
-    try testing.expectEqualStrings("Inner", inner.ty.class_name.?);
+    try testing.expectEqualStrings("Inner", inner.ty.type_name.?);
     try testing.expectEqualStrings("beta", inner.field("mode").?.enum_case.case_name);
     try testing.expectEqual(@as(f32, 3), card.field("calculated").?.number);
     try testing.expectEqualStrings("ab", card.field("joined").?.string);

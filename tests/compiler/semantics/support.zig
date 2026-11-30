@@ -331,7 +331,7 @@ pub fn expectRecordStringDefaultNotEvaluated(
     var state = try buildFinalizedDocumentState(io, allocator, path, source);
     defer state.deinit();
 
-    for (state.projectSyntax().records.items) |record| {
+    for (state.projectSyntax().types.items) |record| {
         if (!std.mem.eql(u8, record.name, record_name)) continue;
         for (record.fields.items) |field| {
             if (!std.mem.eql(u8, field.name, field_name)) continue;
