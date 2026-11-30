@@ -1,4 +1,5 @@
 const std = @import("std");
+const layout_testing = @import("layout_testing");
 const compiler = @import("compiler");
 const allocation_testing = @import("allocation_testing");
 const core = compiler.core;
@@ -929,7 +930,7 @@ test "typed placement: source calls schedule distinct display units and preserve
     const second_child = state.childrenOf(second).?[0];
     try testing.expectEqualStrings("Second / page 2", core.nodeDisplayContent(state.getNode(second_child).?));
     try testing.expectEqual(second_page, state.getNode(second_child).?.placement.?.page_id);
-    var layout = try core.layout.solveDocument(&state, null, .{ .jobs = 1 });
+    var layout = try core.layout.solveDocument(&state, null, .{ .jobs = 1, .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layout.deinit(testing.allocator);
     try layout.validate();
     const first_frame = layout.nodeFrame(roots[0]).?;

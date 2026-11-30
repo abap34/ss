@@ -1,4 +1,5 @@
 const std = @import("std");
+const layout_testing = @import("layout_testing");
 const compiler = @import("compiler");
 const allocation_testing = @import("allocation_testing");
 const core = compiler.core;
@@ -286,7 +287,7 @@ test "typed queries: exact generic input types and selection algebra keep typed 
     try testing.expectEqualStrings("1:1:1:0:1:3:99", core.nodeDisplayContent(state.getNode(roots[2]).?));
     var pages = try core.prepared.prepare(testing.allocator, &state);
     defer pages.deinit(testing.allocator);
-    var layout = try core.layout.solveDocument(&state, null, .{ .jobs = 1 });
+    var layout = try core.layout.solveDocument(&state, null, .{ .jobs = 1, .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layout.deinit(testing.allocator);
     try testing.expectApproxEqAbs(@as(f32, 12), layout.nodeFrame(roots[0]).?.x, core.layout.graph.ConstraintTolerance);
 }
@@ -629,7 +630,7 @@ test "typed queries: child helpers wait for displays and preserve each captured 
     }
     var pages = try core.prepared.prepare(testing.allocator, &state);
     defer pages.deinit(testing.allocator);
-    var layout = try core.layout.solveDocument(&state, null, .{ .jobs = 1 });
+    var layout = try core.layout.solveDocument(&state, null, .{ .jobs = 1, .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
     defer layout.deinit(testing.allocator);
     const leaf = state.childrenOf(state.childrenOf(roots[0]).?[0]).?[0];
     try testing.expectApproxEqAbs(@as(f32, 24), layout.nodeFrame(leaf).?.x, core.layout.graph.ConstraintTolerance);

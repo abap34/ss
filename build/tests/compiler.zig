@@ -20,7 +20,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const display_spec_mod = createModule(ctx, "tests/eval/display/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(display_spec_mod, .{ .name = "test-display", .description = "Check typed display instantiation and evaluation" });
+    _ = suite.add(display_spec_mod, .{ .layout_fixture = true, .name = "test-display", .description = "Check typed display instantiation and evaluation" });
 
     const staging_spec_mod = createModule(ctx, "tests/eval/staging/spec_tests.zig", &.{
         import("compiler", compiler_mod),
@@ -36,7 +36,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const query_spec_mod = createModule(ctx, "tests/eval/query/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(query_spec_mod, .{ .name = "test-eval-query", .description = "Check placement queries and execution dependencies" });
+    _ = suite.add(query_spec_mod, .{ .layout_fixture = true, .name = "test-eval-query", .description = "Check placement queries and execution dependencies" });
     const execution_spec_mod = createModule(ctx, "tests/analysis/execution/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
