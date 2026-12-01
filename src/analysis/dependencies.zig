@@ -635,8 +635,8 @@ const PropertyTarget = struct {
 
 // Immutable value facts carry callable candidates and object identities through
 // records and captures. Type-derived facts live in the run cache when present.
-const max_value_depth = 128;
-const max_effect_analysis_depth = 128;
+const limits = @import("../language/limits.zig");
+const max_value_depth = limits.max_value_depth;
 const Alternatives = control.Alternatives;
 const AbstractValue = struct {
     truth: Alternatives = .bottom,
@@ -2013,7 +2013,7 @@ pub const Analyzer = struct {
     }
 
     fn invokeValueWithReturns(self: *Analyzer, value: AbstractValue, args: []const CallArgument, returned: ?*AbstractValue) anyerror!AccessSummary {
-        if (self.effect_analysis_depth >= max_effect_analysis_depth) return error.FunctionAnalysisLimitExceeded;
+        if (self.effect_analysis_depth >= limits.max_call_depth) return error.FunctionAnalysisLimitExceeded;
         self.effect_analysis_depth += 1;
         defer self.effect_analysis_depth -= 1;
         var summary = AccessSummary.init(self.allocator);
@@ -2309,7 +2309,7 @@ pub const Analyzer = struct {
         if (returned) |result| if (!needs_returns) {
             result.* = try self.joinValues(result.*, self.withAlternatives(.{}, .bottom, control.presence(func.result_type)));
         };
-        if (self.effect_analysis_depth >= max_effect_analysis_depth) return error.FunctionAnalysisLimitExceeded;
+        if (self.effect_analysis_depth >= limits.max_call_depth) return error.FunctionAnalysisLimitExceeded;
         self.effect_analysis_depth += 1;
         defer self.effect_analysis_depth -= 1;
 
@@ -2706,7 +2706,7 @@ pub const Analyzer = struct {
         args[1] = supplied[0];
         args[1].values = self.withPath(args[1].values, args[1].values.path.element());
         @memcpy(args[2..], supplied[3..]);
-        for (0..max_value_depth) |_| {
+        for (0..limits.max_fixpoint_rounds) |_| {
             var returned = AbstractValue{};
             var invoked = try self.invokeValueWithReturns(callback, args, &returned);
             defer invoked.deinit();

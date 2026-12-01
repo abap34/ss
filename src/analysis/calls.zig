@@ -16,7 +16,7 @@ const captures = @import("captures.zig");
 
 // Closure specialization can create an unbounded sequence of environments.
 // Exhaustion rejects the program before evaluation; it is not a termination proof.
-const max_call_analysis_depth = 128;
+const limits = @import("../language/limits.zig");
 
 const LambdaKey = struct {
     module_id: core.SourceModuleId,
@@ -920,7 +920,7 @@ const Analyzer = struct {
         defer profile.recordAnalysis(.semantics_placement_inputs, measure_start);
         self.collecting_inputs = true;
         defer self.collecting_inputs = false;
-        for (0..max_call_analysis_depth) |_| {
+        for (0..limits.max_fixpoint_rounds) |_| {
             self.inputs_changed = false;
             self.bindings.beginPass();
             self.clearPass();
@@ -970,7 +970,7 @@ const Analyzer = struct {
     fn propagateBindingValues(self: *Analyzer) !void {
         // Bound growth of genuinely recursive abstract values without imposing
         // a depth limit on a finite chain of independent execution units.
-        const limit = max_call_analysis_depth *| self.bindings.entries.len;
+        const limit = limits.max_fixpoint_rounds *| self.bindings.entries.len;
         var steps: usize = 0;
         while (self.bindings.next()) |id| {
             if (steps >= limit) return self.placementInputLimit();
@@ -1043,7 +1043,7 @@ const Analyzer = struct {
     }
 
     fn enter(self: *Analyzer, activation: Activation) anyerror!AbstractValue {
-        if (self.call_depth >= max_call_analysis_depth) {
+        if (self.call_depth >= limits.max_call_depth) {
             try self.state.addValidationDiagnostic(.@"error", null, null, activationOrigin(self.state, activation), .{
                 .user_report = .{ .code = "FunctionAnalysisLimitExceeded", .message = try self.state.allocator.dupe(u8, "cannot establish termination within the function analysis depth limit") },
             });
@@ -1391,7 +1391,7 @@ const Analyzer = struct {
                     }
                     const callback = arg_labels.items[callback_spec.function_arg_index];
                     var accumulator = if (primitive.op == .fold) arg_labels.items[1] else AbstractValue.init(self.allocator);
-                    for (0..max_call_analysis_depth) |_| {
+                    for (0..limits.max_fixpoint_rounds) |_| {
                         var callback_args = std.ArrayList(AbstractValue).empty;
                         for (0..callback_spec.supplied_arg_count) |index| {
                             const value = if (primitive.op == .fold and index == 0)
@@ -1808,7 +1808,7 @@ const Analyzer = struct {
                     return error.RecursiveFunction;
                 }
             };
-            if (self.effect_frames.items.len >= max_call_analysis_depth) {
+            if (self.effect_frames.items.len >= limits.max_call_depth) {
                 try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(module_id, func.span), .{
                     .user_report = .{ .code = "FunctionAnalysisLimitExceeded", .message = try self.state.allocator.dupe(u8, "cannot establish termination within the function analysis depth limit") },
                 });

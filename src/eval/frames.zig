@@ -3,7 +3,7 @@ const core = @import("core");
 const Environment = @import("environment.zig").Environment;
 
 // An implementation resource limit, independent of the static termination proof.
-pub const default_max_frames: u32 = 128;
+pub const default_max_frames: u32 = @import("../language/limits.zig").max_call_depth;
 
 pub const Frame = struct {
     environment: Environment,
