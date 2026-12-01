@@ -2016,3 +2016,44 @@ test "paired placement: generated references bypass shadowing without changing d
     try testing.expectEqualStrings("Body/!", core.nodeDisplayContent(state.getNode(roots[0]).?));
     try testing.expectEqualStrings("CopyCopy", core.nodeDisplayContent(state.getNode(roots[1]).?));
 }
+
+test "display analysis: plans are prepared after inference and missing displays join body diagnostics" {
+    {
+        var state = try documentWithModules(
+            \\import std:text/content as native
+            \\type Note { title: String }
+            \\fn display(self: Placed<Note>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
+            \\page main
+            \\  let a = place_on!(pagectx(), Note { title = "A" })
+            \\  let b = place_on!(pagectx(), Note { title = "B" })
+            \\end
+        );
+        defer state.deinit();
+        try compiler.analysis.analyzeDocumentState(testing.allocator, &state);
+        var note_plan: ?usize = null;
+        for (state.displays.plans.items, 0..) |plan, index| {
+            const name = plan.steps.items[0].input.type_name orelse continue;
+            if (!std.mem.eql(u8, name, "Note")) continue;
+            try testing.expect(note_plan == null);
+            note_plan = index;
+        }
+        var note_calls: usize = 0;
+        var targets = state.displays.call_targets.valueIterator();
+        while (targets.next()) |plan| note_calls += @intFromBool(plan.* == note_plan.?);
+        try testing.expectEqual(@as(usize, 2), note_calls);
+    }
+    var state = try documentWithModules(
+        \\type Plain { value: Number }
+        \\page main
+        \\  let missing = place_on!(pagectx(), Plain { value = 1 })
+        \\  let wrong: String = 1
+        \\end
+    );
+    defer state.deinit();
+    try testing.expectError(error.DiagnosticsFailed, compiler.analysis.analyzeDocumentState(testing.allocator, &state));
+    var codes = std.StringHashMap(void).init(testing.allocator);
+    defer codes.deinit();
+    for (state.diagnostics.entries.items) |diagnostic| try codes.put(diagnostic.code(), {});
+    try testing.expect(codes.contains("MissingDisplay"));
+    try testing.expect(codes.contains("TypeMismatch"));
+}

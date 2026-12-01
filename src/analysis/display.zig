@@ -8,6 +8,33 @@ const SemanticEnv = @import("../language/env.zig").SemanticEnv;
 /// Input types predict the collections produced by expansion before evaluation.
 pub const Plan = core.native_display.Plan;
 
+/// Prepare the display plan of every placement input the checker recorded in
+/// `context`, after inference. Preparing a generic display checks its
+/// instance, which can record further inputs; they are prepared in turn.
+pub fn preparePlans(state: *core.DocumentState, sema: *const SemanticEnv, context: *infer.Context) !void {
+    var failed = false;
+    var index: usize = 0;
+    while (index < context.placement_inputs.items.len) : (index += 1) {
+        try state.checkAnalysisCanceled();
+        const placement = context.placement_inputs.items[index];
+        const plan_index = state.displays.find(placement.input) orelse create: {
+            const module_sema = sema.forModule(placement.module_id);
+            const diagnostic_count = state.diagnostics.entries.items.len;
+            var plan = prepare(state.allocator, state, &module_sema, placement.input, placement.origin, context) catch |err| {
+                try @import("check.zig").continueAfterDiagnostic(state, diagnostic_count, err);
+                failed = true;
+                continue;
+            };
+            errdefer plan.deinit();
+            const plan_index = state.displays.plans.items.len;
+            try state.displays.plans.append(state.allocator, plan);
+            break :create plan_index;
+        };
+        if (placement.call) |id| try state.displays.call_targets.put(id, plan_index);
+    }
+    if (failed) return error.DiagnosticsFailed;
+}
+
 pub fn prepare(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,

@@ -7,6 +7,7 @@ const module_index = @import("module_index.zig");
 const calls = @import("calls.zig");
 const checker = @import("check.zig");
 const dependencies = @import("dependencies.zig");
+const display = @import("display.zig");
 const fields = @import("fields.zig");
 const infer = @import("infer.zig");
 const execution = @import("execution.zig");
@@ -32,8 +33,30 @@ pub fn checkFunctionDefinitions(
     const sema = SemanticEnv.init(state, state.declaration_index, functions);
     var inference_context = infer.Context.init(allocator);
     defer inference_context.deinit();
-    try checkFunctionDefinitionsWithEnv(&inference_context, allocator, state, &sema);
+    try checkBodiesAndDisplays(&inference_context, allocator, state, &sema, checkFunctionDefinitionsWithEnv);
     try calls.checkFunctionCallGraph(allocator, state, &sema);
+}
+
+/// Check bodies, then prepare the display plans of the placements they
+/// contain. Plans are prepared even when some bodies failed, so both kinds
+/// of diagnostics are reported together.
+fn checkBodiesAndDisplays(
+    inference_context: *infer.Context,
+    allocator: std.mem.Allocator,
+    state: *core.DocumentState,
+    sema: *const SemanticEnv,
+    comptime checkBodies: anytype,
+) !void {
+    var failed = false;
+    checkBodies(inference_context, allocator, state, sema) catch |err| {
+        if (err != error.DiagnosticsFailed) return err;
+        failed = true;
+    };
+    display.preparePlans(state, sema, inference_context) catch |err| {
+        if (err != error.DiagnosticsFailed) return err;
+        failed = true;
+    };
+    if (failed) return error.DiagnosticsFailed;
 }
 
 fn checkFunctionDefinitionsWithEnv(
@@ -136,7 +159,7 @@ fn analyzeDocumentStateSemantics(
     defer inference_context.deinit();
 
     try checkDocumentDeclarations(&inference_context, allocator, state, &sema);
-    try checkDocumentBodies(&inference_context, allocator, state, &sema);
+    try checkBodiesAndDisplays(&inference_context, allocator, state, &sema, checkDocumentBodies);
     // Effects of overloaded constructors require the checked argument types.
     const call_start = utils.profile.start();
     defer utils.profile.recordAnalysis(.semantics_call_graph, call_start);

@@ -1186,17 +1186,8 @@ fn inferPrimitiveCallInfo(
             try addUserReport(state, origin, "UnknownGroupShape", "placing a Group value requires its child types; retain a concrete Group<A, B, ...> input type", .{});
             return error.InvalidType;
         }
-        if (state) |owner| {
-            if (options.validate_contracts) {
-                const plan_index = owner.displays.find(input.ty) orelse create: {
-                    var plan = try @import("display.zig").prepare(owner.allocator, owner, sema, input.ty, origin, options.context);
-                    errdefer plan.deinit();
-                    const index = owner.displays.plans.items.len;
-                    try owner.displays.plans.append(owner.allocator, plan);
-                    break :create index;
-                };
-                if (call.callee.call_id) |id| try owner.displays.call_targets.put(id, plan_index);
-            }
+        if (state != null and options.validate_contracts) {
+            try options.context.recordPlacementInput(call.callee.call_id, sema.module_id, input.ty, origin);
         }
         return infoFromType(try Type.placedOf(allocator, input.ty));
     }
