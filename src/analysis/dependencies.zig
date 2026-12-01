@@ -15,8 +15,6 @@ const SemanticEnv = semantic_env.SemanticEnv;
 const FunctionVisitSet = std.HashMap(core.FunctionKey, void, core.FunctionKeyContext, std.hash_map.default_max_load_percentage);
 
 const resource_model = @import("resources.zig");
-pub const ObjectIdentity = resource_model.ObjectIdentity;
-pub const ObjectOwner = resource_model.ObjectOwner;
 pub const PropertyOwner = resource_model.PropertyOwner;
 pub const PropertyKey = resource_model.PropertyKey;
 pub const ResourceScope = resource_model.ResourceScope;
@@ -34,7 +32,6 @@ pub const AccessSummary = struct {
     // All entry reads still depend on writers in other execution units.
     reads_before_write: std.ArrayList(Resource) = .empty,
     selection_reads: std.ArrayList(Resource),
-    escaped_objects: std.ArrayList(ObjectIdentity) = .empty,
     placements: std.ArrayList(PlacementDefinition) = .empty,
     drawings: std.ArrayList(DrawingDefinition) = .empty,
 
@@ -77,7 +74,6 @@ pub const AccessSummary = struct {
             placement.steps.deinit(self.allocator);
         }
         self.placements.deinit(self.allocator);
-        self.escaped_objects.deinit(self.allocator);
         self.reads.deinit(self.allocator);
         self.writes.deinit(self.allocator);
         self.defined_settings.deinit(self.allocator);
@@ -106,7 +102,7 @@ pub const AccessSummary = struct {
     }
 
     fn checkLaterWrite(self: *AccessSummary, write: Resource, reads: []const Resource) !void {
-        if (write != .property or write.property.owner == .object) return;
+        if (write != .property) return;
         for (reads) |read| {
             if (read.intersects(write) and settings.Key.fromResource(read) != null)
                 try appendUnique(self.allocator, &self.reads_before_write, read);
@@ -114,7 +110,7 @@ pub const AccessSummary = struct {
     }
 
     pub fn needsOwnWrite(self: AccessSummary, read: Resource) bool {
-        // Broad owners and objects retain the conservative graph rule.
+        // Broad owners retain the conservative graph rule.
         if (settings.Key.fromResource(read) == null) return true;
         for (self.reads_before_write.items) |pending| if (pending.eql(read)) return true;
         return false;
@@ -134,11 +130,6 @@ pub const AccessSummary = struct {
     pub fn addSelectionRead(self: *AccessSummary, resource: Resource) !void {
         try appendUnique(self.allocator, &self.selection_reads, resource);
         try self.addRead(resource);
-    }
-
-    fn addEscapedObject(self: *AccessSummary, identity: ObjectIdentity) !void {
-        for (self.escaped_objects.items) |existing| if (existing.eql(identity)) return;
-        try self.escaped_objects.append(self.allocator, identity);
     }
 
     pub fn applyBindingReads(self: *AccessSummary, state: *const core.DocumentState, unit: core.placement_inputs.ReadUnit) !void {
@@ -187,7 +178,6 @@ pub const AccessSummary = struct {
     fn mergeEffectsAfter(self: *AccessSummary, other: AccessSummary, prior: settings.Definitions) !void {
         for (other.drawings.items) |drawing| try self.addDrawing(drawing.key, drawing.origin, drawing.condition.*);
         for (other.placements.items) |placement| try self.addPlacement(placement);
-        for (other.escaped_objects.items) |identity| try self.addEscapedObject(identity);
         try self.reads.ensureUnusedCapacity(self.allocator, other.reads.items.len);
         try self.writes.ensureUnusedCapacity(self.allocator, other.writes.items.len);
         try self.selection_reads.ensureUnusedCapacity(self.allocator, other.selection_reads.items.len);
@@ -233,7 +223,6 @@ pub const AccessSummary = struct {
         try copied.reads_before_write.appendSlice(allocator, self.reads_before_write.items);
         try copied.defined_settings.entries.appendSlice(allocator, self.defined_settings.entries.items);
         copied.selection_reads.appendSliceAssumeCapacity(self.selection_reads.items);
-        try copied.escaped_objects.appendSlice(allocator, self.escaped_objects.items);
         copied.depends_on_caller_scope = self.depends_on_caller_scope;
         copied.writes_layout_input = self.writes_layout_input;
         copied.places_objects = self.places_objects;
@@ -378,8 +367,6 @@ pub fn appendResource(
                 defer allocator.free(range);
                 try out.appendSlice(allocator, range);
             }
-            try out.appendSlice(allocator, ", owner=");
-            try appendPropertyOwner(allocator, out, .{ .object = members.owner }, options);
             try out.appendSlice(allocator, ", page=");
             try appendScope(allocator, out, members.page_scope, options.pages_scope_displays);
             try out.append(allocator, ')');
@@ -454,28 +441,7 @@ fn appendPropertyOwner(
         .any => try out.appendSlice(allocator, "*"),
         .document => try out.appendSlice(allocator, "document"),
         .page => |id| if (id) |n| try appendScope(allocator, out, .{ .page = n }, options.variable_scope_displays) else try out.appendSlice(allocator, "page"),
-        .object => |object_owner| {
-            try out.appendSlice(allocator, "object");
-            if (object_owner.identity) |identity| {
-                try out.append(allocator, '#');
-                try appendObjectIdentity(allocator, out, identity, options);
-            } else {
-                try out.appendSlice(allocator, ":*");
-            }
-        },
     }
-}
-
-fn appendObjectIdentity(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayList(u8),
-    identity: ObjectIdentity,
-    options: AccessSummaryFormatOptions,
-) !void {
-    if (identity.origin == .constant) try out.appendSlice(allocator, "const:");
-    try appendScope(allocator, out, identity.scope, options.variable_scope_displays);
-    try out.append(allocator, '.');
-    try out.appendSlice(allocator, identity.name);
 }
 
 fn appendUnique(allocator: std.mem.Allocator, list: *std.ArrayList(Resource), resource: Resource) !void {
@@ -541,7 +507,6 @@ pub const RunCache = struct {
     return_body_analyses: usize = 0,
     type_body_analyses: usize = 0,
     next_value_id: usize = 1,
-    next_local_object_id: usize = 1,
 
     pub fn init(allocator: std.mem.Allocator, string_allocator: std.mem.Allocator) RunCache {
         return .{
@@ -601,10 +566,9 @@ const LetPolicy = enum {
     local,
 };
 
+/// The Document or Page whose settings a property access reads or writes.
 const PropertyTarget = struct {
     owner: PropertyOwner,
-    // Only a proven allocation may acquire a new binding identity.
-    fresh: bool = false,
 
     fn any() PropertyTarget {
         return .{ .owner = .any };
@@ -618,19 +582,6 @@ const PropertyTarget = struct {
         return .{ .owner = .{ .page = id } };
     }
 
-    fn object() PropertyTarget {
-        return .{ .owner = .{ .object = .{} } };
-    }
-
-    fn freshObject() PropertyTarget {
-        return .{ .owner = .{ .object = .{} }, .fresh = true };
-    }
-
-    fn objectWithIdentity(scope: ResourceScope, name: []const u8) PropertyTarget {
-        return .{ .owner = .{ .object = .{
-            .identity = .{ .scope = scope, .name = name },
-        } } };
-    }
 };
 
 // Immutable value facts carry callable candidates and object identities through
@@ -721,7 +672,7 @@ const AbstractValue = struct {
     fn sameTarget(left: ?PropertyTarget, right: ?PropertyTarget) bool {
         if (left) |target| {
             const other = right orelse return false;
-            return target.owner.eql(other.owner) and target.fresh == other.fresh;
+            return target.owner.eql(other.owner);
         }
         return right == null;
     }
@@ -848,7 +799,6 @@ pub const Analyzer = struct {
     effect_analysis_depth: usize = 0,
     recursive_fallbacks: usize = 0,
     next_value_id: usize = 1,
-    next_local_object_id: usize = 1,
 
     pub fn init(allocator: std.mem.Allocator, sema: *const SemanticEnv) Analyzer {
         return initWithScope(allocator, sema, .{ .document = sema.module_id });
@@ -947,20 +897,6 @@ pub const Analyzer = struct {
         try self.environment.put(name, binding);
     }
 
-    fn localObjectCounter(self: *Analyzer) *usize {
-        return if (self.run_cache) |cache| &cache.next_local_object_id else &self.next_local_object_id;
-    }
-
-    fn isLocalResource(resource: Resource, first: usize, end: usize) bool {
-        const owner: ObjectOwner = switch (resource) {
-            .property => |property| if (property.owner == .object) property.owner.object else return false,
-            .objects => |members| members.owner,
-            else => return false,
-        };
-        const identity = owner.identity orelse return false;
-        return identity.origin == .local and identity.local_id >= first and identity.local_id < end;
-    }
-
     fn closeRegisteredStructureReads(self: *Analyzer, summary: *AccessSummary) void {
         var index: usize = 0;
         while (index < summary.reads.items.len) {
@@ -1000,7 +936,6 @@ pub const Analyzer = struct {
     };
 
     fn analyzeStatementsWithReturns(self: *Analyzer, items: []const ast.Statement, let_policy: LetPolicy, returned: ?*ReturnedValues, entry: settings.Definitions, exits_out: ?*SettingExits) anyerror!AccessSummary {
-        const first_local = self.localObjectCounter().*;
         var parts = std.ArrayList(AccessSummary).empty;
         defer {
             for (parts.items) |*part| part.deinit();
@@ -1013,61 +948,10 @@ pub const Analyzer = struct {
         try pass.fallthrough.include(self.allocator, entry);
         const exits = try control.block(&pass, items);
         if (returned) |result| result.exits = exits;
-        return self.summarizeBlock(&parts, &pass, exits, first_local, exits_out);
+        return self.summarizeBlock(&parts, &pass, exits, exits_out);
     }
 
-    fn summarizeBlock(self: *Analyzer, parts: *std.ArrayList(AccessSummary), pass: *AccessBlock, exits: control.Exits, first_local: usize, exits_out: ?*SettingExits) !AccessSummary {
-        const end_local = self.localObjectCounter().*;
-        // A fresh local object's defaults are closed only while the object stays
-        // inside this execution unit. Escaping objects may receive definitions
-        // from other units, so their reads require an earlier covering definition.
-        for (parts.items, 0..) |*part, i| {
-            if (self.sema.state) |state| try state.checkAnalysisCanceled();
-            var read_index: usize = 0;
-            while (read_index < part.reads.items.len) {
-                const read = part.reads.items[read_index];
-                if (!isLocalResource(read, first_local, end_local)) {
-                    read_index += 1;
-                    continue;
-                }
-                const identity = if (read == .objects) read.objects.owner.identity.? else read.property.owner.object.identity.?;
-                const escapes = blk: {
-                    for (parts.items) |other| for (other.escaped_objects.items) |escaped| {
-                        if (identity.eql(escaped)) break :blk true;
-                    };
-                    break :blk false;
-                };
-                const pending = blk: {
-                    for (parts.items[i..]) |later| {
-                        for (later.writes.items) |write| if (write.intersects(read)) break :blk true;
-                    }
-                    break :blk false;
-                };
-                const covered = blk: {
-                    for (parts.items[0..i]) |earlier| for (earlier.writes.items) |write| {
-                        if (read == .objects) {
-                            if (write == .objects and write.objects.owner.eql(read.objects.owner)) break :blk true;
-                            continue;
-                        }
-                        if (write != .property or !write.property.owner.eql(read.property.owner)) continue;
-                        const defined = write.property.key.displayName() orelse continue;
-                        const required = read.property.key.displayName() orelse continue;
-                        if (core.PropertyPath.contains(defined, required)) break :blk true;
-                    };
-                    break :blk false;
-                };
-                if (!pending and (!escapes or covered)) {
-                    _ = part.reads.orderedRemove(read_index);
-                } else {
-                    // Local allocation identities do not name the caller's binding.
-                    // Keep unresolved escaping reads conservative at that boundary.
-                    if (escapes) {
-                        if (read == .objects) part.reads.items[read_index].objects.owner.identity = null else part.reads.items[read_index].property.owner.object.identity = null;
-                    }
-                    read_index += 1;
-                }
-            }
-        }
+    fn summarizeBlock(self: *Analyzer, parts: *std.ArrayList(AccessSummary), pass: *AccessBlock, exits: control.Exits, exits_out: ?*SettingExits) !AccessSummary {
         var summary = AccessSummary.init(self.allocator);
         errdefer summary.deinit();
         for (parts.items) |part| try summary.mergeEffects(part);
@@ -1082,21 +966,6 @@ pub const Analyzer = struct {
             try summary.defined_settings.include(self.allocator, pass.returns.definitions);
         }
         self.closeRegisteredStructureReads(&summary);
-        var write_index: usize = 0;
-        while (write_index < summary.writes.items.len) {
-            const write = summary.writes.items[write_index];
-            if (write == .objects) {
-                if (isLocalResource(write, first_local, end_local)) summary.writes.items[write_index].objects.owner.identity = null;
-                write_index += 1;
-                continue;
-            }
-            const escapes = blk: {
-                if (!isLocalResource(write, first_local, end_local)) break :blk true;
-                for (summary.reads.items) |read| if (write.intersects(read)) break :blk true;
-                break :blk false;
-            };
-            if (escapes) write_index += 1 else _ = summary.writes.orderedRemove(write_index);
-        }
         return summary;
     }
 
@@ -1212,7 +1081,6 @@ pub const Analyzer = struct {
             var facts = try pass.analyzer.analyzeArgument(expr);
             defer facts.deinit();
             try pass.effects.merge(facts.summary);
-            try pass.analyzer.addEscapedObjects(pass.effects, facts.values);
             if (pass.returned) |result| if (result.collect) {
                 result.values = try pass.analyzer.joinValues(result.values, facts.values);
             };
@@ -1233,7 +1101,7 @@ pub const Analyzer = struct {
                 if (!names.isDiscardBindingName(binding.name)) {
                     if (binding.binding_id) |id| try summary.addWrite(.{ .placement_binding = .{ .id = id, .name = binding.name } });
                     if (let_policy == .scheduled) try summary.addWrite(Resource.makeVariable(self.variable_scope, binding.name));
-                    const target = try self.bindingPropertyTarget(binding.name, facts.property_target, let_policy);
+                    const target = facts.property_target;
                     try self.environment.put(binding.name, .{
                         .policy = let_policy,
                         .values = if (target) |value| try self.withPropertyTarget(facts.values, value) else facts.values,
@@ -1249,7 +1117,6 @@ pub const Analyzer = struct {
                 var value_facts = try self.analyzeArgument(property_set.value);
                 defer value_facts.deinit();
                 try summary.appendSequential(value_facts.summary);
-                try self.addEscapedObjects(summary, value_facts.values);
                 var base = property_set.target;
                 var path = property_set.path.items;
                 var target = try self.propertyTargetExpr(base);
@@ -1284,24 +1151,6 @@ pub const Analyzer = struct {
                 summary.writes_layout_input = true;
             },
         }
-    }
-
-    fn bindingPropertyTarget(self: *Analyzer, name: []const u8, target: ?PropertyTarget, let_policy: LetPolicy) !?PropertyTarget {
-        const value = target orelse return null;
-        return switch (value.owner) {
-            .object => |owner| blk: {
-                if (owner.identity != null or !value.fresh) break :blk value;
-                var bound = PropertyTarget.objectWithIdentity(self.variable_scope, name);
-                if (let_policy == .local) {
-                    const counter = self.localObjectCounter();
-                    bound.owner.object.identity.?.origin = .local;
-                    bound.owner.object.identity.?.local_id = counter.*;
-                    counter.* += 1;
-                }
-                break :blk bound;
-            },
-            .any, .document, .page => value,
-        };
     }
 
     fn guardFallback(self: *Analyzer, target: ast.Expr, fallback: *AccessSummary) !void {
@@ -1395,9 +1244,10 @@ pub const Analyzer = struct {
                 break :blk summary;
             },
             .member => |member| blk: {
-                if (names.parseAnchorName(member.name) != null) {
+                // Page geometry is not a setting of the page.
+                if (names.parseAnchorName(member.name) != null or @import("../language/placement.zig").dimensionAxis(member.name) != null) {
                     if (try self.propertyTargetExpr(member.target.*)) |target| {
-                        if (target.owner == .object or target.owner == .page) break :blk try self.analyzeExpr(member.target.*);
+                        if (target.owner == .page) break :blk try self.analyzeExpr(member.target.*);
                     }
                 }
                 if (try self.propertyMemberRead(member)) |read| {
@@ -1474,28 +1324,10 @@ pub const Analyzer = struct {
         return .{ .id = id, .present = if (candidates.len != 0) .yes else .bottom, .candidates = try allocator.dupe(AbstractValue.Callable, candidates), .fields = kept_fields };
     }
 
-    fn addEscapedObjects(self: *Analyzer, summary: *AccessSummary, facts: AbstractValue) anyerror!void {
-        if (facts.property_target) |target| {
-            if (target.owner == .object) {
-                if (target.owner.object.identity) |identity| {
-                    if (identity.origin == .local) try summary.addEscapedObject(identity);
-                }
-            }
-        }
-        if (facts.children) |children| for (children) |child| try self.addEscapedObjects(summary, child);
-        for (facts.fields) |field| try self.addEscapedObjects(summary, field.value);
-        for (facts.candidates) |candidate| switch (candidate) {
-            .named => {},
-            .closure => |closure| for (closure.bindings) |binding| {
-                try self.addEscapedObjects(summary, binding.binding.values);
-            },
-        };
-    }
-
     fn withPropertyTarget(self: *Analyzer, facts: AbstractValue, target: ?PropertyTarget) !AbstractValue {
         const value = target orelse return facts;
         if (facts.property_target) |existing| {
-            if (existing.owner.eql(value.owner) and existing.fresh == value.fresh) return facts;
+            if (existing.owner.eql(value.owner)) return facts;
         }
         var result = facts;
         const counter = if (self.run_cache) |cache| &cache.next_value_id else &self.next_value_id;
@@ -1766,7 +1598,6 @@ pub const Analyzer = struct {
                 if (id) |n| result.page_scope = .{ .page = n };
             },
             .placement => |placement| {
-                result = try self.withPropertyTarget(result, PropertyTarget.object());
                 result.placement = .exact(placement.call, placement.path);
                 result.page_scope = result.field("page").page_scope;
             },
@@ -1875,7 +1706,6 @@ pub const Analyzer = struct {
                 for (children, 0..) |*child, index| child.* = try self.callArgumentValue(call, arg_facts, index);
                 result.children = children;
                 if (self.isAdoption(call)) {
-                    result = try self.withPropertyTarget(result, PropertyTarget.freshObject());
                     if (call.callee.call_id) |id| result.placement = .exact(id, &.{});
                     if (children.len != 0) result.page_scope = children[0].page_scope;
                 }
@@ -1887,7 +1717,6 @@ pub const Analyzer = struct {
                         .{ .name = "value", .value = input },
                         .{ .name = "page", .value = try self.callArgumentValue(call, arg_facts, 0) },
                     });
-                    result = try self.withPropertyTarget(result, PropertyTarget.freshObject());
                     result.page_scope = (try self.callArgumentValue(call, arg_facts, 0)).page_scope;
                     result.placement = .exact(call.callee.call_id.?, &.{});
                 } else result = input;
@@ -1904,11 +1733,7 @@ pub const Analyzer = struct {
     }
 
     fn addPlacementWrites(self: *Analyzer, summary: *AccessSummary, facts: AbstractValue, page_scope: ResourceScope) anyerror!void {
-        const owner = if (facts.property_target) |target| switch (target.owner) {
-            .object => |object| object,
-            else => ObjectOwner{},
-        } else ObjectOwner{};
-        try summary.addWrite(.{ .objects = .{ .owner = owner, .page_scope = page_scope } });
+        try summary.addWrite(.{ .objects = .{ .page_scope = page_scope } });
         if (facts.children) |children| {
             for (children) |child| try self.addPlacementWrites(summary, child, page_scope);
         } else {
@@ -2667,7 +2492,6 @@ pub const Analyzer = struct {
                 summary.writes_layout_input = true;
             },
             .place_on => {
-                if (arg_facts.len > 1) try self.addEscapedObjects(&summary, arg_facts[1].values);
                 if (arg_facts.len > 1) try self.addPlacementWrites(&summary, arg_facts[1].values, arg_facts[0].values.page_scope);
                 summary.writes_layout_input = true;
             },
@@ -2794,8 +2618,6 @@ pub const Analyzer = struct {
                 .docctx => PropertyTarget.document(),
                 .pagectx => PropertyTarget.page(if (self.variable_scope == .page) self.variable_scope.page else null),
                 .new_page => PropertyTarget.page(null),
-                .group, .group_placed => if (self.isAdoption(call)) PropertyTarget.freshObject() else null,
-                .place_on => PropertyTarget.freshObject(),
                 .foreach, .selection_filter, .foreach_enumerate, .draw_when => if (call.args.items.len > 0)
                     try self.propertyTargetExpr(call.args.items[0])
                 else
@@ -2806,7 +2628,6 @@ pub const Analyzer = struct {
                     PropertyTarget.any(),
                 .pages, .previous_page => PropertyTarget.page(null),
                 .selection_union, .selection_intersection, .sub => try self.propertyTargetSelectionAlgebra(call, primitive.op),
-                .select => PropertyTarget.object(),
                 else => if (primitive.result_type) |ty| self.propertyTargetForType(ty) else null,
             },
             .function => |resolved| try self.propertyTargetFunctionCall(resolved, call),
@@ -2846,16 +2667,7 @@ pub const Analyzer = struct {
         const caller = self.variable_scope;
         self.variable_scope = .{ .document = resolved.module_id };
         defer self.variable_scope = caller;
-        var target = (try self.propertyTargetExpr(resolved.decl.value)) orelse return null;
-        if (target.owner == .object and target.fresh) {
-            target.owner.object.identity = .{
-                .origin = .constant,
-                .scope = .{ .document = resolved.module_id },
-                .name = resolved.decl.name,
-            };
-            target.fresh = false;
-        }
-        return target;
+        return try self.propertyTargetExpr(resolved.decl.value);
     }
 
     // The outer optional means no return was reached; value = null means unknown.
@@ -2973,13 +2785,7 @@ pub const Analyzer = struct {
         return switch (ty.kind) {
             .document => PropertyTarget.document(),
             .page => PropertyTarget.page(null),
-            .placed => PropertyTarget.object(),
-            .selection => switch (ty.selectionItem().kind) {
-                .page => PropertyTarget.page(null),
-                .any => PropertyTarget.object(),
-                .placed => PropertyTarget.object(),
-                else => null,
-            },
+            .selection => if (ty.selectionItem().kind == .page) PropertyTarget.page(null) else null,
             .optional => if (ty.optional_child) |child| self.propertyTargetForType(child.*) else null,
             else => null,
         };
@@ -3102,7 +2908,6 @@ fn appendResourceKey(allocator: std.mem.Allocator, out: *std.ArrayList(u8), reso
                 try out.append(allocator, 't');
                 try appendTypeKey(allocator, out, ty);
             } else try out.append(allocator, '*');
-            try appendPropertyOwnerKey(allocator, out, .{ .object = members.owner });
             try appendResourceScopeKey(allocator, out, members.page_scope);
         },
         .property => |property| {
@@ -3173,7 +2978,6 @@ fn appendOptionalPropertyTargetKey(
 ) !void {
     if (target) |value| {
         try out.append(allocator, 's');
-        try out.append(allocator, if (value.fresh) 'f' else 'a');
         try appendPropertyOwnerKey(allocator, out, value.owner);
     } else {
         try out.append(allocator, 'n');
@@ -3187,21 +2991,6 @@ fn appendPropertyOwnerKey(allocator: std.mem.Allocator, out: *std.ArrayList(u8),
         .page => |id| {
             try out.append(allocator, 'p');
             try appendResourceScopeKey(allocator, out, if (id) |n| .{ .page = n } else .any);
-        },
-        .object => |object_owner| {
-            try out.append(allocator, 'o');
-            if (object_owner.identity) |identity| {
-                try out.append(allocator, switch (identity.origin) {
-                    .constant => 'c',
-                    .binding => 'i',
-                    .local => 'l',
-                });
-                try appendKeyInt(allocator, out, identity.local_id);
-                try appendResourceScopeKey(allocator, out, identity.scope);
-                try appendKeyBytes(allocator, out, identity.name);
-            } else {
-                try out.append(allocator, 'n');
-            }
         },
     }
 }
@@ -3241,7 +3030,7 @@ fn appendKeyInt(allocator: std.mem.Allocator, out: *std.ArrayList(u8), value: an
 
 fn joinPropertyTargets(left: ?PropertyTarget, right: ?PropertyTarget) ?PropertyTarget {
     if (left == null or right == null) return null;
-    return .{ .owner = left.?.owner.merge(right.?.owner), .fresh = left.?.fresh and right.?.fresh };
+    return .{ .owner = left.?.owner.merge(right.?.owner) };
 }
 
 

@@ -1843,13 +1843,9 @@ fn writeNodeFieldValue(
     };
 }
 
-fn isPropertyTargetValue(value: core.Value) bool {
-    return switch (value) {
-        .document, .page, .object, .selection => true,
-        else => false,
-    };
-}
-
+/// Writes `base.path = value`. The checker admits only Document and Page
+/// settings as assignment targets; leading path segments may select such a
+/// target from a record or placement member first.
 fn writePropertyPath(
     evaluation: *EvalContext,
     page_id: core.NodeId,
@@ -1865,39 +1861,18 @@ fn writePropertyPath(
     defer current.deinit(state.allocator);
 
     var path_index: usize = 0;
-    while (!isPropertyTargetValue(current)) {
-        if (path_index >= path.len) return error.ExpectedObject;
+    while (current != .document and current != .page) : (path_index += 1) {
+        if (path_index == path.len) return error.InvalidValueTag;
         const next = try evalMemberValue(state, current, path[path_index].name);
         current.deinit(state.allocator);
         current = next;
-        path_index += 1;
     }
-
-    try writePropertyPathToTarget(evaluation, page_id, scope, origin, current, path[path_index..], value);
-}
-
-fn writePropertyPathToTarget(
-    evaluation: *EvalContext,
-    page_id: core.NodeId,
-    scope: EvalScope,
-    origin: core.SourceOrigin,
-    target: core.Value,
-    path: []const ast.RecordPathSegment,
-    value: core.Value,
-) !void {
-    if (path.len == 0) return error.ExpectedObject;
-    switch (target) {
-        .document => |id| try writePropertyPathToNode(evaluation, page_id, scope, origin, id, path, value),
-        .page => |id| try writePropertyPathToNode(evaluation, page_id, scope, origin, id, path, value),
-        .object => |id| try writePropertyPathToNode(evaluation, page_id, scope, origin, id, path, value),
-        .selection => |selection| {
-            if (selection.item_tag != .object) return error.InvalidSelectionItemType;
-            for (selection.ids.items) |id| {
-                try writePropertyPathToNode(evaluation, page_id, scope, origin, id, path, value);
-            }
-        },
-        else => return error.ExpectedObject,
-    }
+    if (path_index == path.len) return error.InvalidValueTag;
+    const node_id = switch (current) {
+        .document, .page => |id| id,
+        else => unreachable,
+    };
+    try writePropertyPathToNode(evaluation, page_id, scope, origin, node_id, path[path_index..], value);
 }
 
 fn writePropertyPathToNode(

@@ -10,58 +10,16 @@ pub const ResourceKind = enum {
     property,
 };
 
-pub const ObjectIdentity = struct {
-    origin: enum { binding, constant, local } = .binding,
-    scope: ResourceScope,
-    name: []const u8,
-    local_id: usize = 0,
-
-    pub fn eql(self: ObjectIdentity, other: ObjectIdentity) bool {
-        return self.origin == other.origin and self.local_id == other.local_id and self.scope.eql(other.scope) and std.mem.eql(u8, self.name, other.name);
-    }
-};
-
-pub const ObjectOwner = struct {
-    identity: ?ObjectIdentity = null,
-
-    pub fn eql(self: ObjectOwner, other: ObjectOwner) bool {
-        if (self.identity) |identity| return if (other.identity) |other_identity| identity.eql(other_identity) else false;
-        return other.identity == null;
-    }
-
-    pub fn intersects(self: ObjectOwner, other: ObjectOwner) bool {
-        if (self.identity != null and other.identity != null) {
-            return self.identity.?.eql(other.identity.?);
-        }
-        return true;
-    }
-
-    pub fn merge(self: ObjectOwner, other: ObjectOwner) ObjectOwner {
-        return .{
-            .identity = if (self.identity != null and other.identity != null and self.identity.?.eql(other.identity.?))
-                self.identity
-            else
-                null,
-        };
-    }
-
-    pub fn isUnknown(self: ObjectOwner) bool {
-        return self.identity == null;
-    }
-};
-
 pub const PropertyOwner = union(enum) {
     any,
     document,
     page: ?core.NodeId,
-    object: ObjectOwner,
 
     pub fn eql(self: PropertyOwner, other: PropertyOwner) bool {
         return switch (self) {
             .any => other == .any,
             .document => other == .document,
             .page => |id| other == .page and id == other.page,
-            .object => |owner| other == .object and owner.eql(other.object),
         };
     }
 
@@ -70,17 +28,12 @@ pub const PropertyOwner = union(enum) {
             .any => true,
             .document => switch (other) {
                 .any, .document => true,
-                .page, .object => false,
+                .page => false,
             },
             .page => |id| switch (other) {
                 .any => true,
                 .page => |other_id| id == null or other_id == null or id == other_id,
-                .document, .object => false,
-            },
-            .object => |left| switch (other) {
-                .any => true,
-                .object => |right| left.intersects(right),
-                .document, .page => false,
+                .document => false,
             },
         };
     }
@@ -91,17 +44,12 @@ pub const PropertyOwner = union(enum) {
             .document => switch (other) {
                 .any => .any,
                 .document => .document,
-                .page, .object => .any,
+                .page => .any,
             },
             .page => |id| switch (other) {
                 .any => .any,
                 .page => |other_id| .{ .page = if (id == other_id) id else null },
-                .document, .object => .any,
-            },
-            .object => |left| switch (other) {
-                .any => .any,
-                .object => |right| .{ .object = left.merge(right) },
-                .document, .page => .any,
+                .document => .any,
             },
         };
     }
@@ -109,7 +57,6 @@ pub const PropertyOwner = union(enum) {
     pub fn isUnknown(self: PropertyOwner) bool {
         return switch (self) {
             .any => true,
-            .object => |owner| owner.isUnknown(),
             .document => false,
             .page => |id| id == null,
         };
@@ -272,7 +219,6 @@ pub const Resource = union(ResourceKind) {
         input_type: ?Type = null,
         // Repeated invocations share a scope and retain distinct display branches.
         placement: PlacementScope = .{},
-        owner: ObjectOwner = .{},
         page_scope: ResourceScope = .any,
     },
     property: struct {
@@ -288,7 +234,7 @@ pub const Resource = union(ResourceKind) {
             .placement_binding => |binding| other == .placement_binding and binding.id == other.placement_binding.id,
             .variable => |variable| other == .variable and variable.scope.eql(other.variable.scope) and std.mem.eql(u8, variable.name, other.variable.name),
             .pages => |scope| other == .pages and scope.eql(other.pages),
-            .objects => |left| other == .objects and left.placement.eql(other.objects.placement) and optionalTypeEql(left.input_type, other.objects.input_type) and left.owner.eql(other.objects.owner) and left.page_scope.eql(other.objects.page_scope),
+            .objects => |left| other == .objects and left.placement.eql(other.objects.placement) and optionalTypeEql(left.input_type, other.objects.input_type) and left.page_scope.eql(other.objects.page_scope),
             .property => |property| other == .property and property.unless_defined_on == other.property.unless_defined_on and property.owner.eql(other.property.owner) and optionalNameEql(property.key.displayName(), other.property.key.displayName()),
         };
     }
@@ -308,7 +254,7 @@ pub const Resource = union(ResourceKind) {
                 .objects => |right| blk: {
                     if (!left.placement.intersects(right.placement)) break :blk false;
                     if (left.input_type != null and right.input_type != null and !(Type.accepts(left.input_type.?, right.input_type.?) or Type.accepts(right.input_type.?, left.input_type.?))) break :blk false;
-                    break :blk left.owner.intersects(right.owner) and left.page_scope.intersects(right.page_scope);
+                    break :blk left.page_scope.intersects(right.page_scope);
                 },
                 else => false,
             },

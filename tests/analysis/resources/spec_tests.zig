@@ -73,17 +73,6 @@ test "resource index: candidates equal pairwise intersections across scopes owne
         Type.recordType("Text").inModule(2),
         Type.recordType("Body").inModule(1),
     };
-    const identities = [_]?dependencies.ObjectIdentity{
-        null,
-        .{ .scope = .any, .name = "title" },
-        .{ .scope = .{ .document = 1 }, .name = "title" },
-        .{ .scope = .{ .page = 1 }, .name = "title" },
-        .{ .scope = .{ .page = 2 }, .name = "title" },
-        .{ .scope = .{ .page = 1 }, .name = "body" },
-        .{ .origin = .constant, .scope = .{ .document = 1 }, .name = "title" },
-        .{ .origin = .local, .scope = .{ .page = 1 }, .name = "title", .local_id = 1 },
-        .{ .origin = .local, .scope = .{ .page = 1 }, .name = "title", .local_id = 2 },
-    };
     const keys = [_]Key{ .any, .{ .named = "background_fill" }, .{ .named = "x" }, .{ .named = "y" }, .{ .named = "layout" }, .{ .named = "layout.x" }, .{ .named = "layout.y" }, .{ .named = "layout_extra.x" }, .{ .named = "typography.font" }, .{ .named = "typography.font.family" } };
     var resources = std.ArrayList(Resource).empty;
     defer resources.deinit(testing.allocator);
@@ -97,20 +86,11 @@ test "resource index: candidates equal pairwise intersections across scopes owne
     for ([_]Owner{ .any, .document, .{ .page = null }, .{ .page = 1 }, .{ .page = 2 } }) |owner| {
         for (keys) |key| try resources.append(testing.allocator, .{ .property = .{ .owner = owner, .key = key } });
     }
-    for (identities) |identity| {
-        for (input_types) |input_type| {
-            for ([_]Scope{ .any, .{ .page = 1 }, .{ .page = 2 } }) |page_scope| {
-                try resources.append(testing.allocator, .{ .objects = .{
-                    .owner = .{ .identity = identity },
-                    .input_type = input_type,
-                    .page_scope = page_scope,
-                } });
-            }
-        }
-        for (keys) |key| {
-            try resources.append(testing.allocator, .{ .property = .{
-                .owner = .{ .object = .{ .identity = identity } },
-                .key = key,
+    for (input_types) |input_type| {
+        for ([_]Scope{ .any, .{ .page = 1 }, .{ .page = 2 } }) |page_scope| {
+            try resources.append(testing.allocator, .{ .objects = .{
+                .input_type = input_type,
+                .page_scope = page_scope,
             } });
         }
     }
@@ -121,33 +101,23 @@ test "resource index: unrelated pages and owners do not increase candidate count
     for ([_]usize{ 1, 32, 128, 512 }) |count| {
         var index = resource_index.ResourceWriterIndex.init(testing.allocator);
         defer index.deinit();
-        const seen = try testing.allocator.alloc(bool, count * 5);
+        const seen = try testing.allocator.alloc(bool, count * 4);
         defer testing.allocator.free(seen);
         for (0..count) |position| {
             const page_id: u32 = @intCast(position);
             try index.addWrite(position, Resource.makeVariable(.{ .page = page_id }, "title"));
-            try index.addWrite(count * 4 + position, Resource.makeProperty(.{ .page = page_id }, "theme"));
-            try index.addWrite(count + position, Resource.makeProperty(.{ .object = .{
-                .identity = .{ .scope = .{ .page = page_id }, .name = "title" },
-            } }, "x"));
+            try index.addWrite(count * 3 + position, Resource.makeProperty(.{ .page = page_id }, "theme"));
+            try index.addWrite(count + position, Resource.makeProperty(.{ .page = page_id }, "background_fill"));
             try index.addWrite(count * 2 + position, Resource.makePages(page_id));
-            try index.addWrite(count * 3 + position, Resource.makeProperty(.{ .object = .{
-                .identity = .{ .scope = .{ .page = page_id }, .name = "other" },
-            } }, "x"));
         }
         var total: usize = 0;
         for (0..count) |position| {
             const page_id: u32 = @intCast(position);
             const reads = [_]Resource{
                 Resource.makeVariable(.{ .page = page_id }, "title"),
-                Resource.makeProperty(.{ .object = .{
-                    .identity = .{ .scope = .{ .page = page_id }, .name = "title" },
-                } }, "x"),
+                Resource.makeProperty(.{ .page = page_id }, "background_fill"),
                 Resource.makePages(page_id),
                 Resource.makeProperty(.{ .page = page_id }, "theme.text"),
-                Resource.makeProperty(.{ .object = .{
-                    .identity = .{ .scope = .{ .page = page_id }, .name = "other" },
-                } }, "x"),
             };
             for (reads) |read| {
                 @memset(seen, false);
@@ -157,7 +127,7 @@ test "resource index: unrelated pages and owners do not increase candidate count
                 total += visitor.count;
             }
         }
-        try testing.expectEqual(count * 5, total);
+        try testing.expectEqual(count * 4, total);
     }
 }
 
@@ -174,12 +144,6 @@ test "resource index: allocation failures release every partially built bucket" 
         Resource.makeProperty(.{ .page = null }, "layout_h_center_offset"),
         Resource.makeProperty(.{ .page = 42 }, "layout_h_center_offset"),
         Resource.makeProperty(.{ .page = 42 }, null),
-        Resource.makeProperty(.{ .object = .{} }, "x"),
-        Resource.makeProperty(.{ .object = .{ .identity = .{ .scope = .{ .page = 1 }, .name = "other" } } }, "x"),
-        Resource.makeProperty(.{ .object = .{ .identity = .{ .scope = .{ .page = 1 }, .name = "title" } } }, null),
-        Resource.makeProperty(.{ .object = .{
-            .identity = .{ .scope = .{ .page = 2 }, .name = "title" },
-        } }, "x"),
     };
     try allocation_testing.checkAllAllocationFailures(testing.allocator, verifyResourceMatrix, .{&resources});
 }

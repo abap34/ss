@@ -4,7 +4,6 @@ const dependencies = @import("dependencies.zig");
 const Allocator = std.mem.Allocator;
 const Resource = dependencies.Resource;
 const ResourceScope = dependencies.ResourceScope;
-const ObjectIdentity = dependencies.ObjectIdentity;
 
 pub const WriteEntry = struct {
     unit_index: usize,
@@ -24,7 +23,6 @@ pub const ResourceWriterIndex = struct {
     any_owner: NamedEntries = .{},
     document_owner: NamedEntries = .{},
     page_owner: PageEntries = .{},
-    object_owners: ObjectEntries = .{},
 
     pub fn init(allocator: Allocator) ResourceWriterIndex {
         return .{ .allocator = allocator };
@@ -38,7 +36,6 @@ pub const ResourceWriterIndex = struct {
         self.any_owner.deinit(self.allocator);
         self.document_owner.deinit(self.allocator);
         self.page_owner.deinit(self.allocator);
-        self.object_owners.deinit(self.allocator);
     }
 
     pub fn addWrite(self: *ResourceWriterIndex, unit_index: usize, resource: Resource) !void {
@@ -55,7 +52,6 @@ pub const ResourceWriterIndex = struct {
                 .any => try self.any_owner.add(self.allocator, property.key.indexName(), entry),
                 .document => try self.document_owner.add(self.allocator, property.key.indexName(), entry),
                 .page => |id| try self.page_owner.add(self.allocator, id, property.key.indexName(), entry),
-                .object => try self.object_owners.add(self.allocator, entry),
             },
         }
     }
@@ -87,11 +83,9 @@ pub const ResourceWriterIndex = struct {
                     .any => {
                         try self.document_owner.visit(key, visitor);
                         try self.page_owner.visit(null, key, visitor);
-                        try self.object_owners.all.visit(key, visitor);
                     },
                     .document => try self.document_owner.visit(key, visitor),
                     .page => |id| try self.page_owner.visit(id, key, visitor),
-                    .object => |owner| try self.object_owners.visit(owner, key, visitor),
                 }
             },
         }
@@ -175,54 +169,6 @@ const PageEntries = struct {
             var values = self.concrete.valueIterator();
             while (values.next()) |keys| try keys.visit(key, visitor);
         }
-    }
-};
-
-const ObjectEntries = struct {
-    all: NamedEntries = .{},
-    unidentified: NamedEntries = .{},
-    by_identity: std.HashMapUnmanaged(ObjectIdentity, NamedEntries, IdentityContext, std.hash_map.default_max_load_percentage) = .{},
-
-    fn deinit(self: *ObjectEntries, allocator: Allocator) void {
-        self.all.deinit(allocator);
-        self.unidentified.deinit(allocator);
-        deinitValues(allocator, &self.by_identity);
-    }
-
-    fn add(self: *ObjectEntries, allocator: Allocator, entry: WriteEntry) !void {
-        const property = entry.resource.property;
-        try self.all.add(allocator, property.key.indexName(), entry);
-        if (property.owner.object.identity) |identity| {
-            const keys = try getBucket(allocator, &self.by_identity, identity);
-            try keys.add(allocator, property.key.indexName(), entry);
-        } else {
-            try self.unidentified.add(allocator, property.key.indexName(), entry);
-        }
-    }
-
-    fn visit(self: *const ObjectEntries, owner: dependencies.ObjectOwner, key: ?[]const u8, visitor: anytype) !void {
-        if (owner.identity) |identity| {
-            // A known identity also depends on writers with unknown identities.
-            if (self.by_identity.getPtr(identity)) |keys| try keys.visit(key, visitor);
-            try self.unidentified.visit(key, visitor);
-        } else {
-            try self.all.visit(key, visitor);
-        }
-    }
-};
-
-const IdentityContext = struct {
-    pub fn hash(_: IdentityContext, identity: ObjectIdentity) u64 {
-        var hasher = std.hash.Wyhash.init(0);
-        std.hash.autoHash(&hasher, identity.origin);
-        std.hash.autoHash(&hasher, identity.local_id);
-        std.hash.autoHash(&hasher, identity.scope);
-        hasher.update(identity.name);
-        return hasher.final();
-    }
-
-    pub fn eql(_: IdentityContext, a: ObjectIdentity, b: ObjectIdentity) bool {
-        return a.eql(b);
     }
 };
 
