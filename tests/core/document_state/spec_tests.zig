@@ -775,21 +775,18 @@ test "document state spec: group alignments retain construction origin without a
     try testing.expectEqual(node_count, state.nodeCount());
 }
 
-test "document state spec: composition ignores discarded children roots and overlay groups" {
+test "document state spec: composition ignores overlay groups" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
     const page = try state.addPage("Page");
-    const active = try placeComposition(&state, page, 3, .horizontal, 32, null);
+    const active = try placeComposition(&state, page, 2, .horizontal, 32, null);
     const children = state.childrenOf(active).?;
-    try state.discardObjectSubtree(children[1]);
     _ = try placeComposition(&state, page, 2, .overlay, 32, null);
-    const discarded = try placeComposition(&state, page, 2, .horizontal, 32, null);
-    try state.discardObjectSubtree(discarded);
     try state.collectDefaultAlignments();
     try testing.expectEqual(@as(usize, 2), state.constraints.active.items.len);
     for (state.constraints.active.items) |constraint| {
         try testing.expectEqual(children[0], constraint.source.node.node_id);
-        try testing.expectEqual(children[2], constraint.target_node);
+        try testing.expectEqual(children[1], constraint.target_node);
     }
 }
 

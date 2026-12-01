@@ -751,14 +751,13 @@ pub const DocumentState = struct {
     /// together. Failed registration leaves identities and containment intact.
     pub fn registerPlacementChildren(self: *DocumentState, parent_id: NodeId, inputs: []const Value, origin: ?model.SourceOrigin) ![]const NodeId {
         const parent = self.getNode(parent_id) orelse return error.UnknownNode;
-        if (parent.discarded or parent.placement == null) return error.InvalidPlacementParent;
+        if (parent.placement == null) return error.InvalidPlacementParent;
         if (self.childrenOf(parent_id)) |existing| if (existing.len != 0) return error.InvalidPlacementParent;
         return self.registerPlacements(parent_id, inputs, origin);
     }
 
     fn registerPlacements(self: *DocumentState, parent_id: NodeId, inputs: []const Value, origin: ?model.SourceOrigin) ![]const NodeId {
         const parent = self.getNode(parent_id) orelse return error.UnknownNode;
-        if (parent.discarded) return error.InvalidPlacementParent;
         const is_root = parent.kind == .page;
         const page_id = if (is_root) parent_id else if (parent.placement) |placement|
             placement.page_id
@@ -845,7 +844,6 @@ pub const DocumentState = struct {
         for (ids, 0..) |id, index| {
             const child = self.getNode(id) orelse return error.UnknownNode;
             const placement = child.placement orelse return error.InvalidGroupInput;
-            if (child.discarded) return error.InvalidGroupInput;
             if (index == 0) page_id = placement.page_id;
             if (placement.page_id != page_id) return error.CrossPageGroup;
             if (placement.parent_id != page_id) return error.DuplicatePlacementParent;
@@ -928,22 +926,6 @@ pub const DocumentState = struct {
         });
     }
 
-    pub fn discardObjectSubtree(self: *DocumentState, object_id: NodeId) !void {
-        var visited = std.AutoHashMap(NodeId, void).init(self.allocator);
-        defer visited.deinit();
-        try self.discardObjectSubtreeInner(object_id, &visited);
-    }
-
-    fn discardObjectSubtreeInner(self: *DocumentState, object_id: NodeId, visited: *std.AutoHashMap(NodeId, void)) !void {
-        if (visited.contains(object_id)) return;
-        try visited.put(object_id, {});
-        const node = self.getNode(object_id) orelse return error.UnknownNode;
-        if (node.kind != .object) return error.InvalidValueTag;
-        node.discarded = true;
-        const children = self.childrenOf(object_id) orelse return;
-        for (children) |child_id| try self.discardObjectSubtreeInner(child_id, visited);
-    }
-
     /// Attribute every placement created by an invocation to its call site,
     /// including side effects that are not reachable from its return value.
     /// Earlier placements passed as arguments retain their own source.
@@ -1023,7 +1005,7 @@ pub const DocumentState = struct {
         var candidates = std.ArrayList(Constraint).empty;
         defer candidates.deinit(self.allocator);
         for (self.graph.nodes.items) |node| {
-            if (node.kind != .object or node.discarded or !model.isGroupNode(&node)) continue;
+            if (node.kind != .object or !model.isGroupNode(&node)) continue;
             group_composition.collect(self, &node, &candidates) catch |err| {
                 if (err != error.InvalidGroupSplit) return err;
                 try self.addValidationDiagnostic(.@"error", null, node.id, node.origin, .{
@@ -1144,7 +1126,7 @@ pub const DocumentState = struct {
 
     fn addPageOwnershipDiagnostics(self: *DocumentState) !void {
         for (self.graph.nodes.items) |node| {
-            if (node.kind != .object or node.discarded) continue;
+            if (node.kind != .object) continue;
             const ownership = self.directPageOwnershipInfo(node.id);
             if (ownership.count > 1) {
                 const message = try std.fmt.allocPrint(self.allocator, "object '{s}' belongs to multiple pages", .{node.name});
@@ -1207,7 +1189,7 @@ pub const DocumentState = struct {
         const ownership = self.directPageOwnershipInfo(node_id);
         if (ownership.count > 1) return;
         const node = self.getNode(node_id) orelse return;
-        if (node.kind != .object or node.discarded) return;
+        if (node.kind != .object) return;
         if (self.hasUnownedLayoutObjectDiagnostic(node_id, origin)) return;
         const message = try std.fmt.allocPrint(
             self.allocator,
@@ -1338,7 +1320,7 @@ pub const DocumentState = struct {
         for (self.childrenOf(parent_id) orelse &.{}) |child_id| {
             const child = self.getNode(child_id) orelse return error.UnknownNode;
             if (child.placement == null) return error.InvalidSelectionScope;
-            if (!child.discarded) try selection.ids.append(allocator, child_id);
+            try selection.ids.append(allocator, child_id);
         }
         return selection;
     }
@@ -1355,7 +1337,7 @@ pub const DocumentState = struct {
         switch (query.op) {
             .self_placement, .children, .descendants => {
                 const node = self.getNode(base.object) orelse return error.UnknownNode;
-                if (node.placement == null or node.discarded) return error.InvalidSelectionScope;
+                if (node.placement == null) return error.InvalidSelectionScope;
             },
             else => {},
         }
@@ -1446,7 +1428,6 @@ pub const DocumentState = struct {
         while (pending.pop()) |id| {
             const node = self.getNode(id) orelse return error.UnknownNode;
             const placement = node.placement orelse return error.InvalidSelectionScope;
-            if (node.discarded) continue;
             const matches = if (input) |ty|
                 if (placement.value.presentationType()) |actual| ast.Type.accepts(ty, actual) else false
             else if (wanted) |ids| ids.contains(id) else true;

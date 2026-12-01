@@ -154,7 +154,6 @@ pub const EvalContext = struct {
     pub fn displayValue(self: *EvalContext, id: core.NodeId, target: core.FunctionKey) !core.Value {
         try checkCancellation(self);
         const node = self.state.getNode(id) orelse return error.UnknownNode;
-        if (node.discarded) return error.InvalidPlacementParent;
         const placement = node.placement orelse return error.InvalidValueTag;
         const function = self.functions.get(target) orelse return error.UnknownFunction;
         if (!function.isDisplay() or (function.type_params.items.len != 0 and function.instance_id == null)) return error.UnpreparedDisplay;
@@ -168,7 +167,6 @@ pub const EvalContext = struct {
     pub fn expandDisplay(self: *EvalContext, id: core.NodeId, target: core.FunctionKey) !core.NodeId {
         try checkCancellation(self);
         const node = self.state.getNode(id) orelse return error.UnknownNode;
-        if (node.discarded) return error.InvalidPlacementParent;
         const placement = if (node.placement) |*value| value else return error.InvalidValueTag;
         switch (placement.display) {
             .pending => {},
@@ -218,7 +216,6 @@ pub const EvalContext = struct {
                 try checkCancellation(self);
                 const kind = native.kind;
                 const initial_node = self.state.getNode(id) orelse return error.UnknownNode;
-                if (initial_node.discarded) return error.InvalidPlacementParent;
                 const initial = initial_node.placement orelse return error.InvalidValueTag;
                 if (initial.value != .record or core.native_display.kindForType(self.state, initial.value.record.ty) != kind) return error.InvalidNativeDisplay;
                 switch (initial.display) {
@@ -1886,13 +1883,11 @@ fn executeStatement(
     switch (stmt.kind) {
         .hole => return error.HoleStatement,
         .let_binding => |binding| {
-            const value = try evalExpr(evaluation, page_id, scope, env, origin, binding.expr);
+            var value = try evalExpr(evaluation, page_id, scope, env, origin, binding.expr);
+            // `_` evaluates its initializer without binding a name. Placements
+            // created by the initializer remain in the document.
             if (names.isDiscardBindingName(binding.name)) {
-                defer {
-                    var owned = value;
-                    owned.deinit(state.allocator);
-                }
-                try discardStatementValue(state, value);
+                value.deinit(state.allocator);
                 return .none;
             }
             if (scope == .page and evaluation.frames.depth == 0) {
@@ -2019,17 +2014,6 @@ fn addValueObjectSources(
                 defer state.allocator.free(field_path);
                 try addValueObjectSources(state, page_id, module_id, field_path, binding_base, span, field.value);
             }
-        },
-        else => {},
-    }
-}
-
-fn discardStatementValue(state: *core.DocumentState, value: core.Value) !void {
-    switch (value) {
-        .object => |id| try state.discardObjectSubtree(id),
-        .selection => |selection| {
-            if (selection.item_tag != .object) return;
-            for (selection.ids.items) |id| try state.discardObjectSubtree(id);
         },
         else => {},
     }

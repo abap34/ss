@@ -4951,6 +4951,21 @@ test "compiler semantics: discarded presentation results do not allocate placeme
     , .{ .count = 0 });
 }
 
+test "compiler semantics: discard bindings keep placements created by their initializers" {
+    try expectObjectState(
+        \\page main
+        \\  let _ = text!("kept")
+        \\end
+    , .{ .content = "kept", .attached = true, .count = 1 });
+    try expectObjectState(
+        \\page main
+        \\  text!("selected")
+        \\  let _ = select<Text>(pagectx())
+        \\  let _ = first(select<Text>(pagectx()))
+        \\end
+    , .{ .content = "selected", .attached = true, .count = 1 });
+}
+
 test "compiler semantics: page overflow points at generated object call site" {
     const source =
         \\import std:themes/default as *

@@ -17,7 +17,7 @@ pub fn collect(state: anytype, node: *const model.Node, constraints: *std.ArrayL
     defer children.deinit(state.allocator);
     for (state.childrenOf(node.id) orelse &.{}) |child_id| {
         const child = state.getNode(child_id) orelse continue;
-        if (child.discarded or child.kind != .object) continue;
+        if (child.kind != .object) continue;
         try children.append(state.allocator, child_id);
     }
     if (children.items.len < 2) return error.InvalidGroupSplit;
@@ -86,7 +86,7 @@ fn collectAdjacency(state: anytype, node: *const model.Node, config: Settings, c
     var count: usize = 0;
     for (state.childrenOf(node.id) orelse &.{}) |id| {
         const child = state.getNode(id) orelse continue;
-        if (child.discarded or child.kind != .object) continue;
+        if (child.kind != .object) continue;
         count += 1;
         if (!horizontal) {
             // Use the containing column when its width and position are fixed.
@@ -171,7 +171,7 @@ fn collectAlignment(state: anytype, node: *const model.Node, config: Settings, c
     var previous: ?model.NodeId = null;
     for (state.childrenOf(node.id) orelse &.{}) |child_id| {
         const child = state.getNode(child_id) orelse continue;
-        if (child.kind != .object or child.discarded) continue;
+        if (child.kind != .object) continue;
         if (previous) |source_id| {
             var constraint = template;
             constraint.target_node = child_id;

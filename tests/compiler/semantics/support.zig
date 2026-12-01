@@ -18,7 +18,6 @@ pub const BodyTextDefaults = struct {
 pub const ObjectStateExpectation = struct {
     content: ?[]const u8 = null,
     attached: ?bool = null,
-    discarded: ?bool = null,
     count: usize = 1,
 };
 
@@ -580,9 +579,6 @@ pub fn expectObjectState(
         }
         if (expected.attached) |attached| {
             if (node.attached != attached) continue;
-        }
-        if (expected.discarded) |discarded| {
-            if (node.discarded != discarded) continue;
         }
         count += 1;
     }

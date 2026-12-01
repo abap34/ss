@@ -431,7 +431,6 @@ pub const Node = struct {
     kind: NodeKind,
     name: []const u8,
     attached: bool = false,
-    discarded: bool = false,
     draw_enabled: bool = true,
     placement: ?Placement = null,
     page_index: ?usize = null,
