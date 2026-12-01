@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs
 import path from "node:path";
 import { root, ssBin } from "../../harness.mjs";
 import { terminateProcessTree } from "../../process.mjs";
-import { WatchProcess, settle } from "../harness.mjs";
+import { WatchProcess, replaceFile, settle } from "../harness.mjs";
 
 const probe = await run("sh", ["-c", "command -v pdflatex"], root, true);
 if (probe.code !== 0) {
@@ -106,19 +106,19 @@ exec ${quote(realPdflatex)} "$@"
   await settle();
   assert.equal(changes(), 0, `An unused TeX file triggered compilation:\n${watch.log}`);
   const initialPdf = await readFile(watchedPdf);
-  await writeFile(nested, String.raw`\input{../outside/second.tex}`);
+  await replaceFile(nested, String.raw`\input{../outside/second.tex}`);
   await watch.waitForOutput(watchedPdf, bytes => !bytes.equals(initialPdf), "replacement TeX dependency");
   await settle();
   assert.equal(changes(), 1, watch.log);
   const secondPdf = await readFile(watchedPdf);
-  await writeFile(first, String.raw`\def\ProbeText{OBSOLETE}`);
+  await replaceFile(first, String.raw`\def\ProbeText{OBSOLETE}`);
   await settle();
   assert.equal(changes(), 1, `An obsolete TeX input triggered compilation:\n${watch.log}`);
   await rm(second);
   await watch.waitFor(() => watch.log.includes("RenderFailed:"), "missing TeX input diagnostic");
   await settle();
   assert.deepEqual(await readFile(watchedPdf), secondPdf, "a failed render replaced the PDF");
-  await writeFile(second, String.raw`\def\ProbeText{RESTORED}`);
+  await replaceFile(second, String.raw`\def\ProbeText{RESTORED}`);
   await watch.waitForOutput(watchedPdf, bytes => !bytes.equals(secondPdf), "restored external TeX input");
   await settle();
   assert.equal(changes(), 3, watch.log);
@@ -141,7 +141,7 @@ exec ${quote(realPdflatex)} "$@"
   await watch.waitFor(() => watch.log.includes("RenderFailed:"), "cold missing external input");
   await settle();
   await assert.rejects(readFile(recoveredPdf), { code: "ENOENT" });
-  await writeFile(path.join(outside, "new-input.tex"), String.raw`\def\ProbeText{CREATED}`);
+  await replaceFile(path.join(outside, "new-input.tex"), String.raw`\def\ProbeText{CREATED}`);
   await watch.waitForOutput(recoveredPdf, bytes => bytes.subarray(0, 5).equals(Buffer.from("%PDF-")), "newly created external TeX input");
   await settle();
   assert.equal(changes(), 1, watch.log);

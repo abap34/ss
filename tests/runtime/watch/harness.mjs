@@ -1,9 +1,21 @@
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { ssBin } from "../harness.mjs";
 import { terminateProcessTree } from "../process.mjs";
 
 export const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+let replacements = 0;
+
+// Specs count one change per edit. A plain write truncates the file before
+// writing it, and a poll between the two steps observes the empty file as an
+// extra change, so watched inputs are replaced by an atomic rename instead.
+export async function replaceFile(file, contents) {
+  const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}-${replacements++}.tmp`);
+  await writeFile(temporary, contents);
+  await rename(temporary, file);
+}
 
 export class WatchProcess {
   log = "";

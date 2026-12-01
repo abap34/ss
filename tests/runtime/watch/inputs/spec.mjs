@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { root } from "../../harness.mjs";
-import { WatchProcess, settle } from "../harness.mjs";
+import { WatchProcess, replaceFile, settle } from "../harness.mjs";
 
 const scratch = path.join(root, ".test-tmp", "watch-inputs");
 await mkdir(scratch, { recursive: true });
@@ -36,15 +36,15 @@ try {
   await settle();
   assert.equal(changes(), 0, watch.log);
 
-  await writeFile(first, "Changed input outside the asset directory");
+  await replaceFile(first, "Changed input outside the asset directory");
   await waitForText("Changed input outside the asset directory");
   await settle();
   assert.equal(changes(), 1, watch.log);
-  await writeFile(source, deck("second"));
+  await replaceFile(source, deck("second"));
   await waitForText("Second input");
   await settle();
   assert.equal(changes(), 2, watch.log);
-  await writeFile(first, "No longer referenced");
+  await replaceFile(first, "No longer referenced");
   await settle();
   assert.equal(changes(), 2, watch.log);
 
@@ -52,21 +52,21 @@ try {
   await rm(second);
   await watch.waitFor(() => watch.occurrences("ReadlinesFailed:") > errorsBefore, "missing input diagnostic");
   assert((await readFile(output)).includes("Second input"), "a failed render replaced the preview");
-  await writeFile(second, "Repaired input");
+  await replaceFile(second, "Repaired input");
   await waitForText("Repaired input");
   await settle();
 
   const diagram = path.join(outside, "diagram.svg");
-  await writeFile(diagram, svg("red"));
+  await replaceFile(diagram, svg("red"));
   const beforeDiagram = changes();
   const textPreview = await readFile(output);
-  await writeFile(source,
+  await replaceFile(source,
     'import std:themes/default as *\npage main\nimage!("../outside/diagram.svg")\nend\n');
   await watch.waitForOutput(output, bytes => !bytes.equals(textPreview), "image preview");
   await settle();
   assert.equal(changes(), beforeDiagram + 1, watch.log);
   const redPreview = await readFile(output);
-  await writeFile(diagram, svg("blue"));
+  await replaceFile(diagram, svg("blue"));
   await watch.waitForOutput(output, bytes => !bytes.equals(redPreview), "changed image preview");
   console.log("Watch inputs: unused files, external reads, prepared images, replacement and recovery passed");
 } finally {
