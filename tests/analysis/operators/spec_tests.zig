@@ -97,3 +97,30 @@ test "operator overloads: checking records one implementation per operator use" 
     try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
     try testing.expectEqual(@as(usize, 2), state.constraints.active.items.len);
 }
+
+test "resolved references: evaluation uses the declarations the checker recorded" {
+    var state = try document(
+        \\const offset: Number = 3
+        \\fn shift(value: Number) -> Number = value + offset
+        \\page main
+        \\  let label = text!(str(shift(1)))
+        \\end
+    );
+    defer state.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)).?;
+    defer graph.deinit();
+    var shift_call: ?u64 = null;
+    var constants: usize = 0;
+    var iterator = state.resolved_references.iterator();
+    while (iterator.next()) |entry| switch (entry.value_ptr.*) {
+        .function => |key| if (std.mem.eql(u8, key.name, "shift")) {
+            shift_call = entry.key_ptr.*;
+        },
+        .constant => |key| constants += @intFromBool(std.mem.eql(u8, key.name, "offset")),
+        else => {},
+    };
+    try testing.expectEqual(@as(usize, 1), constants);
+    // Without the recorded reference, evaluation does not resolve the name again.
+    _ = state.resolved_references.remove(shift_call.?);
+    try testing.expectError(error.UnresolvedReference, compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io }));
+}

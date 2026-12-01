@@ -577,6 +577,8 @@ pub const ConstraintSet = struct {
 pub const FunctionRef = struct {
     name: []const u8,
     module_id: u32 = 0,
+    /// The declaration of a named function, as resolved by the checker.
+    key: ?FunctionKey = null,
     closure_id: ?usize = null,
 };
 
@@ -790,11 +792,6 @@ pub const Diagnostic = struct {
             cause_code: ?[]const u8 = null,
             payload_kind: ?PayloadKind = null,
         },
-        type_mismatch: struct {
-            code: TypeMismatchCode,
-            expected: ValueTag,
-            actual: ValueTag,
-        },
         recursive_function: struct {
             function_name: []const u8,
         },
@@ -827,7 +824,6 @@ pub const Diagnostic = struct {
             .asset_not_found => "AssetNotFound",
             .asset_invalid => "InvalidAsset",
             .render_failed => "RenderFailed",
-            .type_mismatch => |data| @tagName(data.code),
             .recursive_function => "RecursiveFunction",
             .page_overflow => "PageOverflow",
             .content_overflow => "FrameTooSmall",
@@ -894,19 +890,12 @@ fn cloneDiagnosticData(allocator: Allocator, data: Diagnostic.Data) !Diagnostic.
                 .cause_code = value.cause_code,
             },
         },
-        .type_mismatch => |value| .{ .type_mismatch = value },
         .recursive_function => |value| .{ .recursive_function = value },
         .page_overflow => |value| .{ .page_overflow = value },
         .content_overflow => |value| .{ .content_overflow = value },
         .layout_nonconvergence => |value| .{ .layout_nonconvergence = value },
     };
 }
-
-pub const TypeMismatchCode = enum {
-    UnmatchedArgumentType,
-    UnmatchedReturnType,
-    UnmatchedInputType,
-};
 
 pub fn nodeField(node: *const Node, key: []const u8) ?Value {
     if (node.placement) |placement| {

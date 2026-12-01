@@ -84,7 +84,8 @@ test "display evaluation: concrete generic results retain input type and placeme
     const second = try register(&state, second_page, string_type, "value", .{ .string = "Second" });
     var evaluation = try compiler.evaluation.EvalContext.init(testing.allocator, &state, &graph, .{ .io = testing.io });
     defer evaluation.deinit();
-    try testing.expectError(error.InvalidValueTag, evaluation.displayValue(first, string_target));
+    // A mismatched target violates the checked contract; safe builds detect it.
+    try testing.expectError(error.ValueContractViolation, evaluation.displayValue(first, string_target));
     for ([_]struct { id: core.NodeId, page: core.NodeId }{ .{ .id = first, .page = first_page }, .{ .id = repeated, .page = second_page } }) |case| {
         var result = try evaluation.displayValue(case.id, number_target);
         defer result.deinit(testing.allocator);

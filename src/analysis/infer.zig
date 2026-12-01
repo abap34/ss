@@ -48,6 +48,13 @@ fn addUserReportAtSpan(
     return addUserReport(state, precise_origin, code, fmt, args);
 }
 
+/// Records what a checked name occurrence denotes, for evaluation.
+fn recordReference(state: ?*core.DocumentState, options: InferenceOptions, id: ?u64, reference: core.ResolvedReference) !void {
+    if (options.binding_query != null) return;
+    const owner = state orelse return;
+    try owner.resolved_references.put(owner.allocator, id orelse return, reference);
+}
+
 fn firstHoleInArgs(args: []const ast.Expr) ?ast.HoleId {
     for (args) |arg| {
         if (firstHoleInExpr(arg)) |hole_id| return hole_id;
@@ -113,9 +120,11 @@ fn exprInfoWithOptions(
             switch (try options.context.name_resolution.resolveValue(sema, TypeInfo, ident.reference(), try lexicalValue(env, ident.reference(), options))) {
                 .local => |info| {
                     try info.requireValid();
+                    try recordReference(state, options, ident.ref_id, .local);
                     break :blk info;
                 },
                 .constant => |resolved| {
+                    try recordReference(state, options, ident.ref_id, .{ .constant = resolved.key });
                     if (options.binding_query != null) break :blk infoFromType(resolved.decl.value_type);
                     if (options.context.invalid_declarations.contains(resolved.key)) return error.AlreadyDiagnosed;
                     if (options.context.visiting.contains(resolved.key)) break :blk infoFromType(resolved.decl.value_type);
@@ -135,6 +144,7 @@ fn exprInfoWithOptions(
                         try addUserReport(state, origin, "UninstantiatedFunction", "generic function '{s}' requires a concrete call", .{resolved.decl.name});
                         return error.InvalidType;
                     }
+                    try recordReference(state, options, ident.ref_id, .{ .function = resolved.key });
                     break :blk infoFromType(try functionTypeForDecl(allocator, resolved.decl));
                 },
                 .primitive, .operator, .unknown => {},
@@ -652,6 +662,14 @@ fn inferCallInfo(
         };
         try semantic_types.ensureTypeArgumentCount(state, expected_count, call.type_args.items.len, origin);
     }
+    switch (binding) {
+        .local => try recordReference(state, options, call.callee.call_id, .local),
+        .constant => |resolved| try recordReference(state, options, call.callee.call_id, .{ .constant = resolved.key }),
+        .primitive => |primitive| try recordReference(state, options, call.callee.call_id, .{ .primitive = @intFromEnum(primitive.op) }),
+        .operator => try recordReference(state, options, call.callee.call_id, .operator),
+        // A generic call records the instance it selects.
+        .function, .unknown => {},
+    }
     return switch (binding) {
         .local => |callee_info| blk: {
             try callee_info.requireValid();
@@ -679,6 +697,7 @@ fn inferCallInfo(
                 try instantiateFunction(allocator, state, sema, env, call, origin, resolved, options)
             else
                 resolved;
+            try recordReference(state, options, call.callee.call_id, .{ .function = concrete.key });
             const callee_sema = sema.forModule(concrete.module_id);
             break :blk try inferUserCallInfo(allocator, state, sema, &callee_sema, env, call, origin, concrete.decl, options);
         },

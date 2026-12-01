@@ -75,10 +75,6 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
             try item.optionalStringField("cause_code", data.cause_code);
             try item.optionalEnumTagField("payload_kind", data.payload_kind);
         },
-        .type_mismatch => |data| {
-            try item.stringField("expected", @tagName(data.expected));
-            try item.stringField("actual", @tagName(data.actual));
-        },
         .recursive_function => |data| {
             try item.stringField("function_name", data.function_name);
         },

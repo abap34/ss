@@ -484,6 +484,8 @@ pub const StringLiteral = struct {
 pub const IdentifierExpr = struct {
     name: []const u8,
     name_span: ?Span = null,
+    /// Identifies this occurrence for the reference the checker resolves.
+    ref_id: ?u64 = null,
 
     pub fn reference(self: IdentifierExpr) CallableName {
         var result = CallableName.fromText(self.name);
@@ -504,6 +506,7 @@ pub const IdentifierExpr = struct {
         return .{
             .name = try allocator.dupe(u8, self.name),
             .name_span = self.name_span,
+            .ref_id = self.ref_id,
         };
     }
 };

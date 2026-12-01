@@ -10,7 +10,6 @@ const names = @import("../language/names.zig");
 const semantic_env = @import("../language/env.zig");
 const declarations = @import("core").declarations;
 const registry = @import("../language/registry.zig");
-const analysis_cache = @import("../analysis/cache.zig");
 const execution = @import("../analysis/execution.zig");
 const value_contracts = @import("value_contracts.zig");
 const environment = @import("environment.zig");
@@ -102,7 +101,6 @@ pub const EvalContext = struct {
     frames: call_frames.Stack,
     declarations: *const declarations.DeclarationIndex,
     captures: *const CaptureIndex,
-    name_resolution_cache: analysis_cache.NameResolutionCache,
     cancellation: ?utils.Cancellation,
 
     pub fn init(allocator: std.mem.Allocator, state: *core.DocumentState, graph: *const execution.ExecutionGraph, options: ExecuteOptions) !EvalContext {
@@ -116,14 +114,12 @@ pub const EvalContext = struct {
             .frames = call_frames.Stack.init(allocator, options.max_call_frames),
             .declarations = graph.declarations,
             .captures = &graph.captures,
-            .name_resolution_cache = analysis_cache.NameResolutionCache.init(allocator),
             .cancellation = options.cancellation,
         };
         errdefer result.deinit();
         result.placements_by_binding = try allocator.alloc(?core.NodeId, state.scheduled_bindings.items.len);
         @memset(result.placements_by_binding, null);
         try checkCancellation(&result);
-        try result.name_resolution_cache.reserve(state);
         try result.display_inputs.resize(allocator, graph.units.items.len);
         @memset(result.display_inputs.items, .empty);
         for (graph.units.items, 0..) |unit, index| {
@@ -145,7 +141,6 @@ pub const EvalContext = struct {
         self.display_entries.deinit();
         self.frames.deinit();
         self.closures.deinit();
-        self.name_resolution_cache.deinit();
     }
 
     /// The checked target is selected during analysis. Returned closures remain
@@ -306,10 +301,6 @@ fn checkCancellation(evaluation: *EvalContext) !void {
     if (evaluation.cancellation) |cancellation| try cancellation.check();
 }
 
-fn resolvedFunction(evaluation: *EvalContext, sema: *const SemanticEnv, callee: ast.CallableName) !?semantic_env.ResolvedFunction {
-    return evaluation.name_resolution_cache.resolvedFunction(sema, callee);
-}
-
 const LowerDiagnostic = struct {
     err: anyerror,
     origin: ?core.SourceOrigin,
@@ -320,37 +311,9 @@ const LowerDiagnostic = struct {
             kind: []const u8,
             name: []const u8,
         },
-        invalid_arity: struct {
-            actual: usize,
-            min: usize,
-            max: usize,
-        },
-        invalid_value_tag: struct {
-            expected: core.ValueTag,
-            actual: core.ValueTag,
-        },
         generic: void,
     };
 };
-
-fn reportUnknownFunction(state: *core.DocumentState, name: []const u8, origin: core.SourceOrigin) !void {
-    try reportNamedResolutionError(state, error.UnknownFunction, "function", name, origin);
-}
-
-fn reportUnknownCallable(state: *core.DocumentState, sema: *const SemanticEnv, callee: ast.CallableName, origin: core.SourceOrigin) !void {
-    switch (sema.resolveFunction(callee)) {
-        .unknown_alias => |alias| try reportNamedResolutionError(state, error.UnknownFunction, "import alias", alias, origin),
-        else => {
-            const name = try callee.displayAlloc(state.allocator);
-            defer state.allocator.free(name);
-            try reportUnknownFunction(state, name, origin);
-        },
-    }
-}
-
-fn reportUnknownIdentifier(state: *core.DocumentState, name: []const u8, origin: core.SourceOrigin) !void {
-    try reportNamedResolutionError(state, error.UnknownIdentifier, "identifier", name, origin);
-}
 
 fn reportNamedResolutionError(state: *core.DocumentState, err: anyerror, kind: []const u8, name: []const u8, origin: core.SourceOrigin) !void {
     try reportLowerDiagnostic(state, .{
@@ -385,24 +348,6 @@ fn reportDuplicatePropertyDefinition(state: *core.DocumentState, origin: core.So
     });
 }
 
-fn reportRecordUpdateError(state: *core.DocumentState, origin: core.SourceOrigin, code: []const u8, comptime fmt: []const u8, args: anytype) !void {
-    try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{
-            .code = code,
-            .message = try std.fmt.allocPrint(state.allocator, fmt, args),
-        },
-    });
-}
-
-fn reportInvalidTypeConstruction(state: *core.DocumentState, origin: core.SourceOrigin, type_name: []const u8) !void {
-    try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{
-            .code = "InvalidTypeConstruction",
-            .message = try std.fmt.allocPrint(state.allocator, "{s} is an enum type; use {s}.<case>", .{ type_name, type_name }),
-        },
-    });
-}
-
 fn reportLowerDiagnostic(state: *core.DocumentState, diagnostic: LowerDiagnostic) !void {
     var message_buf: [256]u8 = undefined;
     const message = formatLowerDiagnostic(&message_buf, diagnostic);
@@ -414,13 +359,6 @@ fn reportLowerDiagnostic(state: *core.DocumentState, diagnostic: LowerDiagnostic
 fn formatLowerDiagnostic(buf: []u8, diagnostic: LowerDiagnostic) []const u8 {
     return switch (diagnostic.data) {
         .unknown_name => |data| std.fmt.bufPrint(buf, "unknown {s}: {s}", .{ data.kind, data.name }) catch "unknown name",
-        .invalid_arity => |data| blk: {
-            if (data.min == data.max) {
-                break :blk std.fmt.bufPrint(buf, "expected {d}, got {d}", .{ data.min, data.actual }) catch formatGenericLowerDiagnostic(buf, diagnostic.err);
-            }
-            break :blk std.fmt.bufPrint(buf, "expected {d}..{d}, got {d}", .{ data.min, data.max, data.actual }) catch formatGenericLowerDiagnostic(buf, diagnostic.err);
-        },
-        .invalid_value_tag => |data| std.fmt.bufPrint(buf, "expected {s}, got {s}", .{ @tagName(data.expected), @tagName(data.actual) }) catch formatGenericLowerDiagnostic(buf, diagnostic.err),
         .generic => formatGenericLowerDiagnostic(buf, diagnostic.err),
     };
 }
@@ -428,8 +366,6 @@ fn formatLowerDiagnostic(buf: []u8, diagnostic: LowerDiagnostic) []const u8 {
 fn lowerDiagnosticCode(diagnostic: LowerDiagnostic) []const u8 {
     return switch (diagnostic.data) {
         .unknown_name => |data| unknownNameCode(data.kind),
-        .invalid_arity => "InvalidArity",
-        .invalid_value_tag => "InvalidValueTag",
         .generic => if (lowerErrorMessage(diagnostic.err) != null) @errorName(diagnostic.err) else "EvaluationFailed",
     };
 }
@@ -694,21 +630,14 @@ fn evalExpr(
     expr: Expr,
 ) anyerror!core.Value {
     const state = evaluation.state;
-    const functions = evaluation.functions;
     try checkCancellation(evaluation);
     return switch (expr) {
         .hole => error.HoleExpression,
-        .ident => |ident| blk: {
-            const name = ident.name;
-            const sema = SemanticEnv.init(state, evaluation.declarations, functions).forModule(evaluation.module_id);
-            switch (try evaluation.name_resolution_cache.resolveValue(&sema, core.Value, ident.reference(), env.get(name))) {
-                .local => |value| break :blk try value.clone(state.allocator),
-                .constant => |resolved| break :blk try evalConstValue(evaluation, current_origin, resolved),
-                .function => |resolved| break :blk .{ .function = .{ .name = resolved.decl.name, .module_id = resolved.module_id } },
-                .primitive, .operator, .unknown => {},
-            }
-            try reportUnknownIdentifier(state, name, current_origin);
-            break :blk error.UnknownIdentifier;
+        .ident => |ident| switch (try resolvedReference(evaluation, ident.ref_id)) {
+            .local => try (env.get(ident.name) orelse return error.UnresolvedReference).clone(state.allocator),
+            .constant => |key| try evalConstValue(evaluation, current_origin, try resolvedConstant(evaluation, key)),
+            .function => |key| .{ .function = .{ .name = key.name, .module_id = key.module_id, .key = key } },
+            .primitive, .operator => error.UnresolvedReference,
         },
         .string => |literal| blk: {
             try registerStringLiteralProvenance(evaluation, literal);
@@ -805,7 +734,7 @@ fn borrowConstValue(
     var value = try evalExpr(evaluation, document, .document, &local_env, current_origin, resolved.decl.value);
     var value_moved = false;
     errdefer if (!value_moved) value.deinit(state.allocator);
-    try value_contracts.ensureValueConformsToType(state, document, value, resolved.decl.value_type, current_origin, .UnmatchedReturnType);
+    try assertConforms(state, value, resolved.decl.value_type);
     try state.markCreatedObjectOrigins(start_node_count, current_origin);
     try state.constants.values.put(resolved.key, value);
     value_moved = true;
@@ -842,13 +771,10 @@ fn borrowValue(
     expr: Expr,
 ) anyerror!?core.Value {
     return switch (expr) {
-        .ident => |ident| blk: {
-            const sema = SemanticEnv.init(evaluation.state, evaluation.declarations, evaluation.functions).forModule(evaluation.module_id);
-            break :blk switch (try evaluation.name_resolution_cache.resolveValue(&sema, core.Value, ident.reference(), env.get(ident.name))) {
-                .local => |value| value,
-                .constant => |resolved| try borrowConstValue(evaluation, current_origin, resolved),
-                else => null,
-            };
+        .ident => |ident| switch (try resolvedReference(evaluation, ident.ref_id)) {
+            .local => env.get(ident.name) orelse return error.UnresolvedReference,
+            .constant => |key| try borrowConstValue(evaluation, current_origin, try resolvedConstant(evaluation, key)),
+            else => null,
         },
         .member => |member| blk: {
             const target = (try borrowValue(evaluation, page_id, scope, env, current_origin, member.target.*)) orelse break :blk null;
@@ -907,14 +833,7 @@ fn evalRecord(
         .decl = &concrete.declaration,
         .name = concrete.declaration.name,
         .module_id = concrete.ty.nominal_module_id.?,
-    } else findRecordDecl(state, record.module_id, record.type_name)) orelse {
-        if (findEnumDecl(state, record.module_id, record.type_name) != null) {
-            try reportInvalidTypeConstruction(state, current_origin, record.type_name);
-            return error.InvalidType;
-        }
-        try reportNamedResolutionError(state, error.UnknownType, "type", record.type_name, current_origin);
-        return error.UnknownType;
-    };
+    } else findRecordDecl(state, record.module_id, record.type_name)) orelse return error.UnresolvedReference;
     const caller_module_id = evaluation.module_id;
     defer evaluation.module_id = caller_module_id;
 
@@ -930,10 +849,8 @@ fn evalRecord(
     evaluation.module_id = resolved.module_id;
     for (resolved.decl.fields.items) |field| {
         if (record.hasField(field.name)) continue;
-        const default_expr = field.default_value orelse {
-            try reportRecordUpdateError(state, current_origin, "MissingField", "value of type '{s}' requires field '{s}'", .{ record.type_name, field.name });
-            return error.InvalidType;
-        };
+        // Checking requires a value for every field without a default.
+        const default_expr = field.default_value orelse return error.InvalidValueTag;
         const field_value = try evalExpr(evaluation, page_id, scope, &default_env, current_origin, default_expr.*);
         try putRecordFieldValue(state.allocator, &value, field.name, field_value, false);
     }
@@ -954,10 +871,7 @@ fn evalRecordDefaults(
     record_id: core.NominalId,
 ) !core.RecordValue {
     const state = evaluation.state;
-    const resolved = findRecordDecl(state, record_id.module_id, record_id.name) orelse {
-        try reportNamedResolutionError(state, error.UnknownType, "type", record_id.name, current_origin);
-        return error.UnknownType;
-    };
+    const resolved = findRecordDecl(state, record_id.module_id, record_id.name) orelse return error.UnresolvedReference;
     const caller_module_id = evaluation.module_id;
     defer evaluation.module_id = caller_module_id;
 
@@ -984,32 +898,15 @@ fn evalRecordUpdate(
     update: ast.RecordUpdateExpr,
 ) !core.Value {
     const state = evaluation.state;
+    // Checking guarantees a record or group target and paths through
+    // record-typed fields, which every constructed value carries.
     var target = try evalExpr(evaluation, page_id, scope, env, current_origin, update.target.*);
     errdefer target.deinit(state.allocator);
-    if (target != .record and target != .group) {
-        try reportRecordUpdateError(state, current_origin, "InvalidValueUpdate", "with expects a value with fields", .{});
-        return error.InvalidValueTag;
-    }
-
     for (update.fields.items) |field| {
         var field_value = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
         var field_value_moved = false;
         errdefer if (!field_value_moved) field_value.deinit(state.allocator);
-        updateRecordFieldPath(state.allocator, &target, field.path.items, field_value) catch |err| switch (err) {
-            error.InvalidValueTag => {
-                const path = try ast.formatRecordPath(state.allocator, field.path.items);
-                defer state.allocator.free(path);
-                try reportRecordUpdateError(state, current_origin, "InvalidValueUpdatePath", "'{s}' does not resolve to a nested value with fields", .{path});
-                return err;
-            },
-            error.UnknownField => {
-                const path = try ast.formatRecordPath(state.allocator, field.path.items);
-                defer state.allocator.free(path);
-                try reportRecordUpdateError(state, current_origin, "MissingField", "value update path '{s}' is not present at runtime", .{path});
-                return err;
-            },
-            else => return err,
-        };
+        try updateRecordFieldPath(state.allocator, &target, field.path.items, field_value);
         field_value_moved = true;
     }
     return target;
@@ -1045,10 +942,6 @@ fn findRecordDecl(state: *const core.DocumentState, module_id: ?core.SourceModul
     return state.declaration_index.record(.{ .module_id = module_id orelse return null, .name = type_name });
 }
 
-fn findEnumDecl(state: *const core.DocumentState, module_id: ?core.SourceModuleId, type_name: []const u8) ?declarations.EnumDescriptor {
-    return state.declaration_index.enumInModule(module_id orelse return null, type_name);
-}
-
 fn putRecordFieldValue(allocator: std.mem.Allocator, record: *core.RecordValue, name: []const u8, value: core.Value, explicit: bool) !void {
     var owned = value;
     errdefer owned.deinit(allocator);
@@ -1082,10 +975,7 @@ fn materializePropertyRecord(
         if (slot.value != .record) return error.InvalidValueTag;
         return try slot.value.record.clone(state.allocator);
     }
-    const record_id = ty.nominalId() orelse {
-        try reportRecordUpdateError(state, origin, "InvalidValueUpdatePath", "the updated value has a record type without a resolved declaration", .{});
-        return error.InvalidType;
-    };
+    const record_id = ty.nominalId() orelse return error.UnresolvedReference;
     return evalRecordDefaults(evaluation, page_id, scope, origin, record_id);
 }
 
@@ -1098,49 +988,39 @@ fn evalCall(
     call: CallExpr,
 ) anyerror!core.Value {
     const state = evaluation.state;
-    const functions = evaluation.functions;
-    const sema = SemanticEnv.init(state, evaluation.declarations, functions).forModule(evaluation.module_id);
-    const binding = try evaluation.name_resolution_cache.resolveValue(&sema, core.Value, call.callee, env.get(call.callee.name));
-    return switch (binding) {
-        .local => |value| blk: {
-            const func_ref = switch (value) {
-                .function => |func| func,
-                else => {
-                    try reportUnknownFunction(state, call.callee.name, current_origin);
-                    return error.UnknownFunction;
-                },
-            };
+    return switch (try resolvedReference(evaluation, call.callee.call_id)) {
+        .local => blk: {
+            const value = env.get(call.callee.name) orelse return error.UnresolvedReference;
             var args = try evalCallArgs(evaluation, page_id, scope, env, current_origin, call.args.items);
             defer deinitCallArgs(state.allocator, &args);
-            break :blk try invokeFunctionRef(evaluation, page_id, scope, func_ref, current_origin, args.items(.value));
+            break :blk try invokeFunctionRef(evaluation, page_id, scope, value.function, current_origin, args.items(.value));
         },
-        .constant => |resolved| blk: {
-            var const_value = try evalConstValue(evaluation, current_origin, resolved);
-            defer const_value.deinit(state.allocator);
-            const function = switch (const_value) {
-                .function => |function| function,
-                else => {
-                    try reportUnknownFunction(state, call.callee.name, current_origin);
-                    return error.UnknownFunction;
-                },
-            };
+        .constant => |key| blk: {
+            const function = (try borrowConstValue(evaluation, current_origin, try resolvedConstant(evaluation, key))).function;
             var args = try evalCallArgs(evaluation, page_id, scope, env, current_origin, call.args.items);
             defer deinitCallArgs(state.allocator, &args);
             break :blk try invokeFunctionRef(evaluation, page_id, scope, function, current_origin, args.items(.value));
         },
-        .function => |resolved| blk: {
-            try validateUserFunctionArity(state, call.args.items.len, resolved.decl, current_origin);
+        .function => |key| blk: {
+            const decl = evaluation.functions.get(key) orelse return error.UnresolvedReference;
             var args = try evalCallArgs(evaluation, page_id, scope, env, current_origin, call.args.items);
             defer deinitCallArgs(state.allocator, &args);
-            break :blk try invokeUserFunctionValues(evaluation, page_id, scope, resolved.module_id, resolved.decl, current_origin, args.items(.value));
+            break :blk try invokeUserFunctionValues(evaluation, page_id, scope, key.module_id, decl, current_origin, args.items(.value));
         },
-        .primitive => |primitive| try evalPrimitiveCall(evaluation, page_id, scope, env, current_origin, call, primitive),
+        .primitive => |op| try evalPrimitiveCall(evaluation, page_id, scope, env, current_origin, call, registry.descriptorFor(@enumFromInt(op))),
         .operator => try evalOperatorCall(evaluation, page_id, scope, env, current_origin, call),
-        .unknown => {
-            try reportUnknownCallable(state, &sema, call.callee, current_origin);
-            return error.UnknownFunction;
-        },
     };
+}
+
+/// What the checker resolved a name occurrence to. Every evaluated
+/// occurrence has been checked, so a missing record is an internal error.
+fn resolvedReference(evaluation: *const EvalContext, id: ?u64) !core.ResolvedReference {
+    return evaluation.state.resolved_references.get(id orelse return error.UnresolvedReference) orelse error.UnresolvedReference;
+}
+
+fn resolvedConstant(evaluation: *const EvalContext, key: core.FunctionKey) !semantic_env.ResolvedConst {
+    const decl = evaluation.state.constants.declarations.get(key) orelse return error.UnresolvedReference;
+    return .{ .key = key, .module_id = key.module_id, .decl = decl };
 }
 
 fn evalLambda(
@@ -1225,10 +1105,6 @@ const BuiltinContext = struct {
     scope: EvalScope,
     env: *Environment,
     current_origin: core.SourceOrigin,
-
-    pub fn checkArityRange(self: *const BuiltinContext, actual: usize, min: usize, max: usize) !void {
-        try validateArityRange(self.state, actual, min, max, self.current_origin);
-    }
 
     /// Defines `field` of the scope the caller runs in from the only argument.
     pub fn defineScopeSetting(self: *BuiltinContext, call: CallExpr, field: []const u8) !core.Value {
@@ -1415,10 +1291,9 @@ const BuiltinContext = struct {
         try emitUserReport(self.state, self.page_id, self.current_origin, severity, message);
     }
 
-    pub fn ensurePrimitiveArgType(self: *BuiltinContext, descriptor: registry.PrimitiveDescriptor, index: usize, value: core.Value) !void {
+    pub fn assertArgumentConforms(self: *BuiltinContext, descriptor: registry.PrimitiveDescriptor, index: usize, value: core.Value) !void {
         const sema = SemanticEnv.init(self.state, self.evaluation.declarations, self.evaluation.functions).forModule(self.evaluation.module_id);
-        const expected = sema.primitiveArgType(descriptor, index) orelse return;
-        try value_contracts.ensureValueConformsToType(self.state, self.page_id, value, expected, self.current_origin, .UnmatchedArgumentType);
+        try assertConforms(self.state, value, sema.primitiveArgType(descriptor, index) orelse return);
     }
 };
 
@@ -1466,6 +1341,13 @@ fn evalOperatorCall(
         .current_origin = current_origin,
     };
     return try builtin.evalOperator(&ctx, call, implementation);
+}
+
+/// Checking guarantees that values conform to their static types. Safe
+/// builds verify this invariant; a violation is an internal failure, not a
+/// diagnostic about the document.
+fn assertConforms(state: *core.DocumentState, value: core.Value, ty: ast.Type) !void {
+    if (std.debug.runtime_safety and !value_contracts.valueConformsToType(state, value, ty)) return error.ValueContractViolation;
 }
 
 /// Numbers are finite. An operation that would produce an infinity or NaN
@@ -1534,40 +1416,6 @@ fn evalSelectCall(
     return .{ .selection = try state.selectTypedPlacements(state.allocator, base, call.type_args.items[0]) };
 }
 
-fn validateFixedArity(state: *core.DocumentState, actual: usize, expected: usize, origin: core.SourceOrigin) !void {
-    if (actual != expected) {
-        try reportLowerDiagnostic(state, .{
-            .err = error.InvalidArity,
-            .origin = origin,
-            .data = .{ .invalid_arity = .{ .actual = actual, .min = expected, .max = expected } },
-        });
-        return error.InvalidArity;
-    }
-}
-
-fn validateUserFunctionArity(state: *core.DocumentState, actual: usize, func: FunctionDecl, origin: core.SourceOrigin) !void {
-    const range = eval_functions.arity(func);
-    if (actual < range.min or actual > range.max) {
-        try reportLowerDiagnostic(state, .{
-            .err = error.InvalidArity,
-            .origin = origin,
-            .data = .{ .invalid_arity = .{ .actual = actual, .min = range.min, .max = range.max } },
-        });
-        return error.InvalidArity;
-    }
-}
-
-fn validateArityRange(state: *core.DocumentState, actual: usize, min: usize, max: usize, origin: core.SourceOrigin) !void {
-    if (actual < min or actual > max) {
-        try reportLowerDiagnostic(state, .{
-            .err = error.InvalidArity,
-            .origin = origin,
-            .data = .{ .invalid_arity = .{ .actual = actual, .min = min, .max = max } },
-        });
-        return error.InvalidArity;
-    }
-}
-
 fn bindFunctionArgument(
     state: *core.DocumentState,
     page_id: core.NodeId,
@@ -1576,7 +1424,9 @@ fn bindFunctionArgument(
     current_origin: core.SourceOrigin,
     binding: Binding,
 ) !void {
-    value_contracts.ensureValueConformsToType(state, page_id, binding.value, param.ty, current_origin, .UnmatchedArgumentType) catch |err| {
+    _ = page_id;
+    _ = current_origin;
+    assertConforms(state, binding.value, param.ty) catch |err| {
         var owned = binding;
         owned.deinit(state.allocator);
         return err;
@@ -1595,7 +1445,7 @@ fn bindUserFunctionValueArgs(
     args: []const core.Value,
 ) !void {
     const state = evaluation.state;
-    try validateUserFunctionArity(state, args.len, func, current_origin);
+    std.debug.assert(args.len >= eval_functions.arity(func).min and args.len <= func.params.items.len);
     for (func.params.items, 0..) |param, index| {
         const binding: Binding = if (index < args.len)
             .{ .value = args[index], .owned = false }
@@ -1918,17 +1768,8 @@ fn writePropertyPathToNode(
     var value_copy = try value.clone(state.allocator);
     var value_moved = false;
     defer if (!value_moved) value_copy.deinit(state.allocator);
-    updateRecordFieldPath(state.allocator, &record, path[1..], value_copy) catch |err| switch (err) {
-        error.InvalidValueTag => {
-            try reportRecordUpdateError(state, origin, "InvalidValueUpdatePath", "'{s}' does not resolve to a nested value with fields", .{path_text});
-            return err;
-        },
-        error.UnknownField => {
-            try reportRecordUpdateError(state, origin, "MissingField", "value update path '{s}' is not present at runtime", .{path_text});
-            return err;
-        },
-        else => return err,
-    };
+    // Checking admits only paths through record-typed settings fields.
+    try updateRecordFieldPath(state.allocator, &record, path[1..], value_copy);
     value_moved = true;
     state.defineNodeFieldPath(node_id, property_name, path_text, record, evaluation.frames.depth, origin) catch |err| switch (err) {
         error.DuplicatePropertyDefinition => {
@@ -2055,17 +1896,12 @@ fn invokeFunctionRef(
     current_origin: core.SourceOrigin,
     args: []const core.Value,
 ) anyerror!core.Value {
-    const state = evaluation.state;
-    const functions = evaluation.functions;
     if (function.closure_id) |closure_id| {
         return try invokeClosureValues(evaluation, page_id, scope, function.module_id, closure_id, current_origin, args);
     }
-    const sema = SemanticEnv.init(state, evaluation.declarations, functions).forModule(function.module_id);
-    const resolved = (try resolvedFunction(evaluation, &sema, ast.CallableName.bare(function.name))) orelse {
-        try reportUnknownFunction(state, function.name, current_origin);
-        return error.UnknownFunction;
-    };
-    return try invokeUserFunctionValues(evaluation, page_id, scope, resolved.module_id, resolved.decl, current_origin, args);
+    const key = function.key orelse return error.UnresolvedReference;
+    const decl = evaluation.functions.get(key) orelse return error.UnresolvedReference;
+    return try invokeUserFunctionValues(evaluation, page_id, scope, key.module_id, decl, current_origin, args);
 }
 
 fn invokeClosureValues(
@@ -2079,18 +1915,15 @@ fn invokeClosureValues(
 ) anyerror!core.Value {
     const state = evaluation.state;
     const closures = &evaluation.closures;
-    const closure = closures.get(closure_id) orelse {
-        try reportUnknownFunction(state, "#lambda", current_origin);
-        return error.UnknownFunction;
-    };
-    try validateFixedArity(state, args.len, closure.lambda.params.items.len, current_origin);
+    const closure = closures.get(closure_id) orelse return error.UnresolvedReference;
+    std.debug.assert(args.len == closure.lambda.params.items.len);
 
     const frame = try enterCall(evaluation, module_id, current_origin, &closure.env);
     defer leaveCall(evaluation, frame);
     const local_env = &frame.environment;
     for (closure.lambda.params.items, 0..) |param, index| {
         const value = args[index];
-        try value_contracts.ensureValueConformsToType(state, page_id, value, param.ty, current_origin, .UnmatchedArgumentType);
+        try assertConforms(state, value, param.ty);
         try local_env.putBorrowed(param.name, value);
     }
     const start_node_count = state.nodeCount();
@@ -2122,7 +1955,7 @@ fn invokeUserFunctionValues(
             .returned => |result| {
                 var value = result;
                 errdefer value.deinit(state.allocator);
-                try value_contracts.ensureValueConformsToType(state, page_id, value, func.result_type, current_origin, .UnmatchedReturnType);
+                try assertConforms(state, value, func.result_type);
                 try state.markCreatedObjectOrigins(start_node_count, current_origin);
                 return value;
             },

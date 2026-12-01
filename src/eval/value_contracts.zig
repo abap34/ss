@@ -6,36 +6,8 @@ pub fn runtimeKind(value: core.Value) core.ValueTag {
     return std.meta.activeTag(value);
 }
 
-pub fn ensureValueConformsToType(
-    state: anytype,
-    page_id: ?core.NodeId,
-    value: core.Value,
-    expected: ast.Type,
-    origin: core.SourceOrigin,
-    code: core.TypeMismatchCode,
-) !void {
-    if (valueConformsToType(state, value, expected)) return;
-
-    const actual = runtimeKind(value);
-    if (expectedRuntimeKind(expected)) |expected_kind| {
-        try state.addValidationDiagnostic(.@"error", page_id, null, origin, .{
-            .type_mismatch = .{ .code = code, .expected = expected_kind, .actual = actual },
-        });
-    } else {
-        try state.addValidationDiagnostic(.@"error", page_id, null, origin, .{
-            .user_report = .{
-                .code = "TypeMismatch",
-                .message = try std.fmt.allocPrint(
-                    state.allocator,
-                    "expected {s}, got {s}",
-                    .{ expectedRuntimeLabel(expected), @tagName(actual) },
-                ),
-            },
-        });
-    }
-    return error.InvalidValueTag;
-}
-
+/// Whether a runtime value has the representation of a static type. The
+/// evaluator uses this only to verify checked invariants in safe builds.
 pub fn valueConformsToType(state: anytype, value: core.Value, expected: ast.Type) bool {
     if (expected.kind == .hole or expected.containsUnresolvedName()) return false;
     if (expected.kind == .any) return true;
@@ -120,8 +92,4 @@ fn expectedRuntimeKind(expected: ast.Type) ?core.ValueTag {
         .void => .void,
         .optional, .any, .hole, .parameter, .unresolved => null,
     };
-}
-
-fn expectedRuntimeLabel(expected: ast.Type) []const u8 {
-    return expected.label();
 }

@@ -88,6 +88,10 @@ pub const Transform = struct {
                 self.next_expression_id.* += 1;
                 for (record_value.type_args.items) |*argument| try self.ty(argument);
             },
+            .ident => |*ident| {
+                ident.ref_id = self.next_expression_id.*;
+                self.next_expression_id.* += 1;
+            },
             .binding_ref => |*ref| if (self.references) |refs| try refs.resolve(ref),
             else => {},
         }

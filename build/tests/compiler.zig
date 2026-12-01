@@ -71,7 +71,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const operators_spec_mod = createModule(ctx, "tests/analysis/operators/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(operators_spec_mod, .{ .name = "test-operators", .description = "Check the operator overload table and the overloads the checker records" });
+    _ = suite.add(operators_spec_mod, .{ .name = "test-operators", .description = "Check the operator overload table and the overloads and references the checker records" });
     const return_facts_mod = createModule(ctx, "tests/analysis/return_facts/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);

@@ -27,6 +27,20 @@ const nodeField = model.nodeField;
 pub const SourceModuleId = u32;
 
 pub const FunctionKey = model.FunctionKey;
+
+/// What a name occurrence denotes after checking. Evaluation reads this
+/// instead of resolving names again.
+pub const ResolvedReference = union(enum) {
+    /// A lexical binding of the evaluation environment, found by its name.
+    local,
+    constant: FunctionKey,
+    /// A function declaration, or the instance a generic call selected.
+    function: FunctionKey,
+    /// A kernel primitive, by the index of its registry operation.
+    primitive: u16,
+    /// A built-in operator; its overload is in `operator_overloads`.
+    operator,
+};
 pub const FunctionKeyContext = model.FunctionKeyContext;
 
 pub const FunctionMap = std.HashMap(FunctionKey, ast.FunctionDecl, FunctionKeyContext, std.hash_map.default_max_load_percentage);
@@ -315,6 +329,8 @@ pub const DocumentState = struct {
     displays: @import("native_display.zig").Store,
     /// The overload the checker selected for each operator call, by call id.
     operator_overloads: std.AutoHashMapUnmanaged(u64, ast.types.operators.Implementation) = .empty,
+    /// The binding each checked name occurrence denotes, by call or identifier id.
+    resolved_references: std.AutoHashMapUnmanaged(u64, ResolvedReference) = .empty,
     next_expression_id: u64 = 0,
     // Entries borrow the checked module tree and generation-owned inferred types.
     scheduled_bindings: std.ArrayList(struct {
@@ -448,6 +464,7 @@ pub const DocumentState = struct {
         self.type_instances.deinit();
         self.displays.deinit();
         self.operator_overloads.deinit(self.allocator);
+        self.resolved_references.deinit(self.allocator);
         switch (inputs) {
             .borrowed => {
                 self.modules.entries.deinit(self.allocator);

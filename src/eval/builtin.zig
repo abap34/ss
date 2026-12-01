@@ -6,7 +6,6 @@ const eval_value = @import("value.zig");
 const path_eval = @import("path.zig");
 
 pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.PrimitiveDescriptor) anyerror!core.Value {
-    try ctx.checkArityRange(call.args.items.len - @intFromBool(call.callee.composition != null), descriptor.min_arity, descriptor.max_arity);
     return switch (descriptor.op) {
         .define_theme => ctx.defineScopeSetting(call, descriptor.effects.defines_scope_setting.?),
         .pagectx => ctx.currentPageValue(),
@@ -330,7 +329,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             defer values.deinit(ctx.state.allocator);
             defer deinitValues(ctx.state.allocator, values.items);
             for (call.args.items) |arg| try values.append(ctx.state.allocator, try ctx.evalExprValue(arg));
-            for (values.items, 0..) |value, index| try ctx.ensurePrimitiveArgType(descriptor, index, value);
+            for (values.items, 0..) |value, index| try ctx.assertArgumentConforms(descriptor, index, value);
             break :blk .{ .path = try path_eval.build(ctx.state.allocator, values.items) };
         },
     };

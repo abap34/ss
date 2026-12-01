@@ -209,6 +209,14 @@ pub fn primitiveDescriptors() []const PrimitiveDescriptor {
     return &primitive_descriptors;
 }
 
+/// The descriptor of a resolved primitive operation.
+pub fn descriptorFor(op: PrimitiveCall) PrimitiveDescriptor {
+    inline for (primitive_descriptors ++ syntax_descriptors) |descriptor| {
+        if (descriptor.op == op) return descriptor;
+    }
+    unreachable;
+}
+
 pub fn lookupPrimitiveCall(name: []const u8) ?PrimitiveDescriptor {
     inline for (primitive_descriptors) |descriptor| {
         if (std.mem.eql(u8, name, descriptor.name)) return descriptor;

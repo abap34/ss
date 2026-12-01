@@ -981,11 +981,6 @@ fn formatContextDiagnosticMessage(allocator: std.mem.Allocator, diagnostic: anyt
         ),
         .asset_invalid => |data| std.fmt.allocPrint(allocator, "InvalidAsset: {s}", .{data.reason}),
         .render_failed => |data| std.fmt.allocPrint(allocator, "RenderFailed: {s}", .{data.reason}),
-        .type_mismatch => |data| std.fmt.allocPrint(
-            allocator,
-            "{s}: expected {s}, got {s}",
-            .{ @tagName(data.code), @tagName(data.expected), @tagName(data.actual) },
-        ),
         .recursive_function => |data| std.fmt.allocPrint(
             allocator,
             "RecursiveFunction: recursive function cycle involving {s}",
