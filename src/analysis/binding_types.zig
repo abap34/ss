@@ -18,10 +18,6 @@ const Scope = struct {
 const Node = struct {
     stmt: *const ast.Statement,
     scope: usize,
-    // Literal and callable facts are queried separately from an already known
-    // type. A facts query points back to its declaration node.
-    declaration: ?usize = null,
-    value_query: ?usize = null,
     result: ?types.TypeInfo = null,
     demanded: bool = false,
     queued: bool = false,
@@ -86,24 +82,12 @@ pub const Solver = struct {
         return (try self.demand(self.roots[id])).ty;
     }
 
-    pub fn local(self: *Solver, name: []const u8, require_literal: bool) !?types.TypeInfo {
+    pub fn local(self: *Solver, name: []const u8) !?types.TypeInfo {
         const scope = self.scopes.items[self.nodes.items[self.current].scope];
         const binding_index = scope.names.get(name) orelse return null;
         var info = try self.demand(binding_index);
-        if (require_literal and info.ty.kind == .string and info.string_literal == null) {
-            info = try self.demand(try self.ensureValueQuery(binding_index));
-        }
         info.binding_id = self.nodes.items[binding_index].stmt.kind.let_binding.binding_id;
         return info;
-    }
-
-    fn ensureValueQuery(self: *Solver, binding_index: usize) !usize {
-        const binding = self.nodes.items[binding_index];
-        if (binding.value_query) |query| return query;
-        const query = self.nodes.items.len;
-        try self.nodes.append(self.arena, .{ .stmt = binding.stmt, .scope = binding.scope, .declaration = binding_index });
-        self.nodes.items[binding_index].value_query = query;
-        return query;
     }
 
     fn solve(self: *Solver, sema: *const SemanticEnv) !void {
@@ -135,47 +119,20 @@ pub const Solver = struct {
         binding_sema.record_source_facts = false;
         var trial = std.heap.ArenaAllocator.init(self.state.allocator);
         defer trial.deinit();
-        const info = try infer.bindingResult(trial.allocator(), &binding_sema, node.stmt, self, node.declaration != null);
+        const info = try infer.bindingResult(trial.allocator(), &binding_sema, node.stmt, self);
 
         // Only published facts outlive the trial arena.
         const storage = self.state.inferenceAllocator();
         var owned = types.infoFromType(try info.ty.clone(storage));
         owned.hole = info.hole;
-        if (info.string_literal) |literal| owned.string_literal = try storage.dupe(u8, literal);
-        if (info.function_labels.len != 0) {
-            const labels = try storage.alloc([]const u8, info.function_labels.len);
-            for (info.function_labels, labels) |label, *output| output.* = try storage.dupe(u8, label);
-            owned.function_labels = labels;
-        }
         self.nodes.items[node_index].result = owned;
-        if (node.declaration == null) {
-            if (node.stmt.kind.let_binding.binding_id) |id| self.state.scheduled_bindings.items[id].ty = owned.ty;
-        }
-    }
-
-    // Literal/callable facts are useful to ordinary checking even when no type
-    // depends on them. Their absence must not turn a known type into a cycle.
-    fn completeValueQueries(self: *Solver, sema: *const SemanticEnv) !void {
-        for (self.roots) |root| {
-            const node = self.nodes.items[root];
-            const info = node.result orelse continue;
-            if (info.ty.kind != .string and info.ty.kind != .function) continue;
-            if (node.value_query != null) continue;
-            try self.enqueue(try self.ensureValueQuery(root));
-        }
-        try self.solve(sema);
+        if (node.stmt.kind.let_binding.binding_id) |id| self.state.scheduled_bindings.items[id].ty = owned.ty;
     }
 
     fn publishResults(self: *Solver) !void {
         for (self.roots, 0..) |root, binding_id| {
             const node = self.nodes.items[root];
             var info = node.result orelse types.TypeInfo{ .failed = true };
-            if (node.value_query) |query| {
-                if (self.nodes.items[query].result) |value| {
-                    info.string_literal = value.string_literal;
-                    info.function_labels = value.function_labels;
-                }
-            }
             info.binding_id = @intCast(binding_id);
             try self.context.binding_infos.put(@intCast(binding_id), info);
         }
@@ -241,8 +198,6 @@ pub const Solver = struct {
     }
 
     fn reportCycle(self: *Solver, component: []usize) !void {
-        // Type and literal facts can belong to the same declaration.
-        for (component) |*id| id.* = self.nodes.items[id.*].declaration orelse id.*;
         std.mem.sort(usize, component, {}, std.sort.asc(usize));
         var names: std.ArrayList(u8) = .empty;
         for (component, 0..) |id, position| {
@@ -279,6 +234,5 @@ pub fn resolve(context: *infer.Context, state: *core.DocumentState, sema: *const
     }
     try solver.solve(sema);
     try solver.reportCycles();
-    try solver.completeValueQueries(sema);
     try solver.publishResults();
 }

@@ -5,7 +5,7 @@ import std:graphics/paint as { vector_stroke }
 import "./theme" as *
 import "./components" as *
 document
-foreach(pages(docctx()), (target: Page) |-> item076!(target))
+foreach(pages(), (target: Page) |-> item076!(target))
 end
 
 

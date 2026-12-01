@@ -1974,7 +1974,7 @@ test "fold evaluation: aggregate accumulators own nested selections independentl
         \\  return total with { count = total.count + page_index(page) }
         \\end
         \\page first
-        \\  let selected = pages(docctx())
+        \\  let selected = pages()
         \\  let initial = Total { count = 10 selected = selected }
         \\  let total = fold(selected, initial, accumulate)
         \\  let empty = fold(selected - selected, initial, accumulate)

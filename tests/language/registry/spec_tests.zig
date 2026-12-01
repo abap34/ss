@@ -49,17 +49,22 @@ test "language registry spec: semantic contracts live on primitive descriptors" 
     try testing.expect(Type.eql(Type.boolean, registry.primitiveResultType(logical_not).?));
 }
 
-test "language registry spec: query output types are declared in the registry" {
-    const pages = registry.lookupQueryOp("document_pages").?;
-    try testing.expect(Type.eql(Type.selection(.page), registry.queryOutputType(pages)));
+test "language registry spec: page and placement queries are ordinary primitives" {
+    const pages = registry.lookupPrimitiveCall("pages").?;
+    try testing.expectEqual(@as(usize, 0), pages.max_arity);
+    try testing.expect(Type.eql(Type.selection(.page), registry.primitiveResultType(pages).?));
 
-    const singleton = registry.lookupQueryOp("self_placement").?;
-    try testing.expect(singleton.preserves_input_type);
+    const singleton = registry.lookupPrimitiveCall("selection").?;
+    try testing.expectEqual(registry.PrimitiveResultPolicy.singleton_selection, singleton.result_policy);
 
-    const previous = registry.lookupQueryOp("previous_page").?;
-    const previous_type = registry.queryOutputType(previous);
+    const previous = registry.lookupPrimitiveCall("previous_page").?;
+    const previous_type = registry.primitiveResultType(previous).?;
     try testing.expectEqual(Type.Kind.optional, previous_type.kind);
     try testing.expect(Type.eql(Type.page, previous_type.optional_child.?.*));
+
+    const select = registry.lookupPrimitiveCall("select").?;
+    try testing.expectEqual(@as(usize, 1), select.max_arity);
+    try testing.expectEqual(registry.PrimitiveResultPolicy.typed_search, select.result_policy);
 }
 
 test "language registry spec: group and placement primitives declare typed results" {

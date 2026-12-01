@@ -45,8 +45,8 @@ block!("Second block")
 end
 
 document
-foreach(pages(docctx()), (p: Page) |-> add_number!(p))
-foreach(pages(docctx()), (p: Page) |-> add_footer!(p))
+foreach(pages(), (p: Page) |-> add_number!(p))
+foreach(pages(), (p: Page) |-> add_footer!(p))
 end
 
 fn add_footer!(p: Page) -> Void

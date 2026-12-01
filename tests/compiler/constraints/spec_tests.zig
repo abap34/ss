@@ -130,7 +130,7 @@ test "registration infers the page of its placements in document scope" {
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\document
-        \\  let p = first(pages(docctx()))
+        \\  let p = first(pages())
         \\  let item = place_on!(p, text("Item"))
         \\  ~ item.left == p.left + 40
         \\end
@@ -181,7 +181,7 @@ test "a helper called from document scope registers on the page of its placement
         \\  ~ number.right == target.right - 24
         \\end
         \\document
-        \\  foreach(pages(docctx()), (p: Page) |-> add_page_number!(p))
+        \\  foreach(pages(), (p: Page) |-> add_page_number!(p))
         \\end
         \\page one
         \\end
@@ -259,7 +259,7 @@ test "a parameter named page shadows the current page" {
         \\  ~ item.left == page.left + 30
         \\end
         \\document
-        \\  let p = first(pages(docctx()))
+        \\  let p = first(pages())
         \\  pin!(place_on!(p, text("Item")), p)
         \\end
         \\page main

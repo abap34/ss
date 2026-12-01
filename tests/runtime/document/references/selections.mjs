@@ -38,7 +38,7 @@ fn append(s: String, link: Placed<Link>) -> String = s ++ (*link.value.target).v
     `  text!("Filtered " ++ describe(filter(${items}, (x: Placed<Link>) |-> false)))`,
   ])))).includes("Filtered empty"));
 
-  // Computed named queries preserve their selected element and its reference,
+  // Singleton selections preserve their selected element and its reference,
   // including after a join with another known reference.
   const uncertain = `fn choice(flag: Bool, a: Ref<Placed<Text>>, b: Ref<Placed<Text>>) -> Ref<Placed<Text>>
   if flag
@@ -49,7 +49,7 @@ end`;
   for (const merge of [false, true]) {
     const input = await source([definitions, uncertain, "page main",
       '  let title = text!("Title")', '  let link = place!(Link { target = &title })',
-      '  let r = first(select(link, "self_" ++ "placement")).value.target',
+      '  let r = first(selection(link)).value.target',
       merge ? '  let chosen = choice(page_index(pagectx()) == 1, &title, r)' : '  let chosen = r',
       '  text!((*chosen).value.content.source)', "end"].join("\n"));
     assert.deepEqual((await texts(input)).sort(), ["Link", "Title", "Title"]);
@@ -60,7 +60,7 @@ end`;
   for (const operands of ["absent | known", "known | absent"]) {
     const input = await source(sample([
       '  let title = text!("Target")', '  let link = place!(Link { target = &title })',
-      '  let queried = select(link, "self_" ++ "placement")',
+      '  let queried = selection(link)',
       '  let absent = filter(queried, (v: Placed<Link>) |-> false)',
       '  let known = selection(link)',
       `  let r = first(${operands}).value.target`,

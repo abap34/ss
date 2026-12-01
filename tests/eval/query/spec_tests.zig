@@ -421,8 +421,8 @@ test "typed queries: previous pages are optional and page filtering keeps constr
         \\import std:query as query
         \\type PageLabel {}
         \\fn display(self: Placed<PageLabel>) -> native::Text
-        \\  let previous: Page? = query::previous_page(self.page)
-        \\  let body: Selection<Page> = query::filter(pages(self.document), (p: Page) |-> page_index(p) > 1)
+        \\  let previous: Page? = previous_page(self.page)
+        \\  let body: Selection<Page> = query::filter(pages(), (p: Page) |-> page_index(p) > 1)
         \\  let labels = join(body, ",", (p: Page) |-> str(page_index(p)))
         \\  return native::Text { content = native::TextContent { source = str(page_index(previous ?? self.page)) ++ ":" ++ labels } }
         \\end
@@ -557,7 +557,7 @@ test "typed queries: filtering rejects invalid predicate types before evaluation
                 \\fn nothing(page_value: Page) -> Void
                 \\end
                 \\page main
-                \\  let selected = {s}(pages(docctx()), {s})
+                \\  let selected = {s}(pages(), {s})
                 \\end
             , .{ operation, predicate });
             defer testing.allocator.free(source);
@@ -579,7 +579,7 @@ test "typed queries: predicate failure releases its temporary selection" {
         \\  return true
         \\end
         \\page main
-        \\  filter(pages(docctx()), fail)
+        \\  filter(pages(), fail)
         \\end
         \\page later
         \\end

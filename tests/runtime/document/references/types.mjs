@@ -48,7 +48,7 @@ page sample
   let words = select<Label<String>>(pagectx())
 `;
   for (const op of ["|", "&", "-"]) {
-    for (const [left, right] of [["numbers", "words"], ["words", "numbers"], ["numbers", "pages(docctx())"]]) {
+    for (const [left, right] of [["numbers", "words"], ["words", "numbers"], ["numbers", "pages()"]]) {
       run(["debug", "dump", "--quiet", await source(`${selections}  let invalid = ${left} ${op} ${right}\nend`)], "InvalidSelectionAlgebra");
     }
   }
@@ -62,7 +62,7 @@ end`));
   assert(algebra.includes("Counts 110"));
   assert(algebra.includes("Value 1"));
 
-  for (const expr of ['anchor(text("Value"), "left")', 'selection<Text>(text("Value"))', 'select(pagectx(), "self_placement")']) {
+  for (const expr of ['anchor(text("Value"), "left")', 'selection(text("Value"))']) {
     run(["debug", "dump", "--quiet", await source(`page sample\n  let invalid = ${expr}\nend`)], "TypeMismatch");
   }
 }

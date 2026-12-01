@@ -486,7 +486,6 @@ fn appendUnique(allocator: std.mem.Allocator, list: *std.ArrayList(Resource), re
 }
 
 const SummaryCache = std.StringHashMap(AccessSummary);
-const ReturnProperty = union(enum) { string_literal: ?[]const u8, property_target: ?PropertyTarget };
 
 const TypeValueKey = struct {
     module_id: core.SourceModuleId,
@@ -531,7 +530,7 @@ pub const RunCache = struct {
     allocator: std.mem.Allocator,
     name_resolution: analysis_cache.NameResolutionCache,
     summaries: SummaryCache,
-    return_properties: std.StringHashMap(ReturnProperty),
+    return_properties: std.StringHashMap(?PropertyTarget),
     type_values: std.HashMap(TypeValueKey, AbstractValue, TypeValueContext, std.hash_map.default_max_load_percentage),
     constant_values: std.HashMap(ConstantValueKey, AbstractValue, ConstantValueContext, std.hash_map.default_max_load_percentage),
     value_storage: std.heap.ArenaAllocator,
@@ -740,7 +739,7 @@ const AbstractValue = struct {
                 const other = right.closure;
                 if (closure.module_id != other.module_id or closure.lambda.body != other.lambda.body or closure.bindings.len != other.bindings.len) break :blk false;
                 for (closure.bindings, other.bindings) |a, b| {
-                    if (!std.mem.eql(u8, a.name, b.name) or a.binding.policy != b.binding.policy or a.binding_id != b.binding_id or !sameName(a.binding.string_literal, b.binding.string_literal) or
+                    if (!std.mem.eql(u8, a.name, b.name) or a.binding.policy != b.binding.policy or a.binding_id != b.binding_id or 
                         !sameTarget(a.binding.property_target, b.binding.property_target) or !a.binding.values.eql(b.binding.values, depth + 1) or
                         a.binding.selection_reads.len != b.binding.selection_reads.len) break :blk false;
                     for (a.binding.selection_reads, b.binding.selection_reads) |x, y| if (!x.eql(y)) break :blk false;
@@ -754,7 +753,6 @@ const AbstractValue = struct {
 const Binding = struct {
     policy: LetPolicy = .local,
     values: AbstractValue = .{},
-    string_literal: ?[]const u8 = null,
     property_target: ?PropertyTarget = null,
     selection_reads: []const Resource = &.{},
 
@@ -942,7 +940,6 @@ pub const Analyzer = struct {
         var binding = self.environment.get(name) orelse Binding{};
         binding.policy = policy;
         binding.values = try self.bindingInput(id);
-        if (input.string_literal) |literal| binding.string_literal = literal;
         if (binding.values.property_target) |target| binding.property_target = target;
         var reads = std.ArrayList(Resource).empty;
         try self.importSelectionReads(&reads, input);
@@ -1240,7 +1237,6 @@ pub const Analyzer = struct {
                     try self.environment.put(binding.name, .{
                         .policy = let_policy,
                         .values = if (target) |value| try self.withPropertyTarget(facts.values, value) else facts.values,
-                        .string_literal = facts.string_literal,
                         .property_target = target,
                         .selection_reads = facts.summary.selection_reads.items,
                     });
@@ -1794,7 +1790,6 @@ pub const Analyzer = struct {
                 .name = binding.name,
                 .binding = .{
                     .values = values,
-                    .string_literal = binding.value.string_literal,
                     .property_target = values.property_target,
                     .selection_reads = reads.items,
                 },
@@ -1819,14 +1814,12 @@ pub const Analyzer = struct {
 
     fn primitiveValue(self: *Analyzer, call: ast.CallExpr, primitive: registry.PrimitiveDescriptor, arg_facts: ?[]const CallArgument) anyerror!AbstractValue {
         var result = try self.withPropertyTarget(.{}, try self.propertyTargetCall(call));
-        var result_type = primitive.result_type;
+        const result_type = primitive.result_type;
         switch (primitive.op) {
             .selection_empty => result = self.withAlternatives(result, (try self.callArgumentValue(call, arg_facts, 0)).path.membership().negate(), .yes),
             .logical_not => result = self.withAlternatives(result, (try self.callArgumentValue(call, arg_facts, 0)).truth.negate(), .yes),
             .pagectx => result.page_scope = if (self.variable_scope == .page) self.variable_scope else .any,
             .select => if (call.args.items.len > 0) {
-                // Named queries have their own result types, including optionals.
-                result_type = if (call.type_args.items.len != 0) primitive.result_type else ast.Type.any;
                 const scope = try self.callArgumentValue(call, arg_facts, 0);
                 if (call.type_args.items.len == 1 and call.args.items.len == 1) {
                     if (self.sema.state) |state| {
@@ -1842,15 +1835,11 @@ pub const Analyzer = struct {
                     }
                     result.page_scope = scope.page_scope;
                     result.placement = if (scope.placement.call != null) scope.placement.descendants() else .{};
-                } else if (try literalStringArg(self, call, 1)) |name| {
-                    if (registry.lookupQueryOp(name)) |query| {
-                        result_type = query.output_type;
-                        switch (query.op) {
-                            .self_placement => result = self.withPath(scope, scope.path.selection(.yes)),
-                            else => {},
-                        }
-                    }
                 }
+            },
+            .selection => if (call.args.items.len == 1) {
+                const placement = try self.callArgumentValue(call, arg_facts, 0);
+                result = self.withPath(placement, placement.path.selection(.yes));
             },
             .fold => {
                 if (arg_facts) |args| return self.foldValues(args, null);
@@ -1994,7 +1983,6 @@ pub const Analyzer = struct {
         try self.environment.put(param.name, .{
             .policy = .local,
             .values = if (value.id != 0) value else try self.typeValue(param.ty, 0),
-            .string_literal = facts.string_literal,
             .property_target = target orelse self.propertyTargetForType(param.ty),
             .selection_reads = if (@hasField(Argument, "summary")) facts.summary.selection_reads.items else &.{},
         });
@@ -2157,7 +2145,6 @@ pub const Analyzer = struct {
     const CallArgument = struct {
         summary: AccessSummary,
         values: AbstractValue = .{},
-        string_literal: ?[]const u8 = null,
         property_target: ?PropertyTarget = null,
 
         fn deinit(self: *CallArgument) void {
@@ -2165,14 +2152,8 @@ pub const Analyzer = struct {
         }
     };
 
-    const StringArgument = struct {
-        values: AbstractValue = .{},
-        string_literal: ?[]const u8 = null,
-    };
-
     const StaticArgument = struct {
         values: AbstractValue = .{},
-        string_literal: ?[]const u8 = null,
         property_target: ?PropertyTarget = null,
     };
 
@@ -2193,7 +2174,6 @@ pub const Analyzer = struct {
                 facts.values = try self.expressionValue(arg);
             },
         }
-        facts.string_literal = try literalStringExpr(self, arg);
         facts.property_target = try self.propertyTargetExpr(arg);
         return facts;
     }
@@ -2267,10 +2247,6 @@ pub const Analyzer = struct {
         }
     }
 
-    fn stringArgument(self: *Analyzer, arg: ast.Expr) anyerror!StringArgument {
-        return .{ .values = self.conditionValue(arg), .string_literal = try literalStringExpr(self, arg) };
-    }
-
     // Return-fact queries need only the control discriminant, not a second
     // recursive analysis of every argument of a value-producing call.
     fn conditionValue(self: *Analyzer, arg: ast.Expr) AbstractValue {
@@ -2284,7 +2260,6 @@ pub const Analyzer = struct {
     fn staticArgument(self: *Analyzer, arg: ast.Expr) anyerror!StaticArgument {
         return .{
             .values = self.conditionValue(arg),
-            .string_literal = try literalStringExpr(self, arg),
             .property_target = try self.propertyTargetExpr(arg),
         };
     }
@@ -2300,13 +2275,6 @@ pub const Analyzer = struct {
         for (args) |arg| {
             facts.appendAssumeCapacity(try self.analyzeArgument(arg));
         }
-        return facts;
-    }
-
-    fn stringArguments(self: *Analyzer, call: ast.CallExpr) anyerror!std.ArrayList(StringArgument) {
-        var facts = std.ArrayList(StringArgument).empty;
-        errdefer facts.deinit(self.allocator);
-        for (call.args.items) |arg| try facts.append(self.allocator, try self.stringArgument(arg));
         return facts;
     }
 
@@ -2491,7 +2459,6 @@ pub const Analyzer = struct {
         @memset(params[0..spec.supplied_arg_count], .{ .summary = AccessSummary.init(self.allocator) });
         params[0] = args[0];
         params[0].values = self.withPath(args[0].values, args[0].values.path.element());
-        params[0].string_literal = null;
         params[0].property_target = args[0].property_target orelse PropertyTarget.any();
         @memcpy(params[spec.supplied_arg_count..], extras);
         return params;
@@ -2552,7 +2519,8 @@ pub const Analyzer = struct {
                 try summary.defined_settings.define(self.allocator, owner, "theme", true);
                 summary.writes_layout_input = true;
             },
-            .page_index, .page_count => try summary.addRead(Resource.makePages(null)),
+            .page_index, .page_count, .previous_page => try summary.addRead(Resource.makePages(null)),
+            .pages => try summary.addSelectionRead(Resource.makePages(null)),
             .new_page => {
                 try summary.addWrite(Resource.makePages(null));
                 summary.writes_layout_input = true;
@@ -2691,7 +2659,8 @@ pub const Analyzer = struct {
         errdefer summary.deinit();
         if (descriptor.places_objects) summary.places_objects = true;
         switch (descriptor.op) {
-            .select => try self.applySelectSummary(&summary, arg_facts),
+            // Only an invalid `select` without one input type reaches here.
+            .select => try summary.addSelectionRead(Resource.makeObjects()),
             .page_index, .page_count => try summary.addRead(Resource.makePages(null)),
             .new_page => {
                 try summary.addWrite(Resource.makePages(null));
@@ -2748,7 +2717,6 @@ pub const Analyzer = struct {
             if (combined.eql(args[0].values, 0) and previous_reads == args[0].summary.selection_reads.items.len) return combined;
             args[0].values = combined;
             args[0].property_target = combined.property_target;
-            args[0].string_literal = null;
         }
         return error.FunctionAnalysisLimitExceeded;
     }
@@ -2797,30 +2765,6 @@ pub const Analyzer = struct {
         return summary;
     }
 
-    fn applySelectSummary(_: *Analyzer, summary: *AccessSummary, arg_facts: []const CallArgument) !void {
-        const query_name = argumentString(arg_facts, 1) orelse {
-            try summary.addRead(Resource.makeObjects());
-            try summary.addSelectionRead(Resource.makeObjects());
-            return;
-        };
-        const query = registry.lookupQueryOp(query_name) orelse {
-            try summary.addRead(Resource.makeObjects());
-            return;
-        };
-        switch (query.op) {
-            .document_pages => try summary.addSelectionRead(Resource.makePages(null)),
-            // A singleton snapshots the supplied identity, not a collection.
-            // Its argument dependencies have already been collected.
-            .self_placement => {},
-            .previous_page => try summary.addRead(Resource.makePages(null)),
-        }
-    }
-
-    fn argumentString(arg_facts: []const CallArgument, index: usize) ?[]const u8 {
-        if (index >= arg_facts.len) return null;
-        return arg_facts[index].string_literal;
-    }
-
     fn propertyTargetExpr(self: *Analyzer, expr: ast.Expr) anyerror!?PropertyTarget {
         return switch (expr) {
             .ident => |ident| blk: {
@@ -2856,12 +2800,13 @@ pub const Analyzer = struct {
                     try self.propertyTargetExpr(call.args.items[0])
                 else
                     PropertyTarget.any(),
-                .first => if (call.args.items.len > 0)
+                .first, .selection => if (call.args.items.len > 0)
                     (try self.propertyTargetExpr(call.args.items[0])) orelse PropertyTarget.any()
                 else
                     PropertyTarget.any(),
+                .pages, .previous_page => PropertyTarget.page(null),
                 .selection_union, .selection_intersection, .sub => try self.propertyTargetSelectionAlgebra(call, primitive.op),
-                .select => try self.propertyTargetSelect(call),
+                .select => PropertyTarget.object(),
                 else => if (primitive.result_type) |ty| self.propertyTargetForType(ty) else null,
             },
             .function => |resolved| try self.propertyTargetFunctionCall(resolved, call),
@@ -2880,19 +2825,6 @@ pub const Analyzer = struct {
             else
                 right,
             else => unreachable,
-        };
-    }
-
-    fn propertyTargetSelect(self: *Analyzer, call: ast.CallExpr) !?PropertyTarget {
-        if (call.type_args.items.len != 0) return PropertyTarget.object();
-        const query_name = (try literalStringArg(self, call, 1)) orelse return PropertyTarget.any();
-        const query = registry.lookupQueryOp(query_name) orelse return PropertyTarget.any();
-        return switch (query.op) {
-            .document_pages, .previous_page => PropertyTarget.page(null),
-            .self_placement => if (call.args.items.len > 0)
-                (try self.propertyTargetExpr(call.args.items[0])) orelse PropertyTarget.any()
-            else
-                PropertyTarget.any(),
         };
     }
 
@@ -2926,32 +2858,15 @@ pub const Analyzer = struct {
         return target;
     }
 
-    const ReturnPropertyKind = enum { string_literal, property_target };
-
-    fn PropertyValue(comptime kind: ReturnPropertyKind) type {
-        return if (kind == .property_target) PropertyTarget else []const u8;
-    }
-
     // The outer optional means no return was reached; value = null means unknown.
-    fn ReturnedProperty(comptime kind: ReturnPropertyKind) type {
-        return struct { value: ?PropertyValue(kind) };
-    }
+    const ReturnedTarget = struct { value: ?PropertyTarget };
 
-    fn returnProperty(self: *Analyzer, comptime kind: ReturnPropertyKind, expr: ast.Expr) anyerror!?PropertyValue(kind) {
-        if (self.sema.state) |state| try state.checkAnalysisCanceled();
-        return switch (kind) {
-            .string_literal => try literalStringExpr(self, expr),
-            .property_target => try self.propertyTargetExpr(expr),
-        };
-    }
-
-    const ReturnQuery = enum { value, string_literal, property_target };
+    const ReturnQuery = enum { value, property_target };
 
     fn Result(comptime query: ReturnQuery) type {
         return switch (query) {
             .value => AbstractValue,
-            .string_literal => ?ReturnedProperty(.string_literal),
-            .property_target => ?ReturnedProperty(.property_target),
+            .property_target => ?ReturnedTarget,
         };
     }
 
@@ -2985,12 +2900,9 @@ pub const Analyzer = struct {
                 if (query == .value) {
                     if (expr) |value| pass.result.* = try self.joinValues(pass.result.*, try self.expressionValue(value));
                 } else {
-                    const kind: ReturnPropertyKind = if (query == .property_target) .property_target else .string_literal;
-                    const found = if (expr) |value| try self.returnProperty(kind, value) else null;
-                    const joined = if (pass.result.*) |old|
-                        if (kind == .property_target) joinPropertyTargets(old.value, found) else semantic_types.joinStringLiteral(old.value, found)
-                    else
-                        found;
+                    if (self.sema.state) |state| try state.checkAnalysisCanceled();
+                    const found = if (expr) |value| try self.propertyTargetExpr(value) else null;
+                    const joined = if (pass.result.*) |old| joinPropertyTargets(old.value, found) else found;
                     pass.result.* = .{ .value = joined };
                 }
             }
@@ -3001,41 +2913,29 @@ pub const Analyzer = struct {
                 if (names.isDiscardBindingName(binding.name)) return;
                 const self = pass.analyzer;
                 const value = if (query == .value) try self.expressionValue(binding.expr) else self.conditionValue(binding.expr);
-                const string = try literalStringExpr(self, binding.expr);
-                const target = if (query != .string_literal) try self.propertyTargetExpr(binding.expr) else null;
                 var facts = self.environment.get(binding.name) orelse Binding{};
                 facts.policy = .local;
                 facts.values = value;
-                facts.string_literal = string;
-                facts.property_target = target;
+                facts.property_target = try self.propertyTargetExpr(binding.expr);
                 try self.environment.put(binding.name, facts);
             }
         };
     }
 
-    fn propertyTargetFunctionCall(
-        self: *Analyzer,
-        resolved: semantic_env.ResolvedFunction,
-        call: ast.CallExpr,
-    ) anyerror!?PropertyTarget {
-        return self.functionReturnProperty(.property_target, resolved, call);
-    }
-
-    fn mayReturnProperty(comptime kind: ReturnPropertyKind, ty: ast.Type) bool {
+    fn mayReturnPropertyTarget(ty: ast.Type) bool {
         return switch (ty.kind) {
             .any, .parameter, .unresolved, .hole => true,
-            .optional => if (ty.optional_child) |child| mayReturnProperty(kind, child.*) else true,
-            .string, .color, .enum_type => kind == .string_literal,
-            .page, .document, .placed, .selection => kind == .property_target,
+            .optional => if (ty.optional_child) |child| mayReturnPropertyTarget(child.*) else true,
+            .page, .document, .placed, .selection => true,
             else => false,
         };
     }
 
-    fn functionReturnProperty(self: *Analyzer, comptime kind: ReturnPropertyKind, resolved: semantic_env.ResolvedFunction, call: ast.CallExpr) anyerror!?PropertyValue(kind) {
-        // Effects are computed separately. A type that cannot carry the queried
-        // fact needs no traversal, environment or cache entry.
-        if (!mayReturnProperty(kind, resolved.decl.result_type)) return null;
-        const fallback = if (kind == .property_target) self.propertyTargetForType(resolved.decl.result_type) else null;
+    fn propertyTargetFunctionCall(self: *Analyzer, resolved: semantic_env.ResolvedFunction, call: ast.CallExpr) anyerror!?PropertyTarget {
+        // Effects are computed separately. A type that cannot carry a property
+        // target needs no traversal, environment or cache entry.
+        if (!mayReturnPropertyTarget(resolved.decl.result_type)) return null;
+        const fallback = self.propertyTargetForType(resolved.decl.result_type);
         if (self.visiting.contains(resolved.key)) {
             self.recursive_fallbacks += 1;
             return fallback;
@@ -3043,31 +2943,28 @@ pub const Analyzer = struct {
         try self.visiting.put(resolved.key, {});
         defer _ = self.visiting.remove(resolved.key);
         const recursions_before = self.recursive_fallbacks;
-        var arg_facts = switch (kind) {
-            .property_target => try self.staticArguments(call),
-            .string_literal => try self.stringArguments(call),
-        };
+        var arg_facts = try self.staticArguments(call);
         defer arg_facts.deinit(self.allocator);
-        const key = if (self.run_cache != null) try buildReturnPropertyKey(self.allocator, kind, resolved.key, arg_facts.items, self.variable_scope) else null;
+        const key = if (self.run_cache != null) try buildReturnPropertyKey(self.allocator, resolved.key, arg_facts.items, self.variable_scope) else null;
         defer if (key) |value| self.allocator.free(value);
-        if (key) |value| if (self.run_cache.?.return_properties.get(value)) |cached| return @field(cached, @tagName(kind));
+        if (key) |value| if (self.run_cache.?.return_properties.get(value)) |cached| return cached;
 
         var facts = self.environment.pushFresh();
         defer facts.restore();
         const previous = self.sema;
         self.sema = self.sema.forModule(resolved.module_id);
         defer self.sema = previous;
-        try self.bindStaticParams(std.meta.Child(@TypeOf(arg_facts.items)), resolved.decl.params.items, arg_facts.items);
+        try self.bindStaticParams(StaticArgument, resolved.decl.params.items, arg_facts.items);
         if (self.run_cache) |cache| cache.return_body_analyses += 1;
-        var result: ?ReturnedProperty(kind) = null;
-        _ = try self.scanReturns(if (kind == .property_target) .property_target else .string_literal, resolved.decl.statements.items, &result);
+        var result: ?ReturnedTarget = null;
+        _ = try self.scanReturns(.property_target, resolved.decl.statements.items, &result);
         const value = if (result) |fact| fact.value orelse fallback else fallback;
         // Recursive fallbacks depend on the active call chain, not just arguments.
         if (key) |cache_key| if (self.recursive_fallbacks == recursions_before) {
             const cache = self.run_cache.?;
             const owned_key = try cache.allocator.dupe(u8, cache_key);
             errdefer cache.allocator.free(owned_key);
-            try cache.return_properties.putNoClobber(owned_key, @unionInit(ReturnProperty, @tagName(kind), value));
+            try cache.return_properties.putNoClobber(owned_key, value);
         };
         return value;
     }
@@ -3089,17 +2986,15 @@ pub const Analyzer = struct {
     }
 };
 
-fn buildReturnPropertyKey(allocator: std.mem.Allocator, comptime kind: Analyzer.ReturnPropertyKind, key: core.FunctionKey, facts: anytype, scope: ResourceScope) ![]const u8 {
+fn buildReturnPropertyKey(allocator: std.mem.Allocator, key: core.FunctionKey, facts: []const Analyzer.StaticArgument, scope: ResourceScope) ![]const u8 {
     var out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     try appendResourceScopeKey(allocator, &out, scope);
-    try appendKeyBytes(allocator, &out, @tagName(kind));
     try appendFunctionKey(allocator, &out, key);
     try appendKeyInt(allocator, &out, facts.len);
     for (facts) |fact| {
         try appendCompositionKey(allocator, &out, fact.values);
-        try appendOptionalBytesKey(allocator, &out, fact.string_literal);
-        if (@hasField(@TypeOf(fact), "property_target")) try appendOptionalPropertyTargetKey(allocator, &out, fact.property_target);
+        try appendOptionalPropertyTargetKey(allocator, &out, fact.property_target);
     }
     return out.toOwnedSlice(allocator);
 }
@@ -3128,7 +3023,6 @@ fn buildFunctionCallSummaryKey(
     try appendFunctionKey(allocator, &out, key);
     try appendKeyInt(allocator, &out, facts.len);
     for (facts) |fact| {
-        try appendOptionalBytesKey(allocator, &out, fact.string_literal);
         try appendCompositionKey(allocator, &out, fact.values);
         try appendOptionalPropertyTargetKey(allocator, &out, fact.property_target);
         try appendResourceListKey(allocator, &out, fact.summary.selection_reads.items);
@@ -3350,67 +3244,6 @@ fn joinPropertyTargets(left: ?PropertyTarget, right: ?PropertyTarget) ?PropertyT
     return .{ .owner = left.?.owner.merge(right.?.owner), .fresh = left.?.fresh and right.?.fresh };
 }
 
-fn literalStringArg(self: *Analyzer, call: ast.CallExpr, index: usize) !?[]const u8 {
-    if (index >= call.args.items.len) return null;
-    return try literalStringExpr(self, call.args.items[index]);
-}
-
-fn literalStringExpr(self: *Analyzer, expr: ast.Expr) anyerror!?[]const u8 {
-    return switch (expr) {
-        .string => |literal| literal.text,
-        .color => |value| value,
-        .ident => |ident| blk: {
-            if ((self.environment.get(ident.name) orelse Binding{}).string_literal) |value| break :blk value;
-            switch (try self.valueBinding(ident.reference())) {
-                .constant => |resolved| {
-                    if (self.visiting.contains(resolved.key)) {
-                        self.recursive_fallbacks += 1;
-                        break :blk null;
-                    }
-                    try self.visiting.put(resolved.key, {});
-                    defer _ = self.visiting.remove(resolved.key);
-                    var facts = self.environment.pushFresh();
-                    defer facts.restore();
-                    const previous = self.sema;
-                    self.sema = self.sema.forModule(resolved.module_id);
-                    defer self.sema = previous;
-                    break :blk try literalStringExpr(self, resolved.decl.value);
-                },
-                else => break :blk null,
-            }
-        },
-        .call => |call| try literalStringCall(self, call),
-        else => null,
-    };
-}
-
-fn literalStringCall(self: *Analyzer, call: ast.CallExpr) anyerror!?[]const u8 {
-    const descriptor = (try self.callCallee(call.callee)) orelse return null;
-    return switch (descriptor) {
-        .primitive => |primitive| switch (primitive.op) {
-            .concat => try literalConcat(self, call),
-            .draw_when => try literalStringExpr(self, call.args.items[0]),
-            else => null,
-        },
-        .function => |resolved| try literalStringFunctionCall(self, resolved, call),
-    };
-}
-
-fn literalConcat(self: *Analyzer, call: ast.CallExpr) !?[]const u8 {
-    if (call.args.items.len != 2) return null;
-    const left = (try literalStringExpr(self, call.args.items[0])) orelse return null;
-    const right = (try literalStringExpr(self, call.args.items[1])) orelse return null;
-    const value = (try semantic_types.concatStringLiterals(self.allocator, left, right)) orelse return null;
-    return try ownString(self, value);
-}
-
-fn literalStringFunctionCall(
-    self: *Analyzer,
-    resolved: semantic_env.ResolvedFunction,
-    call: ast.CallExpr,
-) !?[]const u8 {
-    return self.functionReturnProperty(.string_literal, resolved, call);
-}
 
 fn ownString(self: *Analyzer, value: []const u8) ![]const u8 {
     if (self.run_cache) |cache| {

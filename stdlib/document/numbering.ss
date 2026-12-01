@@ -1,5 +1,3 @@
-import std:query as query
-
 type NumberingState {
   count: Number = 0
   result: Number? = none
@@ -7,7 +5,7 @@ type NumberingState {
 
 fn step<T>(state: NumberingState, item: Placed<T>, target: Placed<T>) -> NumberingState
   let next = state.count + 1
-  if !selection_empty(query::selection(item) & query::selection(target))
+  if !selection_empty(selection(item) & selection(target))
     return NumberingState { count = next result = next }
   end
   return state with { count = next }

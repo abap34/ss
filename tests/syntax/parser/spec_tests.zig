@@ -1367,7 +1367,7 @@ test "syntax spec: lambda body may start on a later line" {
     var parsed = try parse(
         \\page Lambda
         \\  let value = foreach(
-        \\    pages(docctx()),
+        \\    pages(),
         \\    (page_value: Page)
         \\      |->
         \\        place_on!(

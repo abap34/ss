@@ -123,8 +123,6 @@ const AbstractValue = struct {
     unknown: bool = false,
     selected_types: []const ast.Type = &.{},
     reference: ?placement_inputs.Value.Reference = null,
-    string_literal: ?[]const u8 = null,
-    unknown_string: bool = false,
     unknown_reference: bool = false,
 
     fn init(allocator: std.mem.Allocator) AbstractValue {
@@ -142,7 +140,6 @@ const AbstractValue = struct {
         value.unknown = true;
         value.path = .{ .unknown_target = true, .items = .either };
         value.unknown_objects = true;
-        value.unknown_string = true;
         value.unknown_reference = true;
         return value;
     }
@@ -162,9 +159,9 @@ const AbstractValue = struct {
     }
 
     fn isEmpty(self: AbstractValue) bool {
-        return self.path.eql(.{}) and self.truth == .bottom and self.present == .bottom and self.targets.ids.len == 0 and !self.unknown and !self.unknown_objects and !self.unknown_string and !self.unknown_reference and self.labels.count() == 0 and
+        return self.path.eql(.{}) and self.truth == .bottom and self.present == .bottom and self.targets.ids.len == 0 and !self.unknown and !self.unknown_objects and !self.unknown_reference and self.labels.count() == 0 and
             self.objects.count() == 0 and self.fields.count() == 0 and self.children.len == 0 and
-            self.reference == null and self.string_literal == null and self.selected_types.len == 0;
+            self.reference == null and self.selected_types.len == 0;
     }
 
     fn sameSnapshot(self: AbstractValue, other: AbstractValue) bool {
@@ -172,8 +169,7 @@ const AbstractValue = struct {
             self.children.ptr == other.children.ptr and self.children.len == other.children.len and
             self.selected_types.ptr == other.selected_types.ptr and self.selected_types.len == other.selected_types.len and
             self.unknown == other.unknown and self.unknown_objects == other.unknown_objects and
-            self.unknown_string == other.unknown_string and self.unknown_reference == other.unknown_reference and
-            referenceEql(self.reference, other.reference) and optionalStringEql(self.string_literal, other.string_literal);
+            self.unknown_reference == other.unknown_reference and referenceEql(self.reference, other.reference);
     }
 
     fn unionWith(self: *AbstractValue, other: AbstractValue) anyerror!void {
@@ -213,12 +209,8 @@ const AbstractValue = struct {
         // constants or an explicitly unknown input widen that field to top.
         next.unknown_reference = self.unknown_reference or other.unknown_reference or
             (self.reference != null and other.reference != null and !pages and !referenceEql(self.reference, other.reference));
-        next.unknown_string = self.unknown_string or other.unknown_string or
-            (self.string_literal != null and other.string_literal != null and !optionalStringEql(self.string_literal, other.string_literal));
         next.reference = if (next.unknown_reference) null else if (pages and !referenceEql(self.reference, other.reference)) .{ .page = null } else self.reference orelse other.reference;
-        next.string_literal = if (next.unknown_string) null else self.string_literal orelse other.string_literal;
-        changed = changed or self.unknown_reference != next.unknown_reference or self.unknown_string != next.unknown_string or
-            !referenceEql(self.reference, next.reference) or !optionalStringEql(self.string_literal, next.string_literal);
+        changed = changed or self.unknown_reference != next.unknown_reference or !referenceEql(self.reference, next.reference);
 
         var updated_objects: ?Objects = null;
         if (self.objects != other.objects) {
@@ -604,9 +596,8 @@ const CallKeys = struct {
         try out.appendSlice(self.key_allocator, &.{
             @intFromBool(value.unknown),             @intFromBool(value.unknown_objects),
             @backingInt(value.path.items),           @intFromBool(value.path.no_value),
-            @intFromBool(value.path.unknown_target), @intFromBool(value.unknown_string),
-            @intFromBool(value.unknown_reference),   @backingInt(value.truth),
-            @backingInt(value.present),
+            @intFromBool(value.path.unknown_target), @intFromBool(value.unknown_reference),
+            @backingInt(value.truth),                @backingInt(value.present),
         });
         try self.appendInteger(out, value.targets.ids.len);
         for (value.targets.ids) |id| try self.appendInteger(out, id);
@@ -619,8 +610,6 @@ const CallKeys = struct {
                 for (reference.placement.path) |position| try self.appendInteger(out, position);
             }
         } else try out.append(self.key_allocator, 0);
-        try out.append(self.key_allocator, @intFromBool(value.string_literal != null));
-        if (value.string_literal) |literal| try self.appendBytes(out, literal);
 
         // Intern exact types, including defining modules and type arguments.
         // Sort sets so insertion order does not change closure identity.
@@ -763,7 +752,6 @@ const InputExporter = struct {
             .fields = fields,
             .children = children,
             .reference = reference,
-            .string_literal = if (value.string_literal) |literal| try allocator.dupe(u8, literal) else null,
         };
     }
 
@@ -1238,11 +1226,7 @@ const Analyzer = struct {
                     .primitive, .unknown => return AbstractValue.unknownValue(self.allocator),
                 }
             },
-            .string => |literal| {
-                var value = AbstractValue.presentValue(self.allocator);
-                value.string_literal = literal.text;
-                return value;
-            },
+            .string => return AbstractValue.presentValue(self.allocator),
             .boolean => |flag| return .{ .allocator = self.allocator, .truth = .from(flag), .present = .yes },
             .none => return .{ .allocator = self.allocator, .present = .no },
             .color, .number, .enum_case => return AbstractValue.presentValue(self.allocator),
@@ -1492,15 +1476,6 @@ const Analyzer = struct {
             return value;
         }
         switch (primitive.op) {
-            .concat => {
-                // Bottom is an unfinished input, not an unknown string. Keeping
-                // it distinct lets forward aliases converge to a literal.
-                for (args) |arg| if (arg.isEmpty()) return AbstractValue.init(self.allocator);
-                var value = AbstractValue.presentValue(self.allocator);
-                value.string_literal = try @import("types.zig").concatStringLiterals(self.allocator, args[0].string_literal, args[1].string_literal);
-                value.unknown_string = value.string_literal == null;
-                return value;
-            },
             .selection_empty => {
                 if (self.collecting_inputs and args[0].path.items == .bottom) return AbstractValue.init(self.allocator);
                 return .{ .allocator = self.allocator, .present = .yes, .truth = args[0].path.membership().negate() };
@@ -1520,13 +1495,11 @@ const Analyzer = struct {
                     _ = try result.addSelectedType(call.type_args.items[0]);
                     return result;
                 }
-                if (args.len > 1) if (args[1].string_literal) |name| {
-                    if (registry.lookupQueryOp(name)) |query| if (query.op == .self_placement) {
-                        var result = args[0];
-                        result.path = result.path.selection(.yes);
-                        return result;
-                    };
-                };
+            },
+            .selection => if (args.len == 1) {
+                var result = args[0];
+                result.path = result.path.selection(.yes);
+                return result;
             },
             .selection_union, .selection_intersection, .sub => if (args.len == 2) {
                 if (self.collecting_inputs and (args[0].path.items == .bottom or args[1].path.items == .bottom)) return AbstractValue.init(self.allocator);
@@ -1564,7 +1537,7 @@ const Analyzer = struct {
             else => {},
         }
         if (primitive.result_type) |ty| if (primitive.result_policy == .declared and !control.needsValueFlow(ty) or ty.kind == .boolean) {
-            return .{ .allocator = self.allocator, .present = control.presence(ty), .truth = if (ty.kind == .boolean) .either else .bottom, .unknown_string = ty.kind == .string };
+            return .{ .allocator = self.allocator, .present = control.presence(ty), .truth = if (ty.kind == .boolean) .either else .bottom };
         };
         return AbstractValue.unknownValue(self.allocator);
     }
@@ -1994,11 +1967,6 @@ fn spanEql(left: ast.Span, right: ast.Span) bool {
 fn spanLessThan(left: ast.Span, right: ast.Span) bool {
     if (left.start != right.start) return left.start < right.start;
     return left.end < right.end;
-}
-
-fn optionalStringEql(left: ?[]const u8, right: ?[]const u8) bool {
-    if (left) |value| return if (right) |other| std.mem.eql(u8, value, other) else false;
-    return right == null;
 }
 
 fn referenceEql(left: ?placement_inputs.Value.Reference, right: ?placement_inputs.Value.Reference) bool {

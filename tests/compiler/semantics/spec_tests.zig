@@ -998,9 +998,9 @@ test "compiler semantics: selection values can be reused after lookup" {
         \\import std:themes/default as *
         \\
         \\document
-        \\  let pages = select(docctx(), "document_pages")
-        \\  let first_count = selection_count(pages)
-        \\  let second_count = selection_count(pages)
+        \\  let all = pages()
+        \\  let first_count = selection_count(all)
+        \\  let second_count = selection_count(all)
         \\end
         \\
         \\page ok
@@ -2513,7 +2513,7 @@ test "compiler semantics: if branch checks do not depend on optional types" {
         \\
         \\fn choose_selection(use_pages: Bool) -> Selection<Page>
         \\  if use_pages
-        \\    return pages(docctx())
+        \\    return pages()
         \\  else
         \\    return select<Text>(docctx())
         \\  end
@@ -2886,7 +2886,7 @@ test "compiler semantics: member access distinguishes immutable inputs and resou
     try expectObjectContent(
         \\document
         \\  docctx().layout_h_center_offset = 42
-        \\  foreach(pages(docctx()), (p: Page) |-> place_on!(p, text(str(docctx().layout_h_center_offset))))
+        \\  foreach(pages(), (p: Page) |-> place_on!(p, text(str(docctx().layout_h_center_offset))))
         \\end
         \\page main
         \\end
@@ -2990,7 +2990,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
 test "compiler semantics: page numbers accept default and custom format functions" {
     try expectObjectContent(
         \\document
-        \\  foreach(pages(docctx()), (p: Page) |-> place_on!(p, pageno()))
+        \\  foreach(pages(), (p: Page) |-> place_on!(p, pageno()))
         \\end
         \\page one
         \\end
@@ -3000,7 +3000,7 @@ test "compiler semantics: page numbers accept default and custom format function
     try expectObjectContent(
         \\fn label(p: Page, d: Document) -> String = str(page_index(p)) ++ " of " ++ str(page_count(d))
         \\document
-        \\  foreach(pages(docctx()), (p: Page) |-> place_on!(p, pageno(TextBlockStyle {}, label)))
+        \\  foreach(pages(), (p: Page) |-> place_on!(p, pageno(TextBlockStyle {}, label)))
         \\end
         \\page one
         \\end
@@ -3026,7 +3026,7 @@ test "compiler semantics: scheduled document statements share document scope" {
         \\document
         \\  let label = "from document scope"
         \\  foreach(
-        \\    pages(docctx()),
+        \\    pages(),
         \\    (page_value: Page) |-> place_on!(page_value, text(label))
         \\  )
         \\end
@@ -3378,7 +3378,7 @@ test "compiler semantics: lambda callbacks can create objs over a document selec
         \\
         \\document
         \\  let add_each = (page_value: Page) |-> place_on!(page_value, text("lambda"))
-        \\  foreach(pages(docctx()), add_each)
+        \\  foreach(pages(), add_each)
         \\end
         \\
         \\page one
@@ -3396,7 +3396,7 @@ test "compiler semantics: functions can return captured function values" {
         \\end
         \\
         \\document
-        \\  foreach(pages(docctx()), make_label!("made"))
+        \\  foreach(pages(), make_label!("made"))
         \\end
         \\
         \\page one
@@ -3639,7 +3639,7 @@ test "compiler semantics: join accepts an inline typed lambda" {
         \\import std:themes/default as *
         \\
         \\page one
-        \\  text!(join(pages(docctx()), ",", (page_value: Page) |-> str(page_index(page_value))))
+        \\  text!(join(pages(), ",", (page_value: Page) |-> str(page_index(page_value))))
         \\end
         \\
         \\page two
@@ -3653,7 +3653,7 @@ test "compiler semantics: fold accepts an inline typed lambda" {
         \\import std:themes/default as *
         \\
         \\page one
-        \\  text!(fold(pages(docctx()), "", (acc: String, page_value: Page) |-> acc ++ str(page_index(page_value))))
+        \\  text!(fold(pages(), "", (acc: String, page_value: Page) |-> acc ++ str(page_index(page_value))))
         \\end
         \\
         \\page two
@@ -3669,10 +3669,10 @@ test "compiler semantics: foreach_enumerate passes one-based indices" {
         \\end
         \\fn label(target: Page) -> String = str(target.layout_h_center_offset)
         \\document
-        \\  foreach_enumerate(pages(docctx()), number_page)
+        \\  foreach_enumerate(pages(), number_page)
         \\end
         \\page one
-        \\  text!(join(pages(docctx()), ",", label))
+        \\  text!(join(pages(), ",", label))
         \\end
         \\page two
         \\end
@@ -3683,7 +3683,7 @@ test "compiler semantics: foreach_enumerate checks callback argument order" {
     try expectDiagnostic(
         \\fn wrong(index: Number, item: Page) -> Page = item
         \\document
-        \\  foreach_enumerate(pages(docctx()), wrong)
+        \\  foreach_enumerate(pages(), wrong)
         \\end
         \\page main
         \\end
@@ -3790,7 +3790,7 @@ test "compiler semantics: void lambda callbacks execute their effects" {
         \\end
         \\
         \\document
-        \\  foreach(pages(docctx()), (page_value: Page) |-> side_effect!(page_value))
+        \\  foreach(pages(), (page_value: Page) |-> side_effect!(page_value))
         \\end
         \\
         \\page bad
@@ -4698,7 +4698,7 @@ test "compiler semantics: foreach cannot create pages while iterating pages" {
         \\import std:themes/default as *
         \\
         \\document
-        \\  foreach(pages(docctx()), (page_value: Page) |-> new_page(docctx(), "extra"))
+        \\  foreach(pages(), (page_value: Page) |-> new_page(docctx(), "extra"))
         \\end
         \\
         \\page bad
@@ -4712,7 +4712,7 @@ test "compiler semantics: foreach_enumerate cannot create pages while iterating 
         \\import std:themes/default as *
         \\
         \\document
-        \\  foreach_enumerate(pages(docctx()), (page_value: Page, index: Number) |-> new_page(docctx(), str(index)))
+        \\  foreach_enumerate(pages(), (page_value: Page, index: Number) |-> new_page(docctx(), str(index)))
         \\end
         \\
         \\page bad
@@ -4731,7 +4731,7 @@ test "compiler semantics: fold cannot mutate the iterated page selection" {
         \\end
         \\
         \\page bad
-        \\  text!(fold(pages(docctx()), "", add_page))
+        \\  text!(fold(pages(), "", add_page))
         \\end
         \\
     );
@@ -4747,7 +4747,7 @@ test "compiler semantics: join cannot mutate the iterated page selection" {
         \\end
         \\
         \\page bad
-        \\  text!(join(pages(docctx()), "", add_page))
+        \\  text!(join(pages(), "", add_page))
         \\end
         \\
     );
@@ -4804,7 +4804,7 @@ test "compiler semantics: page-only primitives are rejected in document context"
         \\import std:themes/default as *
         \\
         \\document
-        \\  foreach(pages(docctx()), (page_value: Page) |-> heading!("bad"))
+        \\  foreach(pages(), (page_value: Page) |-> heading!("bad"))
         \\end
         \\
         \\page ok
@@ -4844,7 +4844,7 @@ test "compiler semantics: document callbacks may use explicit pages without curr
         \\end
         \\
         \\document
-        \\  foreach(pages(docctx()), (page_value: Page) |-> decorate!(page_value))
+        \\  foreach(pages(), (page_value: Page) |-> decorate!(page_value))
         \\end
         \\
         \\page ok
@@ -4859,7 +4859,7 @@ test "compiler semantics: document callbacks reject current page access" {
         \\
         \\document
         \\  foreach(
-        \\    pages(docctx()),
+        \\    pages(),
         \\    (page_value: Page) |-> pagectx()
         \\  )
         \\end
@@ -4878,7 +4878,7 @@ test "compiler semantics: document callbacks reject current page access" {
         \\
         \\document
         \\  foreach(
-        \\    pages(docctx()),
+        \\    pages(),
         \\    (page_value: Page) |-> make_implicit!()
         \\  )
         \\end
@@ -5165,7 +5165,7 @@ test "compiler semantics: placement effect follows named primitive callbacks" {
         \\  return place_on!(target, text("bad"))
         \\end
         \\fn bad() -> Void
-        \\  foreach(pages(docctx()), place_each!)
+        \\  foreach(pages(), place_each!)
         \\end
         \\page main
         \\end
@@ -5674,75 +5674,6 @@ test "compiler semantics: constant function values shadow primitive calls" {
     , "constant");
 }
 
-test "compiler semantics: unknown and conflicting return facts cannot recover a literal" {
-    const bodies = [_][]const u8{
-        \\  if flag
-        \\    return "previous_page"
-        \\  end
-        \\  return str(1)
-        ,
-        \\  if flag
-        \\    return str(1)
-        \\  end
-        \\  return "previous_page"
-        ,
-        \\  if flag
-        \\    return "previous_page"
-        \\  else
-        \\    if flag
-        \\      return "children"
-        \\    end
-        \\  end
-        \\  return "previous_page"
-        ,
-    };
-    for (bodies) |body| {
-        const source = try std.fmt.allocPrint(testing.allocator,
-            \\fn query_name(flag: Bool) -> String
-            \\{s}
-            \\end
-            \\page main
-            \\  let result = select(pagectx(), query_name(false))
-            \\end
-        , .{body});
-        defer testing.allocator.free(source);
-        try expectDiagnostic(source, "case.ss:bytes:", "UnknownQuery: select query must be a statically known string");
-    }
-}
-
-test "compiler semantics: equal branch returns retain query facts and stop at returns" {
-    try buildSource(
-        \\fn query_name(flag: Bool) -> String
-        \\  if flag
-        \\    let query = "previous_page"
-        \\    return query
-        \\    return "children"
-        \\  else
-        \\    let query = "previous_page"
-        \\    return query
-        \\  end
-        \\  return "children"
-        \\end
-        \\page main
-        \\  let result = select(pagectx(), query_name(false))
-        \\  let index = page_index(result ?? pagectx())
-        \\end
-    );
-}
-
-test "compiler semantics: constant concatenation and argument facts resolve query kinds" {
-    try buildSource(
-        \\const query: String = "previous_" ++ "page"
-        \\fn identity(value: String) -> String
-        \\  return value
-        \\end
-        \\page main
-        \\  let result = select(pagectx(), identity(query))
-        \\  let index = page_index(result ?? pagectx())
-        \\end
-    );
-}
-
 test "compiler semantics: return joins and selection algebra preserve justified placement types" {
     try expectVariableTypes(
         \\type Card {}
@@ -5863,19 +5794,6 @@ test "compiler semantics: typed queries include values returned by branching con
     , "claims=A");
 }
 
-test "compiler semantics: static string construction has a finite size limit" {
-    var source = std.ArrayList(u8).empty;
-    defer source.deinit(testing.allocator);
-    try source.appendSlice(testing.allocator, "page main\n  let s0 = \"x\"\n");
-    for (1..18) |index| {
-        const line = try std.fmt.allocPrint(testing.allocator, "  let s{d} = s{d} ++ s{d}\n", .{ index, index - 1, index - 1 });
-        defer testing.allocator.free(line);
-        try source.appendSlice(testing.allocator, line);
-    }
-    try source.appendSlice(testing.allocator, "  let result = select(pagectx(), s17)\nend\n");
-    try expectDiagnostic(source.items, "case.ss:bytes:", "UnknownQuery: select query must be a statically known string");
-}
-
 test "compiler semantics: higher order writes determine execution order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -5941,7 +5859,7 @@ test "compiler semantics: selected callback aliases retain transitive reads" {
         \\page main
         \\  let item = pagectx()
         \\  let callback = label
-        \\  text!(join(pages(docctx()), ",", callback))
+        \\  text!(join(pages(), ",", callback))
         \\  item.layout_h_center_offset = 42
         \\end
     , "42");
@@ -6169,7 +6087,7 @@ test "compiler semantics: broad page reads survive narrower overlapping reads" {
     try expectObjectContent(
         \\page first
         \\  let a = pagectx()
-        \\  text!(str(a.layout_h_center_offset) ++ join(pages(docctx()), ",", (item: Page) |-> str(item.layout_h_center_offset)))
+        \\  text!(str(a.layout_h_center_offset) ++ join(pages(), ",", (item: Page) |-> str(item.layout_h_center_offset)))
         \\  a.layout_h_center_offset = 1
         \\end
         \\page second
@@ -6184,7 +6102,7 @@ test "compiler semantics: selected page aliases retain property dependencies" {
         \\page main
         \\  let a = pagectx()
         \\  let label = str(a.layout_h_center_offset)
-        \\  let b = identity(first(pages(docctx())))
+        \\  let b = identity(first(pages()))
         \\  b.layout_h_center_offset = 42
         \\  text!("label=" ++ label)
         \\end
@@ -6327,7 +6245,7 @@ test "compiler semantics: finite callbacks can write selected page settings" {
         \\  target.layout_h_center_offset = 42
         \\end
         \\document
-        \\  foreach(pages(docctx()), mark)
+        \\  foreach(pages(), mark)
         \\end
         \\page main
         \\  text!(str(pagectx().layout_h_center_offset))
@@ -6726,7 +6644,7 @@ test "compiler semantics: erased selections support counting without exposing el
         \\  return selection_count(items)
         \\end
         \\page main
-        \\  text!(str(size(pages(docctx()))))
+        \\  text!(str(size(pages())))
         \\end
     , "1");
 }
@@ -6737,14 +6655,14 @@ test "compiler semantics: first and callbacks retain explicit page element types
         \\  return str(page_index(first(items))) ++ ":" ++ join(items, ",", (p: Page) |-> str(page_index(p)))
         \\end
         \\page main
-        \\  text!(ids(pages(docctx())))
+        \\  text!(ids(pages()))
         \\end
     , "1:1");
 
     try expectDiagnostic(
         \\fn read(item: Placed<Text>) -> String = item.value.content.source
         \\page main
-        \\  text!(read(first(pages(docctx()))))
+        \\  text!(read(first(pages())))
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Placed<Text>, got Page");
 }
@@ -7799,7 +7717,7 @@ test "compiler semantics: fold preserves numeric and record accumulator types" {
         \\type Count { total: Number = 0 }
         \\fn add(acc: Count, p: Page, amount: Number) -> Count = acc with { total = acc.total + amount }
         \\page first
-        \\  let all = pages(docctx())
+        \\  let all = pages()
         \\  let numeric = fold(all, 0, (acc: Number, p: Page) |-> acc + page_index(p))
         \\  let seed = Count { total = 10 }
         \\  let result = fold(all, seed, add, 2)
@@ -7822,7 +7740,7 @@ test "compiler semantics: fold callbacks capture immutable record accumulators" 
         \\end
         \\page first
         \\  let seed = Handlers { run = inc }
-        \\  let result = fold(pages(docctx()), seed, step)
+        \\  let result = fold(pages(), seed, step)
         \\  text!(str(result.run(5)) ++ "/" ++ str(seed.run(5)))
         \\end
         \\page second
@@ -7835,7 +7753,7 @@ test "compiler semantics: fold on an empty selection returns an independent seed
         \\type Count { total: Number = 12 }
         \\fn unreachable_step(acc: Count, p: Page) -> Count = Count { total = 999 }
         \\page example
-        \\  let all = pages(docctx())
+        \\  let all = pages()
         \\  let result = fold(all - all, Count {}, unreachable_step)
         \\  text!(str(result.total))
         \\end
@@ -7845,24 +7763,14 @@ test "compiler semantics: fold on an empty selection returns an independent seed
 test "compiler semantics: fold rejects accumulator input and output mismatches" {
     try expectBuildFails(
         \\page example
-        \\  fold(pages(docctx()), 0, (acc: String, p: Page) |-> 1)
+        \\  fold(pages(), 0, (acc: String, p: Page) |-> 1)
         \\end
     );
     try expectBuildFails(
         \\page example
-        \\  fold(pages(docctx()), 0, (acc: Number, p: Page) |-> "wrong")
+        \\  fold(pages(), 0, (acc: Number, p: Page) |-> "wrong")
         \\end
     );
-}
-
-test "compiler semantics: fold does not retain a literal fact from its initial value" {
-    try expectDiagnostic(
-        \\page example
-        \\  let query = fold(pages(docctx()), "self_placement", (acc: String, p: Page) |-> "invalid")
-        \\  let item = text!("Item")
-        \\  select(item, query)
-        \\end
-    , "bytes:", "select query must be a statically known string");
 }
 
 test "compiler semantics: public display type names agree with constructors and typed queries" {

@@ -8,7 +8,7 @@ fn decorate!(p: Page) -> Void
 end
 
 document
-  foreach(pages(docctx()), (p: Page) |-> decorate!(p))
+  foreach(pages(), (p: Page) |-> decorate!(p))
 end
 page ok
 end

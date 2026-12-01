@@ -87,14 +87,10 @@ try {
   assert.equal(title.x, 72);
   assert.equal(subtitle.x, title.x + title.width + 24);
 
-  for (const annotation of ["", ": String"]) {
-    assert.deepEqual(texts(await dump("query-name", page(`
-      text!(first(select(target, name)).value.content.source)
-      let target = text!("Selected")
-      let name${annotation} = prefix ++ "placement"
-      let prefix: String = "self_"
-    `))), ["Selected", "Selected"]);
-  }
+  assert.deepEqual(texts(await dump("forward-selection", page(`
+    text!(first(selection(target)).value.content.source)
+    let target = text!("Selected")
+  `))), ["Selected", "Selected"]);
 
   await dump("document-blocks", `
     document
@@ -169,10 +165,10 @@ try {
   `)), ["Outer 42"]);
 
   // A function call remains one execution unit. Its sequential locals can
-  // shadow library functions, including the pages(doc) idiom in seminar decks.
+  // shadow kernel functions, including the pages() idiom in seminar decks.
   const numbering = `
     fn add_pageno_all!(doc: Document) -> Void
-      let pages = pages(doc)
+      let pages = pages()
       foreach(pages, (target: Page) |-> add_number!(target))
     end
     fn add_number!(target: Page) -> Void
@@ -247,12 +243,10 @@ try {
   const chain = Array.from({ length: 256 }, (_, i) => `let item${i} = item${i + 1}`).join("\n");
   assert.deepEqual(texts(await dump("long-chain", page(`text!(item0)\n${chain}\nlet item256 = "Tail"`))), ["Tail"]);
 
-  // Named queries discover extra literal facts while solving result types.
-  // Exercise repeated growth of that graph, including annotated aliases.
+  // Forward selections discover result types through long alias chains.
   const queries = Array.from({ length: 96 }, (_, i) => `
-    let selected${i} = first(select(target, name${i}))
-    let name${i}: String = prefix${i} ++ "placement"
-    let prefix${i}: String = "self_"
+    let selected${i} = first(alias${i})
+    let alias${i} = selection(target)
   `).join("\n");
   assert.deepEqual(texts(await dump("growing-type-graph", page(`
     text!(selected95.value.content.source ++ " alias")
@@ -286,9 +280,8 @@ try {
     'let box = Box { value = b }',
     'let format: String -> String = (value: String) |-> prefix ++ value',
     'let prefix: String = "C"',
-    'let name: String = query_prefix ++ "placement"',
-    'let query_prefix = "self_"',
-    'let alias = first(select(c, name))',
+    'let singleton = selection(c)',
+    'let alias = first(singleton)',
     'text!(alias.value.content.source ++ " copy")',
   ];
   for (let seed = 1; seed <= 16; seed += 1) {

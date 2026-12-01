@@ -8,6 +8,9 @@ pub const PrimitiveCall = enum {
     define_theme,
     docctx,
     select,
+    selection,
+    previous_page,
+    pages,
     anchor,
     page_anchor,
     num_eq,
@@ -72,6 +75,9 @@ pub fn primitiveAllowsDisplayEvaluation(op: PrimitiveCall) bool {
         .pagectx,
         .docctx,
         .select,
+        .selection,
+        .previous_page,
+        .pages,
         .anchor,
         .page_anchor,
         .num_eq,
@@ -114,12 +120,6 @@ pub fn primitiveAllowsDisplayEvaluation(op: PrimitiveCall) bool {
     };
 }
 
-pub const QueryOp = enum {
-    self_placement,
-    previous_page,
-    document_pages,
-};
-
 pub const PrimitiveDescriptor = struct {
     op: PrimitiveCall,
     name: []const u8,
@@ -150,7 +150,10 @@ pub const PrimitiveResultPolicy = enum {
     // Callback results preserve this type, not the argument value or its facts.
     argument_type,
     selection_algebra,
-    select_query,
+    // `select<T>(scope)` searches placements whose input type is `T`.
+    typed_search,
+    // A one-element selection of the placement argument, preserving its type.
+    singleton_selection,
     placement,
 };
 
@@ -158,19 +161,6 @@ pub const PrimitiveCallbackSpec = struct {
     function_arg_index: usize,
     supplied_arg_count: usize,
     expected_result_type: ?Type = null,
-};
-
-pub const QueryDescriptor = struct {
-    op: QueryOp,
-    name: []const u8,
-    arity: u8,
-    input_name: []const u8,
-    input_type: Type,
-    extra_arg_names: []const []const u8,
-    extra_arg_types: []const Type,
-    output_type: Type,
-    preserves_input_type: bool = false,
-    summary: []const u8,
 };
 
 pub fn selectionAlgebraItem(op: PrimitiveCall, left: Type, right: Type) ?Type {
@@ -185,7 +175,10 @@ const primitive_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .define_theme, .name = "define_theme!", .min_arity = 1, .max_arity = 1, .arg_names = &.{"theme"}, .arg_types = &.{Type.recordType("Theme")}, .type_module = "std:theme/types", .result_type = .{ .kind = .void }, .summary = "Define the theme of the enclosing document or page" },
     .{ .op = .pagectx, .name = "pagectx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.page, .context = .page, .summary = "Return the current page context" },
     .{ .op = .docctx, .name = "docctx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.document, .summary = "Return the current document context" },
-    .{ .op = .select, .name = "select", .min_arity = 1, .max_arity = 255, .arg_names = &.{ "scope", "query_name" }, .arg_types = &.{ Type.any, Type.string }, .type_parameter_count = 1, .result_type = Type.selection(.any), .result_policy = .select_query, .summary = "Select typed placements within a document, page, or placement subtree" },
+    .{ .op = .select, .name = "select", .min_arity = 1, .max_arity = 1, .arg_names = &.{"scope"}, .arg_types = &.{Type.any}, .type_parameter_count = 1, .result_type = Type.selection(.any), .result_policy = .typed_search, .summary = "Select typed placements within a document, page, or placement subtree" },
+    .{ .op = .selection, .name = "selection", .min_arity = 1, .max_arity = 1, .arg_names = &.{"placement"}, .arg_types = &.{Type.any}, .result_type = Type.selection(.any), .result_policy = .singleton_selection, .summary = "Return a placement as a one-element Selection of its own type" },
+    .{ .op = .previous_page, .name = "previous_page", .min_arity = 1, .max_arity = 1, .arg_names = &.{"page"}, .arg_types = &.{Type.page}, .result_type = .{ .kind = .optional, .optional_child = @constCast(&Type.page) }, .summary = "Return the previous page, or none for the first page" },
+    .{ .op = .pages, .name = "pages", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.selection(.page), .summary = "Select all pages of the document in page order" },
     .{ .op = .anchor, .name = "anchor", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "placement", "anchor_name" }, .arg_types = &.{ Type.any, Type.string }, .result_type = Type.anchor, .summary = "Return a placement anchor" },
     .{ .op = .page_anchor, .name = "page_anchor", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "page", "anchor_name" }, .arg_types = &.{ Type.page, Type.string }, .result_type = Type.anchor, .summary = "Return a page anchor" },
     .{ .op = .min, .name = "min", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.number, .summary = "Return the smaller number" },
@@ -237,15 +230,8 @@ const syntax_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .selection_intersection, .name = "selection_intersection", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.selection(.any), Type.selection(.any) }, .result_type = Type.selection(.any), .result_policy = .selection_algebra, .summary = "Return the intersection of two Selections" },
 };
 
-const query_descriptors = [_]QueryDescriptor{
-    .{ .op = .self_placement, .name = "self_placement", .arity = 2, .input_name = "base", .input_type = Type.any, .extra_arg_names = &.{}, .extra_arg_types = &.{}, .output_type = Type.selection(.any), .preserves_input_type = true, .summary = "Return the placement itself as a typed one-element selection" },
-    .{ .op = .previous_page, .name = "previous_page", .arity = 2, .input_name = "base", .input_type = Type.page, .extra_arg_names = &.{}, .extra_arg_types = &.{}, .output_type = .{ .kind = .optional, .optional_child = @constCast(&Type.page) }, .summary = "Return the previous page, or none for the first page" },
-    .{ .op = .document_pages, .name = "document_pages", .arity = 2, .input_name = "base", .input_type = Type.document, .extra_arg_names = &.{}, .extra_arg_types = &.{}, .output_type = Type.selection(.page), .summary = "Select all pages in the document" },
-};
-
 comptime {
     validateDescriptors(PrimitiveCall, &(primitive_descriptors ++ syntax_descriptors));
-    validateDescriptors(QueryOp, &query_descriptors);
 }
 
 fn validateDescriptors(comptime Op: type, comptime descriptors: anytype) void {
@@ -269,10 +255,6 @@ fn validateDescriptors(comptime Op: type, comptime descriptors: anytype) void {
 
 pub fn primitiveDescriptors() []const PrimitiveDescriptor {
     return &primitive_descriptors;
-}
-
-pub fn queryDescriptors() []const QueryDescriptor {
-    return &query_descriptors;
 }
 
 pub fn lookupPrimitiveCall(name: []const u8) ?PrimitiveDescriptor {
@@ -301,17 +283,6 @@ pub fn lookupSyntaxCall(name: []const u8) ?PrimitiveDescriptor {
     return descriptor;
 }
 
-pub fn lookupQueryOp(name: []const u8) ?QueryDescriptor {
-    inline for (query_descriptors) |descriptor| {
-        if (std.mem.eql(u8, name, descriptor.name)) return descriptor;
-    }
-    return null;
-}
-
-pub fn validateQueryArity(descriptor: QueryDescriptor, actual: usize) !void {
-    if (actual != descriptor.arity) return error.InvalidArity;
-}
-
 pub fn primitiveArgType(descriptor: PrimitiveDescriptor, index: usize) ?Type {
     if (descriptor.arg_types.len == 0)
         return null
@@ -323,12 +294,4 @@ pub fn primitiveArgType(descriptor: PrimitiveDescriptor, index: usize) ?Type {
 
 pub fn primitiveResultType(descriptor: PrimitiveDescriptor) ?Type {
     return descriptor.result_type;
-}
-
-pub fn queryInputType(descriptor: QueryDescriptor) Type {
-    return descriptor.input_type;
-}
-
-pub fn queryOutputType(descriptor: QueryDescriptor) Type {
-    return descriptor.output_type;
 }

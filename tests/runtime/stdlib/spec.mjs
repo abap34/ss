@@ -19,7 +19,7 @@ try {
 page first
 text!("A" ++ NEWLINE ++ "B", none, LatexConfig {}, TextParseMode.plain)
 text!("C" ++ text_api::NEWLINE ++ "D", none, LatexConfig {}, TextParseMode.plain)
-text!(join(pages(docctx()), NEWLINE, (p: Page) |-> str(page_index(p))), none, LatexConfig {}, TextParseMode.plain)
+text!(join(pages(), NEWLINE, (p: Page) |-> str(page_index(p))), none, LatexConfig {}, TextParseMode.plain)
 text!("A\\nB", none, LatexConfig {}, TextParseMode.plain)
 end
 page second
@@ -135,7 +135,7 @@ pageno!()
 end
 `);
   const documentPageNumbers = await dump(`document
-foreach(pages(docctx()), (p: Page) |-> place_on!(p, pageno()))
+foreach(pages(), (p: Page) |-> place_on!(p, pageno()))
 end
 page first
 text!("First")

@@ -76,7 +76,6 @@ pub const Generator = struct {
             self.sema.hasFunction(candidate) or
             self.sema.hasConst(candidate) or
             self.sema.primitive(candidate) != null or
-            self.sema.query(candidate) != null or
             language_names.isKeyword(candidate);
     }
 

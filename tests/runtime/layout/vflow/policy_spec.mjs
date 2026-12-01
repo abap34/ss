@@ -141,7 +141,7 @@ fn add_number!(p: Page) -> Void
   ~ number.bottom == p.bottom + 20
 end
 document
-  foreach(pages(docctx()), (p: Page) |-> add_number!(p))
+  foreach(pages(), (p: Page) |-> add_number!(p))
 end
 `;
         const source = imports + (position === "before" ? generation + pages : pages + generation);

@@ -12,6 +12,17 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         .pagectx => ctx.currentPageValue(),
         .docctx => ctx.currentDocumentValue(),
         .select => try ctx.runSelectCall(call),
+        .selection => blk: {
+            var placement = try ctx.evalExprValue(call.args.items[0]);
+            defer placement.deinit(ctx.state.allocator);
+            break :blk try ctx.state.select(ctx.state.allocator, placement, core.Query.selfPlacement());
+        },
+        .previous_page => blk: {
+            var page = try ctx.evalExprValue(call.args.items[0]);
+            defer page.deinit(ctx.state.allocator);
+            break :blk try ctx.state.select(ctx.state.allocator, page, core.Query.previousPage());
+        },
+        .pages => try ctx.state.select(ctx.state.allocator, ctx.currentDocumentValue(), core.Query.documentPages()),
         .draw_when => try ctx.runDrawingCall(call),
         .anchor => blk: {
             const node_id = try ctx.evalObjectArg(call, 0);

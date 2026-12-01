@@ -71,7 +71,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const return_facts_mod = createModule(ctx, "tests/analysis/return_facts/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(return_facts_mod, .{ .name = "test-return-facts", .description = "Run focused argument-sensitive return inference tests" });
+    _ = suite.add(return_facts_mod, .{ .name = "test-return-facts", .description = "Run focused inference cost and dependency return fact tests" });
     const ownership_spec_mod = createModule(ctx, "tests/analysis/ownership/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);

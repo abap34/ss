@@ -348,10 +348,6 @@ fn reportUnknownCallable(state: *core.DocumentState, sema: *const SemanticEnv, c
     }
 }
 
-fn reportUnknownQuery(state: *core.DocumentState, name: []const u8, origin: core.SourceOrigin) !void {
-    try reportNamedResolutionError(state, error.UnknownQuery, "query", name, origin);
-}
-
 fn reportUnknownIdentifier(state: *core.DocumentState, name: []const u8, origin: core.SourceOrigin) !void {
     try reportNamedResolutionError(state, error.UnknownIdentifier, "identifier", name, origin);
 }
@@ -441,7 +437,6 @@ fn lowerDiagnosticCode(diagnostic: LowerDiagnostic) []const u8 {
 fn unknownNameCode(kind: []const u8) []const u8 {
     if (std.mem.eql(u8, kind, "function")) return "UnknownFunction";
     if (std.mem.eql(u8, kind, "import alias")) return "UnknownModuleAlias";
-    if (std.mem.eql(u8, kind, "query")) return "UnknownQuery";
     if (std.mem.eql(u8, kind, "identifier")) return "UnknownIdentifier";
     if (std.mem.eql(u8, kind, "type")) return "UnknownType";
     if (std.mem.eql(u8, kind, "anchor")) return "UnknownAnchor";
@@ -1526,36 +1521,9 @@ fn evalSelectCall(
     call: CallExpr,
 ) anyerror!core.Value {
     const state = evaluation.state;
-    const functions = evaluation.functions;
     var base = try evalExpr(evaluation, page_id, scope, env, current_origin, call.args.items[0]);
     defer base.deinit(state.allocator);
-    if (call.type_args.items.len != 0) {
-        if (call.type_args.items.len != 1 or call.args.items.len != 1) return error.InvalidArity;
-        return .{ .selection = try state.selectTypedPlacements(state.allocator, base, call.type_args.items[0]) };
-    }
-    if (call.args.items.len < 2) return error.InvalidArity;
-    const op_name = try evalCallStringArg(evaluation, page_id, scope, env, current_origin, call, 1);
-    const sema = SemanticEnv.init(null, null, functions);
-    const descriptor = sema.query(op_name) orelse {
-        try reportUnknownQuery(state, op_name, current_origin);
-        return error.UnknownQuery;
-    };
-    registry.validateQueryArity(descriptor, call.args.items.len) catch |err| {
-        if (err == error.InvalidArity) try validateFixedArity(state, call.args.items.len, descriptor.arity, current_origin);
-        return err;
-    };
-    try value_contracts.ensureValueConformsToType(state, null, base, descriptor.input_type, current_origin, .UnmatchedInputType);
-    switch (descriptor.op) {
-        .self_placement => {
-            return try state.select(state.allocator, base, core.Query.selfPlacement());
-        },
-        .previous_page => {
-            return try state.select(state.allocator, base, core.Query.previousPage());
-        },
-        .document_pages => {
-            return try state.select(state.allocator, base, core.Query.documentPages());
-        },
-    }
+    return .{ .selection = try state.selectTypedPlacements(state.allocator, base, call.type_args.items[0]) };
 }
 
 fn validateFixedArity(state: *core.DocumentState, actual: usize, expected: usize, origin: core.SourceOrigin) !void {

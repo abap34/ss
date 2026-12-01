@@ -30,29 +30,6 @@ fn label(r: Ref<Placed<Text>>) -> String = (*r).value.content.source`;
   ])));
   assert(peer.includes("AB"));
 
-  // The result type of a named query also depends on its statically known
-  // name. The prepass must request that fact in the declaration's own scope.
-  for (const declaration of [
-    "let name = id(query_name())",
-    "let name: String = id(query_name())",
-    'let name: String = "self_placement"',
-    'let prefix: String = "self_"\n  let name: String = prefix ++ "placement"',
-  ]) {
-    const named = await source(`${functions}
-fn query_name() -> String
-  let query: String = "self_placement"
-  return query
-end
-page main
-  let handle = &target
-  let p = text!("Singleton")
-  ${declaration}
-  let target = first(select(p, name))
-  let n = page_index((*handle).page)
-end`);
-    assert.deepEqual(await texts(named), ["Singleton"]);
-  }
-
   const cross = await texts(await source(`${functions}
 page early
   let peer = &late::target

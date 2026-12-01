@@ -300,7 +300,7 @@ end`);
   return (total: Number, p: Page) |-> total + size
 end
 fn setup!() -> Void
-  let empty = selection_filter(pages(docctx()), (p: Page) |-> false)
+  let empty = selection_filter(pages(), (p: Page) |-> false)
   let f = fold(empty, 0, reducer(theme_for(pagectx()).text.size))
   theme!(Theme {})
 end
@@ -347,7 +347,7 @@ end`);
   // An ordinary page query has a dynamic destination. A resolved placement
   // reference additionally rules out a dependency on the caller's page theme.
   for (const [destination, exact] of [
-    ["first(filter(pages(docctx()), (p: Page) |-> page_index(p) == 2))", false],
+    ["first(filter(pages(), (p: Page) |-> page_index(p) == 2))", false],
     ["(*&destination::anchor).page", true],
   ]) {
     const cross = await source(`type Marker { label: String }

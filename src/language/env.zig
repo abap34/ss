@@ -163,11 +163,6 @@ pub const SemanticEnv = struct {
         return ty.inModule(module.id);
     }
 
-    pub fn query(self: *const SemanticEnv, name: []const u8) ?registry.QueryDescriptor {
-        _ = self;
-        return registry.lookupQueryOp(name);
-    }
-
     pub fn record(self: *const SemanticEnv, module_id: ?core.SourceModuleId, name: []const u8) ?declarations.RecordDescriptor {
         const index = self.declarationIndex() orelse return null;
         if (module_id) |id| return index.record(.{ .module_id = id, .name = name });

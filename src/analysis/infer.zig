@@ -1,4 +1,3 @@
-const control = @import("flow.zig");
 const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
@@ -8,7 +7,7 @@ const semantic_env = @import("../language/env.zig");
 const registry = @import("../language/registry.zig");
 const contracts = @import("contracts.zig");
 const semantic_types = @import("types.zig");
-const return_facts = @import("return_facts.zig");
+const check_context = @import("check_context.zig");
 
 const Type = ast.Type;
 const SemanticEnv = semantic_env.SemanticEnv;
@@ -18,17 +17,14 @@ const ensureType = semantic_types.ensureType;
 const infoFromHole = semantic_types.infoFromHole;
 const infoFromType = semantic_types.infoFromType;
 const isPropertyTarget = semantic_types.isPropertyTarget;
-const joinTypeInfo = semantic_types.joinTypeInfo;
-const singleFunctionLabel = semantic_types.singleFunctionLabel;
 const typeInfoLabelAlloc = semantic_types.typeInfoLabelAlloc;
 const typeLabelAlloc = semantic_types.typeLabelAlloc;
-pub const Context = return_facts.Cache;
+pub const Context = check_context.Cache;
 
 const InferenceOptions = struct {
     context: *Context,
     validate_contracts: bool = true,
     binding_query: ?*@import("binding_types.zig").Solver = null,
-    need_literal: bool = false,
     declaration_scope: bool = true,
 };
 
@@ -106,24 +102,12 @@ fn exprInfoWithOptions(
     const allocator = if (state) |owner| owner.inferenceAllocator() else caller_allocator;
     return switch (expr) {
         .hole => |id| infoFromHole(id),
-        .string => |literal| blk: {
-            var info = infoFromType(Type.string);
-            info.string_literal = literal.text;
-            break :blk info;
-        },
-        .color => |text| blk: {
-            var info = infoFromType(Type.color);
-            info.string_literal = text;
-            break :blk info;
-        },
+        .string => infoFromType(Type.string),
+        .color => infoFromType(Type.color),
         .number => infoFromType(Type.number),
         .boolean => infoFromType(Type.boolean),
         .none => infoFromType(Type.none),
-        .enum_case => |case| blk: {
-            var info = infoFromType(Type.enumType(case.enum_name).inModule(case.module_id orelse sema.module_id));
-            info.string_literal = case.case_name;
-            break :blk info;
-        },
+        .enum_case => |case| infoFromType(Type.enumType(case.enum_name).inModule(case.module_id orelse sema.module_id)),
         .ident => |ident| blk: {
             const name = ident.name;
             switch (try options.context.name_resolution.resolveValue(sema, TypeInfo, ident.reference(), try lexicalValue(env, ident.reference(), options))) {
@@ -132,8 +116,7 @@ fn exprInfoWithOptions(
                     break :blk info;
                 },
                 .constant => |resolved| {
-                    if (options.binding_query != null and (!options.need_literal or resolved.decl.value_type.kind != .string))
-                        break :blk infoFromType(resolved.decl.value_type);
+                    if (options.binding_query != null) break :blk infoFromType(resolved.decl.value_type);
                     if (options.context.invalid_declarations.contains(resolved.key)) return error.AlreadyDiagnosed;
                     if (options.context.visiting.contains(resolved.key)) break :blk infoFromType(resolved.decl.value_type);
                     try options.context.visiting.put(resolved.key, {});
@@ -152,9 +135,7 @@ fn exprInfoWithOptions(
                         try addUserReport(state, origin, "UninstantiatedFunction", "generic function '{s}' requires a concrete call", .{resolved.decl.name});
                         return error.InvalidType;
                     }
-                    var info = infoFromType(try functionTypeForDecl(allocator, resolved.decl));
-                    info.function_labels = try singleFunctionLabel(allocator, resolved.decl.name);
-                    break :blk info;
+                    break :blk infoFromType(try functionTypeForDecl(allocator, resolved.decl));
                 },
                 .primitive, .unknown => {},
             }
@@ -184,7 +165,7 @@ fn exprInfoWithOptions(
 
 // Trial inference uses the same lexical lookup and result-type rules as normal
 // checking. It cannot instantiate functions, record editor facts or emit errors.
-pub fn bindingResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, stmt: *const ast.Statement, solver: *@import("binding_types.zig").Solver, literal: bool) !TypeInfo {
+pub fn bindingResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, stmt: *const ast.Statement, solver: *@import("binding_types.zig").Solver) !TypeInfo {
     var trial = Context.init(allocator);
     defer trial.deinit();
     var env = TypeEnv.init(allocator);
@@ -193,14 +174,13 @@ pub fn bindingResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, stm
         .context = &trial,
         .validate_contracts = false,
         .binding_query = solver,
-        .need_literal = literal,
     });
 }
 
 fn lexicalValue(env: *const TypeEnv, name: ast.CallableName, options: InferenceOptions) !?TypeInfo {
     if (name.isQualified()) return null;
     if (env.get(name.name)) |value| return value;
-    if (options.declaration_scope) if (options.binding_query) |q| return q.local(name.name, options.need_literal);
+    if (options.declaration_scope) if (options.binding_query) |q| return q.local(name.name);
     return null;
 }
 
@@ -623,10 +603,6 @@ fn functionTypeForDecl(allocator: std.mem.Allocator, func: ast.FunctionDecl) !Ty
     return try Type.functionType(allocator, params, func.result_type);
 }
 
-fn lambdaLabel(allocator: std.mem.Allocator, lambda: ast.LambdaExpr) ![]const u8 {
-    return try std.fmt.allocPrint(allocator, "lambda:{d}-{d}", .{ lambda.span.start, lambda.span.end });
-}
-
 fn inferLambdaInfo(
     allocator: std.mem.Allocator,
     state: ?*core.DocumentState,
@@ -653,9 +629,7 @@ fn inferLambdaInfo(
     }
     const body_info = try exprInfoWithOptions(allocator, state, sema, &local_env, lambda.body.*, origin, options);
     if (body_info.hole != null) return body_info;
-    var info = infoFromType(try Type.functionType(allocator, param_types, body_info.ty));
-    info.function_labels = try singleFunctionLabel(allocator, try lambdaLabel(allocator, lambda));
-    return info;
+    return infoFromType(try Type.functionType(allocator, param_types, body_info.ty));
 }
 
 fn inferCallInfo(
@@ -721,8 +695,7 @@ fn inferCallInfo(
 fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, env: *const TypeEnv, call: ast.CallExpr, origin: core.SourceOrigin, definition: semantic_env.ResolvedFunction, options: InferenceOptions) !TypeInfo {
     const generic = @import("generic_arguments.zig");
     const func = definition.decl;
-    const literal_result = options.need_literal and func.result_type.kind == .string;
-    if (!generic.hasParameter(func.result_type) and !literal_result) return infoFromType(func.result_type);
+    if (!generic.hasParameter(func.result_type)) return infoFromType(func.result_type);
     const args = try generic.Arguments.init(allocator, definition.module_id, func.span.start, func.type_params.items.len);
     if (call.type_args.items.len != 0) {
         try args.explicit(call.type_args.items);
@@ -730,7 +703,7 @@ fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, en
         for (call.args.items, 0..) |arg, i| {
             if (i >= func.params.items.len) return error.InvalidArity;
             const pattern = func.params.items[i].ty;
-            if (!args.constrains(pattern, func.result_type) and !(literal_result and generic.hasParameter(pattern))) continue;
+            if (!args.constrains(pattern, func.result_type)) continue;
             const actual = exprInfoWithOptions(allocator, null, sema, env, arg, origin, options) catch |err| switch (err) {
                 error.PendingBindingType => continue,
                 else => return err,
@@ -750,26 +723,7 @@ fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, en
             try solver.context.binding_arguments.put(id, evidence.items);
         }
     };
-    const result = try func.result_type.substitute(allocator, args.bindings);
-    if (!options.need_literal or result.kind != .string) return infoFromType(result);
-    // A named selection is the one place where the *value* of a String
-    // determines a type. Reuse ordinary return-fact inference in the trial
-    // arena, without installing an instance or touching the editor's cache.
-    var concrete = func;
-    if (args.bindings.len != 0) {
-        for (args.known) |known| if (!known) return error.PendingBindingType;
-        concrete = try func.clone(allocator);
-        var next: u64 = 0;
-        var transform = @import("instantiate.zig").Transform{ .allocator = allocator, .next_expression_id = &next, .substitutions = args.bindings };
-        try transform.function(&concrete);
-    }
-    if (call.args.items.len > concrete.params.items.len) return error.InvalidArity;
-    const actuals = try allocator.alloc(TypeInfo, call.args.items.len);
-    for (actuals, call.args.items) |*out, arg| out.* = try exprInfoWithOptions(allocator, null, sema, env, arg, origin, options);
-    var nested = options;
-    nested.declaration_scope = false;
-    const def_sema = sema.forModule(definition.module_id);
-    return inferUserFunctionReturnInfo(allocator, null, &def_sema, concrete, actuals, nested);
+    return infoFromType(try func.result_type.substitute(allocator, args.bindings));
 }
 
 fn instantiateFunction(
@@ -1039,19 +993,14 @@ fn inferUserCallInfo(
         }
         return error.InvalidArity;
     }
-    const needs_facts = returnTypeNeedsInferredFacts(func.result_type);
-    const actual_arguments = try allocator.alloc(TypeInfo, if (needs_facts) call.args.items.len else 0);
-    defer allocator.free(actual_arguments);
     for (call.args.items, 0..) |arg, index| {
         const param = func.params.items[index];
         const at = callArgumentOrigin(call, index, origin);
         const actual = try exprInfoWithOptions(allocator, state, caller_sema, env, arg, at, options);
-        if (needs_facts) actual_arguments[index] = actual;
         try ensureType(state, allocator, actual, param.ty, at);
     }
     if (options.context.invalid_declarations.contains(core.functionDeclarationKey(callee_sema.module_id, func))) return error.AlreadyDiagnosed;
-    if (!needs_facts) return infoFromType(func.result_type);
-    return try inferUserFunctionReturnInfo(allocator, state, callee_sema, func, actual_arguments, options);
+    return infoFromType(func.result_type);
 }
 
 fn callArgumentOrigin(call: ast.CallExpr, index: usize, origin: core.SourceOrigin) core.SourceOrigin {
@@ -1093,12 +1042,17 @@ fn inferPrimitiveCallInfo(
                     else => input,
                 };
             },
-            .select_query => if (call.type_args.items.len == 1) {
+            .typed_search => if (call.type_args.items.len == 1) {
                 return infoFromType(try Type.selectionOf(allocator, try Type.placedOf(allocator, call.type_args.items[0])));
             },
+            .singleton_selection => {
+                const input = try exprInfoWithOptions(allocator, null, sema, env, call.args.items[0], origin, options);
+                if (input.hole != null) return input;
+                return infoFromType(try Type.selectionOf(allocator, input.ty));
+            },
             .declared => switch (descriptor.op) {
-                // These overloads (and literal concatenation) inspect their arguments.
-                .group, .group_placed, .add, .sub, .mul, .div, .num_eq, .concat => {},
+                // These overloads inspect their arguments.
+                .group, .group_placed, .add, .sub, .mul, .div, .num_eq => {},
                 else => return infoFromType(registry.primitiveResultType(descriptor) orelse return error.InvalidType),
             },
             .selection_algebra => {},
@@ -1108,9 +1062,7 @@ fn inferPrimitiveCallInfo(
     defer allocator.free(argument_infos);
     for (call.args.items, 0..) |arg, index| {
         const arg_origin = if (call.callee.composition != null) callArgumentOrigin(call, index, origin) else origin;
-        var arg_options = options;
-        if (descriptor.result_policy == .select_query and index == 1) arg_options.need_literal = true;
-        const actual = try exprInfoWithOptions(allocator, state, sema, env, arg, arg_origin, arg_options);
+        const actual = try exprInfoWithOptions(allocator, state, sema, env, arg, arg_origin, options);
         argument_infos[index] = actual;
         if (isPrimitiveFunctionArgument(descriptor, index)) continue;
         if (actual.hole == null and actual.ty.kind == .void and descriptor.op != .draw_when) {
@@ -1208,7 +1160,7 @@ fn inferPrimitiveCallInfo(
         }
         return infoFromType(try Type.placedOf(allocator, input.ty));
     }
-    return primitiveResultTypeInfo(allocator, state, sema, call, descriptor, origin, argument_infos);
+    return primitiveResultTypeInfo(allocator, state, call, descriptor, origin, argument_infos);
 }
 
 pub const Relation = union(enum) {
@@ -1264,145 +1216,9 @@ fn isPrimitiveFunctionArgument(descriptor: registry.PrimitiveDescriptor, index: 
     return index == callback.function_arg_index;
 }
 
-fn returnTypeNeedsInferredFacts(ty: Type) bool {
-    return switch (ty.kind) {
-        .any,
-        .function,
-        .string,
-        .enum_type,
-        .hole,
-        => true,
-        .selection => ty.selectionItem().kind == .any,
-        .optional => if (ty.optional_child) |child| returnTypeNeedsInferredFacts(child.*) else true,
-        .none,
-        .document,
-        .page,
-        .anchor,
-        .dimension,
-        .color,
-        .number,
-        .boolean,
-        .constraints,
-        .record,
-        .placed,
-        .group,
-        .reference,
-        .path,
-        .parameter,
-        .unresolved,
-        .void,
-        => false,
-    };
-}
-
-fn inferUserFunctionReturnInfo(
-    allocator: std.mem.Allocator,
-    state: ?*core.DocumentState,
-    sema: *const SemanticEnv,
-    func: ast.FunctionDecl,
-    actual_arguments: []const TypeInfo,
-    options: InferenceOptions,
-) !TypeInfo {
-    const context = options.context;
-    const visit_key = core.functionDeclarationKey(sema.module_id, func);
-    if (context.visiting.contains(visit_key)) {
-        context.recursive_calls += 1;
-        return infoFromType(func.result_type);
-    }
-    try context.visiting.put(visit_key, {});
-    defer _ = context.visiting.remove(visit_key);
-    const recursive_calls_before = context.recursive_calls;
-
-    var env = TypeEnv.init(allocator);
-    defer env.deinit();
-    const arguments = try allocator.alloc(TypeInfo, func.params.items.len);
-    defer allocator.free(arguments);
-    for (func.params.items, 0..) |param, index| {
-        var param_info = infoFromType(param.ty);
-        if (index >= actual_arguments.len) {
-            if (param.default_value) |default_value| {
-                const default_origin = core.SourceOrigin.at(sema.originPath(), param.name_span orelse func.span);
-                const default_info = try exprInfoWithOptions(allocator, state, sema, &env, default_value.*, default_origin, options);
-                try ensureType(state, allocator, default_info, param.ty, default_origin);
-                param_info = semantic_types.refineTypeInfo(param_info, default_info);
-            }
-        } else {
-            param_info = semantic_types.refineTypeInfo(param_info, actual_arguments[index]);
-        }
-        arguments[index] = param_info;
-        try env.put(param.name, param_info);
-    }
-
-    const key = return_facts.Key{ .function = visit_key, .arguments = arguments };
-    if (context.get(key)) |cached| return cached;
-    context.body_analyses += 1;
-    var returns: ?TypeInfo = null;
-    var pass = TypeReturnFlow{
-        .allocator = allocator,
-        .state = state,
-        .sema = sema,
-        .origin_path = sema.originPath(),
-        .options = if (options.binding_query != null) options else .{ .context = context, .validate_contracts = false },
-        .env = &env,
-        .result = &returns,
-    };
-    _ = try control.block(&pass, func.statements.items);
-    var result = returns orelse infoFromType(func.result_type);
-    result.ty = func.result_type;
-    // A result that used a recursive fallback depends on the active call chain.
-    if (context.recursive_calls == recursive_calls_before) try context.put(key, result);
-    return result;
-}
-
-// The declaration checker has already checked statement contracts. A return
-// query needs only the expressions which supply bindings and returned values.
-const TypeReturnFlow = struct {
-    allocator: std.mem.Allocator,
-    state: ?*core.DocumentState,
-    sema: *const SemanticEnv,
-    origin_path: []const u8,
-    options: InferenceOptions,
-    env: *TypeEnv,
-    result: *?TypeInfo,
-    origin: core.SourceOrigin = .{},
-
-    pub fn visit(self: *@This(), stmt: ast.Statement, _: bool) anyerror!control.Exits {
-        self.origin = core.SourceOrigin.at(self.origin_path, stmt.span);
-        return control.statement(self, stmt);
-    }
-
-    pub fn condition(_: *@This(), expr: ast.Expr) !control.Alternatives {
-        return if (expr == .boolean) .from(expr.boolean) else .either;
-    }
-
-    pub fn arm(self: *@This(), body: []const ast.Statement, _: usize) anyerror!control.Exits {
-        var env = try self.env.clone();
-        defer env.deinit();
-        var branch = self.*;
-        branch.env = &env;
-        return control.block(&branch, body);
-    }
-
-    pub fn simple(self: *@This(), stmt: ast.Statement) !void {
-        if (stmt.kind != .let_binding) return;
-        const binding = stmt.kind.let_binding;
-        if (language_names.isDiscardBindingName(binding.name)) return;
-        const inferred = try exprInfoWithOptions(self.allocator, self.state, self.sema, self.env, binding.expr, self.origin, self.options);
-        const info = try semantic_types.checkedAnnotation(self.allocator, self.state, inferred, binding.type_annotation, self.origin);
-        try self.env.put(binding.name, info);
-    }
-
-    pub fn onReturn(self: *@This(), value: ?ast.Expr) !void {
-        const expr = value orelse return;
-        const info = try exprInfoWithOptions(self.allocator, self.state, self.sema, self.env, expr, self.origin, self.options);
-        self.result.* = if (self.result.*) |old| try joinTypeInfo(self.allocator, old, info) else info;
-    }
-};
-
 fn primitiveResultTypeInfo(
     allocator: std.mem.Allocator,
     state: ?*core.DocumentState,
-    sema: *const SemanticEnv,
     call: ast.CallExpr,
     descriptor: registry.PrimitiveDescriptor,
     origin: core.SourceOrigin,
@@ -1443,16 +1259,17 @@ fn primitiveResultTypeInfo(
             return result;
         },
         .selection_algebra => return try inferSelectionAlgebraInfo(allocator, state, call, descriptor.op, origin, argument_infos),
-        .select_query => return try inferSelectCallInfo(allocator, state, sema, call, origin, argument_infos),
+        .typed_search => return try inferSelectCallInfo(allocator, state, call, origin, argument_infos),
+        .singleton_selection => {
+            const input = argument_infos[0];
+            if (input.hole != null) return input;
+            try semantic_types.ensurePlaced(state, allocator, input, callArgumentOrigin(call, 0, origin));
+            return infoFromType(try Type.selectionOf(allocator, input.ty));
+        },
         .declared => {},
         .placement => unreachable,
     }
 
-    if (descriptor.op == .concat and call.args.items.len == 2) {
-        const left = argument_infos[0];
-        const right = argument_infos[1];
-        return .{ .ty = Type.string, .string_literal = try semantic_types.concatStringLiterals(allocator, left.string_literal, right.string_literal) };
-    }
     return infoFromType(registry.primitiveResultType(descriptor) orelse return error.InvalidType);
 }
 
@@ -1572,63 +1389,31 @@ fn inferSelectionAlgebraInfo(
 fn inferSelectCallInfo(
     allocator: std.mem.Allocator,
     state: ?*core.DocumentState,
-    sema: *const SemanticEnv,
     call: ast.CallExpr,
     origin: core.SourceOrigin,
     argument_infos: []const TypeInfo,
 ) !TypeInfo {
-    if (call.type_args.items.len != 0) {
-        if (call.args.items.len != 1) {
-            try addUserReport(state, origin, "InvalidArity", "select<T> expects one scope argument, got {d}", .{call.args.items.len});
-            return error.InvalidArity;
-        }
-        const input = call.type_args.items[0];
-        if (input.kind != .record and input.kind != .group) {
-            try addUserReport(state, origin, "InvalidSelectionType", "select<T> requires an ordinary input type", .{});
-            return error.InvalidType;
-        }
-        const scope = argument_infos[0];
-        if (scope.hole != null) return scope;
-        switch (scope.ty.kind) {
-            .document, .page, .placed => {},
-            else => {
-                try addUserReport(state, origin, "InvalidSelectionScope", "select<T> requires a Document, Page, or placement scope", .{});
-                return error.InvalidType;
-            },
-        }
-        var item = try Type.placedOf(allocator, input);
-        defer item.deinit(allocator);
-        return infoFromType(try Type.selectionOf(allocator, item));
-    }
-    if (call.args.items.len < 2) {
+    if (call.type_args.items.len == 0) {
         try addUserReport(state, origin, "MissingTypeArguments", "select<T>(scope) requires an explicit input type", .{});
         return error.InvalidType;
     }
-    const query_info = argument_infos[1];
-    if (query_info.hole != null) return query_info;
-    const query_name = query_info.string_literal orelse {
-        try addUserReport(state, origin, "UnknownQuery", "select query must be a statically known string", .{});
-        return error.UnknownQuery;
-    };
-    const query = sema.query(query_name) orelse {
-        try addUserReport(state, origin, "UnknownQuery", "unknown query: {s}", .{query_name});
-        return error.UnknownQuery;
-    };
-    if (call.args.items.len != query.arity) {
-        try addUserReport(state, origin, "InvalidArity", "query {s} expects {d} arguments, got {d}", .{ query_name, query.arity, call.args.items.len });
-        return error.InvalidArity;
+    const input = call.type_args.items[0];
+    if (input.kind != .record and input.kind != .group) {
+        try addUserReport(state, origin, "InvalidSelectionType", "select<T> requires an ordinary input type", .{});
+        return error.InvalidType;
     }
-    const base = argument_infos[0];
-    if (query.preserves_input_type) try semantic_types.ensurePlaced(state, allocator, base, callArgumentOrigin(call, 0, origin));
-    try ensureType(state, allocator, base, registry.queryInputType(query), origin);
-    for (query.extra_arg_types, 0..) |expected, extra_index| {
-        const arg_index = 2 + extra_index;
-        if (arg_index >= call.args.items.len) break;
-        const actual = argument_infos[arg_index];
-        try ensureType(state, allocator, actual, expected, origin);
+    const scope = argument_infos[0];
+    if (scope.hole != null) return scope;
+    switch (scope.ty.kind) {
+        .document, .page, .placed => {},
+        else => {
+            try addUserReport(state, origin, "InvalidSelectionScope", "select<T> requires a Document, Page, or placement scope", .{});
+            return error.InvalidType;
+        },
     }
-    if (query.preserves_input_type) return infoFromType(try Type.selectionOf(allocator, base.ty));
-    return infoFromType(registry.queryOutputType(query));
+    var item = try Type.placedOf(allocator, input);
+    defer item.deinit(allocator);
+    return infoFromType(try Type.selectionOf(allocator, item));
 }
 
 fn fieldTypeForTarget(sema: *const SemanticEnv, target_info: TypeInfo, key: []const u8) ?Type {

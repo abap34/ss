@@ -108,7 +108,6 @@ pub const Value = struct {
     fields: []const Field = &.{},
     children: []const Value = &.{},
     reference: ?Reference = null,
-    string_literal: ?[]const u8 = null,
     selected_types: []const ast.Type = &.{},
 
     pub const Field = struct { name: []const u8, value: Value };

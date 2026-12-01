@@ -21,6 +21,6 @@ fn add_page_number!(target: Page) -> Void
 end
 
 fn add_pageno_all!(doc: Document) -> Void
-  let pages = pages(doc)
+  let pages = pages()
   foreach(pages, (page: Page) |-> add_page_number!(page))
 end

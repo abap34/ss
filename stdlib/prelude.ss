@@ -79,11 +79,7 @@ import std:themes/default as {
   default_theme,
 }
 import std:query as {
-  previous_page,
-  selection,
   filter,
-  doc_pages,
-  pages,
 }
 import std:graphics as {
   PathShape,

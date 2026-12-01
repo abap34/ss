@@ -38,34 +38,6 @@ fn userValueNameExists(state: *const core.DocumentState, name: []const u8) bool 
     return false;
 }
 
-pub fn writeQueryContractsField(allocator: std.mem.Allocator, root: *json.Object) !void {
-    var queries = try root.arrayField("query_contracts");
-    for (registry.queryDescriptors()) |descriptor| {
-        var item = try queries.objectItem();
-        try item.stringField("name", descriptor.name);
-        try item.stringField("summary", descriptor.summary);
-        try item.stringField("inputName", descriptor.input_name);
-        const input_label = try registry.queryInputType(descriptor).formatAlloc(allocator);
-        defer allocator.free(input_label);
-        try item.stringField("inputType", input_label);
-        const output_label = try registry.queryOutputType(descriptor).formatAlloc(allocator);
-        defer allocator.free(output_label);
-        try item.stringField("outputType", output_label);
-        var args = try item.arrayField("extraArgs");
-        for (descriptor.extra_arg_names, 0..) |name, index| {
-            var arg = try args.objectItem();
-            try arg.stringField("name", name);
-            const label = try descriptor.extra_arg_types[index].formatAlloc(allocator);
-            defer allocator.free(label);
-            try arg.stringField("type", label);
-            try arg.end();
-        }
-        try args.end();
-        try item.end();
-    }
-    try queries.end();
-}
-
 fn writePrimitiveFunction(allocator: std.mem.Allocator, functions: *json.Array, descriptor: registry.PrimitiveDescriptor) !void {
     const signature = try query_signature.formatPrimitiveSignature(allocator, descriptor);
     defer allocator.free(signature);

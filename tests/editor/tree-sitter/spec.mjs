@@ -43,7 +43,7 @@ const cases = [
   },
   {
     name: "lowercase-type-declarations",
-    source: "type widget { value: Number }\ntype details { name: String }\ntype envelope<T> { value: T }\nenum mode { light dark }\nfn read(value: envelope<widget>, extra: details) -> Selection<Page>\n  return pages(docctx())\nend\n",
+    source: "type widget { value: Number }\ntype details { name: String }\ntype envelope<T> { value: T }\nenum mode { light dark }\nfn read(value: envelope<widget>, extra: details) -> Selection<Page>\n  return pages()\nend\n",
     typeNames: ["widget", "Number", "details", "String", "envelope", "T", "T", "mode", "envelope", "widget", "details", "Selection", "Page"],
   },
   {

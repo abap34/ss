@@ -13,8 +13,6 @@ pub const TypeInfo = struct {
     ty: Type = Type.any,
     hole: ?HoleType = null,
     failed: bool = false,
-    string_literal: ?[]const u8 = null,
-    function_labels: []const []const u8 = &.{},
 
     // Failed inference has already emitted its diagnostic; its fallback type
     // must not participate in subsequent checks or user-facing type labels.
@@ -63,18 +61,6 @@ pub fn typeInfoLabelAlloc(allocator: std.mem.Allocator, info: TypeInfo) ![]const
     return typeLabelAlloc(allocator, info.ty);
 }
 
-pub fn joinTypeInfo(allocator: std.mem.Allocator, a: TypeInfo, b: TypeInfo) !TypeInfo {
-    if (a.failed) return a;
-    if (b.failed) return b;
-    if (a.hole != null) return a;
-    if (b.hole != null) return b;
-    return .{
-        .ty = a.ty,
-        .string_literal = joinStringLiteral(a.string_literal, b.string_literal),
-        .function_labels = try joinFunctionLabels(allocator, a.function_labels, b.function_labels),
-    };
-}
-
 // The annotation and actual value constrain the same value, unlike a control-flow join.
 pub fn refineTypeInfo(annotation: TypeInfo, actual: TypeInfo) TypeInfo {
     if (annotation.hole != null) return annotation;
@@ -94,48 +80,6 @@ pub fn checkedAnnotation(
     const expected = annotation orelse return inferred;
     try ensureType(state, allocator, inferred, expected, origin);
     return refineTypeInfo(infoFromType(expected), inferred);
-}
-
-pub fn singleFunctionLabel(allocator: std.mem.Allocator, label: []const u8) ![]const []const u8 {
-    const labels = try allocator.alloc([]const u8, 1);
-    labels[0] = label;
-    return labels;
-}
-
-fn joinFunctionLabels(
-    allocator: std.mem.Allocator,
-    left: []const []const u8,
-    right: []const []const u8,
-) ![]const []const u8 {
-    if (left.len == 0 or right.len == 0) return &.{};
-    var out = std.ArrayList([]const u8).empty;
-    errdefer out.deinit(allocator);
-    for (left) |label| try appendUniqueLabel(allocator, &out, label);
-    for (right) |label| try appendUniqueLabel(allocator, &out, label);
-    return try out.toOwnedSlice(allocator);
-}
-
-fn appendUniqueLabel(allocator: std.mem.Allocator, labels: *std.ArrayList([]const u8), label: []const u8) !void {
-    for (labels.items) |existing| {
-        if (std.mem.eql(u8, existing, label)) return;
-    }
-    try labels.append(allocator, label);
-}
-
-pub fn joinStringLiteral(a: ?[]const u8, b: ?[]const u8) ?[]const u8 {
-    if (a == null or b == null) return null;
-    if (std.mem.eql(u8, a.?, b.?)) return a;
-    return null;
-}
-
-// Bound static string construction independently of runtime string operations.
-pub const max_static_string_bytes = 64 * 1024;
-
-pub fn concatStringLiterals(allocator: std.mem.Allocator, left: ?[]const u8, right: ?[]const u8) !?[]const u8 {
-    const a = left orelse return null;
-    const b = right orelse return null;
-    if (a.len > max_static_string_bytes or b.len > max_static_string_bytes - a.len) return null;
-    return try std.fmt.allocPrint(allocator, "{s}{s}", .{ a, b });
 }
 
 /// Settings properties are read from and written to documents and pages.

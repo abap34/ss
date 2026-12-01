@@ -47,165 +47,7 @@ const Analysis = struct {
     }
 };
 
-test "return facts: a shared call graph is analyzed once per function" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
-    var source = std.ArrayList(u8).empty;
-    try source.appendSlice(allocator, "fn f0() -> String\nreturn \"leaf\"\nend\n");
-    for (1..25) |id| {
-        try source.appendSlice(allocator, try std.fmt.allocPrint(
-            allocator,
-            "fn f{d}() -> String\nlet unused = f{d}()\nreturn f{d}()\nend\n",
-            .{ id, id - 1, id - 1 },
-        ));
-    }
-    try source.appendSlice(allocator, "document\nlet result = f24()\nend\n");
-    var analysis = try Analysis.init(allocator, source.items);
-    defer analysis.deinit();
-    try testing.expectEqualStrings("leaf", (try analysis.expression(0)).string_literal.?);
-    try testing.expectEqual(@as(usize, 25), analysis.context.body_analyses);
-    try testing.expect(analysis.context.cache_hits >= 24);
-    _ = try analysis.expression(0);
-    try testing.expectEqual(@as(usize, 25), analysis.context.body_analyses);
-}
-
-test "return facts: literal arguments, defaults and nested calls retain distinct facts" {
-    var analysis = try Analysis.init(testing.allocator,
-        \\fn identity(value: String = "fallback") -> String
-        \\  return value
-        \\end
-        \\document
-        \\  let first = identity("first")
-        \\  let second = identity("second")
-        \\  let nested = identity(identity("nested"))
-        \\  let defaulted = identity()
-        \\  let explicit = identity("fallback")
-        \\  let invalid = identity(42)
-        \\end
-    );
-    defer analysis.deinit();
-    for ([_][]const u8{ "first", "second", "nested", "fallback", "fallback" }, 0..) |expected, index| {
-        try testing.expectEqualStrings(expected, (try analysis.expression(index)).string_literal.?);
-    }
-    try testing.expectEqual(@as(usize, 4), analysis.context.body_analyses);
-    try testing.expectError(error.InvalidType, analysis.expression(5));
-}
-
-test "return facts: function arguments preserve their individual labels" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var analysis = try Analysis.init(arena.allocator(),
-        \\fn first(value: String) -> String
-        \\  return value
-        \\end
-        \\fn second(value: String) -> String
-        \\  return value
-        \\end
-        \\fn keep(callback: String -> String) -> String -> String
-        \\  return callback
-        \\end
-        \\document
-        \\  let a = keep(first)
-        \\  let b = keep(second)
-        \\end
-    );
-    defer analysis.deinit();
-    for ([_][]const u8{ "first", "second" }, 0..) |expected, index| {
-        const result = try analysis.expression(index);
-        try testing.expectEqual(@as(usize, 1), result.function_labels.len);
-        try testing.expectEqualStrings(expected, result.function_labels[0]);
-    }
-    try testing.expectEqual(@as(usize, 2), analysis.context.body_analyses);
-}
-
-test "return facts: only reachable returns contribute to a literal query" {
-    var analysis = try Analysis.init(testing.allocator,
-        \\fn label() -> String
-        \\  if false
-        \\    return "dead"
-        \\  end
-        \\  if true
-        \\    return "label"
-        \\  end
-        \\  return "also dead"
-        \\end
-        \\document
-        \\  let name = label()
-        \\end
-    );
-    defer analysis.deinit();
-    try testing.expectEqualStrings("label", (try analysis.expression(0)).string_literal.?);
-}
-
-test "return facts: annotated locals preserve literals and callable results" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    var analysis = try Analysis.init(arena.allocator(),
-        \\fn label() -> String
-        \\  let prefix: String = "self_"
-        \\  let result: String = prefix ++ "placement"
-        \\  return result
-        \\end
-        \\fn callback() -> () -> String
-        \\  let result: () -> String = label
-        \\  return result
-        \\end
-        \\document
-        \\  let name = label()
-        \\  let fn_value = callback()
-        \\end
-    );
-    defer analysis.deinit();
-    try testing.expectEqualStrings("self_placement", (try analysis.expression(0)).string_literal.?);
-    const callback = try analysis.expression(1);
-    try testing.expectEqual(@as(usize, 1), callback.function_labels.len);
-    try testing.expectEqualStrings("label", callback.function_labels[0]);
-}
-
-test "return facts: module identity participates in the cache key" {
-    var analysis = try Analysis.init(testing.allocator,
-        \\fn value() -> String
-        \\  return "first module"
-        \\end
-        \\document
-        \\  let result = value()
-        \\end
-    );
-    defer analysis.deinit();
-    var second = try compiler.syntax.parse(testing.allocator,
-        \\fn value() -> String
-        \\  return "second module"
-        \\end
-    );
-    defer second.deinit(testing.allocator);
-    try analysis.functions.put(core.functionKey(1, "value"), second.functions.items[0]);
-    try testing.expectEqualStrings("first module", (try analysis.expressionInModule(0, 0)).string_literal.?);
-    try testing.expectEqualStrings("second module", (try analysis.expressionInModule(0, 1)).string_literal.?);
-    try testing.expectEqual(@as(usize, 2), analysis.context.body_analyses);
-}
-
-test "return facts: recursive fallbacks terminate without becoming reusable facts" {
-    var analysis = try Analysis.init(testing.allocator,
-        \\fn first() -> String
-        \\  return second()
-        \\end
-        \\fn second() -> String
-        \\  return first()
-        \\end
-        \\document
-        \\  let result = first()
-        \\end
-    );
-    defer analysis.deinit();
-    try testing.expect((try analysis.expression(0)).string_literal == null);
-    try testing.expectEqual(@as(usize, 1), analysis.context.recursive_calls);
-    try testing.expectEqual(@as(usize, 0), analysis.context.results.count());
-    _ = try analysis.expression(0);
-    try testing.expectEqual(@as(usize, 4), analysis.context.body_analyses);
-}
-
-test "primitive argument inference grows linearly with nesting" {
+test "type inference visits each nested primitive argument once" {
     for ([_]usize{ 4, 8, 12, 32 }) |depth| {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
@@ -216,7 +58,7 @@ test "primitive argument inference grows linearly with nesting" {
         var analysis = try Analysis.init(allocator, source);
         defer analysis.deinit();
         const result = try analysis.expression(0);
-        try testing.expectEqual(depth + 1, result.string_literal.?.len);
+        try testing.expect(compiler.language.Type.eql(compiler.language.Type.string, result.ty));
         try testing.expectEqual(2 * depth + 1, analysis.context.expression_visits);
     }
 }
@@ -228,9 +70,9 @@ test "dependency return facts share repeated function bodies" {
         defer arena.deinit();
         const allocator = arena.allocator();
         var source = std.ArrayList(u8).empty;
-        try source.appendSlice(allocator, "fn f0() -> String = \"leaf\"\n");
-        for (1..depth + 1) |id| try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "fn f{d}() -> String\nlet local = f{d}()\nreturn local\nend\n", .{ id, id - 1 }));
-        try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "document\nlet result = f{d}()\nend\n", .{depth}));
+        try source.appendSlice(allocator, "fn f0(value: Document) -> Document = value\n");
+        for (1..depth + 1) |id| try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "fn f{d}(value: Document) -> Document\nlet local = f{d}(value)\nreturn local\nend\n", .{ id, id - 1 }));
+        try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "document\nlet result = f{d}(docctx())\nend\n", .{depth}));
         var analysis = try Analysis.init(allocator, source.items);
         defer analysis.deinit();
         const sema = compiler.semantic_env.SemanticEnv.init(null, null, &analysis.functions);
@@ -240,25 +82,21 @@ test "dependency return facts share repeated function bodies" {
         defer analyzer.deinit();
         var summary = try analyzer.documentStatements(analysis.syntax.document_statements.items);
         defer summary.deinit();
-        // Only the string query needs the body; the result type rules out a resource.
         try testing.expectEqual(depth + 1, cache.return_body_analyses);
+        try testing.expect(analyzer.environment.get("result").?.property_target.?.owner == .document);
         var repeated = try analyzer.documentStatements(analysis.syntax.document_statements.items);
         defer repeated.deinit();
         try testing.expectEqual(depth + 1, cache.return_body_analyses);
     }
 }
 
-test "dependency return caches distinguish argument facts and default arguments" {
+test "dependency return caches distinguish argument property targets" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     var analysis = try Analysis.init(allocator,
-        \\fn label(value: String = "default") -> String = value
-        \\fn keep(value: Placed<Text>) -> Placed<Text> = value
+        \\fn keep(value: Page) -> Page = value
         \\document
-        \\  let first = label("first")
-        \\  let second = label("second")
-        \\  let omitted = label()
         \\  let a = keep(left)
         \\  let b = keep(right)
         \\  let again = keep(left)
@@ -271,43 +109,22 @@ test "dependency return caches distinguish argument facts and default arguments"
     defer cache.deinit();
     var analyzer = dependencies.Analyzer.initWithScopeAndCache(allocator, &sema, .{ .document = 0 }, &cache);
     defer analyzer.deinit();
-    // Seed distinct placement resources at the dependency-analysis boundary.
-    // This cache test does not load the stdlib or evaluate placement calls.
-    for ([_][]const u8{ "left", "right" }) |name| {
-        try analyzer.environment.put(name, .{ .policy = .scheduled, .property_target = .{ .owner = .{ .object = .{
-            .identity = .{ .scope = .{ .document = 0 }, .name = name },
-        } } } });
+    // Seed distinct page targets at the dependency-analysis boundary.
+    for ([_]struct { name: []const u8, page: core.NodeId }{ .{ .name = "left", .page = 1 }, .{ .name = "right", .page = 2 } }) |item| {
+        try analyzer.environment.put(item.name, .{ .policy = .scheduled, .property_target = .{ .owner = .{ .page = item.page } } });
     }
-    var summary = try analyzer.documentStatements(analysis.syntax.document_statements.items[0..5]);
+    var summary = try analyzer.documentStatements(analysis.syntax.document_statements.items[0..2]);
     defer summary.deinit();
     const body_analyses = cache.return_body_analyses;
-    var reused = try analyzer.documentStatements(analysis.syntax.document_statements.items[5..]);
+    var reused = try analyzer.documentStatements(analysis.syntax.document_statements.items[2..]);
     defer reused.deinit();
     try testing.expectEqual(body_analyses, cache.return_body_analyses);
-    try testing.expectEqualStrings("first", analyzer.environment.get("first").?.string_literal.?);
-    try testing.expectEqualStrings("second", analyzer.environment.get("second").?.string_literal.?);
-    try testing.expectEqualStrings("default", analyzer.environment.get("omitted").?.string_literal.?);
-    for ([_]struct { binding: []const u8, original: []const u8 }{
-        .{ .binding = "a", .original = "left" },
-        .{ .binding = "b", .original = "right" },
-        .{ .binding = "again", .original = "left" },
+    for ([_]struct { binding: []const u8, page: core.NodeId }{
+        .{ .binding = "a", .page = 1 },
+        .{ .binding = "b", .page = 2 },
+        .{ .binding = "again", .page = 1 },
     }) |item| {
         const target = analyzer.environment.get(item.binding).?.property_target.?;
-        try testing.expectEqualStrings(item.original, target.owner.object.identity.?.name);
+        try testing.expectEqual(@as(?core.NodeId, item.page), target.owner.page);
     }
-}
-
-test "return facts: nested argument identities select distinct cached results" {
-    const Type = compiler.language.Type;
-    var cache = infer.Context.init(testing.allocator);
-    defer cache.deinit();
-    const first = Type.selectionType(Type.selectionType(Type.recordType("Item").inModule(1)));
-    const second = Type.selectionType(Type.selectionType(Type.recordType("Item").inModule(2)));
-    const key = core.functionKey(0, "keep");
-    try cache.put(.{ .function = key, .arguments = &.{.{ .ty = first }} }, .{ .ty = Type.string, .string_literal = "first" });
-    try cache.put(.{ .function = key, .arguments = &.{.{ .ty = second }} }, .{ .ty = Type.string, .string_literal = "second" });
-    var cloned = try first.clone(testing.allocator);
-    defer cloned.deinit(testing.allocator);
-    try testing.expectEqualStrings("first", cache.get(.{ .function = key, .arguments = &.{.{ .ty = cloned }} }).?.string_literal.?);
-    try testing.expectEqualStrings("second", cache.get(.{ .function = key, .arguments = &.{.{ .ty = second }} }).?.string_literal.?);
 }
