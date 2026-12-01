@@ -41,7 +41,7 @@ try {
   const wrapper = await repository("wrapper", {
     "ss.toml": `[package]\nname = "wrapper"\nentry = "lib.ss"\n[dependencies]\nbase = { git = ${quote(base)}, tag = "v1" }\n`,
     "ss.lock": "This package lock is deliberately invalid and must be ignored by consumers.\n",
-    "lib.ss": 'import pkg:base\nfn show(value: base::Label) -> String\n  return value.value\nend\nfn caption() -> String\n  return base::label().value\nend\n',
+    "lib.ss": 'import pkg:base\nfn describe(value: base::Label) -> String\n  return value.value\nend\nfn caption() -> String\n  return base::label().value\nend\n',
   });
   await writeFile(path.join(deck, "ss.toml"), configSource);
   ss("add", "--git", base, "--tag", "v1");
@@ -52,7 +52,7 @@ try {
   assert.equal(fixed.packages.find(p => p.git === base).commit, first);
   const wrapperId = fixed.packages.find(p => p.git === wrapper).id;
   const initialLock = await readFile(path.join(deck, "ss.lock"), "utf8");
-  const practical = 'import pkg:base\nimport pkg:base/extra as extra\nimport pkg:wrapper\npage main\n  text!(wrapper::show(base::label()))\n  text!(extra::extra())\nend\n';
+  const practical = 'import pkg:base\nimport pkg:base/extra as extra\nimport pkg:wrapper\npage main\n  text!(wrapper::describe(base::label()))\n  text!(extra::extra())\nend\n';
   assert.match(texts(await dump(practical)), /First[\s\S]*Extra/);
   await writeFile(path.join(base, "lib.ss"), (await readFile(path.join(base, "lib.ss"), "utf8")).replace("First", "Second"));
   git(base, "add", "."); git(base, "commit", "-m", "Update label"); git(base, "tag", "-f", "v1");

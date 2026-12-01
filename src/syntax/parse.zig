@@ -5,6 +5,7 @@ const diagnostics = @import("diagnostics.zig");
 const hole = @import("hole.zig");
 const scanner = @import("scanner.zig");
 const names = @import("../language/names.zig");
+const builtin_types = @import("../language/builtin_types.zig");
 const utils = @import("utils");
 const source = utils.source;
 const color_utils = utils.color;
@@ -706,67 +707,17 @@ const Parser = struct {
     fn parsePrimaryTypeAnnotation(self: *Parser) anyerror!ast.Type {
         try self.checkCanceled();
         const name = try self.parseQualifiedTypeNameWithSpan();
-        if (std.mem.eql(u8, name.text, "Document")) {
+        if (builtin_types.isReservedName(name.text)) {
+            const builtin = builtin_types.annotation(name.text);
             self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.document);
-        }
-        if (std.mem.eql(u8, name.text, "Page")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.page);
-        }
-        if (std.mem.eql(u8, name.text, "Anchor")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.anchor);
-        }
-        if (std.mem.eql(u8, name.text, "Function")) {
-            self.allocator.free(name.text);
-            return self.fail(error.InvalidTypeAnnotation);
-        }
-        if (std.mem.eql(u8, name.text, "String")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.string);
-        }
-        if (std.mem.eql(u8, name.text, "Color")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.color);
-        }
-        if (std.mem.eql(u8, name.text, "Number")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.number);
-        }
-        if (std.mem.eql(u8, name.text, "Bool")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.boolean);
-        }
-        if (std.mem.eql(u8, name.text, "Constraints")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.constraints);
-        }
-        if (std.mem.eql(u8, name.text, "Void")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(.{ .kind = .void });
-        }
-        if (std.mem.eql(u8, name.text, "None")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(ast.Type.none);
-        }
-        if (std.mem.eql(u8, name.text, "Selection")) {
-            self.allocator.free(name.text);
+            const ty = builtin orelse return self.fail(error.InvalidTypeAnnotation);
             source.skipInlineSpaces(self.source, &self.pos);
-            if (!source.startsWithAt(self.source, self.pos, "<")) return try ast.Type.selectionOf(self.allocator, ast.Type.any);
-            return try self.parseNamedTypeArguments(.{ .kind = .selection });
-        }
-        if (std.mem.eql(u8, name.text, "Ref")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(.{ .kind = .reference });
-        }
-        if (std.mem.eql(u8, name.text, "Group")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(.{ .kind = .group });
-        }
-        if (std.mem.eql(u8, name.text, "Placed")) {
-            self.allocator.free(name.text);
-            return try self.parseNamedTypeArguments(.{ .kind = .placed });
+            if (!source.startsWithAt(self.source, self.pos, "<")) return ty.clone(self.allocator);
+            // Written arguments replace the default arguments of the built-in.
+            var base = ty;
+            base.arguments = &.{};
+            base.owns_arguments = false;
+            return try self.parseNamedTypeArguments(base);
         }
         const type_name = self.source[name.span.start..name.span.end];
         self.allocator.free(name.text);
@@ -1482,7 +1433,7 @@ const Parser = struct {
             self.pos += if (operator.equal()) @as(usize, 3) else 2;
             const operator_end = self.pos;
             source.skipTriviaFrom(self.source, &self.pos);
-            if (self.eof() or self.startsReservedKeyword()) {
+            if (self.eof() or self.startsKeyword()) {
                 self.pos = operator_end;
                 return;
             }
@@ -1503,7 +1454,7 @@ const Parser = struct {
     fn parseCompositionOperand(self: *Parser) !Expr {
         if (self.eof() or self.source[self.pos] == ';' or self.source[self.pos] == ',' or
             self.source[self.pos] == ')' or self.source[self.pos] == '}' or
-            self.source[self.pos] == '~' or self.startsReservedKeyword())
+            self.source[self.pos] == '~' or self.startsKeyword())
         {
             if (self.recovering) return self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
             return self.fail(error.ExpectedExpression);
@@ -1511,7 +1462,7 @@ const Parser = struct {
         return self.parseSelectionUnionExpr();
     }
 
-    fn startsReservedKeyword(self: *const Parser) bool {
+    fn startsKeyword(self: *const Parser) bool {
         var end = self.pos;
         if (!scanner.scanIdentifier(self.source, &end)) return false;
         return scanner.isKeyword(self.source[self.pos..end]);

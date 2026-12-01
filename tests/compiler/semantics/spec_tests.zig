@@ -6246,16 +6246,16 @@ test "compiler semantics: explicit none and declared defaults satisfy record fie
 test "compiler semantics: callbacks must accept every supplied argument" {
     try expectDiagnostic(
         \\fn call_with_none(callback: (Number?) -> String) -> String = callback(none)
-        \\fn show(value: Number) -> String = str(value)
+        \\fn describe(value: Number) -> String = str(value)
         \\page main
-        \\  text!(call_with_none(show))
+        \\  text!(call_with_none(describe))
         \\end
     , "bytes:", "TypeMismatch");
     try expectObjectContent(
         \\fn apply(callback: Number -> String) -> String = callback(3)
-        \\fn show(value: Number?) -> String = str(value ?? 0)
+        \\fn describe(value: Number?) -> String = str(value ?? 0)
         \\page main
-        \\  text!(apply(show))
+        \\  text!(apply(describe))
         \\end
     , "3");
 }

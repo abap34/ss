@@ -128,11 +128,11 @@ try {
   const first = git(base, "rev-parse", "HEAD");
   git(base, "tag", "v1");
   const left = await repo("left", { "lib.ss": 'import pkg:base\nfn make() -> base::Label\n  return base::make()\nend\n' }, { base: { git: base, tag: "v1" } });
-  const right = await repo("right", { "lib.ss": 'import pkg:base\nfn show(value: base::Label) -> String\n  return value.value\nend\n' }, { base: { git: base, branch: "main" } });
+  const right = await repo("right", { "lib.ss": 'import pkg:base\nfn describe(value: base::Label) -> String\n  return value.value\nend\n' }, { base: { git: base, branch: "main" } });
   const types = await deck("types", { left: { git: left }, right: { git: right } });
   ss(types, "fetch");
   assert.equal((await lock(types)).packages.filter(p => p.git === base).length, 1);
-  const practical = 'import pkg:left as l\nimport pkg:right as r\npage main\n  text!(r::show(l::make()))\nend\n';
+  const practical = 'import pkg:left as l\nimport pkg:right as r\npage main\n  text!(r::describe(l::make()))\nend\n';
   await dump(types, practical);
   assert.match(await bytes(types, "out.json"), /Shared/);
   assert.match((await dump(types, "import pkg:base\npage main\nend\n", 1)).stderr, /UnknownPackage/);

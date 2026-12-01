@@ -14,28 +14,8 @@ pub const BindingKind = enum {
     enum_type,
 };
 
-pub const BuiltinType = struct {
-    name: []const u8,
-    ty: ast.Type,
-};
-
-const builtin_types = [_]BuiltinType{
-    .{ .name = "Document", .ty = ast.Type.document },
-    .{ .name = "Page", .ty = ast.Type.page },
-    .{ .name = "Group", .ty = .{ .kind = .group } },
-    .{ .name = "Ref", .ty = .{ .kind = .reference } },
-    .{ .name = "Placed", .ty = .{ .kind = .placed } },
-    .{ .name = "Anchor", .ty = ast.Type.anchor },
-    .{ .name = "String", .ty = ast.Type.string },
-    .{ .name = "Color", .ty = ast.Type.color },
-    .{ .name = "Number", .ty = ast.Type.number },
-    .{ .name = "Bool", .ty = ast.Type.boolean },
-    .{ .name = "Constraints", .ty = ast.Type.constraints },
-    .{ .name = "Path", .ty = ast.Type.path },
-    .{ .name = "Void", .ty = .{ .kind = .void } },
-    .{ .name = "None", .ty = ast.Type.none },
-    .{ .name = "Selection", .ty = ast.Type.selection(.any) },
-};
+const builtin_types = @import("builtin_types.zig");
+pub const BuiltinType = builtin_types.BuiltinType;
 
 pub fn Binding(comptime Target: type) type {
     return struct {
@@ -90,16 +70,14 @@ pub fn parse(text: []const u8) TypeName {
 }
 
 pub fn isBuiltinTypeName(name: []const u8) bool {
-    return builtinType(name) != null;
+    return builtin_types.isReservedName(name);
 }
 
+/// Built-in types offered wherever a type annotation is expected.
 pub fn builtinTypes() []const BuiltinType {
-    return builtin_types[0..];
+    return &builtin_types.annotations;
 }
 
 fn builtinType(name: []const u8) ?ast.Type {
-    for (builtinTypes()) |builtin| {
-        if (std.mem.eql(u8, name, builtin.name)) return builtin.ty;
-    }
-    return null;
+    return builtin_types.annotation(name);
 }

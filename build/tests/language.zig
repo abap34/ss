@@ -1,5 +1,6 @@
 const project = @import("../modules.zig");
 const Suite = @import("support.zig").Suite;
+const steps = @import("../steps.zig");
 const createModule = project.createModule;
 const import = project.import;
 
@@ -35,6 +36,9 @@ pub fn register(suite: Suite, modules: project.ProjectModules) void {
         import("syntax", syntax_mod),
     }, true);
     _ = suite.add(traversal_spec_mod, .{ .name = "test-ast-traversal", .description = "Check shared AST child enumeration and walks" });
+    const keyword_tables = steps.node(ctx.b, &suite.checks.node.step, "tests/editor/tree-sitter/keywords/spec.mjs", null);
+    suite.all.dependOn(&keyword_tables.step);
+    steps.focused(ctx.b, "test-keyword-tables", "Check editor grammars against the keyword and built-in type tables", &keyword_tables.step);
     const scanner_mod = createModule(ctx, "src/syntax/scanner.zig", &.{
         import("utils", modules.utils),
     }, null);

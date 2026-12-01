@@ -1,4 +1,5 @@
 const std = @import("std");
+const syntax_keywords = @import("syntax_keywords");
 
 pub const ByteSpan = @import("model").SourceSpan;
 
@@ -333,9 +334,7 @@ pub fn isValidIdentifier(ident: []const u8) bool {
 }
 
 pub fn isReservedIdentifier(ident: []const u8) bool {
-    const reserved = [_][]const u8{ "import", "fn", "const", "type", "enum", "if", "else", "end", "return", "let", "as", "with" };
-    inline for (reserved) |keyword| if (std.mem.eql(u8, ident, keyword)) return true;
-    return false;
+    return syntax_keywords.isReserved(ident);
 }
 
 pub fn isInlineSpace(ch: u8) bool {

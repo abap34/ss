@@ -496,6 +496,51 @@ test "syntax spec: as and with are reserved" {
     );
 }
 
+test "syntax spec: statement keywords are reserved and declaration keywords are contextual" {
+    try expectParseError(error.ReservedIdentifier,
+        \\fn show(value: Number) -> Number
+        \\  return value
+        \\end
+        \\
+    );
+    try expectParseError(error.ReservedIdentifier,
+        \\page ok
+        \\  let stages = 1
+        \\end
+        \\
+    );
+
+    var parsed = try parse(
+        \\fn accept(include: Number, document: Number, page: Number) -> Number
+        \\  return include
+        \\end
+        \\
+    );
+    defer parsed.deinit();
+    const params = parsed.module.functions.items[0].params.items;
+    for (params, [_][]const u8{ "include", "document", "page" }) |param, name| try testing.expectEqualStrings(name, param.name);
+}
+
+test "syntax spec: built-in type names are parsed from the shared table" {
+    var parsed = try parse(
+        \\fn route(path: Path, items: Selection, pages: Selection<Page>) -> Path
+        \\  return path
+        \\end
+        \\
+    );
+    defer parsed.deinit();
+    const params = parsed.module.functions.items[0].params.items;
+    try testing.expectEqual(ast.Type.Kind.path, params[0].ty.kind);
+    try testing.expect(params[1].ty.eql(ast.Type.selection(.any)));
+    try testing.expectEqual(ast.Type.Kind.selection, params[2].ty.kind);
+    try testing.expectEqual(ast.Type.Kind.page, params[2].ty.selectionItem().kind);
+
+    try expectParseError(error.InvalidTypeAnnotation,
+        \\type Holder { value: Function }
+        \\
+    );
+}
+
 test "syntax spec: page name underscore generates an internal reserved name" {
     var first = try parseWithSourceName(
         \\page _
