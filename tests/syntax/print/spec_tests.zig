@@ -22,14 +22,14 @@ test "print: stage expansion retains generated names calls and unfurled predicat
     const expected = try std.fmt.allocPrint(testing.allocator,
         \\page "{s}"
         \\  text!("Title")
-        \\  let #drawing-58 = (() |-> num_ge(0, 1))
+        \\  let #drawing-58 = (() |-> ge(0, 1))
         \\  draw_when!(0, #drawing-58)
         \\  let detail = draw_when!(text!("Details"), #drawing-58)
         \\end
         \\
         \\page "{s}"
         \\  text!("Title")
-        \\  let #drawing-58 = (() |-> num_ge(1, 1))
+        \\  let #drawing-58 = (() |-> ge(1, 1))
         \\  draw_when!(0, #drawing-58)
         \\  let detail = draw_when!(text!("Details"), #drawing-58)
         \\end
@@ -95,10 +95,10 @@ test "print: declarations paired functions and every expanded expression retain 
         "let h = (Tone).soft",
         "let raw = \"a\\nb\"",
         "let quoted = <<\n\nquote\"line\n>>\n",
-        "if num_lt(1, 2)",
+        "if lt(1, 2)",
         "a.value = 4",
         ";; composition: horizontal",
-        "~ num_eq((row).width, 300)",
+        "~ eq((row).width, 300)",
         "~!~ (row).left == add((page()).left, 10)",
     }) |fragment| {
         try testing.expect(std.mem.indexOf(u8, output, fragment) != null);

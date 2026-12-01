@@ -11,6 +11,7 @@ const type_resolution = @import("type_resolution.zig");
 pub const CallDescriptor = union(enum) {
     function: ResolvedFunction,
     primitive: registry.PrimitiveDescriptor,
+    operator: @import("language_type").operators.Operator,
 };
 
 pub const ResolvedFunction = struct {
@@ -151,6 +152,7 @@ pub const SemanticEnv = struct {
         return switch (self.resolveValue(void, callee, null) catch unreachable) {
             .function => |func| .{ .function = func },
             .primitive => |descriptor| .{ .primitive = descriptor },
+            .operator => |operator| .{ .operator = operator },
             else => null,
         };
     }

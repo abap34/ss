@@ -354,6 +354,8 @@ pub const DocumentState = struct {
     instantiations: @import("function_instances.zig").Store,
     type_instances: @import("type_instances.zig").Store,
     displays: @import("native_display.zig").Store,
+    /// The overload the checker selected for each operator call, by call id.
+    operator_overloads: std.AutoHashMapUnmanaged(u64, ast.types.operators.Implementation) = .empty,
     next_expression_id: u64 = 0,
     // Entries borrow the checked module tree and generation-owned inferred types.
     scheduled_bindings: std.ArrayList(struct {
@@ -486,6 +488,7 @@ pub const DocumentState = struct {
         self.instantiations.deinit();
         self.type_instances.deinit();
         self.displays.deinit();
+        self.operator_overloads.deinit(self.allocator);
         switch (inputs) {
             .borrowed => {
                 self.modules.entries.deinit(self.allocator);

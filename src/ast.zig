@@ -3,6 +3,8 @@ pub const Surface = nodes.Tree(true);
 const Expanded = nodes.Tree(false);
 
 pub const Type = Expanded.Type;
+/// The language type module, including the operator overload table.
+pub const types = Expanded.types;
 pub const GroupComposition = Expanded.GroupComposition;
 pub const HoleId = Expanded.HoleId;
 pub const Module = Expanded.Module;

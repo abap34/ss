@@ -183,6 +183,7 @@ pub fn typeForExpr(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot:
                 .constant => |value| if (value.value_type.fn_result) |result| result.* else null,
                 .function => |value| try typeForCall(allocator, budget, snapshot, module_id, offset, value, call),
                 .primitive => try typeForPrimitiveCall(allocator, budget, snapshot, module_id, offset, call),
+                .operator => |operator| try typeForOperatorCall(allocator, budget, snapshot, module_id, offset, operator, call),
                 .unknown => null,
             };
         },
@@ -246,21 +247,23 @@ fn typeForPrimitiveCall(allocator: std.mem.Allocator, budget: ?QueryBudget, snap
         const selection = (try typeForExpr(allocator, budget, snapshot, module_id, offset, call.args.items[0])) orelse return null;
         return if (selection.kind == .selection) selection.selectionItem() else null;
     }
-    if (call.args.items.len == 2) switch (descriptor.op) {
-        .selection_union, .selection_intersection, .sub => {
-            const left = (try typeForExpr(allocator, budget, snapshot, module_id, offset, call.args.items[0])) orelse return null;
-            const right = (try typeForExpr(allocator, budget, snapshot, module_id, offset, call.args.items[1])) orelse return null;
-            if (left.kind == .selection and right.kind == .selection) {
-                if (registry.selectionAlgebraItem(descriptor.op, left.selectionItem(), right.selectionItem())) |item| {
-                    return try ast.Type.selectionOf(allocator, item);
-                }
-                return null;
-            }
-        },
-        else => {},
-    };
     return if (primitiveBinding(budget, snapshot, call.callee.name)) |value| value.value_type else null;
 }
+
+fn typeForOperatorCall(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, offset: usize, operator: operators.Operator, call: ast.CallExpr) anyerror!?ast.Type {
+    if (operators.uniformResult(operator)) |ty| return ty;
+    if (call.args.items.len != operators.arity(operator)) return null;
+    var operands: [2]ast.Type = undefined;
+    for (call.args.items, operands[0..call.args.items.len]) |argument, *operand| {
+        operand.* = (try typeForExpr(allocator, budget, snapshot, module_id, offset, argument)) orelse return null;
+    }
+    return switch (operators.resolve(operator, operands[0..call.args.items.len])) {
+        .overload => |overload| operators.resultType(overload, operands[0..call.args.items.len]),
+        else => null,
+    };
+}
+
+const operators = ast.types.operators;
 
 fn substitutions(allocator: std.mem.Allocator, module_id: core.SourceModuleId, declaration_start: usize, count: usize) ![]ast.Type.Substitution {
     const bindings = try allocator.alloc(ast.Type.Substitution, count);

@@ -296,13 +296,17 @@ fn checkConstraint(
     const replacement = decl.replacement orelse return;
     const source = try inferExprInfo(inference_context, allocator, state, sema, env, replacement, origin);
     if (source.hole != null) return;
-    switch (infer.relation(target.ty.kind, source.ty.kind)) {
-        .constraints => {},
-        .comparison => try ensureType(state, allocator, source, if (target.ty.kind == .anchor) Type.anchor else Type.number, origin),
-        .invalid => |message| {
+    // The replacement is the relation `m == e`, typed by the `==` overloads.
+    switch (ast.types.operators.resolve(.eq, &.{ target.ty, source.ty })) {
+        .overload => |overload| switch (overload.implementation) {
+            .position_relation, .extent_relation => {},
+            else => unreachable,
+        },
+        .rejected => |message| {
             try addUserReport(state, origin, "InvalidConstraint", "{s}", .{message});
             return error.InvalidType;
         },
+        .mismatched_elements, .none => try ensureType(state, allocator, source, if (target.ty.kind == .anchor) Type.anchor else Type.number, origin),
     }
 }
 

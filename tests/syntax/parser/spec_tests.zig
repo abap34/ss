@@ -2056,7 +2056,7 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
     // A constraint statement registers an ordinary Constraints expression.
     const width = statements[1].kind.constrain;
     try testing.expectEqual(.add, width.action);
-    const width_relation = try expectCall(width.expr, "num_eq", 2);
+    const width_relation = try expectCall(width.expr, "eq", 2);
     const width_member = try expectMember(width_relation.args.items[0], "width");
     try expectIdent(width_member.target.*, "box");
     try expectNumber(width_relation.args.items[1], 100);
@@ -2066,7 +2066,7 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
 
     // `page` without a lexical binding denotes the current page.
     const left = statements[2].kind.constrain;
-    const left_relation = try expectCall(left.expr, "num_eq", 2);
+    const left_relation = try expectCall(left.expr, "eq", 2);
     const shifted = try expectCall(left_relation.args.items[1], "add", 2);
     const page_left = try expectMember(shifted.args.items[0], "left");
     _ = try expectCall(page_left.target.*, "page", 0);
@@ -2076,7 +2076,7 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
     try expectSpanText(source_text, left.syntax.?.offset.?, "+ 10");
 
     const right = statements[3].kind.constrain;
-    const right_relation = try expectCall(right.expr, "num_eq", 2);
+    const right_relation = try expectCall(right.expr, "eq", 2);
     const difference = try expectCall(right_relation.args.items[1], "sub", 2);
     try expectNumber(difference.args.items[1], 20);
     try expectSpanText(source_text, right.syntax.?.offset.?, "- 20");
@@ -2093,7 +2093,7 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
         \\
     );
     defer equality.deinit();
-    try testing.expectEqualStrings("num_eq", equality.module.pages.items[0].statements.items[0].kind.expr_stmt.call.callee.name);
+    try testing.expectEqualStrings("eq", equality.module.pages.items[0].statements.items[0].kind.expr_stmt.call.callee.name);
 }
 
 test "syntax spec: constraints accept record member anchor paths" {
@@ -2109,7 +2109,7 @@ test "syntax spec: constraints accept record member anchor paths" {
 
     const statements = parsed.module.pages.items[0].statements.items;
     const constraint = statements[0].kind.constrain;
-    const relation = try expectCall(constraint.expr, "num_eq", 2);
+    const relation = try expectCall(constraint.expr, "eq", 2);
     const target = try expectMember(relation.args.items[0], "top");
     try expectIdent(target.target.*, "caption");
     const difference = try expectCall(relation.args.items[1], "sub", 2);

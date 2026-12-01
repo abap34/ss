@@ -1223,7 +1223,7 @@ const Analyzer = struct {
                     .local => |labels| return labels,
                     .constant => |resolved| return try self.constantValue(resolved),
                     .function => |resolved| return try AbstractValue.singleton(self.allocator, self.namedLabel(resolved.key)),
-                    .primitive, .unknown => return AbstractValue.unknownValue(self.allocator),
+                    .primitive, .operator, .unknown => return AbstractValue.unknownValue(self.allocator),
                 }
             },
             .string => return AbstractValue.presentValue(self.allocator),
@@ -1363,6 +1363,10 @@ const Analyzer = struct {
                 // Name resolution reports undefined names during type checking.
                 return AbstractValue.unknownValue(self.allocator);
             },
+            .operator => {
+                const args = try self.argumentValues(call.args.items, env, owner);
+                return self.operatorValue(call, args.items);
+            },
             .function => |resolved| {
                 const key = if (call.callee.call_id) |id| self.state.instantiations.call_targets.get(id) orelse resolved.key else resolved.key;
                 const func = self.state.functions.get(key) orelse resolved.decl;
@@ -1480,7 +1484,6 @@ const Analyzer = struct {
                 if (self.collecting_inputs and args[0].path.items == .bottom) return AbstractValue.init(self.allocator);
                 return .{ .allocator = self.allocator, .present = .yes, .truth = args[0].path.membership().negate() };
             },
-            .logical_not => return .{ .allocator = self.allocator, .present = .yes, .truth = args[0].truth.negate() },
             .docctx, .pagectx, .new_page => {
                 var value = AbstractValue.presentValue(self.allocator);
                 value.reference = if (primitive.op == .docctx) .document else .{ .page = if (primitive.op == .pagectx) self.current_page else null };
@@ -1500,17 +1503,6 @@ const Analyzer = struct {
                 var result = args[0];
                 result.path = result.path.selection(.yes);
                 return result;
-            },
-            .selection_union, .selection_intersection, .sub => if (args.len == 2) {
-                if (self.collecting_inputs and (args[0].path.items == .bottom or args[1].path.items == .bottom)) return AbstractValue.init(self.allocator);
-                var combined = args[0];
-                if (primitive.op != .sub) try combined.unionWith(args[1]);
-                combined.path = combined.path.selection(placement_inputs.ReadPath.setMembership(switch (primitive.op) {
-                    .selection_union => .sum,
-                    .selection_intersection => .intersection,
-                    else => .difference,
-                }, args[0].path, args[1].path));
-                return combined;
             },
             else => {},
         }
@@ -1540,6 +1532,28 @@ const Analyzer = struct {
             return .{ .allocator = self.allocator, .present = control.presence(ty), .truth = if (ty.kind == .boolean) .either else .bottom };
         };
         return AbstractValue.unknownValue(self.allocator);
+    }
+
+    /// The abstract value of an operator use under the overload the checker selected.
+    fn operatorValue(self: *Analyzer, call: ast.CallExpr, args: []const AbstractValue) !AbstractValue {
+        const id = call.callee.call_id orelse return AbstractValue.unknownValue(self.allocator);
+        const implementation = self.state.operator_overloads.get(id) orelse return AbstractValue.unknownValue(self.allocator);
+        switch (implementation) {
+            .boolean_not => return .{ .allocator = self.allocator, .present = .yes, .truth = args[0].truth.negate() },
+            .number_eq, .number_ne, .number_lt, .number_le, .number_gt, .number_ge => return .{ .allocator = self.allocator, .present = .yes, .truth = .either },
+            .selection_union, .selection_intersection, .selection_difference => {
+                if (self.collecting_inputs and (args[0].path.items == .bottom or args[1].path.items == .bottom)) return AbstractValue.init(self.allocator);
+                var combined = args[0];
+                if (implementation != .selection_difference) try combined.unionWith(args[1]);
+                combined.path = combined.path.selection(placement_inputs.ReadPath.setMembership(switch (implementation) {
+                    .selection_union => .sum,
+                    .selection_intersection => .intersection,
+                    else => .difference,
+                }, args[0].path, args[1].path));
+                return combined;
+            },
+            else => return AbstractValue.presentValue(self.allocator),
+        }
     }
 
     fn writeProperty(self: *Analyzer, target: AbstractValue, path: []const ast.RecordPathSegment, value: AbstractValue) !void {

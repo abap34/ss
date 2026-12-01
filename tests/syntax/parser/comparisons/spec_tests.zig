@@ -5,7 +5,7 @@ const ast = @import("ast");
 const testing = std.testing;
 
 const operators = [_][]const u8{ "==", "!=", "<", "<=", ">", ">=" };
-const callees = [_][]const u8{ "num_eq", "num_ne", "num_lt", "num_le", "num_gt", "num_ge" };
+const callees = [_][]const u8{ "eq", "ne", "lt", "le", "gt", "ge" };
 
 fn call(expr: ast.Expr, name: []const u8, arity: usize) !ast.CallExpr {
     try testing.expect(expr == .call);
@@ -122,21 +122,21 @@ test "comparisons: concatenation coalescing and composition keep operand boundar
     );
     defer module.deinit(testing.allocator);
     const statements = module.pages.items[0].statements.items;
-    const concatenated = try call(statements[0].kind.let_binding.expr, "num_eq", 2);
+    const concatenated = try call(statements[0].kind.let_binding.expr, "eq", 2);
     _ = try call(concatenated.args.items[0], "concat", 2);
     _ = try call(concatenated.args.items[1], "concat", 2);
-    const defaulted = try call(statements[1].kind.let_binding.expr, "num_le", 2);
+    const defaulted = try call(statements[1].kind.let_binding.expr, "le", 2);
     try ident(defaulted.args.items[0].coalesce.target.*, "a");
     try ident(defaulted.args.items[0].coalesce.fallback.*, "b");
     try ident(defaulted.args.items[1].coalesce.target.*, "c");
     try ident(defaulted.args.items[1].coalesce.fallback.*, "d");
     const composed = try call(statements[2].kind.let_binding.expr, "group", 3);
     try testing.expectEqual(ast.GroupComposition.horizontal, composed.callee.composition.?);
-    _ = try call(composed.args.items[0], "num_lt", 2);
-    _ = try call(composed.args.items[1], "num_ge", 2);
+    _ = try call(composed.args.items[0], "lt", 2);
+    _ = try call(composed.args.items[1], "ge", 2);
     const arguments = try call(statements[3].kind.let_binding.expr, "consume", 2);
-    _ = try call(arguments.args.items[0], "num_ne", 2);
-    _ = try call(arguments.args.items[1], "num_gt", 2);
+    _ = try call(arguments.args.items[0], "ne", 2);
+    _ = try call(arguments.args.items[1], "gt", 2);
 }
 
 test "comparisons: conditional headers consume comparisons before their newline" {
@@ -171,12 +171,12 @@ test "comparisons: constraint equality and bang calls remain distinct" {
     const statements = module.pages.items[0].statements.items;
     try testing.expectEqual(ast.ConstraintDecl.Action.add, statements[0].kind.constrain.action);
     try testing.expectEqual(ast.ConstraintDecl.Action.update, statements[1].kind.constrain.action);
-    const relation = try call(statements[0].kind.constrain.expr, "num_eq", 2);
+    const relation = try call(statements[0].kind.constrain.expr, "eq", 2);
     const offset = try call(relation.args.items[1], "add", 2);
     try testing.expectEqual(@as(f32, 2), offset.args.items[1].number);
     try testing.expect(statements[1].kind.constrain.expr == .member);
     try testing.expect(statements[1].kind.constrain.replacement.? == .member);
-    const comparison = try call(statements[2].kind.let_binding.expr, "num_ne", 2);
+    const comparison = try call(statements[2].kind.let_binding.expr, "ne", 2);
     try testing.expect(comparison.args.items[0] == .member);
     _ = try call(comparison.args.items[1], "value!", 0);
 }

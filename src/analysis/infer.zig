@@ -137,7 +137,7 @@ fn exprInfoWithOptions(
                     }
                     break :blk infoFromType(try functionTypeForDecl(allocator, resolved.decl));
                 },
-                .primitive, .unknown => {},
+                .primitive, .operator, .unknown => {},
             }
             try addUserReportAtSpan(state, origin, ident.name_span, "UnknownIdentifier", "unknown identifier: {s}", .{name});
             return error.UnknownIdentifier;
@@ -683,6 +683,7 @@ fn inferCallInfo(
             break :blk try inferUserCallInfo(allocator, state, sema, &callee_sema, env, call, origin, concrete.decl, options);
         },
         .primitive => |primitive| try inferPrimitiveCallInfo(allocator, state, sema, env, call, origin, primitive, options),
+        .operator => |operator| try inferOperatorCallInfo(allocator, state, sema, env, call, origin, operator, options),
         .unknown => {
             try reportCallResolutionFailure(allocator, state, sema, call.callee, origin);
             return error.UnknownFunction;
@@ -1051,11 +1052,10 @@ fn inferPrimitiveCallInfo(
                 return infoFromType(try Type.selectionOf(allocator, input.ty));
             },
             .declared => switch (descriptor.op) {
-                // These overloads inspect their arguments.
-                .group, .group_placed, .add, .sub, .mul, .div, .num_eq => {},
+                // Groups inspect their arguments.
+                .group, .group_placed => {},
                 else => return infoFromType(registry.primitiveResultType(descriptor) orelse return error.InvalidType),
             },
-            .selection_algebra => {},
         }
     }
     const argument_infos = try allocator.alloc(TypeInfo, call.args.items.len);
@@ -1069,23 +1069,6 @@ fn inferPrimitiveCallInfo(
             try addUserReport(state, origin, "VoidValue", "Void calls do not produce argument values", .{});
             return error.InvalidType;
         }
-    }
-    if (argument_infos.len == 2 and argument_infos[0].hole == null and argument_infos[1].hole == null) {
-        const left = argument_infos[0].ty.kind;
-        const right = argument_infos[1].ty.kind;
-        if (descriptor.op == .sub and left == .selection and right == .selection) {
-            return inferSelectionAlgebraInfo(allocator, state, call, .sub, origin, argument_infos);
-        }
-        if (descriptor.op == .num_eq) switch (relation(left, right)) {
-            .constraints => return infoFromType(Type.constraints),
-            .comparison => {},
-            .invalid => |message| {
-                const at = if (call.callee.span) |span| origin.withSpan(span) else origin;
-                try addUserReport(state, at, "InvalidConstraint", "{s}", .{message});
-                return error.InvalidType;
-            },
-        };
-        if (geometryArithmetic(descriptor.op, left, right)) |kind| return infoFromType(.{ .kind = kind });
     }
     if (descriptor.op == .group or descriptor.op == .group_placed) {
         if (call.callee.composition != null) {
@@ -1163,52 +1146,70 @@ fn inferPrimitiveCallInfo(
     return primitiveResultTypeInfo(allocator, state, call, descriptor, origin, argument_infos);
 }
 
-pub const Relation = union(enum) {
-    /// `==` builds a `Constraints` value.
-    constraints,
-    /// `==` compares numbers.
-    comparison,
-    invalid: []const u8,
-};
+const operators = ast.types.operators;
 
-/// The static semantics of `left == right` on layout geometry. Positions
-/// relate to positions and extents to extents or numbers; the constrained
-/// endpoint is always the left operand.
-pub fn relation(left: Type.Kind, right: Type.Kind) Relation {
-    return switch (left) {
-        .anchor => switch (right) {
-            .anchor => .constraints,
-            .dimension => .{ .invalid = "a position cannot equal a dimension; relate anchors to anchors and dimensions to dimensions or numbers" },
-            .number => .{ .invalid = "an anchor is a position, not a number; relate it to another anchor, for example 'b.left + 10'" },
-            else => .comparison,
+/// Resolves an operator use against the overload table and records the
+/// selected implementation for evaluation and the abstract interpreters.
+fn inferOperatorCallInfo(
+    allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    call: ast.CallExpr,
+    origin: core.SourceOrigin,
+    operator: operators.Operator,
+    options: InferenceOptions,
+) !TypeInfo {
+    const count = operators.arity(operator);
+    if (call.args.items.len != count) return error.InvalidArity;
+    if (options.binding_query != null) if (operators.uniformResult(operator)) |ty| return infoFromType(ty);
+    var infos: [2]TypeInfo = undefined;
+    var types: [2]Type = undefined;
+    for (call.args.items, infos[0..count]) |arg, *info| {
+        info.* = try exprInfoWithOptions(allocator, state, sema, env, arg, origin, options);
+    }
+    for (infos[0..count], types[0..count]) |info, *ty| {
+        if (info.hole != null) return info;
+        try info.requireValid();
+        if (info.ty.kind == .void) {
+            try addUserReport(state, origin, "VoidValue", "Void calls do not produce argument values", .{});
+            return error.InvalidType;
+        }
+        ty.* = info.ty;
+    }
+    switch (operators.resolve(operator, types[0..count])) {
+        .overload => |overload| {
+            if (state) |owner| if (call.callee.call_id) |id| {
+                try owner.operator_overloads.put(owner.allocator, id, overload.implementation);
+            };
+            return infoFromType(try operators.resultType(overload, types[0..count]).clone(allocator));
         },
-        .dimension => switch (right) {
-            .dimension, .number => .constraints,
-            .anchor => .{ .invalid = "a dimension cannot equal a position; relate anchors to anchors and dimensions to dimensions or numbers" },
-            else => .comparison,
+        .rejected => |message| {
+            const at = if (call.callee.span) |span| origin.withSpan(span) else origin;
+            try addUserReport(state, at, "InvalidConstraint", "{s}", .{message});
+            return error.InvalidType;
         },
-        .number => switch (right) {
-            .anchor, .dimension => .{ .invalid = "the constrained anchor or dimension must be the left operand of '=='" },
-            else => .comparison,
+        .mismatched_elements => {
+            for (types[0..2]) |ty| _ = try selectionItemType(state, infoFromType(ty), origin);
+            const left_label = try typeLabelAlloc(allocator, types[0]);
+            defer allocator.free(left_label);
+            const right_label = try typeLabelAlloc(allocator, types[1]);
+            defer allocator.free(right_label);
+            try addUserReport(state, origin, "InvalidSelectionAlgebra", "cannot combine {s} and {s}; selection element types must match", .{ left_label, right_label });
+            return error.InvalidType;
         },
-        else => .comparison,
-    };
-}
-
-/// Anchors move by numbers; dimensions also scale by numbers.
-fn geometryArithmetic(op: registry.PrimitiveCall, left: Type.Kind, right: Type.Kind) ?Type.Kind {
-    return switch (op) {
-        .add => if ((left == .anchor and right == .number) or (left == .number and right == .anchor))
-            .anchor
-        else if ((left == .dimension and right == .number) or (left == .number and right == .dimension))
-            .dimension
-        else
-            null,
-        .sub => if ((left == .anchor or left == .dimension) and right == .number) left else null,
-        .mul => if ((left == .dimension and right == .number) or (left == .number and right == .dimension)) .dimension else null,
-        .div => if (left == .dimension and right == .number) .dimension else null,
-        else => null,
-    };
+        .none => {
+            // Explain the operands against the operator's primary overload.
+            const primary = operators.primary(operator);
+            for (infos[0..count], primary.operands) |info, operand| try ensureType(state, allocator, info, operand.expected(), origin);
+            const left_label = try typeLabelAlloc(allocator, types[0]);
+            defer allocator.free(left_label);
+            const right_label = try typeLabelAlloc(allocator, types[count - 1]);
+            defer allocator.free(right_label);
+            try addUserReport(state, origin, "TypeMismatch", "operator '{s}' does not accept {s} and {s}", .{ operator.symbol(), left_label, right_label });
+            return error.InvalidType;
+        },
+    }
 }
 
 fn isPrimitiveFunctionArgument(descriptor: registry.PrimitiveDescriptor, index: usize) bool {
@@ -1258,7 +1259,6 @@ fn primitiveResultTypeInfo(
             if (descriptor.result_policy == .argument_type and result.hole == null) return infoFromType(result.ty);
             return result;
         },
-        .selection_algebra => return try inferSelectionAlgebraInfo(allocator, state, call, descriptor.op, origin, argument_infos),
         .typed_search => return try inferSelectCallInfo(allocator, state, call, origin, argument_infos),
         .singleton_selection => {
             const input = argument_infos[0];
@@ -1346,44 +1346,6 @@ fn validateCallbackShape(
         }
         try ensureType(state, allocator, infoFromType(callback_info.ty.fn_result.?.*), result_type, origin);
     }
-}
-
-fn inferSelectionAlgebraInfo(
-    allocator: std.mem.Allocator,
-    state: ?*core.DocumentState,
-    call: ast.CallExpr,
-    op: registry.PrimitiveCall,
-    origin: core.SourceOrigin,
-    argument_infos: []const TypeInfo,
-) !TypeInfo {
-    if (call.args.items.len < 2) return infoFromType(Type.selection(.any));
-    const left = argument_infos[0];
-    const right = argument_infos[1];
-    try ensureType(state, allocator, left, Type.selection(.any), origin);
-    try ensureType(state, allocator, right, Type.selection(.any), origin);
-    if (left.hole != null) return left;
-    if (right.hole != null) return right;
-    _ = try selectionItemType(state, left, origin);
-    _ = try selectionItemType(state, right, origin);
-
-    const left_item = left.ty.selectionItem();
-    const right_item = right.ty.selectionItem();
-    if (registry.selectionAlgebraItem(op, left_item, right_item)) |item| {
-        return infoFromType(try Type.selectionOf(allocator, item));
-    }
-
-    const left_label = try typeLabelAlloc(allocator, left.ty);
-    defer allocator.free(left_label);
-    const right_label = try typeLabelAlloc(allocator, right.ty);
-    defer allocator.free(right_label);
-    try addUserReport(
-        state,
-        origin,
-        "InvalidSelectionAlgebra",
-        "cannot combine {s} and {s}; selection element types must match",
-        .{ left_label, right_label },
-    );
-    return error.InvalidType;
 }
 
 fn inferSelectCallInfo(

@@ -3,6 +3,9 @@ pub const SourceOrigin = @import("source_origin").Origin;
 
 pub const SourceSpan = @import("source_origin").Span;
 
+/// The overload table of the built-in operators.
+pub const operators = @import("operators.zig");
+
 pub const GroupComposition = enum {
     overlay,
     horizontal,

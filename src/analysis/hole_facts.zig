@@ -112,6 +112,9 @@ fn callArgExpectedTypes(
                 if (sema.primitiveArgType(primitive, index)) |expected| try expectExpr(allocator, holes, arg, expected);
             }
         },
+        .operator => |operator| for (call.args.items, 0..) |arg, index| {
+            if (ast.types.operators.operandExpectation(operator, index)) |expected| try expectExpr(allocator, holes, arg, expected);
+        },
     };
 }
 

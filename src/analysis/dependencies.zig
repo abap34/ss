@@ -863,6 +863,7 @@ pub const Analyzer = struct {
         return switch (try self.valueBinding(callee)) {
             .function => |func| .{ .function = func },
             .primitive => |primitive| .{ .primitive = primitive },
+            .operator => |operator| .{ .operator = operator },
             else => null,
         };
     }
@@ -1293,7 +1294,7 @@ pub const Analyzer = struct {
                 defer nested.deinit();
                 try summary.merge(nested);
             },
-            .function, .primitive => {},
+            .function, .primitive, .operator => {},
             .unknown => {
                 try summary.addRead(Resource.makeVariable(self.variable_scope, name));
                 try self.addBoundSelectionReads(summary, name);
@@ -1329,11 +1330,18 @@ pub const Analyzer = struct {
         if (facts.property_target) |existing| {
             if (existing.owner.eql(value.owner)) return facts;
         }
+        var result = self.withFreshId(facts);
+        result.property_target = value;
+        return result;
+    }
+
+    /// A new identity for facts that are about to be refined in place, such
+    /// as the placement region of a fresh registration.
+    fn withFreshId(self: *Analyzer, facts: AbstractValue) AbstractValue {
         var result = facts;
         const counter = if (self.run_cache) |cache| &cache.next_value_id else &self.next_value_id;
         result.id = counter.*;
         counter.* += 1;
-        result.property_target = value;
         return result;
     }
 
@@ -1547,6 +1555,7 @@ pub const Analyzer = struct {
             .call => |call| blk: {
                 switch (try self.valueBinding(call.callee)) {
                     .primitive => |primitive| break :blk try self.primitiveValue(call, primitive, null),
+                    .operator => break :blk try self.operatorValue(call, null),
                     .unknown => break :blk .{},
                     .function => |named| if (!control.needsValueFlow(named.decl.result_type))
                         break :blk self.withAlternatives(.{}, .bottom, control.presence(named.decl.result_type)),
@@ -1598,6 +1607,7 @@ pub const Analyzer = struct {
                 if (id) |n| result.page_scope = .{ .page = n };
             },
             .placement => |placement| {
+                result = self.withFreshId(result);
                 result.placement = .exact(placement.call, placement.path);
                 result.page_scope = result.field("page").page_scope;
             },
@@ -1648,7 +1658,6 @@ pub const Analyzer = struct {
         const result_type = primitive.result_type;
         switch (primitive.op) {
             .selection_empty => result = self.withAlternatives(result, (try self.callArgumentValue(call, arg_facts, 0)).path.membership().negate(), .yes),
-            .logical_not => result = self.withAlternatives(result, (try self.callArgumentValue(call, arg_facts, 0)).truth.negate(), .yes),
             .pagectx => result.page_scope = if (self.variable_scope == .page) self.variable_scope else .any,
             .select => if (call.args.items.len > 0) {
                 const scope = try self.callArgumentValue(call, arg_facts, 0);
@@ -1690,22 +1699,13 @@ pub const Analyzer = struct {
             .draw_when => if (call.args.items.len > 0) {
                 result = try self.callArgumentValue(call, arg_facts, 0);
             },
-            .selection_union, .selection_intersection, .sub => if (call.args.items.len == 2) {
-                const left = try self.callArgumentValue(call, arg_facts, 0);
-                const right = try self.callArgumentValue(call, arg_facts, 1);
-                const combined = if (primitive.op == .sub) left else try self.joinValues(left, right);
-                result = self.withPath(combined, combined.path.selection(core.placement_inputs.ReadPath.setMembership(switch (primitive.op) {
-                    .selection_union => .sum,
-                    .selection_intersection => .intersection,
-                    else => .difference,
-                }, left.path, right.path)));
-            },
             .group, .group_placed => {
                 const child_count = call.args.items.len - @intFromBool(call.callee.composition != null);
                 const children = try self.value_storage.allocator().alloc(AbstractValue, child_count);
                 for (children, 0..) |*child, index| child.* = try self.callArgumentValue(call, arg_facts, index);
                 result.children = children;
                 if (self.isAdoption(call)) {
+                    result = self.withFreshId(result);
                     if (call.callee.call_id) |id| result.placement = .exact(id, &.{});
                     if (children.len != 0) result.page_scope = children[0].page_scope;
                 }
@@ -1920,6 +1920,12 @@ pub const Analyzer = struct {
             .local, .constant => try self.analyzeCallableCall(call, returned),
             .function => |resolved| try self.analyzeFunctionCall(call, resolved, returned),
             .primitive => |primitive| try self.primitiveCall(call, primitive, returned),
+            .operator => blk: {
+                var summary = try self.callArgs(call);
+                errdefer summary.deinit();
+                if (returned) |output| output.* = try self.operatorValue(call, null);
+                break :blk summary;
+            },
             .unknown => try self.callArgs(call),
         };
     }
@@ -2627,25 +2633,56 @@ pub const Analyzer = struct {
                 else
                     PropertyTarget.any(),
                 .pages, .previous_page => PropertyTarget.page(null),
-                .selection_union, .selection_intersection, .sub => try self.propertyTargetSelectionAlgebra(call, primitive.op),
                 else => if (primitive.result_type) |ty| self.propertyTargetForType(ty) else null,
             },
+            .operator => try self.propertyTargetOperator(call),
             .function => |resolved| try self.propertyTargetFunctionCall(resolved, call),
         };
     }
 
-    fn propertyTargetSelectionAlgebra(self: *Analyzer, call: ast.CallExpr, op: registry.PrimitiveCall) !?PropertyTarget {
-        if (call.args.items.len < 2) return PropertyTarget.any();
+    fn propertyTargetOperator(self: *Analyzer, call: ast.CallExpr) !?PropertyTarget {
+        const implementation = self.operatorImplementation(call) orelse return null;
+        switch (implementation) {
+            .selection_union, .selection_intersection, .selection_difference => {},
+            else => return null,
+        }
         const left = try self.propertyTargetExpr(call.args.items[0]);
         const right = try self.propertyTargetExpr(call.args.items[1]);
-        return switch (op) {
+        return switch (implementation) {
             .selection_union => joinPropertyTargets(left, right),
-            .sub => left,
+            .selection_difference => left,
             .selection_intersection => if (left) |target|
                 if (!target.owner.isUnknown()) target else right
             else
                 right,
             else => unreachable,
+        };
+    }
+
+    fn operatorImplementation(self: *Analyzer, call: ast.CallExpr) ?ast.types.operators.Implementation {
+        const state = self.sema.state orelse return null;
+        return state.operator_overloads.get(call.callee.call_id orelse return null);
+    }
+
+    /// The abstract value of an operator use under the overload the checker selected.
+    fn operatorValue(self: *Analyzer, call: ast.CallExpr, arg_facts: ?[]const CallArgument) anyerror!AbstractValue {
+        const implementation = self.operatorImplementation(call) orelse return .{};
+        return switch (implementation) {
+            .boolean_not => self.withAlternatives(.{}, (try self.callArgumentValue(call, arg_facts, 0)).truth.negate(), .yes),
+            .number_eq, .number_ne, .number_lt, .number_le, .number_gt, .number_ge => self.withAlternatives(.{}, .either, .yes),
+            .selection_union, .selection_intersection, .selection_difference => blk: {
+                const left = try self.callArgumentValue(call, arg_facts, 0);
+                const right = try self.callArgumentValue(call, arg_facts, 1);
+                const combined = if (implementation == .selection_difference) left else try self.joinValues(left, right);
+                var result = self.withPath(combined, combined.path.selection(core.placement_inputs.ReadPath.setMembership(switch (implementation) {
+                    .selection_union => .sum,
+                    .selection_intersection => .intersection,
+                    else => .difference,
+                }, left.path, right.path)));
+                result = try self.withPropertyTarget(result, try self.propertyTargetOperator(call));
+                break :blk result;
+            },
+            else => self.withAlternatives(.{}, .bottom, .yes),
         };
     }
 

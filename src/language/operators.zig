@@ -1,0 +1,304 @@
+//! Static semantics of the built-in operators as one overload table.
+//!
+//! Parsing lowers each operator use to an intrinsic call named after its
+//! `Operator` tag. The checker resolves the use against this table once and
+//! records the selected `Implementation`; evaluation, call analysis,
+//! dependency analysis and editor queries read that record instead of
+//! inspecting operand values or types again.
+const std = @import("std");
+const Type = @import("type.zig").Type;
+
+pub const Operator = enum {
+    add,
+    sub,
+    mul,
+    div,
+    neg,
+    concat,
+    eq,
+    ne,
+    lt,
+    le,
+    gt,
+    ge,
+    not,
+    selection_union,
+    selection_intersection,
+
+    /// The operator as written in source, for diagnostics.
+    pub fn symbol(self: Operator) []const u8 {
+        return switch (self) {
+            .add => "+",
+            .sub, .neg => "-",
+            .mul => "*",
+            .div => "/",
+            .concat => "++",
+            .eq => "==",
+            .ne => "!=",
+            .lt => "<",
+            .le => "<=",
+            .gt => ">",
+            .ge => ">=",
+            .not => "!",
+            .selection_union => "|",
+            .selection_intersection => "&",
+        };
+    }
+};
+
+/// The operation that implements one overload. Each tag fixes the operand
+/// representation and result, so evaluation never re-decides it.
+pub const Implementation = enum {
+    number_add,
+    number_sub,
+    number_mul,
+    number_div,
+    number_neg,
+    number_eq,
+    number_ne,
+    number_lt,
+    number_le,
+    number_gt,
+    number_ge,
+    boolean_not,
+    string_concat,
+    /// `Anchor + Number`, `Number + Anchor` and `Anchor - Number` move a position.
+    anchor_add_number,
+    number_add_anchor,
+    anchor_sub_number,
+    /// Extents shift and scale by numbers.
+    dimension_add_number,
+    number_add_dimension,
+    dimension_sub_number,
+    dimension_mul_number,
+    number_mul_dimension,
+    dimension_div_number,
+    /// `Anchor == Anchor` relates two positions on one axis.
+    position_relation,
+    /// `Dimension == Dimension | Number` relates an extent.
+    extent_relation,
+    selection_union,
+    selection_intersection,
+    selection_difference,
+};
+
+/// A pattern over one operand type.
+pub const Operand = enum {
+    number,
+    string,
+    boolean,
+    anchor,
+    dimension,
+    /// A Selection of pages or placements; both operands of a selection
+    /// overload must select the same element type.
+    selection,
+
+    fn matches(self: Operand, ty: Type) bool {
+        return switch (self) {
+            .number => ty.kind == .number,
+            .string => ty.kind == .string,
+            .boolean => ty.kind == .boolean,
+            .anchor => ty.kind == .anchor,
+            .dimension => ty.kind == .dimension,
+            .selection => ty.kind == .selection,
+        };
+    }
+
+    /// The type an operand must have, for diagnostics.
+    pub fn expected(self: Operand) Type {
+        return switch (self) {
+            .number => Type.number,
+            .string => Type.string,
+            .boolean => Type.boolean,
+            .anchor => Type.anchor,
+            .dimension => Type.dimension,
+            .selection => Type.selection(.any),
+        };
+    }
+};
+
+pub const Result = union(enum) {
+    type: Type,
+    /// The result has the type of the left operand.
+    left_operand,
+};
+
+pub const Overload = struct {
+    operator: Operator,
+    operands: []const Operand,
+    result: Result,
+    implementation: Implementation,
+};
+
+/// Operand combinations that are rejected with a specific explanation.
+pub const Rejection = struct {
+    operator: Operator,
+    operands: []const Operand,
+    message: []const u8,
+};
+
+fn arith(operator: Operator, left: Operand, right: Operand, result: Type, implementation: Implementation) Overload {
+    return .{ .operator = operator, .operands = &.{ left, right }, .result = .{ .type = result }, .implementation = implementation };
+}
+
+fn compare(operator: Operator, implementation: Implementation) Overload {
+    return arith(operator, .number, .number, Type.boolean, implementation);
+}
+
+fn selectionOp(operator: Operator, implementation: Implementation) Overload {
+    return .{ .operator = operator, .operands = &.{ .selection, .selection }, .result = .left_operand, .implementation = implementation };
+}
+
+/// The first overload of each operator is its primary overload: an operand
+/// that matches no overload is reported against it.
+const overloads = [_]Overload{
+    arith(.add, .number, .number, Type.number, .number_add),
+    arith(.add, .anchor, .number, Type.anchor, .anchor_add_number),
+    arith(.add, .number, .anchor, Type.anchor, .number_add_anchor),
+    arith(.add, .dimension, .number, Type.dimension, .dimension_add_number),
+    arith(.add, .number, .dimension, Type.dimension, .number_add_dimension),
+    arith(.sub, .number, .number, Type.number, .number_sub),
+    arith(.sub, .anchor, .number, Type.anchor, .anchor_sub_number),
+    arith(.sub, .dimension, .number, Type.dimension, .dimension_sub_number),
+    selectionOp(.sub, .selection_difference),
+    arith(.mul, .number, .number, Type.number, .number_mul),
+    arith(.mul, .dimension, .number, Type.dimension, .dimension_mul_number),
+    arith(.mul, .number, .dimension, Type.dimension, .number_mul_dimension),
+    arith(.div, .number, .number, Type.number, .number_div),
+    arith(.div, .dimension, .number, Type.dimension, .dimension_div_number),
+    .{ .operator = .neg, .operands = &.{.number}, .result = .{ .type = Type.number }, .implementation = .number_neg },
+    arith(.concat, .string, .string, Type.string, .string_concat),
+    compare(.eq, .number_eq),
+    arith(.eq, .anchor, .anchor, Type.constraints, .position_relation),
+    arith(.eq, .dimension, .dimension, Type.constraints, .extent_relation),
+    arith(.eq, .dimension, .number, Type.constraints, .extent_relation),
+    compare(.ne, .number_ne),
+    compare(.lt, .number_lt),
+    compare(.le, .number_le),
+    compare(.gt, .number_gt),
+    compare(.ge, .number_ge),
+    .{ .operator = .not, .operands = &.{.boolean}, .result = .{ .type = Type.boolean }, .implementation = .boolean_not },
+    selectionOp(.selection_union, .selection_union),
+    selectionOp(.selection_intersection, .selection_intersection),
+};
+
+const position_dimension = "a position cannot equal a dimension; relate anchors to anchors and dimensions to dimensions or numbers";
+const constrained_left = "the constrained anchor or dimension must be the left operand of '=='";
+
+const rejections = [_]Rejection{
+    .{ .operator = .eq, .operands = &.{ .anchor, .dimension }, .message = position_dimension },
+    .{ .operator = .eq, .operands = &.{ .dimension, .anchor }, .message = "a dimension cannot equal a position; relate anchors to anchors and dimensions to dimensions or numbers" },
+    .{ .operator = .eq, .operands = &.{ .anchor, .number }, .message = "an anchor is a position, not a number; relate it to another anchor, for example 'b.left + 10'" },
+    .{ .operator = .eq, .operands = &.{ .number, .anchor }, .message = constrained_left },
+    .{ .operator = .eq, .operands = &.{ .number, .dimension }, .message = constrained_left },
+};
+
+comptime {
+    @setEvalBranchQuota(20000);
+    for (std.meta.tags(Operator)) |operator| {
+        const first = for (overloads) |overload| {
+            if (overload.operator == operator) break overload;
+        } else @compileError("operator without overloads: " ++ @tagName(operator));
+        for (overloads) |overload| {
+            if (overload.operator == operator and overload.operands.len != first.operands.len)
+                @compileError("overloads of one operator must share an arity: " ++ @tagName(operator));
+        }
+    }
+}
+
+pub fn lookup(name: []const u8) ?Operator {
+    return std.meta.stringToEnum(Operator, name);
+}
+
+pub fn arity(operator: Operator) usize {
+    return primary(operator).operands.len;
+}
+
+/// The overload against which operands are explained when none matches.
+pub fn primary(operator: Operator) Overload {
+    for (overloads) |overload| if (overload.operator == operator) return overload;
+    unreachable;
+}
+
+pub fn overloadsOf(operator: Operator, buffer: []Overload) []const Overload {
+    var count: usize = 0;
+    for (overloads) |overload| {
+        if (overload.operator != operator) continue;
+        buffer[count] = overload;
+        count += 1;
+    }
+    return buffer[0..count];
+}
+
+/// The result type shared by every overload of an operator, if any.
+pub fn uniformResult(operator: Operator) ?Type {
+    var result: ?Type = null;
+    for (overloads) |overload| {
+        if (overload.operator != operator) continue;
+        const ty = switch (overload.result) {
+            .type => |ty| ty,
+            .left_operand => return null,
+        };
+        if (result) |known| {
+            if (!Type.eql(known, ty)) return null;
+        } else result = ty;
+    }
+    return result;
+}
+
+pub const Resolution = union(enum) {
+    overload: Overload,
+    rejected: []const u8,
+    /// Selection operands whose element types differ or are not pages or placements.
+    mismatched_elements,
+    none,
+};
+
+/// Selects the overload for fully typed operands.
+pub fn resolve(operator: Operator, operands: []const Type) Resolution {
+    for (rejections) |rejection| {
+        if (rejection.operator == operator and matchesAll(rejection.operands, operands)) return .{ .rejected = rejection.message };
+    }
+    for (overloads) |overload| {
+        if (overload.operator != operator or !matchesAll(overload.operands, operands)) continue;
+        if (overload.operands[0] == .selection and selectionElement(operands[0], operands[1]) == null) return .mismatched_elements;
+        return .{ .overload = overload };
+    }
+    return .none;
+}
+
+fn matchesAll(patterns: []const Operand, operands: []const Type) bool {
+    if (patterns.len != operands.len) return false;
+    for (patterns, operands) |pattern, ty| if (!pattern.matches(ty)) return false;
+    return true;
+}
+
+/// The common element type of two selection operands: pages or equal
+/// placement types.
+pub fn selectionElement(left: Type, right: Type) ?Type {
+    const left_item = left.selectionItem();
+    const right_item = right.selectionItem();
+    if ((left_item.kind != .placed and left_item.kind != .page) or !Type.eql(left_item, right_item)) return null;
+    return left_item;
+}
+
+/// The result type of a resolved overload. The returned type borrows the
+/// table or the left operand.
+pub fn resultType(overload: Overload, operands: []const Type) Type {
+    return switch (overload.result) {
+        .type => |ty| ty,
+        .left_operand => operands[0],
+    };
+}
+
+/// The operand type every overload expects at `index`, if they agree.
+pub fn operandExpectation(operator: Operator, index: usize) ?Type {
+    var expected: ?Operand = null;
+    for (overloads) |overload| {
+        if (overload.operator != operator or index >= overload.operands.len) continue;
+        if (expected) |known| {
+            if (known != overload.operands[index]) return null;
+        } else expected = overload.operands[index];
+    }
+    return (expected orelse return null).expected();
+}

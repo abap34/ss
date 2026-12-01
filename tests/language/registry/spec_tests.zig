@@ -44,9 +44,7 @@ test "language registry spec: semantic contracts live on primitive descriptors" 
     const page_index = registry.lookupPrimitiveCall("page_index").?;
     try testing.expect(Type.eql(Type.page, registry.primitiveArgType(page_index, 0).?));
 
-    const logical_not = registry.lookupSyntaxCall("not").?;
-    try testing.expect(Type.eql(Type.boolean, registry.primitiveArgType(logical_not, 0).?));
-    try testing.expect(Type.eql(Type.boolean, registry.primitiveResultType(logical_not).?));
+    try testing.expect(registry.lookupSyntaxCall("not") == null);
 }
 
 test "language registry spec: page and placement queries are ordinary primitives" {
@@ -76,16 +74,4 @@ test "language registry spec: group and placement primitives declare typed resul
     const place = registry.lookupPrimitiveCall("place_on!").?;
     try testing.expectEqual(registry.PrimitiveResultPolicy.placement, place.result_policy);
     try testing.expect(registry.primitiveResultType(place) == null);
-}
-
-test "language registry spec: selection algebra preserves only equal element types" {
-    const text = Type{ .kind = .placed, .arguments = &.{Type.recordType("Text").inModule(1)} };
-    const image = Type{ .kind = .placed, .arguments = &.{Type.recordType("Image").inModule(1)} };
-    for ([_]registry.PrimitiveCall{ .selection_union, .selection_intersection, .sub }) |op| {
-        try testing.expect(Type.eql(text, registry.selectionAlgebraItem(op, text, text).?));
-        try testing.expect(Type.eql(Type.page, registry.selectionAlgebraItem(op, Type.page, Type.page).?));
-        try testing.expect(registry.selectionAlgebraItem(op, text, image) == null);
-        try testing.expect(registry.selectionAlgebraItem(op, image, text) == null);
-        try testing.expect(registry.selectionAlgebraItem(op, Type.page, text) == null);
-    }
 }

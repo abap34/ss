@@ -5208,7 +5208,7 @@ test "compiler semantics: operators do not resolve ordinary functions with inter
     try expectObjectContent(
         \\fn add(a: Number, b: Number) -> Number = 99
         \\fn concat(a: String, b: String) -> String = "custom"
-        \\fn num_eq(a: Number, b: Number) -> Bool = false
+        \\fn eq(a: Number, b: Number) -> Bool = false
         \\fn not(value: Bool) -> Bool = value
         \\fn neg(value: Number) -> Number = 99
         \\page main
@@ -5220,7 +5220,7 @@ test "compiler semantics: operators do not resolve ordinary functions with inter
     , "1:4:custom");
     try buildSource(
         \\fn pagectx() -> Number = 0
-        \\fn num_eq(a: Number, b: Number) -> Constraints = constraints()
+        \\fn eq(a: Number, b: Number) -> Constraints = constraints()
         \\page main
         \\  let a = text!("A")
         \\  let b = text!("B")

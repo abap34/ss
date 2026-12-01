@@ -13,22 +13,9 @@ pub const PrimitiveCall = enum {
     pages,
     anchor,
     page_anchor,
-    num_eq,
-    num_ne,
-    num_lt,
-    num_le,
-    num_gt,
-    num_ge,
-    logical_not,
-    neg,
-    add,
-    sub,
-    mul,
-    div,
     min,
     max,
     str,
-    concat,
     replace,
     str_contains,
     str_before,
@@ -41,8 +28,6 @@ pub const PrimitiveCall = enum {
     fold,
     join,
     first,
-    selection_union,
-    selection_intersection,
     page_index,
     page_count,
     selection_empty,
@@ -80,22 +65,9 @@ pub fn primitiveAllowsDisplayEvaluation(op: PrimitiveCall) bool {
         .pages,
         .anchor,
         .page_anchor,
-        .num_eq,
-        .num_ne,
-        .num_lt,
-        .num_le,
-        .num_gt,
-        .num_ge,
-        .logical_not,
-        .neg,
-        .add,
-        .sub,
-        .mul,
-        .div,
         .min,
         .max,
         .str,
-        .concat,
         .replace,
         .str_contains,
         .str_before,
@@ -107,8 +79,6 @@ pub fn primitiveAllowsDisplayEvaluation(op: PrimitiveCall) bool {
         .fold,
         .join,
         .first,
-        .selection_union,
-        .selection_intersection,
         .page_index,
         .page_count,
         .selection_empty,
@@ -149,7 +119,6 @@ pub const PrimitiveResultPolicy = enum {
     first_arg,
     // Callback results preserve this type, not the argument value or its facts.
     argument_type,
-    selection_algebra,
     // `select<T>(scope)` searches placements whose input type is `T`.
     typed_search,
     // A one-element selection of the placement argument, preserving its type.
@@ -162,14 +131,6 @@ pub const PrimitiveCallbackSpec = struct {
     supplied_arg_count: usize,
     expected_result_type: ?Type = null,
 };
-
-pub fn selectionAlgebraItem(op: PrimitiveCall, left: Type, right: Type) ?Type {
-    if ((left.kind != .placed and left.kind != .page) or !Type.eql(left, right)) return null;
-    return switch (op) {
-        .selection_union, .selection_intersection, .sub => left,
-        else => null,
-    };
-}
 
 const primitive_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .define_theme, .name = "define_theme!", .min_arity = 1, .max_arity = 1, .arg_names = &.{"theme"}, .arg_types = &.{Type.recordType("Theme")}, .type_module = "std:theme/types", .result_type = .{ .kind = .void }, .summary = "Define the theme of the enclosing document or page" },
@@ -213,21 +174,6 @@ const primitive_descriptors = [_]PrimitiveDescriptor{
 // These operations are reached only through elaborated syntax, never value names.
 const syntax_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .draw_when, .name = "draw_when!", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "operand", "predicate" }, .arg_types = &.{ Type.any, Type.function }, .result_type = null, .result_policy = .first_arg, .callback = .{ .function_arg_index = 1, .supplied_arg_count = 0, .expected_result_type = Type.boolean }, .places_objects = true, .summary = "Evaluate an operand once and defer a read-only drawing predicate for placements created during that evaluation" },
-    .{ .op = .num_eq, .name = "num_eq", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.boolean, .summary = "Return whether left is equal to right" },
-    .{ .op = .num_ne, .name = "num_ne", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.boolean, .summary = "Return whether left is unequal to right" },
-    .{ .op = .num_lt, .name = "num_lt", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.boolean, .summary = "Return whether left is less than right" },
-    .{ .op = .num_le, .name = "num_le", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.boolean, .summary = "Return whether left is less than or equal to right" },
-    .{ .op = .num_gt, .name = "num_gt", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.boolean, .summary = "Return whether left is greater than right" },
-    .{ .op = .num_ge, .name = "num_ge", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.boolean, .summary = "Return whether left is greater than or equal to right" },
-    .{ .op = .logical_not, .name = "not", .min_arity = 1, .max_arity = 1, .arg_names = &.{"value"}, .arg_types = &.{Type.boolean}, .result_type = Type.boolean, .summary = "Negate a boolean value" },
-    .{ .op = .neg, .name = "neg", .min_arity = 1, .max_arity = 1, .arg_names = &.{"value"}, .arg_types = &.{Type.number}, .result_type = Type.number, .summary = "Negate a number" },
-    .{ .op = .add, .name = "add", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.number, .summary = "Add two numbers" },
-    .{ .op = .sub, .name = "sub", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.number, .summary = "Subtract two numbers" },
-    .{ .op = .mul, .name = "mul", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.number, .summary = "Multiply two numbers" },
-    .{ .op = .div, .name = "div", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.number, .summary = "Divide two numbers" },
-    .{ .op = .concat, .name = "concat", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.string, Type.string }, .result_type = Type.string, .summary = "Concatenate two strings" },
-    .{ .op = .selection_union, .name = "selection_union", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.selection(.any), Type.selection(.any) }, .result_type = Type.selection(.any), .result_policy = .selection_algebra, .summary = "Return the union of two Selections" },
-    .{ .op = .selection_intersection, .name = "selection_intersection", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.selection(.any), Type.selection(.any) }, .result_type = Type.selection(.any), .result_policy = .selection_algebra, .summary = "Return the intersection of two Selections" },
 };
 
 comptime {

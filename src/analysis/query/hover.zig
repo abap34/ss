@@ -76,7 +76,7 @@ fn resolveHover(allocator: std.mem.Allocator, snapshot: anytype, req: types.Sour
             .primitive => {
                 if (resolve_query.valueBinding(budget, snapshot, module.id, context.target, null, .function)) |binding| return try bindingHover(allocator, binding, budget);
             },
-            .unknown => {},
+            .operator, .unknown => {},
         }
     } else if (!context.targetKindIs(.enum_name) and !context.targetKindIs(.type_name)) return null;
     if (resolve_query.typeDefinition(budget, snapshot, module.id, context.target, context.qualifiedCallableAlias())) |type_definition| {

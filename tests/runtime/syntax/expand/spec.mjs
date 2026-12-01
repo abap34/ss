@@ -25,8 +25,8 @@ end
   await writeFile(path.join(directory, "example.ss"), source);
   const output = run(["debug", "expand", "example.ss"]).stdout;
   assert.equal((output.match(/^page /gm) ?? []).length, 2);
-  assert.match(output, /let #drawing-58 = \(\(\) \|-> num_ge\(0, 1\)\)/);
-  assert.match(output, /let #drawing-58 = \(\(\) \|-> num_ge\(1, 1\)\)/);
+  assert.match(output, /let #drawing-58 = \(\(\) \|-> ge\(0, 1\)\)/);
+  assert.match(output, /let #drawing-58 = \(\(\) \|-> ge\(1, 1\)\)/);
   assert.equal((output.match(/draw_when!\(0, #drawing-58\)/g) ?? []).length, 2);
   assert.doesNotMatch(output, /\bstages\b|\bshow\b|>=/);
   await assert.rejects(access(path.join(directory, ".ss-cache")));

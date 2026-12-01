@@ -39,73 +39,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             const anchor_name = try ctx.evalStringArg(call, 1);
             break :blk try ctx.pageAnchorValue(page_id, anchor_name);
         },
-        .num_eq => blk: {
-            var left = try ctx.evalExprValue(call.args.items[0]);
-            defer left.deinit(ctx.state.allocator);
-            var right = try ctx.evalExprValue(call.args.items[1]);
-            defer right.deinit(ctx.state.allocator);
-            if (left == .anchor or left == .dimension) {
-                break :blk .{ .constraints = try ctx.relationConstraintSet(left, right) };
-            }
-            break :blk .{ .boolean = try eval_value.number(left) == try eval_value.number(right) };
-        },
-        .num_ne, .num_lt, .num_le, .num_gt, .num_ge => blk: {
-            const left = try ctx.evalNumberArg(call, 0);
-            const right = try ctx.evalNumberArg(call, 1);
-            break :blk .{ .boolean = switch (descriptor.op) {
-                .num_ne => left != right,
-                .num_lt => left < right,
-                .num_le => left <= right,
-                .num_gt => left > right,
-                .num_ge => left >= right,
-                else => unreachable,
-            } };
-        },
-        .logical_not => blk: {
-            var value = try ctx.evalExprValue(call.args.items[0]);
-            defer value.deinit(ctx.state.allocator);
-            const boolean = try eval_value.boolean(value);
-            break :blk .{ .boolean = !boolean };
-        },
-        .neg => blk: {
-            const value = try ctx.evalNumberArg(call, 0);
-            break :blk .{ .number = -value };
-        },
-        .add, .sub => blk: {
-            var left = try ctx.evalExprValue(call.args.items[0]);
-            defer left.deinit(ctx.state.allocator);
-            var right = try ctx.evalExprValue(call.args.items[1]);
-            defer right.deinit(ctx.state.allocator);
-            const sign: f32 = if (descriptor.op == .add) 1 else -1;
-            if (descriptor.op == .sub and left == .selection and right == .selection) {
-                break :blk try selectionAlgebra(ctx, .sub, left, right);
-            }
-            if (left == .anchor) break :blk .{ .anchor = try finiteAnchor(ctx, call, left.anchor.shifted(sign * try eval_value.number(right))) };
-            if (left == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, left.dimension.shifted(sign * try eval_value.number(right))) };
-            if (descriptor.op == .add and right == .anchor) break :blk .{ .anchor = try finiteAnchor(ctx, call, right.anchor.shifted(try eval_value.number(left))) };
-            if (descriptor.op == .add and right == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, right.dimension.shifted(try eval_value.number(left))) };
-            break :blk .{ .number = try ctx.finite(call, try eval_value.number(left) + sign * try eval_value.number(right)) };
-        },
-        .mul => blk: {
-            var left = try ctx.evalExprValue(call.args.items[0]);
-            defer left.deinit(ctx.state.allocator);
-            var right = try ctx.evalExprValue(call.args.items[1]);
-            defer right.deinit(ctx.state.allocator);
-            if (left == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, left.dimension.scaled(try eval_value.number(right))) };
-            if (right == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, right.dimension.scaled(try eval_value.number(left))) };
-            break :blk .{ .number = try ctx.finite(call, try eval_value.number(left) * try eval_value.number(right)) };
-        },
-        .div => blk: {
-            var left = try ctx.evalExprValue(call.args.items[0]);
-            defer left.deinit(ctx.state.allocator);
-            const right = try ctx.evalNumberArg(call, 1);
-            if (right == 0) {
-                try ctx.reportAtOperator(call, "DivisionByZero", "division by zero");
-                return error.DiagnosticsFailed;
-            }
-            if (left == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, left.dimension.scaled(1 / right)) };
-            break :blk .{ .number = try ctx.finite(call, try eval_value.number(left) / right) };
-        },
         .min => blk: {
             const left = try ctx.evalNumberArg(call, 0);
             const right = try ctx.evalNumberArg(call, 1);
@@ -119,18 +52,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         .str => blk: {
             const value = try ctx.evalNumberArg(call, 0);
             break :blk .{ .string = try ctx.ownString(try std.fmt.allocPrint(ctx.state.allocator, "{d}", .{value})) };
-        },
-        .concat => blk: {
-            const left = try ctx.evalStringArg(call, 0);
-            const right = try ctx.evalStringArg(call, 1);
-            var provenance = std.ArrayList(core.ContentProvenance).empty;
-            defer deinitContentProvenance(ctx.state.allocator, &provenance);
-            try appendContentProvenance(ctx.state.allocator, &provenance, ctx.state.stringProvenance(left), 0);
-            try appendContentProvenance(ctx.state.allocator, &provenance, ctx.state.stringProvenance(right), left.len);
-            break :blk .{ .string = try ctx.ownStringWithProvenance(
-                try std.fmt.allocPrint(ctx.state.allocator, "{s}{s}", .{ left, right }),
-                provenance.items,
-            ) };
         },
         .replace => blk: {
             const text = try ctx.evalStringArg(call, 0);
@@ -306,13 +227,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
                 else => return error.ExpectedSelection,
             };
         },
-        .selection_union, .selection_intersection => blk: {
-            var left_value = try ctx.evalExprValue(call.args.items[0]);
-            defer left_value.deinit(ctx.state.allocator);
-            var right_value = try ctx.evalExprValue(call.args.items[1]);
-            defer right_value.deinit(ctx.state.allocator);
-            break :blk try selectionAlgebra(ctx, descriptor.op, left_value, right_value);
-        },
         .page_index => blk: {
             const page_id = try evalPageArg(ctx, call, 0);
             break :blk .{ .number = @floatFromInt(ctx.pageIndex(page_id)) };
@@ -422,6 +336,67 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
     };
 }
 
+const operators = ast.types.operators;
+
+/// Evaluates an operator call with the overload the checker selected. The
+/// operand representations follow from that overload.
+pub fn evalOperator(ctx: anytype, call: ast.CallExpr, implementation: operators.Implementation) anyerror!core.Value {
+    const allocator = ctx.state.allocator;
+    switch (implementation) {
+        .number_neg => return .{ .number = -(try ctx.evalNumberArg(call, 0)) },
+        .boolean_not => {
+            var operand = try ctx.evalExprValue(call.args.items[0]);
+            defer operand.deinit(allocator);
+            return .{ .boolean = !operand.boolean };
+        },
+        else => {},
+    }
+    var left = try ctx.evalExprValue(call.args.items[0]);
+    defer left.deinit(allocator);
+    var right = try ctx.evalExprValue(call.args.items[1]);
+    defer right.deinit(allocator);
+    return switch (implementation) {
+        .number_neg, .boolean_not => unreachable,
+        .number_add => .{ .number = try ctx.finite(call, left.number + right.number) },
+        .number_sub => .{ .number = try ctx.finite(call, left.number - right.number) },
+        .number_mul => .{ .number = try ctx.finite(call, left.number * right.number) },
+        .number_div => .{ .number = try ctx.finite(call, left.number / try nonzeroDivisor(ctx, call, right.number)) },
+        .number_eq => .{ .boolean = left.number == right.number },
+        .number_ne => .{ .boolean = left.number != right.number },
+        .number_lt => .{ .boolean = left.number < right.number },
+        .number_le => .{ .boolean = left.number <= right.number },
+        .number_gt => .{ .boolean = left.number > right.number },
+        .number_ge => .{ .boolean = left.number >= right.number },
+        .string_concat => blk: {
+            var provenance = std.ArrayList(core.ContentProvenance).empty;
+            defer deinitContentProvenance(allocator, &provenance);
+            try appendContentProvenance(allocator, &provenance, ctx.state.stringProvenance(left.string), 0);
+            try appendContentProvenance(allocator, &provenance, ctx.state.stringProvenance(right.string), left.string.len);
+            break :blk .{ .string = try ctx.ownStringWithProvenance(
+                try std.fmt.allocPrint(allocator, "{s}{s}", .{ left.string, right.string }),
+                provenance.items,
+            ) };
+        },
+        .anchor_add_number => .{ .anchor = try finiteAnchor(ctx, call, left.anchor.shifted(right.number)) },
+        .number_add_anchor => .{ .anchor = try finiteAnchor(ctx, call, right.anchor.shifted(left.number)) },
+        .anchor_sub_number => .{ .anchor = try finiteAnchor(ctx, call, left.anchor.shifted(-right.number)) },
+        .dimension_add_number => .{ .dimension = try finiteDimension(ctx, call, left.dimension.shifted(right.number)) },
+        .number_add_dimension => .{ .dimension = try finiteDimension(ctx, call, right.dimension.shifted(left.number)) },
+        .dimension_sub_number => .{ .dimension = try finiteDimension(ctx, call, left.dimension.shifted(-right.number)) },
+        .dimension_mul_number => .{ .dimension = try finiteDimension(ctx, call, left.dimension.scaled(right.number)) },
+        .number_mul_dimension => .{ .dimension = try finiteDimension(ctx, call, right.dimension.scaled(left.number)) },
+        .dimension_div_number => .{ .dimension = try finiteDimension(ctx, call, left.dimension.scaled(1 / try nonzeroDivisor(ctx, call, right.number))) },
+        .position_relation, .extent_relation => .{ .constraints = try ctx.relationConstraintSet(left, right) },
+        .selection_union, .selection_intersection, .selection_difference => try selectionAlgebra(ctx, implementation, left.selection, right.selection),
+    };
+}
+
+fn nonzeroDivisor(ctx: anytype, call: ast.CallExpr, divisor: f32) !f32 {
+    if (divisor != 0) return divisor;
+    try ctx.reportAtOperator(call, "DivisionByZero", "division by zero");
+    return error.DiagnosticsFailed;
+}
+
 fn appendContentProvenance(
     allocator: std.mem.Allocator,
     out: *std.ArrayList(core.ContentProvenance),
@@ -498,26 +473,18 @@ fn evalDocumentArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.NodeId 
     };
 }
 
-fn selectionAlgebra(ctx: anytype, op: registry.PrimitiveCall, left_value: core.Value, right_value: core.Value) !core.Value {
-    const left = switch (left_value) {
-        .selection => |selection| selection,
-        else => return error.ExpectedSelection,
-    };
-    const right = switch (right_value) {
-        .selection => |selection| selection,
-        else => return error.ExpectedSelection,
-    };
-    if (left.item_tag != right.item_tag) return error.InvalidSelectionItemType;
-    var result = core.Selection.init(left.item_tag, @tagName(op));
+fn selectionAlgebra(ctx: anytype, implementation: operators.Implementation, left: core.Selection, right: core.Selection) !core.Value {
+    std.debug.assert(left.item_tag == right.item_tag);
+    var result = core.Selection.init(left.item_tag, @tagName(implementation));
     errdefer result.deinit(ctx.state.allocator);
-    switch (op) {
+    switch (implementation) {
         .selection_union => {
             for (left.ids.items) |id| try result.appendUnique(ctx.state.allocator, id);
             for (right.ids.items) |id| try result.appendUnique(ctx.state.allocator, id);
         },
-        .selection_intersection, .sub => {
+        .selection_intersection, .selection_difference => {
             for (left.ids.items) |id| {
-                if (right.contains(id) == (op == .selection_intersection)) try result.appendUnique(ctx.state.allocator, id);
+                if (right.contains(id) == (implementation == .selection_intersection)) try result.appendUnique(ctx.state.allocator, id);
             }
         },
         else => unreachable,

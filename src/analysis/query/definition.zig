@@ -88,7 +88,7 @@ fn appendResolvedTarget(
             .local => return appendVisibleVariable(context.budget, allocator, out, snapshot, module.id, req, context.target, req.path),
             .constant, .function => |binding| return appendDefinitionOfKind(context.budget, allocator, out, snapshot, module.id, binding.name, qualifier, binding.kind, req.path),
             .primitive => return true,
-            .unknown => {},
+            .operator, .unknown => {},
         }
     }
     return appendTypeDefinitionTarget(context.budget, allocator, out, snapshot, module.id, context.target, qualifier, req.path);

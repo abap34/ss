@@ -103,7 +103,7 @@ test "desugar: the surface tree retains syntax and expansion produces only core 
     try testing.expectEqual(@as(usize, 6), statements.len);
     try testing.expectEqualStrings("draw_when!", statements[2].kind.let_binding.expr.call.callee.name);
     const predicate = statements[0].kind.let_binding.expr.lambda.body.call;
-    try testing.expectEqualStrings("num_ge", predicate.callee.name);
+    try testing.expectEqualStrings("ge", predicate.callee.name);
     try testing.expectEqual(@as(f32, 0), predicate.args.items[0].number);
     try testing.expectEqual(@as(f32, 1), predicate.args.items[1].number);
     try testing.expectEqual(ast.GroupComposition.vertical, statements[4].kind.expr_stmt.call.callee.composition.?);
@@ -259,7 +259,7 @@ test "desugar: the contextual page becomes the intrinsic current page" {
     try testing.expectEqualStrings("page", parameter.ident.name);
     const constraint = expanded.pages.items[0].statements.items[1].kind.constrain;
     const relation = constraint.expr.call;
-    try testing.expectEqualStrings("num_eq", relation.callee.name);
+    try testing.expectEqualStrings("eq", relation.callee.name);
     const current_page = relation.args.items[1].call.args.items[0].member.target.call;
     try testing.expectEqualStrings("page", current_page.callee.name);
     try testing.expect(current_page.callee.resolution == .intrinsic);

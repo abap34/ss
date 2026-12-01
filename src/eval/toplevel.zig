@@ -683,7 +683,7 @@ fn evalExpr(
                 .local => |value| break :blk try value.clone(state.allocator),
                 .constant => |resolved| break :blk try evalConstValue(evaluation, current_origin, resolved),
                 .function => |resolved| break :blk .{ .function = .{ .name = resolved.decl.name, .module_id = resolved.module_id } },
-                .primitive, .unknown => {},
+                .primitive, .operator, .unknown => {},
             }
             try reportUnknownIdentifier(state, name, current_origin);
             break :blk error.UnknownIdentifier;
@@ -1151,6 +1151,7 @@ fn evalCall(
             break :blk try invokeUserFunctionValues(evaluation, page_id, scope, resolved.module_id, resolved.decl, current_origin, args.items(.value));
         },
         .primitive => |primitive| try evalPrimitiveCall(evaluation, page_id, scope, env, current_origin, call, primitive),
+        .operator => try evalOperatorCall(evaluation, page_id, scope, env, current_origin, call),
         .unknown => {
             try reportUnknownCallable(state, &sema, call.callee, current_origin);
             return error.UnknownFunction;
@@ -1458,6 +1459,28 @@ fn evalPrimitiveCall(
         .current_origin = current_origin,
     };
     return try builtin.evalCall(&ctx, call, descriptor);
+}
+
+fn evalOperatorCall(
+    evaluation: *EvalContext,
+    page_id: core.NodeId,
+    scope: EvalScope,
+    env: *Environment,
+    current_origin: core.SourceOrigin,
+    call: CallExpr,
+) anyerror!core.Value {
+    // Checking records the overload of every operator use it accepts.
+    const id = call.callee.call_id orelse return error.UncheckedOperator;
+    const implementation = evaluation.state.operator_overloads.get(id) orelse return error.UncheckedOperator;
+    var ctx = BuiltinContext{
+        .evaluation = evaluation,
+        .state = evaluation.state,
+        .page_id = page_id,
+        .scope = scope,
+        .env = env,
+        .current_origin = current_origin,
+    };
+    return try builtin.evalOperator(&ctx, call, implementation);
 }
 
 /// Numbers are finite. An operation that would produce an infinity or NaN

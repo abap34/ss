@@ -14,6 +14,8 @@ pub fn ValueResolution(comptime Local: type, comptime Constant: type, comptime F
         constant: Constant,
         function: Function,
         primitive: @import("registry.zig").PrimitiveDescriptor,
+        /// A built-in operator; the checker selects its overload.
+        operator: @import("language_type").operators.Operator,
         unknown,
     };
 }
@@ -30,6 +32,7 @@ pub fn resolveValue(
 ) !ValueResolution(Local, Constant, Function) {
     if (callee.name_hole != null) return .unknown;
     if (callee.resolution == .intrinsic) {
+        if (@import("language_type").operators.lookup(callee.name)) |operator| return .{ .operator = operator };
         const primitive = @import("registry.zig").lookupSyntaxCall(callee.name) orelse return .unknown;
         return .{ .primitive = primitive };
     }

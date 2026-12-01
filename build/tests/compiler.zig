@@ -68,6 +68,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     }, true);
     _ = suite.add(nominal_spec_mod, .{ .name = "test-nominal-types", .description = "Run focused nominal type identity tests" });
 
+    const operators_spec_mod = createModule(ctx, "tests/analysis/operators/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+    }, true);
+    _ = suite.add(operators_spec_mod, .{ .name = "test-operators", .description = "Check the operator overload table and the overloads the checker records" });
     const return_facts_mod = createModule(ctx, "tests/analysis/return_facts/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
