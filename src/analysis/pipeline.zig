@@ -9,7 +9,6 @@ const checker = @import("check.zig");
 const dependencies = @import("dependencies.zig");
 const fields = @import("fields.zig");
 const infer = @import("infer.zig");
-const analysis_index = @import("index.zig");
 const execution = @import("execution.zig");
 const semantics = @import("semantics.zig");
 const syntax_hole = @import("../syntax/hole.zig");
@@ -393,7 +392,6 @@ pub fn buildDocumentStateWithOptions(
         try semantics.rebuildFunctionDeclarations(&state);
     }
     try state.rebuildDeclarationIndex();
-    try analysis_index.populateDocumentStateAnalysis(allocator, &state);
     return state;
 }
 

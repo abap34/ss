@@ -822,6 +822,7 @@ fn loadSnapshotInputs(
         return null;
     };
     errdefer state.deinit();
+    try @import("../analysis/index.zig").indexDefinitions(&state);
     const tables = try allocator.alloc(syntax_hole.ModuleResult, index.module_graph.recovery_holes.items.len + 1);
     tables[0] = .{ .module_id = state.modules.project_id, .result = parsed.holes };
     @memcpy(tables[1..], index.module_graph.recovery_holes.items);
@@ -945,7 +946,7 @@ fn finishDiagnosticSnapshot(
         const scratch = arena.allocator();
         var state = try core.DocumentState.init(scratch, try scratch.dupe(u8, asset_base_dir), try scratch.dupe(u8, entry_path), try scratch.dupe(u8, tree.source), try tree.module.clone(scratch));
         defer state.deinit();
-        try @import("../analysis/index.zig").populateDocumentStateAnalysis(scratch, &state);
+        try @import("../analysis/index.zig").indexDefinitions(&state);
         for (state.projectSyntax().functions.items) |func| try state.functions.put(core.functionDeclarationKey(state.modules.project_id, func), func);
         for (state.projectSyntax().constants.items) |decl| try state.constants.declarations.put(core.constKey(state.modules.project_id, decl.name), decl);
         const facts = try ProjectFacts.fromDocumentState(allocator, &state, entry_path, asset_base_dir, .{ .project = options });

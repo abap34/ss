@@ -204,3 +204,42 @@ test "dump preserves absent defaults explicit none and immutable updates in plac
         }
     }
 }
+
+test "compilation leaves the definition index to dump, which types annotated and inferred bindings" {
+    var state = try evaluate(
+        \\fn scale(factor: Number) -> Number = factor * 2
+        \\document
+        \\  let doubled = scale(2)
+        \\  let named: String = "label"
+        \\end
+    );
+    defer state.deinit();
+    try testing.expectEqual(@as(usize, 0), state.source_map.definitions.items.len);
+    var layouts = try core.layout.solveDocument(&state, null, .{ .jobs = 1, .measurement_provider = .{ .context = &state, .measure = layout_testing.fixedContentMeasurement } });
+    defer layouts.deinit(testing.allocator);
+    for (0..2) |_| {
+        const text = try compiler.dump.toOwnedString(testing.allocator, &state, &layouts);
+        defer testing.allocator.free(text);
+        var parsed = try json.parseValue(testing.allocator, text, .{});
+        defer parsed.deinit();
+        var found: usize = 0;
+        for ((try field(parsed.value, "definitions")).array.items) |definition| {
+            if (std.mem.eql(u8, (try field(definition, "name")).string, "scale")) found += 1;
+        }
+        try testing.expectEqual(@as(usize, 1), found);
+        var types: usize = 0;
+        for ((try field(parsed.value, "variables")).array.items) |variable| {
+            const name = (try field(variable, "name")).string;
+            const ty = (try field(variable, "type")).string;
+            if (std.mem.eql(u8, name, "doubled")) {
+                try testing.expectEqualStrings("Number", ty);
+                types += 1;
+            }
+            if (std.mem.eql(u8, name, "named")) {
+                try testing.expectEqualStrings("String", ty);
+                types += 1;
+            }
+        }
+        try testing.expectEqual(@as(usize, 2), types);
+    }
+}

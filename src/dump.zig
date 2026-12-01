@@ -10,6 +10,7 @@ const utils = @import("utils");
 const json = utils.json;
 
 pub fn toOwnedString(allocator: std.mem.Allocator, state: *core.DocumentState, layouts: *const core.layout.Document) ![]u8 {
+    try @import("analysis/index.zig").indexDefinitions(state);
     var buffer = std.ArrayList(u8).empty;
     errdefer buffer.deinit(allocator);
 

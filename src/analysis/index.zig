@@ -6,8 +6,17 @@ const language_names = @import("../language/names.zig");
 const analysis_scope = @import("scope.zig");
 const utils = @import("utils");
 
-pub fn populateDocumentStateAnalysis(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
-    state.source_map.binding_types.clearRetainingCapacity();
+/// Index the declarations and bindings of every module for the consumers that
+/// navigate source: the language server and `dump`. Compilation does not need
+/// this index. Annotations type the bindings the checker has not typed.
+pub fn indexDefinitions(state: *core.DocumentState) !void {
+    const allocator = state.allocator;
+    for (state.source_map.definitions.items) |definition| {
+        allocator.free(definition.name);
+        if (definition.file) |file| allocator.free(file);
+        if (definition.scope_name) |scope_name| allocator.free(scope_name);
+    }
+    state.source_map.definitions.clearRetainingCapacity();
     for (state.modules.entries.items) |module| {
         if (module.kind == .project) continue;
         try collectDefinitionsFromModule(allocator, state, module.line_index, module.syntax, module.id, module.path, module.path != null, &state.source_map.definitions);
@@ -186,6 +195,8 @@ fn putDefinition(
 }
 
 fn recordAnnotation(state: *core.DocumentState, module_id: core.SourceModuleId, span: ?ast.Span, ty: ast.Type) !void {
+    const location = span orelse return;
+    if (state.bindingTypeAt(module_id, location.start) != null) return;
     try state.recordBindingType(module_id, span, .{
         .ty = ty,
     });
