@@ -282,9 +282,18 @@ pub fn lookupPrimitiveCall(name: []const u8) ?PrimitiveDescriptor {
     return null;
 }
 
+/// The intrinsic name of the contextual keyword `page` as an expression.
+pub const contextual_page_name = "page";
+
 pub fn lookupSyntaxCall(name: []const u8) ?PrimitiveDescriptor {
     inline for (syntax_descriptors) |descriptor| {
         if (std.mem.eql(u8, name, descriptor.name)) return descriptor;
+    }
+    if (std.mem.eql(u8, name, contextual_page_name)) {
+        var current = lookupPrimitiveCall("pagectx").?;
+        current.name = contextual_page_name;
+        current.summary = "The current page";
+        return current;
     }
     var descriptor = lookupPrimitiveCall(name) orelse return null;
     // The core constructor also builds the empty immutable settings value.

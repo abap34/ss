@@ -99,7 +99,7 @@ test "print: declarations paired functions and every expanded expression retain 
         "a.value = 4",
         ";; composition: horizontal",
         "~ num_eq((row).width, 300)",
-        "~!~ (row).left == add((pagectx()).left, 10)",
+        "~!~ (row).left == add((page()).left, 10)",
     }) |fragment| {
         try testing.expect(std.mem.indexOf(u8, output, fragment) != null);
     }

@@ -5,9 +5,10 @@ const build = @import("build.zig");
 /// `page` is a contextual keyword. As an expression it denotes the current
 /// page unless an enclosing parameter, lambda parameter, or `let`, or a
 /// constant, function, or selected import of the module, binds that name.
-/// Each such reference becomes the intrinsic current-page call, so every later
-/// phase, including the static page capability check, treats it like
-/// `pagectx()`. Open imports are weaker than the keyword and never bind it.
+/// Each such reference becomes the intrinsic current-page call named `page`,
+/// so every later phase, including the static page capability check, treats
+/// it like `pagectx()`. Open imports are weaker than the keyword and never
+/// bind it.
 pub fn resolve(allocator: std.mem.Allocator, module: *ast.Module) !void {
     if (moduleBindsPage(module)) return;
     var resolver = Resolver{ .allocator = allocator };
@@ -72,7 +73,7 @@ const Resolver = struct {
             .ident => |*ident| {
                 if (bound or !isKeyword(ident.name)) return;
                 const span = ident.name_span;
-                var call = try build.call(self.allocator, "pagectx", &.{}, span);
+                var call = try build.call(self.allocator, "page", &.{}, span);
                 call.call.callee.name_span = span;
                 ident.deinit(self.allocator);
                 value.* = call;

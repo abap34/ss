@@ -3528,21 +3528,21 @@ test "compiler semantics: constants are evaluated once as value bindings" {
     , "pages=2");
 }
 
-test "compiler semantics: constant initializers use document scope when forced" {
-    try buildSource(
+test "compiler semantics: constant initializers use document scope" {
+    try expectDiagnostic(
         \\const unused: Page = pagectx()
         \\page ok
         \\end
-    );
-    try expectLoweringErrorDiagnostic(
-        \\const current: Page = pagectx()
+    , "case.ss:bytes:21-28", "NoCurrentPage: 'pagectx' requires the current page");
+    try expectObjectContent(
+        \\const deferred: () -> Page = () |-> pagectx()
         \\page ok
-        \\  let invalid = current
+        \\  text!(str(page_index(deferred())))
         \\end
-    , "NoCurrentPage: 'pagectx' is only valid inside a page block");
+    , "1");
 }
 
-test "compiler semantics: page context is checked only in the executed branch or closure" {
+test "compiler semantics: page capability follows reachable branches and invoked closures" {
     try expectObjectContent(
         \\fn choose(flag: Bool) -> Number
         \\  if flag
@@ -3560,6 +3560,36 @@ test "compiler semantics: page context is checked only in the executed branch or
         \\  let valid = deferred()
         \\end
     , "42");
+    try expectDiagnostic(
+        \\fn choose(flag: Bool) -> Number
+        \\  if flag
+        \\    return page_index(pagectx())
+        \\  end
+        \\  return 42
+        \\end
+        \\fn flip(flag: Bool) -> Bool = !flag
+        \\document
+        \\  let target = new_page(docctx(), "Result")
+        \\  place_on!(target, text(str(choose(flip(false)))))
+        \\end
+    , "case.ss:bytes:", "NoCurrentPage: 'choose' requires the current page");
+}
+
+test "compiler semantics: document scope rejects the contextual page at its use" {
+    try expectDiagnostic(
+        \\document
+        \\  let p = new_page(docctx(), "Generated")
+        \\  let item = place_on!(p, text("Item"))
+        \\  ~ item.left == page.left + 10
+        \\end
+    , "case.ss:bytes:", "NoCurrentPage: 'page' refers to the current page");
+    try expectDiagnostic(
+        \\document
+        \\  heading!("bad")
+        \\end
+        \\page ok
+        \\end
+    , "case.ss:bytes:11-19", "NoCurrentPage: 'heading!' requires the current page");
 }
 
 test "compiler semantics: returned lambdas are directly applicable" {
@@ -4756,7 +4786,7 @@ test "compiler semantics: page-only primitives are rejected in document context"
         \\page ok
         \\end
         \\
-    , "NoCurrentPage: 'pagectx' is only valid inside a page block");
+    , "NoCurrentPage: 'pagectx' requires the current page");
 
     try expectLoweringErrorDiagnostic(
         \\import std:themes/default as *
@@ -4768,7 +4798,7 @@ test "compiler semantics: page-only primitives are rejected in document context"
         \\page ok
         \\end
         \\
-    , "NoCurrentPage");
+    , "NoCurrentPage: 'heading!' requires the current page");
 
     try expectLoweringErrorDiagnostic(
         \\import std:themes/default as *
@@ -4780,7 +4810,7 @@ test "compiler semantics: page-only primitives are rejected in document context"
         \\page ok
         \\end
         \\
-    , "NoCurrentPage");
+    , "NoCurrentPage: 'heading!' requires the current page");
 }
 
 test "compiler semantics: missing page relationships return none" {
@@ -4837,7 +4867,7 @@ test "compiler semantics: document callbacks reject current page access" {
         \\page ok
         \\end
         \\
-    , "NoCurrentPage: 'pagectx' is only valid inside a page block");
+    , "NoCurrentPage: 'pagectx' requires the current page");
 
     try expectLoweringErrorDiagnostic(
         \\import std:themes/default as *
@@ -4856,7 +4886,7 @@ test "compiler semantics: document callbacks reject current page access" {
         \\page ok
         \\end
         \\
-    , "NoCurrentPage");
+    , "NoCurrentPage: 'make_implicit!' requires the current page");
 }
 
 test "compiler semantics: ordinary presentation values do not allocate placements" {
@@ -5598,7 +5628,7 @@ test "compiler semantics: page requirement follows the selected callable" {
         \\  let f = (n: Number) |-> pagectx()
         \\  let result = f(1)
         \\end
-    , "NoCurrentPage");
+    , "NoCurrentPage: 'f' requires the current page");
 }
 
 test "compiler semantics: constants shadow enum receivers in expressions" {
@@ -6587,7 +6617,7 @@ test "compiler semantics: functions with constraint statements require a current
         \\  let item = place_on!(target, text("Item"))
         \\  pin(item)
         \\end
-    , "NoCurrentPage");
+    , "NoCurrentPage: 'pin' requires the current page");
 }
 
 test "compiler semantics: function constraint anchors are checked without invocation" {

@@ -261,7 +261,7 @@ test "desugar: the contextual page becomes the intrinsic current page" {
     const relation = constraint.expr.call;
     try testing.expectEqualStrings("num_eq", relation.callee.name);
     const current_page = relation.args.items[1].call.args.items[0].member.target.call;
-    try testing.expectEqualStrings("pagectx", current_page.callee.name);
+    try testing.expectEqualStrings("page", current_page.callee.name);
     try testing.expect(current_page.callee.resolution == .intrinsic);
     const span = current_page.callee.span.?;
     try testing.expectEqualStrings("page", text[span.start..span.end]);

@@ -20,6 +20,10 @@ All notable changes to `ss` are recorded here.
   `~!~` updates a member typed as an anchor or a dimension.
 - `page` in an expression denotes the current page unless a parameter, `let`,
   or declaration named `page` is in scope.
+- Requiring the current page is a static capability. A call reachable from a
+  `document` block or a constant initializer that needs the current page, for
+  example `heading!` or `page.left`, is rejected during checking at the call
+  written there, instead of failing during evaluation with an internal name.
 - `~` registers each constraint on the page of its placements, so helpers
   called from `document` blocks can constrain the pages they place on.
   Endpoints on different pages report `ConstraintAcrossPages`.

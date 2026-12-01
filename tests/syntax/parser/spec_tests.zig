@@ -2069,7 +2069,7 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
     const left_relation = try expectCall(left.expr, "num_eq", 2);
     const shifted = try expectCall(left_relation.args.items[1], "add", 2);
     const page_left = try expectMember(shifted.args.items[0], "left");
-    _ = try expectCall(page_left.target.*, "pagectx", 0);
+    _ = try expectCall(page_left.target.*, "page", 0);
     try expectNumber(shifted.args.items[1], 10);
     try expectSpanText(source_text, left.syntax.?.target, "box.left");
     try expectSpanText(source_text, left.syntax.?.source.?, "page.left");
@@ -2165,7 +2165,7 @@ test "syntax spec: constraint updates accept optional replacement relations" {
     _ = try expectMember(replace.expr, "top");
     const difference = try expectCall(replace.replacement.?, "sub", 2);
     const page_top = try expectMember(difference.args.items[0], "top");
-    _ = try expectCall(page_top.target.*, "pagectx", 0);
+    _ = try expectCall(page_top.target.*, "page", 0);
     try expectNumber(difference.args.items[1], 24);
     try expectSpanText(source_text, replace.syntax.?.target, "box.top");
     try expectSpanText(source_text, replace.syntax.?.source.?, "page.top");
@@ -2213,10 +2213,10 @@ test "syntax spec: page is a contextual expression unless a binding shadows it" 
     const lambda = functions[1].statements.items[0].kind.return_expr.lambda;
     try expectIdent((try expectMember(lambda.body.*, "left")).target.*, "page");
     const local = functions[2].statements.items;
-    _ = try expectCall((try expectMember(local[0].kind.let_binding.expr, "left")).target.*, "pagectx", 0);
+    _ = try expectCall((try expectMember(local[0].kind.let_binding.expr, "left")).target.*, "page", 0);
     try expectIdent((try expectMember(local[2].kind.return_expr, "left")).target.*, "page");
     const current = parsed.module.pages.items[0].statements.items[0].kind.let_binding.expr;
-    _ = try expectCall((try expectMember(current, "left")).target.*, "pagectx", 0);
+    _ = try expectCall((try expectMember(current, "left")).target.*, "page", 0);
 }
 
 test "syntax spec: member expressions stay in the AST" {

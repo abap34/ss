@@ -489,7 +489,6 @@ fn lowerErrorMessage(err: anyerror) ?[]const u8 {
         error.NonFinitePathCoordinate => "path coordinates must be finite",
         error.InvalidArcRadius => "arc radii must not be negative",
         error.ExpectedObject => "expected an object argument",
-        error.NoCurrentPage => "this operation is only valid inside a page block",
         error.UnknownAnchor => "unknown anchor",
         error.PageCannotBeConstraintTarget => "a page anchor or dimension cannot be a constraint target; constrain a placement relative to the page instead",
         error.InvalidConstraint => "'==' relates anchors to anchors and dimensions to dimensions or numbers",
@@ -1452,13 +1451,9 @@ fn evalPrimitiveCall(
     descriptor: registry.PrimitiveDescriptor,
 ) anyerror!core.Value {
     const state = evaluation.state;
-    if (descriptor.context == .page and scope != .page) {
-        const origin = if (call.callee.span) |span| state.sourceOrigin(evaluation.module_id, span) else current_origin;
-        try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{ .code = "NoCurrentPage", .message = try std.fmt.allocPrint(state.allocator, "'{s}' is only valid inside a page block", .{descriptor.name}) },
-        });
-        return error.NoCurrentPage;
-    }
+    // The static page capability check in analysis/calls.zig rejects every
+    // page requirement reachable from document scope.
+    std.debug.assert(descriptor.context != .page or scope == .page);
     var ctx = BuiltinContext{
         .evaluation = evaluation,
         .state = state,

@@ -398,11 +398,13 @@ const Activation = struct {
     owner: ?ast.FunctionDecl,
 };
 
-const CallSummary = struct { value: AbstractValue, places_objects: bool, reads: placement_inputs.BindingTargets = .{} };
+const CallSummary = struct { value: AbstractValue, places_objects: bool, needs_page: bool = false, reads: placement_inputs.BindingTargets = .{} };
 const ActivationState = union(enum) { active, complete: CallSummary };
 const EffectFrame = struct {
     function: ?core.FunctionKey = null,
     places_objects: bool = false,
+    /// The activation evaluates an operation that requires the current page.
+    needs_page: bool = false,
     parameter_functions: ?LabelMap = null,
     forwarding_depth: usize = 0,
 };
@@ -805,6 +807,20 @@ const InputExporter = struct {
     }
 };
 
+const RootScope = enum {
+    /// Declarations analyzed without a caller.
+    open,
+    /// Document statements and constant initializers.
+    document,
+    /// Page statements and displays.
+    page,
+};
+
+const RootCall = struct {
+    origin: ?core.SourceOrigin,
+    name: []const u8,
+};
+
 const Analyzer = struct {
     allocator: std.mem.Allocator,
     keys: CallKeys,
@@ -832,6 +848,14 @@ const Analyzer = struct {
     inputs_changed: bool = false,
     typed_inputs: std.ArrayList(struct { input: ast.Type, receiver: AbstractValue }) = .empty,
     typed_displays: std.ArrayList(struct { call: u64, unit: ?placement_inputs.ReadUnit, plan: usize, receiver: AbstractValue, origin: ?core.SourceOrigin }) = .empty,
+    /// The dynamic scope of the root being analyzed. Page capability is a
+    /// static effect: an operation that requires the current page is
+    /// rejected when it is reachable from document scope.
+    scope: RootScope = .open,
+    /// Frames from this index belong to the current root or constant.
+    scope_frames: usize = 0,
+    /// The outermost call of the current root outside named functions.
+    root_call: ?RootCall = null,
 
     fn init(allocator: std.mem.Allocator, key_allocator: std.mem.Allocator, state: *core.DocumentState, sema: *const SemanticEnv) Analyzer {
         return .{
@@ -870,6 +894,7 @@ const Analyzer = struct {
 
     fn checkDeclaredDisplays(self: *Analyzer) !void {
         self.checking_display = true;
+        self.scope = .page;
         var display_it = self.sema.functions.iterator();
         while (display_it.next()) |entry| {
             const func = entry.value_ptr.*;
@@ -940,6 +965,9 @@ const Analyzer = struct {
         const previous_page = self.current_page;
         self.current_page = if (target.page_index) |index| .{ .module_id = target.module_id, .index = index } else null;
         defer self.current_page = previous_page;
+        const previous_scope = self.scope;
+        self.scope = if (target.page_index != null) .page else .document;
+        defer self.scope = previous_scope;
         return self.expressionValue(target.initializer.*, env, null);
     }
 
@@ -995,7 +1023,10 @@ const Analyzer = struct {
             self.sema = self.sema.forModule(module_id);
             {
                 defer self.sema = previous;
+                self.scope = .document;
+                defer self.scope = .open;
                 try self.scanRoot(module.syntax.document_statements.items);
+                self.scope = .page;
                 for (module.syntax.pages.items, 0..) |page, index| {
                     self.current_page = .{ .module_id = module_id, .index = index };
                     defer self.current_page = null;
@@ -1060,6 +1091,10 @@ const Analyzer = struct {
                     defer self.effect_frames.items[frame_index].forwarding_depth -= 1;
                     try self.recordPlacement();
                 }
+                if (cached.needs_page) try self.requirePage(activationOrigin(self.state, activation), switch (activation.label) {
+                    .function => |function_key| function_key.name,
+                    .lambda => "this function value",
+                });
                 try self.recordReads(cached.reads, self.display_reads);
                 return cached.value;
             },
@@ -1097,7 +1132,8 @@ const Analyzer = struct {
         }
         try self.recordReads(reads, parent_reads);
         if (memoize) {
-            try self.activations.put(stored_key, .{ .complete = .{ .value = result, .places_objects = self.effect_frames.items[frame_index].places_objects, .reads = reads } });
+            const effects = self.effect_frames.items[frame_index];
+            try self.activations.put(stored_key, .{ .complete = .{ .value = result, .places_objects = effects.places_objects, .needs_page = effects.needs_page, .reads = reads } });
         }
         return result;
     }
@@ -1327,11 +1363,15 @@ const Analyzer = struct {
         switch (try self.sema.resolveValue(AbstractValue, call.callee, try self.localValue(env, call.callee))) {
             .local => |labels| {
                 const args = try self.argumentValues(call.args.items, env, owner);
+                const previous = self.enterCallSite(call);
+                defer self.root_call = previous;
                 return try self.invokeValue(labels, args.items, owner);
             },
             .constant => |resolved| {
                 const labels = try self.constantValue(resolved);
                 const args = try self.argumentValues(call.args.items, env, owner);
+                const previous = self.enterCallSite(call);
+                defer self.root_call = previous;
                 return try self.invokeValue(labels, args.items, owner);
             },
             .unknown => {
@@ -1344,11 +1384,17 @@ const Analyzer = struct {
                 const func = self.state.functions.get(key) orelse resolved.decl;
                 const label = self.namedLabel(key);
                 const arg_labels = try self.argumentValues(call.args.items, env, owner);
+                const previous = self.enterCallSite(call);
+                defer self.root_call = previous;
                 return try self.invokeNamed(label, resolved.module_id, func, arg_labels.items);
             },
             .primitive => |primitive| {
                 if (self.checking_display and !registry.primitiveAllowsDisplayEvaluation(primitive.op)) return self.rejectDisplayWrite();
                 const arg_labels = try self.argumentValues(call.args.items, env, owner);
+                if (primitive.context == .page) {
+                    const span = call.callee.span orelse call.callee.name_span;
+                    try self.requirePage(if (span) |value| self.state.sourceOrigin(self.sema.module_id, value) else self.current_origin, primitive.name);
+                }
                 if (primitive.places_objects or (primitive.op == .group and call.callee.call_id != null and self.state.displays.adoptions.contains(call.callee.call_id.?))) try self.recordPlacement();
                 if (primitive.callback) |callback_spec| {
                     if (arg_labels.items.len <= callback_spec.function_arg_index) return AbstractValue.unknownValue(self.allocator);
@@ -1570,6 +1616,10 @@ const Analyzer = struct {
         defer profile.recordAnalysis(.semantics_displays, measure_start);
         self.checking_display = true;
         defer self.checking_display = false;
+        // A display runs on the page of the placement it expands.
+        const previous_scope = self.scope;
+        self.scope = .page;
+        defer self.scope = previous_scope;
         self.activations.clearRetainingCapacity();
         for (self.typed_displays.items) |registration| {
             self.current_origin = registration.origin;
@@ -1641,6 +1691,45 @@ const Analyzer = struct {
         }
     }
 
+    /// Record that evaluation requires the current page. In document scope
+    /// this is rejected at the outermost call written outside named functions,
+    /// which is the call the author can change.
+    fn requirePage(self: *Analyzer, origin: ?core.SourceOrigin, name: []const u8) !void {
+        for (self.effect_frames.items[@min(self.scope_frames, self.effect_frames.items.len)..]) |*frame| frame.needs_page = true;
+        if (self.scope != .document) return;
+        const site = self.root_call orelse RootCall{ .origin = origin, .name = name };
+        const message = if (std.mem.eql(u8, site.name, registry.contextual_page_name))
+            try self.state.allocator.dupe(u8, "'page' refers to the current page, which exists only in page blocks and the functions they call; pass a Page to use one from a document block")
+        else
+            try std.fmt.allocPrint(self.state.allocator, "'{s}' requires the current page, which exists only in page blocks and the functions they call; pass a Page to use one from a document block", .{site.name});
+        try self.state.addValidationDiagnostic(.@"error", null, null, site.origin orelse self.current_origin, .{
+            .user_report = .{ .code = "NoCurrentPage", .message = message },
+        });
+        return error.DiagnosticsFailed;
+    }
+
+    /// Whether a named function is active above the current root or constant.
+    fn inNamedFunction(self: *const Analyzer) bool {
+        for (self.effect_frames.items[@min(self.scope_frames, self.effect_frames.items.len)..]) |frame| {
+            if (frame.function != null) return true;
+        }
+        return false;
+    }
+
+    /// Make `call` the site of page requirements found while invoking it,
+    /// unless an enclosing call already is.
+    fn enterCallSite(self: *Analyzer, call: ast.CallExpr) ?RootCall {
+        const previous = self.root_call;
+        if (self.scope == .document and !self.inNamedFunction()) {
+            const span = call.callee.span orelse call.callee.name_span;
+            self.root_call = .{
+                .origin = if (span) |value| self.state.sourceOrigin(self.sema.module_id, value) else self.current_origin,
+                .name = call.callee.name,
+            };
+        }
+        return previous;
+    }
+
     fn functionEffectFrame(self: *Analyzer, key: core.FunctionKey, env: *const FunctionEnv) !EffectFrame {
         var callbacks = LabelMap.init(self.allocator);
         if (self.sema.functions.get(key)) |function| {
@@ -1710,6 +1799,13 @@ const Analyzer = struct {
         const returned = switch (label) {
             .function => |key| blk: {
                 const func = self.sema.functions.get(key) orelse break :blk AbstractValue.init(self.allocator);
+                // A function passed as a value is the site of its own
+                // requirements when no call written at the root encloses it.
+                const previous = self.root_call;
+                defer self.root_call = previous;
+                if (self.root_call == null and self.scope == .document and !self.inNamedFunction()) {
+                    self.root_call = .{ .origin = self.current_origin, .name = func.name };
+                }
                 break :blk try self.invokeNamed(label, key.module_id, func, args);
             },
             .lambda => |lambda_key| blk: {
@@ -1791,6 +1887,18 @@ const Analyzer = struct {
         const frame_index = self.effect_frames.items.len;
         try self.effect_frames.append(self.allocator, .{});
         defer _ = self.effect_frames.pop();
+        // Its page requirement is its own, not an effect of the use site.
+        const previous_scope = self.scope;
+        const previous_frames = self.scope_frames;
+        const previous_call = self.root_call;
+        self.scope = .document;
+        self.scope_frames = frame_index;
+        self.root_call = null;
+        defer {
+            self.scope = previous_scope;
+            self.scope_frames = previous_frames;
+            self.root_call = previous_call;
+        }
         const before_reads = self.read_observations;
         const before_displays = self.typed_displays.items.len;
         const value = try self.expressionValue(resolved.decl.value, &env, null);
