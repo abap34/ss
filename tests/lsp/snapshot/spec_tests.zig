@@ -2,7 +2,9 @@ const document_testing = @import("document_testing");
 const LayoutFixture = @import("layout_testing").Fixture;
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
-const analysis = @import("analysis");
+const compiler = @import("compiler");
+const analysis = compiler.analysis;
+const lsp_snapshot = compiler.lsp_snapshot;
 const ast = @import("ast");
 const core = @import("core");
 const render_text = @import("render_text");
@@ -48,7 +50,7 @@ fn initAndDeinitOwnedLayoutOutput(allocator: std.mem.Allocator) !void {
     var report_transferred = false;
     errdefer if (!report_transferred) report.deinit();
     report_transferred = true;
-    var output = try analysis.snapshot.LayoutOutput.fromDocumentStateWithOwnedReport(
+    var output = try lsp_snapshot.LayoutOutput.fromDocumentStateWithOwnedReport(
         allocator,
         &state,
         try geometry.document(),
@@ -74,7 +76,7 @@ test "analysis snapshot layout output adopts an owned conflict report" {
     const conflicts_json = try testing.allocator.dupe(u8, "{}\n");
 
     report_transferred = true;
-    var output = try analysis.snapshot.LayoutOutput.fromDocumentStateWithOwnedReport(
+    var output = try lsp_snapshot.LayoutOutput.fromDocumentStateWithOwnedReport(
         testing.allocator,
         &state,
         try geometry.document(),
@@ -99,7 +101,7 @@ test "analysis snapshot owned layout output releases every partial allocation" {
 }
 
 fn retainQueryTypes(allocator: std.mem.Allocator) !void {
-    var storage = analysis.snapshot.TypeStorage.init(allocator);
+    var storage = lsp_snapshot.TypeStorage.init(allocator);
     defer storage.deinit();
     var nested_name = [_]u8{ 'T', 'e', 'x', 't' };
     const child = ast.Type.recordType(&nested_name).inModule(13);
@@ -130,7 +132,7 @@ fn releasePreparedLayoutInputs(allocator: std.mem.Allocator, retain_state: bool)
     defer if (state_owned) state.deinit();
     const page_id = try state.addPage("retained");
     _ = try document_testing.native(&state, page_id, "object", .text, "content");
-    var output = analysis.snapshot.LayoutHookOutput{ .reuse_inputs = .{
+    var output = lsp_snapshot.LayoutHookOutput{ .reuse_inputs = .{
         .pages = try core.prepared.prepare(allocator, &state),
         .font_environment = std.mem.zeroes(render_text.FontEnvironment),
     } };
@@ -138,7 +140,7 @@ fn releasePreparedLayoutInputs(allocator: std.mem.Allocator, retain_state: bool)
     try testing.expectEqual(@as(usize, 1), output.reuse_inputs.?.pages.pages.len);
     try testing.expectEqual(@as(usize, 1), output.reuse_inputs.?.pages.pages[0].objects.len);
     if (retain_state) {
-        var retained = analysis.snapshot.RetainedLayoutState{ .state = state, .reuse_inputs = output.reuse_inputs };
+        var retained = lsp_snapshot.RetainedLayoutState{ .state = state, .reuse_inputs = output.reuse_inputs };
         state_owned = false;
         output.reuse_inputs = null;
         retained.deinit();
@@ -156,13 +158,13 @@ test "prepared layout inputs follow retained state ownership and canceled hook o
     }
 }
 
-fn buildStageSnapshot(source: []const u8, options: analysis.snapshot.Options) !analysis.snapshot.AnalysisSnapshot {
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+fn buildStageSnapshot(source: []const u8, options: lsp_snapshot.Options) !lsp_snapshot.AnalysisSnapshot {
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     // A core-module path keeps these ownership checks independent of the prelude.
     const path = "stdlib/internal/snapshot-stage-test.ss";
     try sources.put(path, source);
-    return analysis.snapshot.build(testing.allocator, &sources, path, ".", options);
+    return lsp_snapshot.build(testing.allocator, &sources, path, ".", options);
 }
 
 test "snapshot construction preserves query sources and optional execution inputs" {
@@ -173,7 +175,7 @@ test "snapshot construction preserves query sources and optional execution input
         try testing.expect(!snapshot.diagnostics.hasErrors());
         try testing.expectEqual(@as(u64, 7), snapshot.generation);
         try testing.expectEqual(retain_inputs, snapshot.retained_layout_inputs != null);
-        try testing.expectEqualStrings(source, analysis.snapshot.sourceForPath(&snapshot, "stdlib/internal/snapshot-stage-test.ss").?);
+        try testing.expectEqualStrings(source, lsp_snapshot.sourceForPath(&snapshot, "stdlib/internal/snapshot-stage-test.ss").?);
         if (snapshot.retained_layout_inputs) |*inputs| {
             try testing.expectEqualStrings(source, inputs.state.projectSource());
             try testing.expectEqual(@as(usize, 1), inputs.state.graph.page_order.items.len);
@@ -187,7 +189,7 @@ test "snapshot construction preserves query sources after semantic errors" {
     defer snapshot.deinit();
     try testing.expect(snapshot.diagnostics.hasErrors());
     try testing.expect(snapshot.retained_layout_inputs == null);
-    try testing.expectEqualStrings(source, analysis.snapshot.sourceForPath(&snapshot, "stdlib/internal/snapshot-stage-test.ss").?);
+    try testing.expectEqualStrings(source, lsp_snapshot.sourceForPath(&snapshot, "stdlib/internal/snapshot-stage-test.ss").?);
 }
 
 const CancelAfterLayout = struct {
@@ -198,7 +200,7 @@ const CancelAfterLayout = struct {
         return self.canceled;
     }
 
-    fn run(context: *anyopaque, state: *core.DocumentState, _: *const analysis.execution.ExecutionGraph) anyerror!analysis.snapshot.LayoutHookOutput {
+    fn run(context: *anyopaque, state: *core.DocumentState, _: *const analysis.execution.ExecutionGraph) anyerror!lsp_snapshot.LayoutHookOutput {
         const self: *CancelAfterLayout = @ptrCast(@alignCast(context));
         const pages = try core.prepared.prepare(state.allocator, state);
         self.canceled = true;
@@ -245,19 +247,19 @@ test "snapshot cancellation releases each intermediate stage and preserves reusa
         \\  let value = choose(2)
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     for ([_]bool{ false, true }) |broken| {
         const text = if (broken) try std.fmt.allocPrint(testing.allocator, "{s}\npage unfinished\nlet partial =\n", .{source}) else try testing.allocator.dupe(u8, source);
         defer testing.allocator.free(text);
         try sources.put(entry, text);
         var counter = CancelAtCheck{};
-        const options = analysis.snapshot.Options{
+        const options = lsp_snapshot.Options{
             .retain_layout_inputs = true,
             .cancellation = .{ .context = &counter, .is_canceled = CancelAtCheck.canceled },
         };
         {
-            var baseline = try analysis.snapshot.build(testing.allocator, &sources, entry, ".", options);
+            var baseline = try lsp_snapshot.build(testing.allocator, &sources, entry, ".", options);
             defer baseline.deinit();
             try testing.expectEqual(broken, baseline.diagnostics.hasErrors());
         }
@@ -265,18 +267,18 @@ test "snapshot cancellation releases each intermediate stage and preserves reusa
         try testing.expect(total_checks > 20);
         for (1..total_checks + 1) |limit| {
             counter = .{ .limit = limit };
-            try testing.expectError(error.Canceled, analysis.snapshot.build(testing.allocator, &sources, entry, ".", options));
+            try testing.expectError(error.Canceled, lsp_snapshot.build(testing.allocator, &sources, entry, ".", options));
         }
         counter = .{};
-        var recovered = try analysis.snapshot.build(testing.allocator, &sources, entry, ".", options);
+        var recovered = try lsp_snapshot.build(testing.allocator, &sources, entry, ".", options);
         defer recovered.deinit();
         try testing.expectEqual(broken, recovered.diagnostics.hasErrors());
-        try testing.expectEqualStrings(text, analysis.snapshot.sourceForPath(&recovered, entry).?);
+        try testing.expectEqualStrings(text, lsp_snapshot.sourceForPath(&recovered, entry).?);
     }
 }
 
 test "snapshot retains recovered import diagnostics and clears them after repair" {
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     const entry = "stdlib/internal/snapshot-import-test.ss";
     const imported = "stdlib/internal/snapshot-import-library.ss";
@@ -285,7 +287,7 @@ test "snapshot retains recovered import diagnostics and clears them after repair
     try sources.put(entry, entry_source);
     try sources.put(imported, broken_source);
     {
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, entry, ".", .{});
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, entry, ".", .{});
         defer snapshot.deinit();
         try testing.expect(snapshot.diagnostics.hasErrors());
         var found_import = false;
@@ -310,21 +312,21 @@ test "snapshot retains recovered import diagnostics and clears them after repair
         }
         try testing.expect(found_import);
         try testing.expect(found_summary);
-        try testing.expectEqualStrings(entry_source, analysis.snapshot.sourceForPath(&snapshot, entry).?);
+        try testing.expectEqualStrings(entry_source, lsp_snapshot.sourceForPath(&snapshot, entry).?);
     }
     try sources.put(imported, "const missing: Number = 1\nconst kept: Number = 2\n");
-    var repaired = try analysis.snapshot.build(testing.allocator, &sources, entry, ".", .{ .generation = 2 });
+    var repaired = try lsp_snapshot.build(testing.allocator, &sources, entry, ".", .{ .generation = 2 });
     defer repaired.deinit();
     try testing.expect(!repaired.diagnostics.hasErrors());
 }
 
 fn projectFactsWithFailure(allocator: std.mem.Allocator, state: *const core.DocumentState, cancel: bool) !void {
-    var languages = [_]std.meta.Child(@TypeOf((analysis.snapshot.ProjectFacts{}).highlight.languages)){.{
+    var languages = [_]std.meta.Child(@TypeOf((lsp_snapshot.ProjectFacts{}).highlight.languages)){.{
         .name = @constCast("custom"),
         .parser = @constCast("parser.so"),
         .query = @constCast("(identifier) @variable"),
     }};
-    const result = analysis.snapshot.ProjectFacts.fromDocumentState(allocator, state, "entry.ss", ".", .{
+    const result = lsp_snapshot.ProjectFacts.fromDocumentState(allocator, state, "entry.ss", ".", .{
         .project = .{ .highlight = .{ .languages = &languages } },
         .cancellation = .{ .context = &cancel, .is_canceled = projectFactsCanceled },
     });
@@ -363,7 +365,7 @@ test "recovered holes retain module identity and owned nominal type names" {
     const entry = "stdlib/internal/hole-entry.ss";
     const imported = "stdlib/internal/hole-library.ss";
     var snapshot = blk: {
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         try sources.put(entry,
             \\import ./hole-library as library
@@ -376,7 +378,7 @@ test "recovered holes retain module identity and owned nominal type names" {
             \\const missing: String =
             \\const nominal: Remote =
         );
-        break :blk try analysis.snapshot.build(testing.allocator, &sources, entry, ".", .{});
+        break :blk try lsp_snapshot.build(testing.allocator, &sources, entry, ".", .{});
     };
     defer snapshot.deinit();
     try testing.expect(snapshot.diagnostics.hasErrors());
@@ -418,9 +420,9 @@ fn expectRecoveredType(expr: ast.Expr, annotation: ast.Type, expected: ?ast.Type
         .value_type = try annotation.clone(allocator),
         .value = try expr.clone(allocator),
     });
-    var holes = [_]analysis.syntax_hole.Hole{.{ .id = 0, .kind = .expr, .span = .{ .start = 0, .end = 1 }, .expected = .expression }};
+    var holes = [_]compiler.syntax.Hole{.{ .id = 0, .kind = .expr, .span = .{ .start = 0, .end = 1 }, .expected = .expression }};
     defer holes[0].deinit(testing.allocator);
-    var tables = [_]analysis.syntax_hole.ModuleResult{.{ .module_id = state.modules.project_id, .result = .{ .holes = &holes, .diagnostics = &.{} } }};
+    var tables = [_]compiler.syntax.HoleModuleTable{.{ .module_id = state.modules.project_id, .result = .{ .holes = &holes, .diagnostics = &.{} } }};
     try analysis.hole_facts.populateExpectedTypes(testing.allocator, &state, state.declaration_index, &tables);
     if (expected) |ty| {
         try testing.expect(holes[0].expected_type != null);
@@ -457,10 +459,10 @@ test "invalid function bodies do not create undefined caller bindings" {
         \\  let other = independent_error
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expectEqual(@as(usize, 2), snapshot.diagnostics.items.items.len);
     for (snapshot.diagnostics.items.items) |diagnostic| {
@@ -474,7 +476,7 @@ test "invalid function bodies do not create undefined caller bindings" {
 test "errors in imported defaults and constants retain their defining source" {
     const path = "stdlib/internal/default-diagnostics.ss";
     const imported = "stdlib/internal/default-library.ss";
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path,
         \\import ./default-library as *
@@ -490,7 +492,7 @@ test "errors in imported defaults and constants retain their defining source" {
         \\fn label(value: String = missing_default) -> String = value
         \\const value: String = missing_constant
     );
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expectEqual(@as(usize, 2), snapshot.diagnostics.items.items.len);
     for (snapshot.diagnostics.items.items) |diagnostic| {
@@ -501,7 +503,7 @@ test "errors in imported defaults and constants retain their defining source" {
 
 test "argument type errors remain attached to the call site" {
     const path = "stdlib/internal/argument-diagnostics.ss";
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put("stdlib/internal/argument-library.ss", "fn echo(value: String) -> String = value\n");
     try sources.put(path,
@@ -511,7 +513,7 @@ test "argument type errors remain attached to the call site" {
         \\  let next = bad
         \\end
     );
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expectEqual(@as(usize, 1), snapshot.diagnostics.items.items.len);
     const diagnostic = snapshot.diagnostics.items.items[0];

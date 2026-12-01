@@ -8,6 +8,8 @@ const render_text = @import("render_text");
 const editor_snapshot = @import("../editor/snapshot.zig");
 const editor_reuse = @import("../editor/reuse.zig");
 const analysis = @import("../analysis.zig");
+const analysis_snapshot_api = @import("snapshot.zig");
+const analysis_query = @import("query.zig");
 const module_loader = @import("../modules/loader.zig");
 const project = @import("project");
 const utils = @import("utils");
@@ -83,7 +85,7 @@ const Server = struct {
     analysis_revision: u64 = 0,
     analysis_watched_revision: u64 = 0,
     other_analyses: lsp_state.AnalysisStore = .{},
-    query_budget: ?analysis.query.types.QueryBudget = null,
+    query_budget: ?analysis_query.types.QueryBudget = null,
     analysis_diagnostics: DiagnosticSet,
     layout_responses: ResponseStore = .{},
     editor_responses: ResponseStore = .{},
@@ -639,7 +641,7 @@ const Server = struct {
         const asset_base_dir = if (config) |cfg| try self.allocator.dupe(u8, cfg.asset_base_dir) else try dirnameAlloc(self.allocator, entry_path);
         defer self.allocator.free(asset_base_dir);
 
-        var sources = analysis.snapshot.SourceSet.init(self.allocator, self.io);
+        var sources = analysis_snapshot_api.SourceSet.init(self.allocator, self.io);
         defer sources.deinit();
         sources.file_inputs = &source_inputs;
         try self.documents.fillOverlay(&sources.overlay);
@@ -675,7 +677,7 @@ const Server = struct {
                 return retained.snapshot;
             }
         }
-        var analysis_snapshot = try analysis.snapshot.build(self.allocator, &sources, entry_path, asset_base_dir, .{
+        var analysis_snapshot = try analysis_snapshot_api.build(self.allocator, &sources, entry_path, asset_base_dir, .{
             .generation = self.documents.generation,
             .project = .{
                 .project_file = if (config) |cfg| cfg.path else null,
@@ -825,7 +827,7 @@ fn analysisCanceled(context: *const anyopaque) bool {
     return server.workStatus() != .current or (if (server.query_budget) |budget| budget.expired() else false);
 }
 
-fn resolveAnalysisForFeature(context: *anyopaque, path: []const u8, options: ?analysis.query.types.QueryOptions) !?*AnalysisSnapshot {
+fn resolveAnalysisForFeature(context: *anyopaque, path: []const u8, options: ?analysis_query.types.QueryOptions) !?*AnalysisSnapshot {
     const server: *Server = @ptrCast(@alignCast(context));
     try server.checkCanceled();
     if (server.analysis) |*snapshot| {
@@ -840,7 +842,7 @@ fn resolveAnalysisForFeature(context: *anyopaque, path: []const u8, options: ?an
         // Work cancellation is checked independently; avoid a recursive token.
         var budget_options = opts;
         budget_options.cancellation = null;
-        server.query_budget = analysis.query.types.QueryBudget.start(budget_options);
+        server.query_budget = analysis_query.types.QueryBudget.start(budget_options);
     }
     return buildSharedAnalysis(server, path) catch |err| {
         try server.checkCanceled();
@@ -885,11 +887,11 @@ fn rememberGeneratedEdit(context: *anyopaque, edit: *const feature_edit.Generate
 }
 
 const AnalysisLayoutTaskResult = union(enum) {
-    layout: anyerror!analysis.snapshot.LayoutHookOutput,
+    layout: anyerror!analysis_snapshot_api.LayoutHookOutput,
     canceled: void,
 };
 
-fn runAnalysisLayout(context: *anyopaque, state: *core.DocumentState, graph: *const analysis.execution.ExecutionGraph) !analysis.snapshot.LayoutHookOutput {
+fn runAnalysisLayout(context: *anyopaque, state: *core.DocumentState, graph: *const analysis.execution.ExecutionGraph) !analysis_snapshot_api.LayoutHookOutput {
     const hook: *AnalysisLayoutContext = @ptrCast(@alignCast(context));
     try hook.server.checkCanceled();
 
@@ -905,7 +907,7 @@ fn runAnalysisLayout(context: *anyopaque, state: *core.DocumentState, graph: *co
     };
 }
 
-fn runAnalysisLayoutWork(context: *anyopaque, state: *core.DocumentState, graph: *const analysis.execution.ExecutionGraph) !analysis.snapshot.LayoutHookOutput {
+fn runAnalysisLayoutWork(context: *anyopaque, state: *core.DocumentState, graph: *const analysis.execution.ExecutionGraph) !analysis_snapshot_api.LayoutHookOutput {
     const hook: *AnalysisLayoutContext = @ptrCast(@alignCast(context));
     try hook.server.checkCanceled();
     var render_cache_lease = try utils.render_cache.Lease.acquire(hook.server.io);
@@ -975,7 +977,7 @@ fn recordLayoutInputs(hook: *const AnalysisLayoutContext, state: *const core.Doc
     }
 }
 
-fn reuseLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentState, prepared: *const render_layout.EvaluatedPreparedPages, external_inputs: *utils.FileInputs, conflicts_json: []u8) !?analysis.snapshot.LayoutHookOutput {
+fn reuseLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentState, prepared: *const render_layout.EvaluatedPreparedPages, external_inputs: *utils.FileInputs, conflicts_json: []u8) !?analysis_snapshot_api.LayoutHookOutput {
     if (!hook.prefer_translation_patch) return null;
     const previous = if (hook.server.analysis) |*value| value else return null;
     const retained = if (previous.retained_layout_state) |*value| value else return null;

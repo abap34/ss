@@ -1,5 +1,8 @@
 const std = @import("std");
-const analysis = @import("analysis");
+const compiler = @import("compiler");
+const analysis = compiler.analysis;
+const lsp_snapshot = compiler.lsp_snapshot;
+const lsp_query = compiler.lsp_query;
 const allocation_testing = @import("allocation_testing");
 const testing = std.testing;
 
@@ -15,19 +18,19 @@ test "analysis query spec: placement references navigate to a forward binding an
         \\  let target = text!("Remote")
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     const start = std.mem.indexOf(u8, source, "&other::target").?;
     for ([_]usize{ 2, 9 }, [_]usize{ 5, 6 }, [_][]const u8{ "page other", "Ref<Placed<Text>>" }) |within, line, label| {
-        const req = analysis.query.types.SourceRequest{ .source = source, .path = path, .offset = start + within };
-        var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, req, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+        const req = lsp_query.types.SourceRequest{ .source = source, .path = path, .offset = start + within };
+        var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, req, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
         defer hover.deinit(testing.allocator);
         try testing.expect(std.mem.indexOf(u8, hover.markdown, label) != null);
-        const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, req, .{ .budget_ms = 1000 });
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, req, .{ .budget_ms = 1000 });
         defer testing.allocator.free(definitions);
         try testing.expectEqual(@as(usize, 1), definitions.len);
         try testing.expectEqual(line, definitions[0].line);
@@ -45,24 +48,24 @@ test "analysis query spec: document and page settings share value fields and the
         \\  let value: Number = document_offset(docctx()) + page_offset(pagectx())
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     for ([_][]const u8{ "doc.layout_h_center_offset", "page.layout_h_center_offset" }) |needle| {
         try expectAppliedField(&snapshot, path, source, needle, "layout_h_center_offset", "Number", 8);
-        const request = analysis.query.types.SourceRequest{
+        const request = lsp_query.types.SourceRequest{
             .path = path,
             .source = source,
             .offset = std.mem.indexOf(u8, source, needle).? + needle.len - 1,
         };
-        const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer testing.allocator.free(definitions);
         try testing.expectEqual(@as(usize, 1), definitions.len);
         try testing.expectEqualStrings("std:document/settings", definitions[0].module_spec orelse return error.ExpectedDefinitionModule);
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer completion.deinit(testing.allocator);
         var has_left = false;
         for (completion.items) |candidate| {
@@ -76,10 +79,10 @@ test "analysis query spec: document and page settings share value fields and the
     }
 }
 
-fn expectAppliedField(snapshot: *const analysis.snapshot.AnalysisSnapshot, path: []const u8, source: []const u8, needle: []const u8, field_name: []const u8, expected_type: []const u8, declaration_line: usize) !void {
+fn expectAppliedField(snapshot: *const lsp_snapshot.AnalysisSnapshot, path: []const u8, source: []const u8, needle: []const u8, field_name: []const u8, expected_type: []const u8, declaration_line: usize) !void {
     const offset = std.mem.indexOf(u8, source, needle).? + needle.len - 1;
-    const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
-    var completion = try analysis.snapshot.completeAt(testing.allocator, snapshot, request, .{ .budget_ms = 1000 });
+    const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
+    var completion = try lsp_snapshot.completeAt(testing.allocator, snapshot, request, .{ .budget_ms = 1000 });
     defer completion.deinit(testing.allocator);
     var found = false;
     for (completion.items) |candidate| {
@@ -88,12 +91,12 @@ fn expectAppliedField(snapshot: *const analysis.snapshot.AnalysisSnapshot, path:
         found = true;
     }
     try testing.expect(found);
-    var hover = (try analysis.snapshot.hoverAt(testing.allocator, snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
     defer hover.deinit(testing.allocator);
     const expected = try std.fmt.allocPrint(testing.allocator, "({s}: {s})", .{ field_name, expected_type });
     defer testing.allocator.free(expected);
     try testing.expect(std.mem.indexOf(u8, hover.markdown, expected) != null);
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, snapshot, request, .{ .budget_ms = 1000 });
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, snapshot, request, .{ .budget_ms = 1000 });
     defer testing.allocator.free(definitions);
     try testing.expectEqual(@as(usize, 1), definitions.len);
     try testing.expectEqual(declaration_line, definitions[0].line);
@@ -120,10 +123,10 @@ test "analysis query spec: applied fields retain arguments across members constr
         \\  let direct_constructor: String = (Box<String> { value = "Direct" }).value
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     for ([_][]const u8{ "box.value.value", "Box<Number> { value", "with { value.value", "identity(number).value", "identity<Box<Number>>(number).value" }) |needle| {
@@ -148,12 +151,12 @@ test "analysis query spec: incomplete applied members and updates retain concret
         .{ .source = "type Box<T> { value: T }\npage main\nlet box = Box<Number> { val = 1 }\nend\n", .needle = "Box<Number> { val" },
     };
     for (cases) |case| {
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         try sources.put(path, case.source);
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
         defer snapshot.deinit();
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, .{
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{
             .path = path,
             .source = case.source,
             .offset = std.mem.indexOf(u8, case.source, case.needle).? + case.needle.len,
@@ -182,16 +185,16 @@ test "analysis query spec: applied imported fields retain their nominal module" 
         \\  let n = lib::identity<lib::Payload>(lib::Payload { size = 3 }).size
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
     try sources.put(imported_path, imported);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "box.value.size", "size", "Number", 1);
     try expectAppliedField(&snapshot, path, source, "lib::identity<lib::Payload>(lib::Payload { size = 3 }).size", "size", "Number", 1);
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, .{
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, .{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "box.value.size").? + "box.value.si".len,
@@ -201,25 +204,25 @@ test "analysis query spec: applied imported fields retain their nominal module" 
     try testing.expect(std.mem.endsWith(u8, definitions[0].path orelse "", "query-types.ss"));
 }
 
-fn exerciseAppliedQueryAllocations(allocator: std.mem.Allocator, snapshot: *const analysis.snapshot.AnalysisSnapshot, request: analysis.query.types.SourceRequest) !void {
-    var completion = try analysis.snapshot.completeAt(allocator, snapshot, request, .{ .budget_ms = 10000 });
+fn exerciseAppliedQueryAllocations(allocator: std.mem.Allocator, snapshot: *const lsp_snapshot.AnalysisSnapshot, request: lsp_query.types.SourceRequest) !void {
+    var completion = try lsp_snapshot.completeAt(allocator, snapshot, request, .{ .budget_ms = 10000 });
     defer completion.deinit(allocator);
-    var hover = (try analysis.snapshot.hoverAt(allocator, snapshot, request, .{ .budget_ms = 10000 })) orelse return error.ExpectedHover;
+    var hover = (try lsp_snapshot.hoverAt(allocator, snapshot, request, .{ .budget_ms = 10000 })) orelse return error.ExpectedHover;
     defer hover.deinit(allocator);
-    const definitions = try analysis.snapshot.definitionAt(allocator, snapshot, request, .{ .budget_ms = 10000 });
+    const definitions = try lsp_snapshot.definitionAt(allocator, snapshot, request, .{ .budget_ms = 10000 });
     defer allocator.free(definitions);
 }
 
 test "analysis query spec: applied query allocations have request ownership" {
     const path = "stdlib/internal/applied-ownership-query-test.ss";
     const source = "type Box<T> { value: T }\nfn read(box: Box<Box<Number>>) -> Number = box.value.value\n";
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
-    const request = analysis.query.types.SourceRequest{
+    const request = lsp_query.types.SourceRequest{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "box.value.value").? + "box.value.val".len,
@@ -234,34 +237,34 @@ comptime {
 test "analysis query spec: optional members support completion hover and definition" {
     const path = "stdlib/internal/optional-query-test.ss";
     const source = "type Style { size: Number = 4 }\nfn read(style: Style?) -> Number = style?.size ?? 0\npage main\nend\n";
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     const offset = std.mem.indexOf(u8, source, "style?.size").? + "style?.si".len;
-    const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
-    var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
+    var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer completion.deinit(testing.allocator);
     var found = false;
     for (completion.items) |item| if (std.mem.eql(u8, item.label, "size")) {
         found = true;
     };
     try testing.expect(found);
-    var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })).?;
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })).?;
     defer hover.deinit(testing.allocator);
     try testing.expect(std.mem.indexOf(u8, hover.markdown, "Number") != null);
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer testing.allocator.free(definitions);
     try testing.expectEqual(@as(usize, 1), definitions.len);
     try testing.expectEqual(@as(usize, 0), definitions[0].line);
 
     const incomplete = "type Style { size: Number = 4 }\nfn read(style: Style?) -> Number = style?.\npage main\nend\n";
     try sources.put(path, incomplete);
-    var partial = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var partial = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer partial.deinit();
-    var suggestions = try analysis.snapshot.completeAt(testing.allocator, &partial, .{
+    var suggestions = try lsp_snapshot.completeAt(testing.allocator, &partial, .{
         .path = path,
         .source = incomplete,
         .offset = std.mem.indexOf(u8, incomplete, "style?.").? + "style?.".len,
@@ -275,19 +278,19 @@ test "analysis query spec: optional members support completion hover and definit
 }
 
 test "analysis query spec: zero millisecond budget is already expired" {
-    const budget = analysis.query.types.QueryBudget.start(.{ .budget_ms = 0 });
+    const budget = lsp_query.types.QueryBudget.start(.{ .budget_ms = 0 });
     try testing.expect(budget.expired());
     try testing.expect(!budget.canceled());
 }
 
 test "analysis query spec: positive budget is available at query start" {
-    const budget = analysis.query.types.QueryBudget.start(.{ .budget_ms = 1000 });
+    const budget = lsp_query.types.QueryBudget.start(.{ .budget_ms = 1000 });
     try testing.expect(!budget.expired());
 }
 
 test "analysis query spec: cancellation expires an active budget" {
     var canceled = true;
-    const budget = analysis.query.types.QueryBudget.start(.{
+    const budget = lsp_query.types.QueryBudget.start(.{
         .budget_ms = 1000,
         .cancellation = .{
             .context = &canceled,
@@ -300,7 +303,7 @@ test "analysis query spec: cancellation expires an active budget" {
 
 test "analysis query spec: all query stages share the same deadline" {
     var now: i128 = 10 * std.time.ns_per_s;
-    const budget = analysis.query.types.QueryBudget.start(.{
+    const budget = lsp_query.types.QueryBudget.start(.{
         .budget_ms = 2,
         .clock = .{ .context = &now, .now_ns = testNow },
     });
@@ -319,7 +322,7 @@ fn testNow(context: *const anyopaque) i128 {
 }
 
 test "analysis query spec: expired context leaves lexical lookup to the bounded fallback" {
-    try testing.expectError(error.NoQueryTarget, analysis.query.context.Context.initWithBudget(testing.allocator, .{
+    try testing.expectError(error.NoQueryTarget, lsp_query.context.Context.initWithBudget(testing.allocator, .{
         .path = "unit.ss",
         .source = "page title\n  text!(\"Title\")\nend\n",
         .offset = 15,
@@ -332,7 +335,7 @@ fn cancellationState(context: *const anyopaque) bool {
 }
 
 test "analysis query spec: import alias completion respects path and keyword boundaries" {
-    var snapshot = analysis.snapshot.AnalysisSnapshot{
+    var snapshot = lsp_snapshot.AnalysisSnapshot{
         .allocator = testing.allocator,
         .diagnostics = analysis.diagnostics.DiagnosticBag.init(testing.allocator),
     };
@@ -352,7 +355,7 @@ test "analysis query spec: import alias completion respects path and keyword bou
         .{ .source = "import x as *", .alias = null },
     };
     for (cases) |case| {
-        var result = try analysis.snapshot.completeAt(testing.allocator, &snapshot, .{
+        var result = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{
             .path = "import.ss",
             .source = case.source,
             .offset = case.source.len,
@@ -379,11 +382,11 @@ test "folding ranges end on the closing line for every newline convention" {
             defer testing.allocator.free(source);
             const text = try std.fmt.allocPrint(testing.allocator, "{s}{s}", .{ source, if (final_newline) newline else "" });
             defer testing.allocator.free(text);
-            var context = try analysis.query.context.Context.init(testing.allocator, .{ .path = "fold.ss", .source = text, .offset = 5 });
+            var context = try lsp_query.context.Context.init(testing.allocator, .{ .path = "fold.ss", .source = text, .offset = 5 });
             defer context.deinit(testing.allocator);
             var index = try @import("utils").source.LineIndex.init(testing.allocator, text);
             defer index.deinit(testing.allocator);
-            const ranges = try analysis.query.folding.collect(testing.allocator, index, context.module().?.*);
+            const ranges = try lsp_query.folding.collect(testing.allocator, index, context.module().?.*);
             defer testing.allocator.free(ranges);
             try testing.expectEqual(@as(usize, 2), ranges.len);
             for (ranges, [_][2]usize{ .{ 1, 3 }, .{ 4, 5 } }) |range, expected| {
@@ -411,20 +414,20 @@ test "hover and definition ignore literal and comment contents with either query
         \\  target()
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     for ([_]u32{ 0, 1000 }) |budget| {
         var position: usize = std.mem.indexOf(u8, source, "page main").?;
         const call_position = std.mem.lastIndexOf(u8, source, "target").?;
         while (std.mem.indexOfPos(u8, source, position, "target")) |offset| {
-            const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = offset + 2 };
-            var hover = try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = budget });
+            const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = offset + 2 };
+            var hover = try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = budget });
             defer if (hover) |*value| value.deinit(testing.allocator);
-            const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = budget });
+            const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = budget });
             defer testing.allocator.free(definitions);
             try testing.expectEqual(offset == call_position, hover != null);
             try testing.expectEqual(@as(usize, if (offset == call_position) 1 else 0), definitions.len);
@@ -449,10 +452,10 @@ test "lambda parameters shadow outer names only within their lexical extent" {
         \\  let later = "Later"
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     if (snapshot.diagnostics.hasErrors()) for (snapshot.diagnostics.items.items) |diagnostic| {
         std.debug.print("{s}: {s}\n", .{ diagnostic.code, diagnostic.message });
@@ -474,18 +477,18 @@ test "lambda parameters shadow outer names only within their lexical extent" {
     for (cases) |case| {
         const begin = std.mem.indexOf(u8, source, case.needle).?;
         const offset = begin + std.mem.lastIndexOf(u8, case.needle, case.name).?;
-        const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
-        var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+        const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
+        var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
         defer hover.deinit(testing.allocator);
         const expected = try std.fmt.allocPrint(testing.allocator, "({s}: {s})", .{ case.name, case.ty });
         defer testing.allocator.free(expected);
         try testing.expect(std.mem.indexOf(u8, hover.markdown, expected) != null);
-        const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer testing.allocator.free(definitions);
         try testing.expectEqual(@as(usize, 1), definitions.len);
         const declaration = std.mem.indexOf(u8, source, case.declaration).?;
         try testing.expectEqual(index.lineAt(declaration).number - 1, definitions[0].line);
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer completion.deinit(testing.allocator);
         var found = false;
         for (completion.items) |item| {
@@ -509,10 +512,10 @@ test "missing imports preserve local symbols folding and lexical definitions" {
         \\  let later = x
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(snapshot.diagnostics.hasErrors());
     var unknown_import = false;
@@ -523,12 +526,12 @@ test "missing imports preserve local symbols folding and lexical definitions" {
         std.debug.print("{s}: {s}\n", .{ diagnostic.code, diagnostic.message });
     };
     try testing.expect(unknown_import);
-    const symbols = analysis.snapshot.documentSymbols(&snapshot, path);
+    const symbols = lsp_snapshot.documentSymbols(&snapshot, path);
     try testing.expectEqual(@as(usize, 2), symbols.len);
     try testing.expectEqualStrings("a", symbols[1].name);
-    try testing.expectEqual(@as(usize, 1), analysis.snapshot.foldingRanges(&snapshot, path).len);
-    const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = std.mem.indexOf(u8, source, "later = x").? + "later = ".len };
-    var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    try testing.expectEqual(@as(usize, 1), lsp_snapshot.foldingRanges(&snapshot, path).len);
+    const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = std.mem.indexOf(u8, source, "later = x").? + "later = ".len };
+    var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer completion.deinit(testing.allocator);
     var found = false;
     for (completion.items) |item| if (std.mem.eql(u8, item.label, "x")) {
@@ -536,7 +539,7 @@ test "missing imports preserve local symbols folding and lexical definitions" {
         try testing.expectEqualStrings("unknown", item.detail.?);
     };
     try testing.expect(found);
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer testing.allocator.free(definitions);
     try testing.expectEqual(@as(usize, 1), definitions.len);
     try testing.expectEqual(@as(usize, 3), definitions[0].line);
@@ -546,7 +549,7 @@ test "analysis query budget includes time spent obtaining the snapshot" {
     var now: i128 = 10 * std.time.ns_per_s;
     const started = now;
     now += 3 * std.time.ns_per_ms;
-    const budget = analysis.query.types.QueryBudget.start(.{
+    const budget = lsp_query.types.QueryBudget.start(.{
         .budget_ms = 2,
         .start_ns = started,
         .clock = .{ .context = &now, .now_ns = testNow },
@@ -564,18 +567,18 @@ test "analysis queries resolve nominal names inside nested type arguments" {
         \\fn inspect(items: Selection<Selection<Payload>>) -> Void
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     const offset = std.mem.lastIndexOf(u8, source, "Payload").?;
-    const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
-    var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+    const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
     defer hover.deinit(testing.allocator);
     try testing.expect(std.mem.indexOf(u8, hover.markdown, "Payload") != null);
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer testing.allocator.free(definitions);
     try testing.expectEqual(@as(usize, 1), definitions.len);
     try testing.expectEqual(@as(usize, 0), definitions[0].line);
@@ -591,10 +594,10 @@ test "analysis query spec: generic type parameters retain their lexical scope an
         \\page main
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
 
@@ -606,18 +609,18 @@ test "analysis query spec: generic type parameters retain their lexical scope an
         .{ .occurrence = "second<T>(value: T)", .relative = 17, .declaration_line = 3, .declaration_column = 10 },
     }) |item| {
         const offset = std.mem.indexOf(u8, source, item.occurrence).? + item.relative;
-        const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
-        var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })).?;
+        const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = offset };
+        var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })).?;
         defer hover.deinit(testing.allocator);
         try testing.expectEqualStrings("Type parameter `T`", hover.markdown);
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer completion.deinit(testing.allocator);
         var found_parameter = false;
         for (completion.items) |candidate| {
             if (std.mem.eql(u8, candidate.label, "T") and std.mem.eql(u8, candidate.detail orelse "", "type parameter")) found_parameter = true;
         }
         try testing.expect(found_parameter);
-        const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer testing.allocator.free(definitions);
         try testing.expectEqual(@as(usize, 1), definitions.len);
         try testing.expectEqual(item.declaration_line, definitions[0].line);
@@ -647,10 +650,10 @@ test "analysis query spec: placement members expose concrete and generic inputs"
         \\fn document_of<T>(item: Placed<T>) -> Document = item.document
         \\fn left<T>(item: Placed<T>) -> Anchor = item.left
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "item.value.value", "value", "Number", 0);
@@ -660,8 +663,8 @@ test "analysis query spec: placement members expose concrete and generic inputs"
         .{ .needle = "item.document", .label = "document", .ty = "Document", .input_type = "T" },
         .{ .needle = "item.left", .label = "left", .ty = "Anchor", .input_type = "T" },
     }) |case| {
-        const request = analysis.query.types.SourceRequest{ .path = path, .source = source, .offset = std.mem.indexOf(u8, source, case.needle).? + case.needle.len - 1 };
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = std.mem.indexOf(u8, source, case.needle).? + case.needle.len - 1 };
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer completion.deinit(testing.allocator);
         var found = false;
         var found_value = false;
@@ -676,10 +679,10 @@ test "analysis query spec: placement members expose concrete and generic inputs"
             found = true;
         }
         try testing.expect(found and found_value);
-        var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+        var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
         defer hover.deinit(testing.allocator);
         try testing.expect(std.mem.indexOf(u8, hover.markdown, case.ty) != null);
-        const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer testing.allocator.free(definitions);
         try testing.expectEqual(@as(usize, 0), definitions.len);
     }
@@ -698,22 +701,22 @@ test "analysis query spec: paired typed constructors expose placing signatures a
         \\  let text: String = placed.value.content.content.source
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "placed.value.content", "content", "Text", 1);
-    const request = analysis.query.types.SourceRequest{
+    const request = lsp_query.types.SourceRequest{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "wrap!(content)").? + 2,
     };
-    var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
     defer hover.deinit(testing.allocator);
     try testing.expect(std.mem.indexOf(u8, hover.markdown, "Placed<Wrapper<T>>") != null);
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer testing.allocator.free(definitions);
     try testing.expectEqual(@as(usize, 1), definitions.len);
     try testing.expectEqual(@as(usize, 3), definitions[0].line);
@@ -725,19 +728,19 @@ test "analysis query spec: typed selections retain input fields through first an
         \\type Heading { title: String }
         \\fn title(scope: Document) -> String = first(select<Heading>(scope)).value.title
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "first(select<Heading>(scope)).value.title", "title", "String", 0);
-    const request = analysis.query.types.SourceRequest{
+    const request = lsp_query.types.SourceRequest{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "select<Heading>").? + 2,
     };
-    var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
     defer hover.deinit(testing.allocator);
     try testing.expect(std.mem.indexOf(u8, hover.markdown, "select<T>(scope) -> Selection<Placed<T>>") != null);
 }
@@ -747,10 +750,10 @@ test "analysis query spec: selection operators retain concrete fields through di
         const path = "stdlib/internal/selection-operator-query-test.ss";
         const source = try std.fmt.allocPrint(testing.allocator, "type Heading {{ title: String }}\nfn title(a: Selection<Placed<Heading>>, b: Selection<Placed<Heading>>) -> String = first(a {s} b).value.title\n", .{operator});
         defer testing.allocator.free(source);
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         try sources.put(path, source);
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
         defer snapshot.deinit();
         try testing.expect(!snapshot.diagnostics.hasErrors());
         const expression = source[std.mem.indexOf(u8, source, "first(a").?..];
@@ -764,12 +767,12 @@ test "analysis query spec: unfinished placement access keeps the concrete input 
         .{ .source = "type Box<T> { value: T }\nfn read(item: Placed<Box<Number>>) -> Number = item.\n", .needle = "item.", .expected = "Box<Number>" },
         .{ .source = "type Box<T> { value: T }\nfn read(item: Placed<Box<Number>>) -> Number = item.value.\n", .needle = "item.value.", .expected = "Number" },
     }) |case| {
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         try sources.put(path, case.source);
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
         defer snapshot.deinit();
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, .{
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{
             .path = path,
             .source = case.source,
             .offset = std.mem.indexOf(u8, case.source, case.needle).? + case.needle.len,
@@ -800,10 +803,10 @@ test "analysis query spec: display receiver fields retain independent lexical sc
         \\  return Output { text = "Counter" }
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "first.value.title", "title", "String", 0);
@@ -819,10 +822,10 @@ test "analysis query spec: singleton selection preserves its input through first
         \\fn title(item: Placed<Heading>) -> String = first(wrap(item)).value.title
         \\fn direct(item: Placed<Heading>) -> String = first(selection(item)).value.title
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "first(wrap(item)).value.title", "title", "String", 0);
@@ -837,10 +840,10 @@ test "analysis query spec: filtering preserves generic placement input fields" {
         \\fn title(items: Selection<Placed<Heading>>) -> String = first(filter(items, (h: Placed<Heading>) |-> true)).value.title
         \\fn direct(items: Selection<Placed<Heading>>) -> String = first(selection_filter(items, (h: Placed<Heading>) |-> true)).value.title
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "first(filter(items, (h: Placed<Heading>) |-> true)).value.title", "title", "String", 0);
@@ -861,10 +864,10 @@ test "analysis query spec: public placement retains concrete input fields throug
         \\  let second = explicit.value.title
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     try expectAppliedField(&snapshot, path, source, "inferred.value.title", "title", "String", 2);
@@ -883,12 +886,12 @@ test "analysis query spec: groups retain concrete types through unfinished place
         \\  let input = item.
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
-    var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, .{
+    var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "item.").? + "item.".len,
@@ -901,7 +904,7 @@ test "analysis query spec: groups retain concrete types through unfinished place
         found = true;
     }
     try testing.expect(found);
-    var hover = (try analysis.snapshot.hoverAt(testing.allocator, &snapshot, .{
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, .{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "group(text").? + 2,
@@ -922,12 +925,12 @@ test "analysis query spec: composition spacing completes in member and with expr
             \\end
         , .{expression});
         defer testing.allocator.free(source);
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         try sources.put(path, source);
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
         defer snapshot.deinit();
-        var completion = try analysis.snapshot.completeAt(testing.allocator, &snapshot, .{
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{
             .path = path,
             .source = source,
             .offset = std.mem.lastIndexOf(u8, source, "ga").? + 2,
@@ -955,19 +958,19 @@ test "analysis query spec: qualified constants support navigation and field comp
         \\  let size = lib::defaults.size
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
     try sources.put(imported_path, imported);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
-    const request = analysis.query.types.SourceRequest{
+    const request = lsp_query.types.SourceRequest{
         .path = path,
         .source = source,
         .offset = std.mem.indexOf(u8, source, "lib::defaults").? + "lib::def".len,
     };
-    const definitions = try analysis.snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+    const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
     defer testing.allocator.free(definitions);
     try testing.expectEqual(@as(usize, 1), definitions.len);
     try testing.expect(std.mem.endsWith(u8, definitions[0].path orelse "", "query-values.ss"));
@@ -987,10 +990,10 @@ test "analysis query spec: member receivers use the types the checker synthesize
         \\  let offset = note(str(2 * 3 + 1) ++ "pt").label
         \\end
     ;
-    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path, source);
-    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
     // The kernel placement result has no declared type; the checker's does.

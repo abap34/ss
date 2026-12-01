@@ -1,8 +1,8 @@
 const std = @import("std");
 const LineIndex = @import("utils").source.LineIndex;
 
-const analysis_snapshot = @import("../../analysis/snapshot.zig");
-const query_folding = @import("../../analysis/query/folding.zig");
+const analysis_snapshot = @import("../snapshot.zig");
+const query_folding = @import("../query/folding.zig");
 const protocol = @import("../protocol.zig");
 const lsp_state = @import("../state.zig");
 

@@ -7,10 +7,7 @@ pub const hole_facts = @import("analysis/hole_facts.zig");
 pub const infer = @import("analysis/infer.zig");
 pub const module_index = @import("analysis/module_index.zig");
 pub const pipeline = @import("analysis/pipeline.zig");
-pub const query = @import("analysis/query.zig");
 pub const execution = @import("analysis/execution.zig");
-pub const snapshot = @import("analysis/snapshot.zig");
-pub const syntax_hole = @import("syntax/hole.zig");
 pub const types = @import("analysis/types.zig");
 
 pub const ModuleIndex = module_index.Index;

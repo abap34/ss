@@ -1,6 +1,6 @@
 const std = @import("std");
 const core = @import("core");
-const AnalysisSnapshot = @import("../../analysis/snapshot.zig").AnalysisSnapshot;
+const AnalysisSnapshot = @import("../../lsp/snapshot.zig").AnalysisSnapshot;
 const generated_edit = @import("../edit/generated.zig");
 
 pub fn canApply(snapshot: *AnalysisSnapshot, path: []const u8, generated: *const generated_edit.Edit, generation: u64) bool {

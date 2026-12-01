@@ -3,6 +3,7 @@ const ast = @import("ast");
 const core = @import("core");
 const utils = @import("utils");
 const analysis = @import("../../analysis.zig");
+const analysis_snapshot = @import("../../lsp/snapshot.zig");
 const Edit = @import("../edit/generated.zig").Edit;
 
 // The evaluated store keeps its owned declarations and runtime values. Relocate
@@ -81,7 +82,7 @@ pub fn stateSource(state: *core.DocumentState, pages: *core.prepared.PreparedPag
     };
 }
 
-pub fn snapshotSource(snapshot: *analysis.snapshot.AnalysisSnapshot, edit: *const Edit) !void {
+pub fn snapshotSource(snapshot: *analysis_snapshot.AnalysisSnapshot, edit: *const Edit) !void {
     for (snapshot.modules) |*module| {
         if (!std.mem.eql(u8, module.path orelse continue, edit.path)) continue;
         const text = try snapshot.allocator.dupe(u8, edit.source);

@@ -1,9 +1,9 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const compiler = @import("compiler");
-const query_types = compiler.analysis.query.types;
-const resolve_query = compiler.analysis.query.resolve;
-const snapshot_api = compiler.analysis.snapshot;
+const query_types = compiler.lsp_query.types;
+const resolve_query = compiler.lsp_query.resolve;
+const snapshot_api = compiler.lsp_snapshot;
 const type_resolution = compiler.language.type_resolution;
 
 const testing = std.testing;
@@ -93,7 +93,7 @@ test "analysis queries: every deadline selects the independent lexical completio
                 try testing.expectEqualStrings(expected.label, item.label);
                 try testing.expectEqual(expected.kind, item.kind);
             }
-            try testing.expect(clock.calls <= clock.expire_at + compiler.analysis.query.fallback.Limits.facts + 32);
+            try testing.expect(clock.calls <= clock.expire_at + compiler.lsp_query.fallback.Limits.facts + 32);
         }
     }
 }
@@ -1010,7 +1010,7 @@ test "analysis queries: recovery syntax is borrowed for repeated requests" {
     const req = query_types.SourceRequest{ .path = case.path, .source = case.source, .offset = offsetAfter(case.source, "  t") };
     for (0..32) |_| {
         var limited = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 1 });
-        var context = try compiler.analysis.query.context.Context.initFromSnapshot(limited.allocator(), snapshot, req, null);
+        var context = try compiler.lsp_query.context.Context.initFromSnapshot(limited.allocator(), snapshot, req, null);
         defer context.deinit(limited.allocator());
         try testing.expectEqual(tree, context.module().?);
         try testing.expect(context.parsed.owned == null);
@@ -1039,7 +1039,7 @@ test "analysis queries: failed imports keep the entry recovery tree" {
     const snapshot = try case.snapshotFor(case.source);
     try testing.expect(snapshot.diagnostics.hasErrors());
     const tree = snapshot.syntaxForSource(case.path, case.source) orelse return error.TestUnexpectedResult;
-    var context = try compiler.analysis.query.context.Context.initFromSnapshot(testing.allocator, snapshot, .{
+    var context = try compiler.lsp_query.context.Context.initFromSnapshot(testing.allocator, snapshot, .{
         .path = case.path,
         .source = case.source,
         .offset = offsetAfter(case.source, "missing::un"),
@@ -1103,7 +1103,7 @@ test "analysis queries: fallback parsing checks cancellation inside a document" 
         .budget_ms = 1000,
         .cancellation = .{ .context = &cancellation, .is_canceled = ParseCancellation.canceled },
     });
-    try testing.expectError(error.NoQueryTarget, compiler.analysis.query.context.Context.initWithBudget(testing.allocator, .{
+    try testing.expectError(error.NoQueryTarget, compiler.lsp_query.context.Context.initWithBudget(testing.allocator, .{
         .path = "cancel.ss",
         .source = source,
         .offset = offsetAfter(source, "val"),
@@ -1118,7 +1118,7 @@ test "analysis queries: replacing source invalidates syntax and keeps failed rep
     const snapshot = try case.snapshotFor(case.source);
     const old_tree = snapshot.syntaxForSource(case.path, case.source).?;
     const changed = "page title\n  let value = 2\nend\n";
-    var context = try compiler.analysis.query.context.Context.initFromSnapshot(testing.allocator, snapshot, .{
+    var context = try compiler.lsp_query.context.Context.initFromSnapshot(testing.allocator, snapshot, .{
         .path = case.path,
         .source = changed,
         .offset = offsetAfter(changed, "val"),
@@ -1186,7 +1186,7 @@ test "analysis queries: retained syntax traversal stops before reaching a distan
         .budget_ms = 1000,
         .cancellation = .{ .context = &cancellation, .is_canceled = ParseCancellation.canceled },
     });
-    try testing.expectError(error.NoQueryTarget, compiler.analysis.query.context.Context.initFromSnapshot(testing.allocator, SyntaxView{ .tree = &parsed.module }, .{
+    try testing.expectError(error.NoQueryTarget, compiler.lsp_query.context.Context.initFromSnapshot(testing.allocator, SyntaxView{ .tree = &parsed.module }, .{
         .path = "traversal.ss",
         .source = source,
         .offset = offsetAfter(source, "tar"),

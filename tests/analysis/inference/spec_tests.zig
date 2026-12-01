@@ -1,5 +1,7 @@
 const std = @import("std");
-const analysis = @import("analysis");
+const compiler = @import("compiler");
+const analysis = compiler.analysis;
+const lsp_snapshot = compiler.lsp_snapshot;
 const testing = std.testing;
 
 test "inferred types and facts are released with successful and failed generations" {
@@ -25,11 +27,11 @@ test "inferred types and facts are released with successful and failed generatio
             for ([_]bool{ false, true }) |retain| {
                 const source = try std.mem.concat(testing.allocator, u8, &.{ prefix, if (invalid) "let bad: Number = \"wrong\"\nend\n" else "end\n" });
                 defer testing.allocator.free(source);
-                var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+                var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
                 defer sources.deinit();
                 const path = "stdlib/internal/inference-ownership-test.ss";
                 try sources.put(path, source);
-                var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{
+                var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{
                     .generation = generation,
                     .retain_layout_inputs = retain,
                 });
@@ -38,7 +40,7 @@ test "inferred types and facts are released with successful and failed generatio
                 if (!invalid and retain) {
                     var inputs = snapshot.retained_layout_inputs.?;
                     snapshot.retained_layout_inputs = null;
-                    var retained = analysis.snapshot.RetainedLayoutState{ .state = inputs.state };
+                    var retained = lsp_snapshot.RetainedLayoutState{ .state = inputs.state };
                     defer retained.deinit();
                     defer inputs.graph.deinit();
                     const offset = std.mem.indexOf(u8, source, "let callback").? + "let ".len;
@@ -59,11 +61,11 @@ test "generic instances retain owned declarations across snapshot generations" {
             "fn identity<T>(value: T) -> T = value + 1\npage main\nlet value = identity(\"Text\")\nend\n"
         else
             "fn identity<T>(value: T) -> T\nlet copy: T = value\nreturn copy\nend\npage main\nlet number = identity(3)\nlet text = identity(\"Text\")\nend\n";
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         const path = "stdlib/internal/generic-ownership-test.ss";
         try sources.put(path, source);
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{ .retain_layout_inputs = true });
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{ .retain_layout_inputs = true });
         defer snapshot.deinit();
         try testing.expectEqual(invalid, snapshot.diagnostics.hasErrors());
         if (!invalid) {
@@ -103,11 +105,11 @@ test "concrete type defaults retain owned syntax across successful and failed ge
             "type Handler<T> { apply: (T) -> T = (x: T) |-> x + 1 }\npage main\nlet value = Handler<String> {}\nend\n"
         else
             "fn identity<T>(x: T) -> T = x\ntype Handler<T> { apply: (T) -> T = (x: T) |-> identity<T>(x) }\npage main\nlet number = Handler<Number> {}\nlet text = Handler<String> {}\nend\n";
-        var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
         defer sources.deinit();
         const path = "stdlib/internal/generic-type-ownership-test.ss";
         try sources.put(path, source);
-        var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{ .retain_layout_inputs = true });
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{ .retain_layout_inputs = true });
         defer snapshot.deinit();
         try testing.expectEqual(invalid, snapshot.diagnostics.hasErrors());
         if (!invalid) {

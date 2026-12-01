@@ -89,7 +89,7 @@ test "include expands integer stages and retains physical declaration spans" {
 }
 
 test "include snapshots map cross-file definitions and semantic errors to physical sources" {
-    const api = compiler.analysis.snapshot;
+    const api = compiler.lsp_snapshot;
     const child_path = "/include-spec/child.ss";
     const main_source = "const title: String = \"Shared\"\ninclude \"child.ss\"\npage Main\n  let result = label()\nend\n";
     const child_source = "fn label() -> String = title\npage Child\n  let local: Number = 42\n  let result = local\nend\n";
@@ -136,7 +136,7 @@ test "include snapshots map cross-file definitions and semantic errors to physic
 }
 
 test "include snapshots resolve forward document and staged page bindings across physical sources" {
-    const api = compiler.analysis.snapshot;
+    const api = compiler.lsp_snapshot;
     const child_path = "/include-spec/child.ss";
     const main_source =
         \\document
@@ -181,7 +181,7 @@ test "include snapshots resolve forward document and staged page bindings across
 }
 
 test "include reference queries map page and binding targets to their physical declarations" {
-    const api = compiler.analysis.snapshot;
+    const api = compiler.lsp_snapshot;
     const child_path = "/include-spec/child.ss";
     const main_source =
         \\page Reader
@@ -216,12 +216,12 @@ test "include reference queries map page and binding targets to their physical d
         .{ child_path, child_source, "&Repeated::item", 2, child_path, 4, "page Repeated" },
         .{ child_path, child_source, "&Repeated::item", 12, child_path, 7, "Ref<Placed<Text>>" },
     };
-    const options = compiler.analysis.query.types.QueryOptions{
+    const options = compiler.lsp_query.types.QueryOptions{
         .budget_ms = 1000,
         .clock = .{ .context = &clock_context, .now_ns = frozenNow },
     };
     inline for (requests) |item| {
-        const request = compiler.analysis.query.types.SourceRequest{
+        const request = compiler.lsp_query.types.SourceRequest{
             .path = item[0],
             .source = item[1],
             .offset = std.mem.indexOf(u8, item[1], item[2]).? + item[3],

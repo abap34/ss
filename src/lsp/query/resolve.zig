@@ -4,7 +4,7 @@ const core = @import("core");
 
 const name_resolution = @import("../../language/name_resolution.zig");
 const type_resolution = @import("../../language/type_resolution.zig");
-const generic_arguments = @import("../generic_arguments.zig");
+const generic_arguments = @import("../../analysis/generic_arguments.zig");
 const registry = @import("../../language/registry.zig");
 const utils = @import("utils");
 const QueryBudget = @import("types.zig").QueryBudget;
@@ -162,7 +162,7 @@ fn sourceFileBase(snapshot: anytype, module_id: core.SourceModuleId, offset: usi
 /// Queries never modify the shared snapshot or its type storage.
 pub fn typeForExpr(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, offset: usize, expr: ast.Expr) anyerror!?ast.Type {
     if (expired(budget)) return null;
-    if (@import("../infer.zig").expressionSpan(expr)) |span| if (sourceFileBase(snapshot, module_id, offset)) |base| {
+    if (@import("../../analysis/infer.zig").expressionSpan(expr)) |span| if (sourceFileBase(snapshot, module_id, offset)) |base| {
         if (snapshot.expressionType(module_id, .{ .start = base + span.start, .end = base + span.end })) |ty| return ty;
     };
     return switch (expr) {

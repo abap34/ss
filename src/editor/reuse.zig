@@ -2,6 +2,7 @@ const std = @import("std");
 const core = @import("core");
 const utils = @import("utils");
 const analysis = @import("../analysis.zig");
+const analysis_snapshot = @import("../lsp/snapshot.zig");
 const render_layout = @import("../render/layout.zig");
 const render_resources = @import("render_resources");
 const render_text = @import("render_text");
@@ -15,7 +16,7 @@ pub const collectTranslations = translations.collectTranslations;
 pub const translationPatchPreservesRenderedOutput = translations.translationPatchPreservesRenderedOutput;
 pub const inputs = @import("reuse/inputs.zig");
 
-fn matchesFontEnvironment(snapshot: *const analysis.snapshot.AnalysisSnapshot, current: render_layout.FontEnvironmentToken) bool {
+fn matchesFontEnvironment(snapshot: *const analysis_snapshot.AnalysisSnapshot, current: render_layout.FontEnvironmentToken) bool {
     const retained = if (snapshot.retained_layout_state) |*value| value else return false;
     const retained_inputs = if (retained.reuse_inputs) |*value| value else return false;
     return render_text.sameFontEnvironment(retained_inputs.font_environment, current);
@@ -25,10 +26,10 @@ pub fn translateRebuilt(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     prepared: *const render_layout.EvaluatedPreparedPages,
-    previous: *analysis.snapshot.AnalysisSnapshot,
+    previous: *analysis_snapshot.AnalysisSnapshot,
     generation: u64,
     conflicts_json: []u8,
-) !?analysis.snapshot.LayoutHookOutput {
+) !?analysis_snapshot.LayoutHookOutput {
     if (!matchesFontEnvironment(previous, prepared.font_environment)) return null;
     const previous_layout = if (previous.layout_output) |*value| value else return null;
     const previous_editor = if (previous_layout.editor) |*value| value else return null;
@@ -57,7 +58,7 @@ pub const Context = struct {
 
 /// Applies only validated numeric position rewrites to an evaluated generation.
 /// A failed solve discards the retained state so the caller can rebuild from source.
-pub fn apply(ctx: Context, snapshot: *analysis.snapshot.AnalysisSnapshot, path: []const u8, generated: *const generated_edit.Edit, generation: u64) !bool {
+pub fn apply(ctx: Context, snapshot: *analysis_snapshot.AnalysisSnapshot, path: []const u8, generated: *const generated_edit.Edit, generation: u64) !bool {
     if (ctx.cancellation) |cancellation| try cancellation.check();
     const validation_start = utils.profile.start();
     if (!source.canApply(snapshot, path, generated, generation)) return false;
@@ -147,7 +148,7 @@ pub fn apply(ctx: Context, snapshot: *analysis.snapshot.AnalysisSnapshot, path: 
         ctx.allocator.free(conflicts_json);
         return err;
     };
-    var next_layout = try analysis.snapshot.LayoutOutput.fromDocumentStateWithOwnedReport(
+    var next_layout = try analysis_snapshot.LayoutOutput.fromDocumentStateWithOwnedReport(
         ctx.allocator,
         state,
         &reuse_inputs.layouts,

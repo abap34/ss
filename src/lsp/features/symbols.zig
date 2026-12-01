@@ -2,10 +2,10 @@ const std = @import("std");
 const LineIndex = @import("utils").source.LineIndex;
 const json = @import("utils").json;
 
-const analysis_snapshot = @import("../../analysis/snapshot.zig");
+const analysis_snapshot = @import("../snapshot.zig");
 const syntax = @import("../../syntax.zig");
 const source_pages = @import("../source_pages.zig");
-const query_symbols = @import("../../analysis/query/symbols.zig");
+const query_symbols = @import("../query/symbols.zig");
 const protocol = @import("../protocol.zig");
 const lsp_state = @import("../state.zig");
 

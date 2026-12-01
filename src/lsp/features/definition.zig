@@ -1,6 +1,6 @@
 const std = @import("std");
 
-const analysis_snapshot = @import("../../analysis/snapshot.zig");
+const analysis_snapshot = @import("../snapshot.zig");
 const stdlib_source = @import("../../modules/stdlib_source.zig");
 const protocol = @import("../protocol.zig");
 const query_budget = @import("../query_budget.zig");

@@ -1,10 +1,13 @@
 const std = @import("std");
-const analysis = @import("analysis");
+const compiler = @import("compiler");
+const analysis = compiler.analysis;
+const lsp_snapshot = compiler.lsp_snapshot;
+const lsp_query = compiler.lsp_query;
 const utils = @import("utils");
 const testing = std.testing;
-const api = analysis.snapshot;
-const query_types = analysis.query.types;
-const limits = analysis.query.fallback.Limits;
+const api = lsp_snapshot;
+const query_types = lsp_query.types;
+const limits = lsp_query.fallback.Limits;
 const clock_context: u8 = 0;
 const options = query_types.QueryOptions{ .budget_ms = 0, .clock = .{ .context = &clock_context, .now_ns = frozenNow } };
 

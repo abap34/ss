@@ -88,7 +88,7 @@ test "binding types: snapshots use checked facts without reinferring expressions
     // checking makes any accidental second inference observably different.
     const expression = &state.projectModuleMutable().syntax.pages.items[0].statements.items[0].kind.let_binding.expr;
     expression.* = .{ .boolean = true };
-    var snapshot = try compiler.analysis.snapshot.AnalysisSnapshot.fromDocumentState(
+    var snapshot = try compiler.lsp_snapshot.AnalysisSnapshot.fromDocumentState(
         allocator,
         &state,
         state.declaration_index,
@@ -110,12 +110,12 @@ test "binding types: same source offsets in imported modules remain distinct" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
-    var sources = compiler.analysis.snapshot.SourceSet.init(allocator, testing.io);
+    var sources = compiler.lsp_snapshot.SourceSet.init(allocator, testing.io);
     defer sources.deinit();
     try sources.put("binding-spec.ss", "import ./a as a\nimport ./b as b\npage main\nend\n");
     try sources.put("a.ss", "fn identity() -> Number\n  let shared = 1\n  return shared\nend\n");
     try sources.put("b.ss", "fn identity() -> String\n  let shared = \"a\"\n  return shared\nend\n");
-    var snapshot = try compiler.analysis.snapshot.build(allocator, &sources, "binding-spec.ss", ".", .{});
+    var snapshot = try compiler.lsp_snapshot.build(allocator, &sources, "binding-spec.ss", ".", .{});
     defer snapshot.deinit();
     errdefer for (snapshot.diagnostics.items.items) |diagnostic| std.debug.print("{s}: {s}\n", .{ diagnostic.code, diagnostic.message });
     try testing.expect(!snapshot.diagnostics.hasErrors());

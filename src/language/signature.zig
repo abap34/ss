@@ -1,7 +1,7 @@
 const std = @import("std");
 const ast = @import("ast");
 
-const registry = @import("../../language/registry.zig");
+const registry = @import("registry.zig");
 
 pub fn formatPrimitiveSignature(
     allocator: std.mem.Allocator,

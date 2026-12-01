@@ -2,7 +2,7 @@ const std = @import("std");
 const project_config = @import("project");
 const utils = @import("utils");
 
-const analysis_snapshot = @import("../../analysis/snapshot.zig");
+const analysis_snapshot = @import("../snapshot.zig");
 const protocol = @import("../protocol.zig");
 const lsp_state = @import("../state.zig");
 

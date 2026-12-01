@@ -14,6 +14,22 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const run_completion_spec_tests = suite.add(completion_spec_mod, .{});
     const completion_step = b.step("test-completion", "Run focused analysis and LSP completion tests");
     completion_step.dependOn(&run_completion_spec_tests.step);
+    const lsp_query_spec_mod = createModule(ctx, "tests/lsp/query/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+        import("utils", modules.utils),
+    }, true);
+    _ = suite.add(lsp_query_spec_mod, .{ .name = "test-lsp-query", .description = "Run focused language server query tests" });
+    const lsp_snapshot_spec_mod = createModule(ctx, "tests/lsp/snapshot/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+        import("ast", modules.ast),
+        import("core", modules.core),
+        import("render_text", modules.render_text),
+    }, true);
+    _ = suite.add(lsp_snapshot_spec_mod, .{ .document_fixture = true, .layout_fixture = true, .name = "test-lsp-snapshot", .description = "Run focused language server analysis snapshot tests" });
+    const inference_ownership_spec_mod = createModule(ctx, "tests/analysis/inference/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+    }, true);
+    _ = suite.add(inference_ownership_spec_mod, .{ .name = "test-inference-ownership", .description = "Run focused inferred type lifetime tests" });
     const completion_api = project.createLspModule(ctx, modules);
     const analysis_store_mod = createModule(ctx, "tests/lsp/analysis/spec_tests.zig", &.{
         import("lsp", completion_api),

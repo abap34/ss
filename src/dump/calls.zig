@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
 
-const query_signature = @import("../analysis/query/signature.zig");
+const query_signature = @import("../language/signature.zig");
 const registry = @import("../language/registry.zig");
 const json = @import("utils").json;
 

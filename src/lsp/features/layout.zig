@@ -2,7 +2,7 @@ const std = @import("std");
 const core = @import("core");
 
 const app = @import("../../app.zig");
-const analysis_snapshot = @import("../../analysis/snapshot.zig");
+const analysis_snapshot = @import("../snapshot.zig");
 const module_loader = @import("../../modules/loader.zig");
 const protocol = @import("../protocol.zig");
 const lsp_state = @import("../state.zig");
