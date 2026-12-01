@@ -67,11 +67,33 @@ test "language registry spec: page and placement queries are ordinary primitives
 
 test "language registry spec: group and placement primitives declare typed results" {
     const group = registry.lookupPrimitiveCall("group").?;
-    try testing.expect(registry.primitiveAllowsDisplayEvaluation(group.op));
+    try testing.expect(group.effects.usableInDisplay());
     try testing.expectEqual(Type.Kind.group, registry.primitiveResultType(group).?.kind);
     try testing.expectEqual(@as(usize, 1), group.min_arity);
     try testing.expectEqual(@as(usize, 0), registry.lookupSyntaxCall("group").?.min_arity);
     const place = registry.lookupPrimitiveCall("place_on!").?;
     try testing.expectEqual(registry.PrimitiveResultPolicy.placement, place.result_policy);
     try testing.expect(registry.primitiveResultType(place) == null);
+}
+
+test "language registry spec: primitive effects are declared and derive display purity" {
+    for ([_][]const u8{ "place_on!", "group!", "new_page", "define_theme!", "readlines", "report_error", "report_warning" }) |name| {
+        try testing.expect(!registry.lookupPrimitiveCall(name).?.effects.usableInDisplay());
+    }
+    try testing.expect(!registry.lookupSyntaxCall("draw_when!").?.effects.usableInDisplay());
+    for ([_][]const u8{ "pagectx", "docctx", "select", "pages", "page_index", "selection", "foreach", "first" }) |name| {
+        try testing.expect(registry.lookupPrimitiveCall(name).?.effects.usableInDisplay());
+    }
+    const current = registry.lookupPrimitiveCall("pagectx").?.effects;
+    try testing.expect(current.requires_current_page and current.reads_caller_scope);
+    try testing.expect(registry.lookupSyntaxCall("page").?.effects.requires_current_page);
+    try testing.expectEqual(registry.PageRead.members, registry.lookupPrimitiveCall("pages").?.effects.reads_pages);
+    try testing.expectEqual(registry.PageRead.order, registry.lookupPrimitiveCall("previous_page").?.effects.reads_pages);
+    try testing.expect(registry.lookupPrimitiveCall("select").?.effects.reads_placements);
+    const theme = registry.lookupPrimitiveCall("define_theme!").?.effects;
+    try testing.expectEqualStrings("theme", theme.defines_scope_setting.?);
+    try testing.expect(theme.writesLayoutInput() and !theme.placesObjects());
+    try testing.expectEqual(registry.Placement.register, registry.lookupPrimitiveCall("place_on!").?.effects.placement);
+    try testing.expectEqual(registry.Placement.adopt, registry.lookupPrimitiveCall("group!").?.effects.placement);
+    try testing.expect(!registry.lookupPrimitiveCall("group").?.effects.placesObjects());
 }

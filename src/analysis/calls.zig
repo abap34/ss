@@ -1377,13 +1377,13 @@ const Analyzer = struct {
                 return try self.invokeNamed(label, resolved.module_id, func, arg_labels.items);
             },
             .primitive => |primitive| {
-                if (self.checking_display and !registry.primitiveAllowsDisplayEvaluation(primitive.op)) return self.rejectDisplayWrite();
+                if (self.checking_display and !primitive.effects.usableInDisplay()) return self.rejectDisplayWrite();
                 const arg_labels = try self.argumentValues(call.args.items, env, owner);
-                if (primitive.context == .page) {
+                if (primitive.effects.requires_current_page) {
                     const span = call.callee.span orelse call.callee.name_span;
                     try self.requirePage(if (span) |value| self.state.sourceOrigin(self.sema.module_id, value) else self.current_origin, primitive.name);
                 }
-                if (primitive.places_objects or (primitive.op == .group and call.callee.call_id != null and self.state.displays.adoptions.contains(call.callee.call_id.?))) try self.recordPlacement();
+                if (primitive.effects.placesObjects() or (primitive.op == .group and call.callee.call_id != null and self.state.displays.adoptions.contains(call.callee.call_id.?))) try self.recordPlacement();
                 if (primitive.callback) |callback_spec| {
                     if (arg_labels.items.len <= callback_spec.function_arg_index) return AbstractValue.unknownValue(self.allocator);
                     const items = arg_labels.items[0];

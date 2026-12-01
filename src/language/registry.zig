@@ -43,52 +43,60 @@ pub const PrimitiveCall = enum {
     path,
 };
 
-// Display reads depend only on arguments and document state, not external I/O.
-// Callback primitives additionally require pure, read-only callbacks.
-// Exhaustive classification makes new primitives declare their effect here.
-pub fn primitiveAllowsDisplayEvaluation(op: PrimitiveCall) bool {
-    return switch (op) {
-        .define_theme,
-        .new_page,
-        .place_on,
-        .draw_when,
-        .group_placed,
-        .report_error,
-        .report_warning,
-        .readlines,
-        => false,
-        .pagectx,
-        .docctx,
-        .select,
-        .selection,
-        .previous_page,
-        .pages,
-        .anchor,
-        .page_anchor,
-        .min,
-        .max,
-        .str,
-        .replace,
-        .str_contains,
-        .str_before,
-        .str_after,
-        .asset_path,
-        .foreach,
-        .selection_filter,
-        .foreach_enumerate,
-        .fold,
-        .join,
-        .first,
-        .page_index,
-        .page_count,
-        .selection_empty,
-        .selection_count,
-        .constraints,
-        .group,
-        .path,
-        => true,
-    };
-}
+/// How a primitive reads the document's page collection.
+pub const PageRead = enum {
+    none,
+    /// Positions or neighbours of pages: a read of the collection.
+    order,
+    /// The members as a snapshot Selection: a selection read.
+    members,
+};
+
+/// How a primitive registers placements.
+pub const Placement = enum {
+    none,
+    /// Registers its presentation argument on a page.
+    register,
+    /// Groups existing placements under a new parent.
+    adopt,
+    /// Registers what its operand creates and defers a drawing predicate.
+    defer_drawing,
+};
+
+/// The effects of a primitive beyond computing its result from its
+/// arguments. Type checking, call analysis, dependency analysis and
+/// evaluation all derive their primitive-specific rules from this record.
+pub const Effects = struct {
+    reads_pages: PageRead = .none,
+    /// Reads the placements of the type argument within the scope argument.
+    reads_placements: bool = false,
+    /// Reads external files.
+    reads_files: bool = false,
+    /// Depends on whether the caller runs in a document or a page unit.
+    reads_caller_scope: bool = false,
+    /// Requires the current page; only page units provide one.
+    requires_current_page: bool = false,
+    creates_page: bool = false,
+    /// Defines this setting of the scope the caller runs in.
+    defines_scope_setting: ?[]const u8 = null,
+    placement: Placement = .none,
+    reports_diagnostics: bool = false,
+
+    pub fn placesObjects(self: Effects) bool {
+        return self.placement != .none;
+    }
+
+    /// Display functions read their input and the document but change
+    /// nothing and read no external input.
+    pub fn usableInDisplay(self: Effects) bool {
+        return self.placement == .none and self.defines_scope_setting == null and !self.creates_page and !self.reads_files and !self.reports_diagnostics;
+    }
+
+    /// Writes that change the document a layout is computed from.
+    pub fn writesLayoutInput(self: Effects) bool {
+        return self.placement != .none or self.creates_page or self.defines_scope_setting != null;
+    }
+};
 
 pub const PrimitiveDescriptor = struct {
     op: PrimitiveCall,
@@ -102,15 +110,9 @@ pub const PrimitiveDescriptor = struct {
     result_type: ?Type,
     result_policy: PrimitiveResultPolicy = .declared,
     result_arg_index: usize = 0,
-    context: PrimitiveContext = .any,
     callback: ?PrimitiveCallbackSpec = null,
-    places_objects: bool = false,
+    effects: Effects = .{},
     summary: []const u8,
-};
-
-pub const PrimitiveContext = enum {
-    any,
-    page,
 };
 
 pub const PrimitiveResultPolicy = enum {
@@ -133,13 +135,13 @@ pub const PrimitiveCallbackSpec = struct {
 };
 
 const primitive_descriptors = [_]PrimitiveDescriptor{
-    .{ .op = .define_theme, .name = "define_theme!", .min_arity = 1, .max_arity = 1, .arg_names = &.{"theme"}, .arg_types = &.{Type.recordType("Theme")}, .type_module = "std:theme/types", .result_type = .{ .kind = .void }, .summary = "Define the theme of the enclosing document or page" },
-    .{ .op = .pagectx, .name = "pagectx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.page, .context = .page, .summary = "Return the current page context" },
+    .{ .op = .define_theme, .name = "define_theme!", .min_arity = 1, .max_arity = 1, .arg_names = &.{"theme"}, .arg_types = &.{Type.recordType("Theme")}, .type_module = "std:theme/types", .result_type = .{ .kind = .void }, .effects = .{ .reads_caller_scope = true, .defines_scope_setting = "theme" }, .summary = "Define the theme of the enclosing document or page" },
+    .{ .op = .pagectx, .name = "pagectx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.page, .effects = .{ .reads_caller_scope = true, .requires_current_page = true }, .summary = "Return the current page context" },
     .{ .op = .docctx, .name = "docctx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.document, .summary = "Return the current document context" },
-    .{ .op = .select, .name = "select", .min_arity = 1, .max_arity = 1, .arg_names = &.{"scope"}, .arg_types = &.{Type.any}, .type_parameter_count = 1, .result_type = Type.selection(.any), .result_policy = .typed_search, .summary = "Select typed placements within a document, page, or placement subtree" },
+    .{ .op = .select, .name = "select", .min_arity = 1, .max_arity = 1, .arg_names = &.{"scope"}, .arg_types = &.{Type.any}, .type_parameter_count = 1, .result_type = Type.selection(.any), .result_policy = .typed_search, .effects = .{ .reads_placements = true }, .summary = "Select typed placements within a document, page, or placement subtree" },
     .{ .op = .selection, .name = "selection", .min_arity = 1, .max_arity = 1, .arg_names = &.{"placement"}, .arg_types = &.{Type.any}, .result_type = Type.selection(.any), .result_policy = .singleton_selection, .summary = "Return a placement as a one-element Selection of its own type" },
-    .{ .op = .previous_page, .name = "previous_page", .min_arity = 1, .max_arity = 1, .arg_names = &.{"page"}, .arg_types = &.{Type.page}, .result_type = .{ .kind = .optional, .optional_child = @constCast(&Type.page) }, .summary = "Return the previous page, or none for the first page" },
-    .{ .op = .pages, .name = "pages", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.selection(.page), .summary = "Select all pages of the document in page order" },
+    .{ .op = .previous_page, .name = "previous_page", .min_arity = 1, .max_arity = 1, .arg_names = &.{"page"}, .arg_types = &.{Type.page}, .result_type = .{ .kind = .optional, .optional_child = @constCast(&Type.page) }, .effects = .{ .reads_pages = .order }, .summary = "Return the previous page, or none for the first page" },
+    .{ .op = .pages, .name = "pages", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.selection(.page), .effects = .{ .reads_pages = .members }, .summary = "Select all pages of the document in page order" },
     .{ .op = .anchor, .name = "anchor", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "placement", "anchor_name" }, .arg_types = &.{ Type.any, Type.string }, .result_type = Type.anchor, .summary = "Return a placement anchor" },
     .{ .op = .page_anchor, .name = "page_anchor", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "page", "anchor_name" }, .arg_types = &.{ Type.page, Type.string }, .result_type = Type.anchor, .summary = "Return a page anchor" },
     .{ .op = .min, .name = "min", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.number, Type.number }, .result_type = Type.number, .summary = "Return the smaller number" },
@@ -149,7 +151,7 @@ const primitive_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .str_contains, .name = "str_contains", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "text", "needle" }, .arg_types = &.{ Type.string, Type.string }, .result_type = Type.boolean, .summary = "Return whether a string contains another string" },
     .{ .op = .str_before, .name = "str_before", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "text", "needle" }, .arg_types = &.{ Type.string, Type.string }, .result_type = Type.string, .summary = "Return the text before the first occurrence of a string" },
     .{ .op = .str_after, .name = "str_after", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "text", "needle" }, .arg_types = &.{ Type.string, Type.string }, .result_type = Type.string, .summary = "Return the text after the first occurrence of a string" },
-    .{ .op = .readlines, .name = "readlines", .min_arity = 1, .max_arity = 1, .arg_names = &.{"path"}, .arg_types = &.{Type.string}, .result_type = Type.string, .summary = "Read a text file from the asset base directory" },
+    .{ .op = .readlines, .name = "readlines", .min_arity = 1, .max_arity = 1, .arg_names = &.{"path"}, .arg_types = &.{Type.string}, .result_type = Type.string, .effects = .{ .reads_files = true }, .summary = "Read a text file from the asset base directory" },
     .{ .op = .asset_path, .name = "asset_path", .min_arity = 1, .max_arity = 1, .arg_names = &.{"path"}, .arg_types = &.{Type.string}, .result_type = Type.string, .summary = "Resolve an asset path relative to the current source module" },
     .{ .op = .foreach, .name = "foreach", .min_arity = 2, .max_arity = 255, .arg_names = &.{ "selection", "callback" }, .arg_types = &.{ Type.selection(.any), Type.function, Type.any }, .result_type = Type.selection(.any), .result_policy = .first_arg, .callback = .{ .function_arg_index = 1, .supplied_arg_count = 1 }, .summary = "Call a callback once for every item in a finite Selection snapshot" },
     .{ .op = .selection_filter, .name = "selection_filter", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "selection", "predicate" }, .arg_types = &.{ Type.selection(.any), Type.function }, .result_type = Type.selection(.any), .result_policy = .first_arg, .callback = .{ .function_arg_index = 1, .supplied_arg_count = 1, .expected_result_type = Type.boolean }, .summary = "Retain items satisfying a predicate in finite selection order" },
@@ -157,27 +159,31 @@ const primitive_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .fold, .name = "fold", .min_arity = 3, .max_arity = 255, .arg_names = &.{ "selection", "initial", "callback" }, .arg_types = &.{ Type.selection(.any), Type.any, Type.function, Type.any }, .result_type = null, .result_policy = .argument_type, .result_arg_index = 1, .callback = .{ .function_arg_index = 2, .supplied_arg_count = 2 }, .summary = "Fold a finite Selection snapshot while preserving the initial accumulator type" },
     .{ .op = .join, .name = "join", .min_arity = 3, .max_arity = 255, .arg_names = &.{ "selection", "separator", "callback" }, .arg_types = &.{ Type.selection(.any), Type.string, Type.function, Type.any }, .result_type = Type.string, .callback = .{ .function_arg_index = 2, .supplied_arg_count = 1, .expected_result_type = Type.string }, .summary = "Map a finite Selection snapshot to strings and join them" },
     .{ .op = .first, .name = "first", .min_arity = 1, .max_arity = 1, .arg_names = &.{"selection"}, .arg_types = &.{Type.selection(.any)}, .result_type = null, .result_policy = .first_selection_item, .summary = "Get the first element of a Selection" },
-    .{ .op = .page_index, .name = "page_index", .min_arity = 1, .max_arity = 1, .arg_names = &.{"page"}, .arg_types = &.{Type.page}, .result_type = Type.number, .summary = "Return a page's one-based document index" },
-    .{ .op = .page_count, .name = "page_count", .min_arity = 1, .max_arity = 1, .arg_names = &.{"document"}, .arg_types = &.{Type.document}, .result_type = Type.number, .summary = "Return the number of pages in a document" },
+    .{ .op = .page_index, .name = "page_index", .min_arity = 1, .max_arity = 1, .arg_names = &.{"page"}, .arg_types = &.{Type.page}, .result_type = Type.number, .effects = .{ .reads_pages = .order }, .summary = "Return a page's one-based document index" },
+    .{ .op = .page_count, .name = "page_count", .min_arity = 1, .max_arity = 1, .arg_names = &.{"document"}, .arg_types = &.{Type.document}, .result_type = Type.number, .effects = .{ .reads_pages = .order }, .summary = "Return the number of pages in a document" },
     .{ .op = .selection_empty, .name = "selection_empty", .min_arity = 1, .max_arity = 1, .arg_names = &.{"selection"}, .arg_types = &.{Type.selection(.any)}, .result_type = Type.boolean, .summary = "Return whether a Selection has no members" },
     .{ .op = .selection_count, .name = "selection_count", .min_arity = 1, .max_arity = 1, .arg_names = &.{"selection"}, .arg_types = &.{Type.selection(.any)}, .result_type = Type.number, .summary = "Return the number of members in a Selection" },
     .{ .op = .group, .name = "group", .min_arity = 1, .max_arity = 255, .arg_names = &.{"child"}, .arg_types = &.{Type.any}, .result_type = .{ .kind = .group }, .summary = "Combine unplaced presentation values, preserving each child type and position" },
-    .{ .op = .group_placed, .name = "group!", .min_arity = 0, .max_arity = 255, .arg_names = &.{"child"}, .arg_types = &.{Type.any}, .result_type = null, .places_objects = true, .summary = "Group existing same-page roots without copying their identities or constraints" },
-    .{ .op = .new_page, .name = "new_page", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "document", "title" }, .arg_types = &.{ Type.document, Type.string }, .result_type = Type.page, .summary = "Create a page in the scheduled document graph" },
-    .{ .op = .place_on, .name = "place_on!", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "page", "value" }, .arg_types = &.{ Type.page, Type.any }, .result_type = null, .result_policy = .placement, .result_arg_index = 1, .places_objects = true, .summary = "Place an immutable presentation value on a page" },
+    .{ .op = .group_placed, .name = "group!", .min_arity = 0, .max_arity = 255, .arg_names = &.{"child"}, .arg_types = &.{Type.any}, .result_type = null, .effects = .{ .placement = .adopt }, .summary = "Group existing same-page roots without copying their identities or constraints" },
+    .{ .op = .new_page, .name = "new_page", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "document", "title" }, .arg_types = &.{ Type.document, Type.string }, .result_type = Type.page, .effects = .{ .creates_page = true }, .summary = "Create a page in the scheduled document graph" },
+    .{ .op = .place_on, .name = "place_on!", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "page", "value" }, .arg_types = &.{ Type.page, Type.any }, .result_type = null, .result_policy = .placement, .result_arg_index = 1, .effects = .{ .placement = .register }, .summary = "Place an immutable presentation value on a page" },
     .{ .op = .constraints, .name = "constraints", .min_arity = 0, .max_arity = 255, .arg_names = &.{"constraint_set"}, .arg_types = &.{Type.constraints}, .result_type = Type.constraints, .summary = "Bundle a ConstraintSet" },
-    .{ .op = .report_error, .name = "report_error", .min_arity = 1, .max_arity = 1, .arg_names = &.{"message"}, .arg_types = &.{Type.string}, .result_type = Type.string, .summary = "Report error diagnostics from user-defined checks" },
-    .{ .op = .report_warning, .name = "report_warning", .min_arity = 1, .max_arity = 1, .arg_names = &.{"message"}, .arg_types = &.{Type.string}, .result_type = Type.string, .summary = "Report warning diagnostics from user-defined checks" },
+    .{ .op = .report_error, .name = "report_error", .min_arity = 1, .max_arity = 1, .arg_names = &.{"message"}, .arg_types = &.{Type.string}, .result_type = Type.string, .effects = .{ .reports_diagnostics = true }, .summary = "Report error diagnostics from user-defined checks" },
+    .{ .op = .report_warning, .name = "report_warning", .min_arity = 1, .max_arity = 1, .arg_names = &.{"message"}, .arg_types = &.{Type.string}, .result_type = Type.string, .effects = .{ .reports_diagnostics = true }, .summary = "Report warning diagnostics from user-defined checks" },
     .{ .op = .path, .name = "path", .min_arity = 1, .max_arity = 255, .arg_names = &.{"command"}, .arg_types = &.{Type.recordType("PathCommand")}, .type_module = "std:graphics/types", .result_type = Type.path, .summary = "Build an immutable vector path from path commands" },
 };
 
 // These operations are reached only through elaborated syntax, never value names.
 const syntax_descriptors = [_]PrimitiveDescriptor{
-    .{ .op = .draw_when, .name = "draw_when!", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "operand", "predicate" }, .arg_types = &.{ Type.any, Type.function }, .result_type = null, .result_policy = .first_arg, .callback = .{ .function_arg_index = 1, .supplied_arg_count = 0, .expected_result_type = Type.boolean }, .places_objects = true, .summary = "Evaluate an operand once and defer a read-only drawing predicate for placements created during that evaluation" },
+    .{ .op = .draw_when, .name = "draw_when!", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "operand", "predicate" }, .arg_types = &.{ Type.any, Type.function }, .result_type = null, .result_policy = .first_arg, .callback = .{ .function_arg_index = 1, .supplied_arg_count = 0, .expected_result_type = Type.boolean }, .effects = .{ .placement = .defer_drawing }, .summary = "Evaluate an operand once and defer a read-only drawing predicate for placements created during that evaluation" },
 };
 
 comptime {
     validateDescriptors(PrimitiveCall, &(primitive_descriptors ++ syntax_descriptors));
+    for (primitive_descriptors ++ syntax_descriptors) |descriptor| {
+        if (descriptor.effects.requires_current_page and !descriptor.effects.reads_caller_scope)
+            @compileError("a current-page requirement depends on the caller scope: " ++ descriptor.name);
+    }
 }
 
 fn validateDescriptors(comptime Op: type, comptime descriptors: anytype) void {

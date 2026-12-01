@@ -1246,11 +1246,12 @@ const BuiltinContext = struct {
         try validateArityRange(self.state, actual, min, max, self.current_origin);
     }
 
-    pub fn defineTheme(self: *BuiltinContext, call: CallExpr) !core.Value {
+    /// Defines `field` of the scope the caller runs in from the only argument.
+    pub fn defineScopeSetting(self: *BuiltinContext, call: CallExpr, field: []const u8) !core.Value {
         var value = try self.evalExprValue(call.args.items[0]);
         defer value.deinit(self.state.allocator);
         const owner = if (self.scope == .page) self.page_id else self.state.graph.document_id;
-        try writeNodeFieldValue(self.state, owner, "theme", value, self.current_origin, self.evaluation.frames.depth);
+        try writeNodeFieldValue(self.state, owner, field, value, self.current_origin, self.evaluation.frames.depth);
         return .{ .void = {} };
     }
 
@@ -1449,7 +1450,7 @@ fn evalPrimitiveCall(
     const state = evaluation.state;
     // The static page capability check in analysis/calls.zig rejects every
     // page requirement reachable from document scope.
-    std.debug.assert(descriptor.context != .page or scope == .page);
+    std.debug.assert(!descriptor.effects.requires_current_page or scope == .page);
     var ctx = BuiltinContext{
         .evaluation = evaluation,
         .state = state,

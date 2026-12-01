@@ -2301,64 +2301,70 @@ pub const Analyzer = struct {
         descriptor: registry.PrimitiveDescriptor,
         returned: ?*AbstractValue,
     ) anyerror!AccessSummary {
-        if (descriptor.op == .draw_when) return self.drawingCall(call, returned);
+        const effects = descriptor.effects;
+        if (effects.placement == .defer_drawing) return self.drawingCall(call, returned);
         if (descriptor.callback != null) return try self.primitiveCallbackCall(call, descriptor, returned);
-        if (primitiveNeedsArguments(descriptor.op)) {
+        const adoption = effects.placement == .adopt or (descriptor.op == .group and self.isAdoption(call));
+        // These effects, and the children of a group value, depend on the
+        // facts of particular arguments.
+        if (adoption or descriptor.op == .group or effects.placement == .register or effects.reads_placements) {
             var arg_facts = try self.callArguments(call);
             defer self.deinitArguments(&arg_facts);
             if (returned) |output| output.* = try self.primitiveValue(call, descriptor, arg_facts.items);
-            if (descriptor.op == .group or descriptor.op == .group_placed) {
-                var summary = try self.argumentSummary(arg_facts.items);
-                errdefer summary.deinit();
-                if (self.isAdoption(call)) {
-                    const ty = self.sema.state.?.displays.adoptions.get(call.callee.call_id.?).?;
-                    try summary.addWrite(.{ .objects = .{ .input_type = ty, .placement = .exact(call.callee.call_id.?, &.{}), .page_scope = self.variable_scope } });
-                    summary.places_objects = true;
-                    summary.writes_layout_input = true;
-                }
-                return summary;
-            }
-            if (descriptor.op == .place_on) {
+            if (effects.placement == .register) {
                 if (self.sema.state) |state| if (call.callee.call_id) |id| {
                     if (state.displays.call_targets.get(id)) |plan| return self.typedPlacementCall(id, state.displays.plans.items[plan], arg_facts.items);
                 };
             }
-            if (descriptor.op == .select and call.type_args.items.len == 1) {
-                var summary = try self.argumentSummary(arg_facts.items);
-                errdefer summary.deinit();
-                const scope = arg_facts.items[0].values;
-                try self.addScopedPlacementRead(&summary, scope, call.type_args.items[0], false);
-                return summary;
+            var summary = try self.argumentSummary(arg_facts.items);
+            errdefer summary.deinit();
+            try self.applyEffects(&summary, effects);
+            if (adoption) if (self.isAdoption(call)) {
+                const ty = self.sema.state.?.displays.adoptions.get(call.callee.call_id.?).?;
+                try summary.addWrite(.{ .objects = .{ .input_type = ty, .placement = .exact(call.callee.call_id.?, &.{}), .page_scope = self.variable_scope } });
+                summary.places_objects = true;
+                summary.writes_layout_input = true;
+            };
+            if (effects.placement == .register and arg_facts.items.len > 1) {
+                try self.addPlacementWrites(&summary, arg_facts.items[1].values, arg_facts.items[0].values.page_scope);
+                summary.writes_layout_input = true;
             }
-            return try self.primitiveCallWithArguments(descriptor, arg_facts.items);
+            if (effects.reads_placements) {
+                if (call.type_args.items.len == 1) {
+                    try self.addScopedPlacementRead(&summary, arg_facts.items[0].values, call.type_args.items[0], false);
+                } else try summary.addSelectionRead(Resource.makeObjects());
+            }
+            return summary;
         }
 
         if (returned) |output| output.* = try self.primitiveValue(call, descriptor, null);
         var summary = try self.callArgs(call);
         errdefer summary.deinit();
-        if (descriptor.places_objects) summary.places_objects = true;
-        switch (descriptor.op) {
-            .pagectx => summary.depends_on_caller_scope = true,
-            .define_theme => {
-                summary.depends_on_caller_scope = true;
-                const owner: PropertyOwner = switch (self.variable_scope) {
-                    .document => .document,
-                    .page => |n| .{ .page = n },
-                    .any => .any,
-                };
-                try summary.addWrite(Resource.makeProperty(owner, "theme"));
-                try summary.defined_settings.define(self.allocator, owner, "theme", true);
-                summary.writes_layout_input = true;
-            },
-            .page_index, .page_count, .previous_page => try summary.addRead(Resource.makePages(null)),
-            .pages => try summary.addSelectionRead(Resource.makePages(null)),
-            .new_page => {
-                try summary.addWrite(Resource.makePages(null));
-                summary.writes_layout_input = true;
-            },
-            else => {},
-        }
+        try self.applyEffects(&summary, effects);
         return summary;
+    }
+
+    /// The resources and flags of a primitive's declared effects that do not
+    /// depend on argument facts.
+    fn applyEffects(self: *Analyzer, summary: *AccessSummary, effects: registry.Effects) !void {
+        if (effects.reads_caller_scope) summary.depends_on_caller_scope = true;
+        switch (effects.reads_pages) {
+            .none => {},
+            .order => try summary.addRead(Resource.makePages(null)),
+            .members => try summary.addSelectionRead(Resource.makePages(null)),
+        }
+        if (effects.creates_page) try summary.addWrite(Resource.makePages(null));
+        if (effects.defines_scope_setting) |field| {
+            const owner: PropertyOwner = switch (self.variable_scope) {
+                .document => .document,
+                .page => |n| .{ .page = n },
+                .any => .any,
+            };
+            try summary.addWrite(Resource.makeProperty(owner, field));
+            try summary.defined_settings.define(self.allocator, owner, field, true);
+        }
+        if (effects.placesObjects()) summary.places_objects = true;
+        if (effects.writesLayoutInput()) summary.writes_layout_input = true;
     }
 
     fn drawingCall(self: *Analyzer, call: ast.CallExpr, returned: ?*AbstractValue) anyerror!AccessSummary {
@@ -2479,46 +2485,6 @@ pub const Analyzer = struct {
         }
         try summary.addPlacement(.{ .call_id = call_id, .steps = steps, .page_scope = page_scope });
         return summary;
-    }
-
-    fn primitiveCallWithArguments(
-        self: *Analyzer,
-        descriptor: registry.PrimitiveDescriptor,
-        arg_facts: []const CallArgument,
-    ) anyerror!AccessSummary {
-        var summary = try self.argumentSummary(arg_facts);
-        errdefer summary.deinit();
-        if (descriptor.places_objects) summary.places_objects = true;
-        switch (descriptor.op) {
-            // Only an invalid `select` without one input type reaches here.
-            .select => try summary.addSelectionRead(Resource.makeObjects()),
-            .page_index, .page_count => try summary.addRead(Resource.makePages(null)),
-            .new_page => {
-                try summary.addWrite(Resource.makePages(null));
-                summary.writes_layout_input = true;
-            },
-            .place_on => {
-                if (arg_facts.len > 1) try self.addPlacementWrites(&summary, arg_facts[1].values, arg_facts[0].values.page_scope);
-                summary.writes_layout_input = true;
-            },
-            .report_error,
-            .report_warning,
-            .readlines,
-            => {},
-            else => {},
-        }
-        return summary;
-    }
-
-    fn primitiveNeedsArguments(op: registry.PrimitiveCall) bool {
-        return switch (op) {
-            .select,
-            .group,
-            .group_placed,
-            .place_on,
-            => true,
-            else => false,
-        };
     }
 
     fn foldValues(self: *Analyzer, supplied: []const CallArgument, summary: ?*AccessSummary) anyerror!AbstractValue {
