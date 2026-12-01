@@ -973,3 +973,27 @@ test "analysis query spec: qualified constants support navigation and field comp
     try testing.expect(std.mem.endsWith(u8, definitions[0].path orelse "", "query-values.ss"));
     try expectAppliedField(&snapshot, path, source, "lib::defaults.size", "size", "Number", 0);
 }
+
+test "analysis query spec: member receivers use the types the checker synthesized" {
+    const path = "checker-types-query.ss";
+    const source =
+        \\import std:text as text_api
+        \\type Heading { title: String }
+        \\type Note { label: String }
+        \\fn display(self: Placed<Heading>) -> text_api::Text = text_api::Text { content = text_api::TextContent { source = self.value.title } }
+        \\fn note(value: String) -> Note = Note { label = value }
+        \\page main
+        \\  let direct = place_on!(page, Heading { title = "Direct" }).value.title
+        \\  let offset = note(str(2 * 3 + 1) ++ "pt").label
+        \\end
+    ;
+    var sources = analysis.snapshot.SourceSet.init(testing.allocator, testing.io);
+    defer sources.deinit();
+    try sources.put(path, source);
+    var snapshot = try analysis.snapshot.build(testing.allocator, &sources, path, ".", .{});
+    defer snapshot.deinit();
+    try testing.expect(!snapshot.diagnostics.hasErrors());
+    // The kernel placement result has no declared type; the checker's does.
+    try expectAppliedField(&snapshot, path, source, "\"Direct\" }).value.title", "title", "String", 1);
+    try expectAppliedField(&snapshot, path, source, "\"pt\").label", "label", "String", 2);
+}

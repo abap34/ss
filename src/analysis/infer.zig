@@ -104,6 +104,36 @@ fn exprInfoWithOptions(
     origin: core.SourceOrigin,
     options: InferenceOptions,
 ) anyerror!TypeInfo {
+    const info = try synthesize(caller_allocator, state, sema, env, expr, origin, options);
+    if (state) |owner| if (options.binding_query == null and sema.record_source_facts and info.hole == null and !info.failed) {
+        if (expressionSpan(expr)) |span| {
+            try owner.source_map.expression_types.put(owner.allocator, .{ .module_id = sema.module_id, .start = span.start, .end = span.end }, info.ty);
+        }
+    };
+    return info;
+}
+
+/// The span that identifies an expression for editor queries.
+pub fn expressionSpan(expr: ast.Expr) ?ast.Span {
+    return switch (expr) {
+        .ident => |ident| ident.name_span,
+        .call => |call| call.callee.span,
+        .member => |member| member.name_span,
+        .record => |record| record.type_name_span,
+        .lambda => |lambda| lambda.span,
+        else => null,
+    };
+}
+
+fn synthesize(
+    caller_allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    expr: ast.Expr,
+    origin: core.SourceOrigin,
+    options: InferenceOptions,
+) anyerror!TypeInfo {
     if (state) |owner| try owner.checkAnalysisCanceled();
     options.context.expression_visits += 1;
     const allocator = if (state) |owner| owner.inferenceAllocator() else caller_allocator;

@@ -164,6 +164,14 @@ pub const BindingLocation = struct {
     offset: usize,
 };
 
+/// The source span that identifies an expression: an identifier or member
+/// name, a callee, a record type name or a lambda.
+pub const ExpressionLocation = struct {
+    module_id: SourceModuleId,
+    start: usize,
+    end: usize,
+};
+
 // These types borrow the analyzed source generation, like function signatures.
 pub const BindingType = struct {
     ty: ast.Type,
@@ -263,6 +271,9 @@ pub const DocumentSourceMap = struct {
     definitions: std.ArrayList(Definition) = .empty,
     binding_types: std.AutoHashMap(BindingLocation, BindingType),
     placement_uses: std.AutoHashMapUnmanaged(BindingLocation, u32) = .empty,
+    /// Types the checker synthesized for source expressions; editor queries
+    /// read them instead of typing expressions again.
+    expression_types: std.AutoHashMapUnmanaged(ExpressionLocation, ast.Type) = .empty,
     inferred_values: std.heap.ArenaAllocator,
 
     fn init(allocator: Allocator) DocumentSourceMap {
@@ -280,6 +291,7 @@ pub const DocumentSourceMap = struct {
         self.definitions.deinit(allocator);
         self.binding_types.deinit();
         self.placement_uses.deinit(allocator);
+        self.expression_types.deinit(allocator);
         self.inferred_values.deinit();
     }
 };

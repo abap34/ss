@@ -146,19 +146,31 @@ pub fn recordIdForType(ty: ast.Type) ?core.NominalId {
     return if (ty.kind == .record) ty.nominalId() else null;
 }
 
-/// Types and labels allocated here belong to a request-local arena. Queries never
-/// modify the shared snapshot or its type storage.
+/// The module offset of the source file that contains `offset`.
+fn sourceFileBase(snapshot: anytype, module_id: core.SourceModuleId, offset: usize) ?usize {
+    const module = snapshot.moduleById(module_id) orelse return null;
+    for (module.source_files) |file| {
+        if (offset >= file.offset and offset <= file.offset + file.source.len) return file.offset;
+    }
+    return 0;
+}
+
+/// The type of an expression at `offset`. The checker's synthesized type is
+/// authoritative; source that changed since the last analysis, or that the
+/// checker could not type, falls back to the declared types of the names it
+/// mentions. Types and labels allocated here belong to a request-local arena.
+/// Queries never modify the shared snapshot or its type storage.
 pub fn typeForExpr(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, offset: usize, expr: ast.Expr) anyerror!?ast.Type {
     if (expired(budget)) return null;
+    if (@import("../infer.zig").expressionSpan(expr)) |span| if (sourceFileBase(snapshot, module_id, offset)) |base| {
+        if (snapshot.expressionType(module_id, .{ .start = base + span.start, .end = base + span.end })) |ty| return ty;
+    };
     return switch (expr) {
         .record => |record| try typeForConstruction(allocator, budget, snapshot, module_id, offset, record),
         .record_update => |update| try typeForExpr(allocator, budget, snapshot, module_id, offset, update.target.*),
         .binding_ref => |ref| blk: {
             const span = ref.ident.reference().name_span orelse break :blk null;
-            const module = snapshot.moduleById(module_id) orelse break :blk null;
-            const base = for (module.source_files) |file| {
-                if (offset >= file.offset and offset <= file.offset + file.source.len) break file.offset;
-            } else 0;
+            const base = sourceFileBase(snapshot, module_id, offset) orelse break :blk null;
             const binding = snapshot.placementReferenceAt(module_id, base + span.start) orelse break :blk null;
             break :blk try (ast.Type{ .kind = .reference }).withArguments(allocator, &.{binding.ty orelse break :blk null});
         },
@@ -181,8 +193,9 @@ pub fn typeForExpr(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot:
             break :blk switch (binding) {
                 .local => |value| if (value.value_type.fn_result) |result| result.* else null,
                 .constant => |value| if (value.value_type.fn_result) |result| result.* else null,
+                // Template bodies of generic functions are checked only as instances.
                 .function => |value| try typeForCall(allocator, budget, snapshot, module_id, offset, value, call),
-                .primitive => try typeForPrimitiveCall(allocator, budget, snapshot, module_id, offset, call),
+                .primitive => if (primitiveBinding(budget, snapshot, call.callee.name)) |value| value.value_type else null,
                 .operator => |operator| try typeForOperatorCall(allocator, budget, snapshot, module_id, offset, operator, call),
                 .unknown => null,
             };
@@ -208,46 +221,6 @@ pub fn typeForExpr(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot:
         },
         else => null,
     };
-}
-
-fn typeForPrimitiveCall(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, offset: usize, call: ast.CallExpr) anyerror!?ast.Type {
-    const descriptor = (switch (call.callee.resolution) {
-        .intrinsic => registry.lookupSyntaxCall(call.callee.name),
-        .lexical => registry.lookupPrimitiveCall(call.callee.name),
-        .function => null,
-    }) orelse return null;
-    const child_count = call.args.items.len - @intFromBool(call.callee.composition != null);
-    if (descriptor.op == .group and child_count != 0) {
-        const inputs = try allocator.alloc(ast.Type, child_count);
-        defer allocator.free(inputs);
-        for (call.args.items[0..child_count], inputs) |argument, *input| {
-            input.* = (try typeForExpr(allocator, budget, snapshot, module_id, offset, argument)) orelse return null;
-        }
-        if (inputs[0].kind == .record or inputs[0].kind == .group) {
-            for (inputs) |input| if (input.kind != .record and input.kind != .group) return null;
-            return try (ast.Type{ .kind = .group }).withArguments(allocator, inputs);
-        }
-    }
-    if (descriptor.op == .select and call.type_args.items.len == 1 and call.args.items.len == 1) {
-        const input = (try resolveType(allocator, budget, snapshot, module_id, offset, call.type_args.items[0])) orelse return null;
-        if (input.kind != .record and input.kind != .group) return null;
-        var item = try ast.Type.placedOf(allocator, input);
-        defer item.deinit(allocator);
-        return try ast.Type.selectionOf(allocator, item);
-    }
-    if (descriptor.result_policy == .singleton_selection and call.args.items.len == 1) {
-        const input = (try typeForExpr(allocator, budget, snapshot, module_id, offset, call.args.items[0])) orelse return null;
-        if (input.kind != .placed) return null;
-        return try ast.Type.selectionOf(allocator, input);
-    }
-    if ((descriptor.result_policy == .first_arg or descriptor.result_policy == .argument_type) and call.args.items.len > descriptor.result_arg_index) {
-        return try typeForExpr(allocator, budget, snapshot, module_id, offset, call.args.items[descriptor.result_arg_index]);
-    }
-    if (descriptor.op == .first and call.args.items.len == 1) {
-        const selection = (try typeForExpr(allocator, budget, snapshot, module_id, offset, call.args.items[0])) orelse return null;
-        return if (selection.kind == .selection) selection.selectionItem() else null;
-    }
-    return if (primitiveBinding(budget, snapshot, call.callee.name)) |value| value.value_type else null;
 }
 
 fn typeForOperatorCall(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, offset: usize, operator: operators.Operator, call: ast.CallExpr) anyerror!?ast.Type {
@@ -307,6 +280,8 @@ pub fn typeForConstruction(allocator: std.mem.Allocator, budget: ?QueryBudget, s
     return null;
 }
 
+/// Instantiates a declared signature from the argument types, with the
+/// generic argument inference the checker uses.
 fn typeForCall(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, offset: usize, function: ValueBinding, call: ast.CallExpr) anyerror!?ast.Type {
     if (function.type_parameter_count == 0) return function.value_type;
     const bindings = try substitutions(allocator, function.module_id orelse return null, function.declaration_start, function.type_parameter_count);

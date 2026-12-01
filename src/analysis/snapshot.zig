@@ -357,6 +357,8 @@ pub const AnalysisSnapshot = struct {
     const ScheduledBinding = struct { module_id: core.SourceModuleId, name_span: ?ast.Span, page_name_span: ?ast.Span, ty: ?ast.Type };
     scheduled_bindings: []ScheduledBinding = &.{},
     placement_uses: std.AutoHashMapUnmanaged(core.BindingLocation, u32) = .empty,
+    /// Types the checker synthesized for source expressions.
+    expression_types: std.AutoHashMapUnmanaged(core.ExpressionLocation, ast.Type) = .empty,
     settings_module_id: ?core.SourceModuleId = null,
     syntax_storage: ?SyntaxStorage = null,
     type_storage: ?TypeStorage = null,
@@ -414,6 +416,11 @@ pub const AnalysisSnapshot = struct {
             .ty = if (binding.ty) |ty| try type_storage.retain(ty) else null,
         };
         snapshot.placement_uses = try state.source_map.placement_uses.clone(arena);
+        try snapshot.expression_types.ensureTotalCapacity(arena, state.source_map.expression_types.count());
+        var expressions = state.source_map.expression_types.iterator();
+        while (expressions.next()) |entry| {
+            snapshot.expression_types.putAssumeCapacity(entry.key_ptr.*, try type_storage.retain(entry.value_ptr.*));
+        }
         snapshot.holes = if (holes) |tables| try cloneHoles(allocator, type_storage, tables) else &.{};
         snapshot.value_bindings = try collectValueBindings(allocator, type_storage, state);
         snapshot.variable_bindings = try collectVariableBindings(allocator, type_storage, state);
@@ -422,6 +429,11 @@ pub const AnalysisSnapshot = struct {
         snapshot.enum_cases = try collectEnumCases(allocator, declaration_index.enums.items);
         try snapshot.indexDeclarations();
         return snapshot;
+    }
+
+    /// The type the checker synthesized for the expression identified by `span`.
+    pub fn expressionType(self: *const AnalysisSnapshot, module_id: core.SourceModuleId, span: ast.Span) ?ast.Type {
+        return self.expression_types.get(.{ .module_id = module_id, .start = span.start, .end = span.end });
     }
 
     pub fn placementReferenceAt(self: *const AnalysisSnapshot, module_id: core.SourceModuleId, offset: usize) ?ScheduledBinding {
