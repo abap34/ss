@@ -42,7 +42,7 @@ test "core value text spec: tagged property value deinit frees duplicated names 
     try testing.expectEqualStrings("bold", weight.case_name);
 }
 
-test "core value text spec: class record defaults stay alive for the document state" {
+test "core value text spec: evaluated record defaults stay alive for the document state" {
     var state = try initDocumentStateWithTaggedRecordDefault();
     defer state.deinit();
 
@@ -51,7 +51,6 @@ test "core value text spec: class record defaults stay alive for the document st
     for (0..16) |_| {
         var slot = (try core.fields.get(testing.allocator, &state, document, "style")).?;
         try testing.expect(!slot.owned);
-        try testing.expect(!slot.owns_tagged_text);
         try testing.expectEqualStrings("TextStyle", slot.value.record.ty.type_name.?);
         const font = slot.value.record.field("font").?.record;
         const family = font.field("family").?.string;
@@ -107,7 +106,7 @@ const ConcurrentDefaultReads = struct {
     }
 };
 
-test "core value text spec: class record defaults are safe under parallel rendering" {
+test "core value text spec: evaluated record defaults are safe under parallel rendering" {
     var state = try initDocumentStateWithTaggedRecordDefault();
     defer state.deinit();
 
@@ -145,14 +144,12 @@ fn initDocumentStateWithTaggedRecordDefault() !core.DocumentState {
     try program.types.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "style"),
         .value_type = ast.Type.recordType("TextStyle"),
-        .default_property_value = try allocator.dupe(u8, tagged_style_json),
         .span = zeroSpan(),
     });
     for (0..ConcurrentDefaultReads.field_count) |index| {
         try program.types.items[0].fields.append(allocator, .{
             .name = try std.fmt.allocPrint(allocator, "style_{d}", .{index}),
             .value_type = ast.Type.recordType("TextStyle"),
-            .default_property_value = try allocator.dupe(u8, tagged_style_json),
             .span = zeroSpan(),
         });
     }
@@ -162,7 +159,23 @@ fn initDocumentStateWithTaggedRecordDefault() !core.DocumentState {
     errdefer state.deinit();
     try state.modules.order.append(allocator, state.modules.project_id);
     state.declaration_index.settings_module_id = state.modules.project_id;
+    // Evaluation supplies each default once; reads borrow the stored value.
+    for (state.projectSyntax().types.items[0].fields.items) |field| {
+        var value = try styleValue(allocator);
+        errdefer value.deinit(allocator);
+        try state.putSettingsDefault(field.name, value);
+    }
     return state;
+}
+
+fn styleValue(allocator: std.mem.Allocator) !core.Value {
+    var font = core.RecordValue.init(ast.Type.recordType("Font"));
+    errdefer font.deinit(allocator);
+    try font.fields.append(allocator, .{ .name = "family", .value = .{ .string = "Helvetica" }, .explicit = true });
+    var style = core.RecordValue.init(ast.Type.recordType("TextStyle"));
+    errdefer style.deinit(allocator);
+    try style.fields.append(allocator, .{ .name = "font", .value = .{ .record = font }, .explicit = true });
+    return .{ .record = style };
 }
 
 fn zeroSpan() ast.Span {

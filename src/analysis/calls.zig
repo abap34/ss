@@ -880,6 +880,40 @@ const Analyzer = struct {
         }
     }
 
+    /// Settings defaults are evaluated once in document scope before any
+    /// execution unit, so they can neither use the current page nor place.
+    fn checkSettingsDefaults(self: *Analyzer) !void {
+        const id = self.state.declaration_index.settingsId() orelse return;
+        const record = self.state.declaration_index.record(id) orelse return;
+        const previous = self.sema;
+        self.sema = self.sema.forModule(id.module_id);
+        defer self.sema = previous;
+        const previous_scope = self.scope;
+        const previous_frames = self.scope_frames;
+        defer {
+            self.scope = previous_scope;
+            self.scope_frames = previous_frames;
+        }
+        for (record.decl.fields.items) |field| {
+            const default = field.default_value orelse continue;
+            const origin = self.state.sourceOrigin(id.module_id, field.span);
+            self.current_origin = origin;
+            const frame_index = self.effect_frames.items.len;
+            try self.effect_frames.append(self.allocator, .{});
+            defer _ = self.effect_frames.pop();
+            self.scope = .document;
+            self.scope_frames = frame_index;
+            const env = FunctionEnv.init(self.allocator);
+            _ = try self.expressionValue(default.*, &env, null);
+            if (self.effect_frames.items[frame_index].places_objects) {
+                try self.state.addValidationDiagnostic(.@"error", null, null, origin, .{
+                    .user_report = .{ .code = "InvalidSettingDefault", .message = try std.fmt.allocPrint(self.state.allocator, "the default of setting '{s}' must not place objects; it is evaluated once before the document runs", .{field.name}) },
+                });
+                return error.DiagnosticsFailed;
+            }
+        }
+    }
+
     fn checkDeclaredDisplays(self: *Analyzer) !void {
         self.checking_display = true;
         self.scope = .page;
@@ -1938,7 +1972,10 @@ pub fn checkFunctionCallGraph(allocator: std.mem.Allocator, state: *core.Documen
         defer arena.deinit();
         var analyzer = Analyzer.init(arena.allocator(), allocator, state, sema);
         switch (pass) {
-            .declarations => try analyzer.checkDeclarations(),
+            .declarations => {
+                try analyzer.checkDeclarations();
+                try analyzer.checkSettingsDefaults();
+            },
             .displays => try analyzer.checkDeclaredDisplays(),
             .roots => try analyzer.checkExecutedRoots(),
         }

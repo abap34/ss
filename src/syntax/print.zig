@@ -162,9 +162,6 @@ const Printer = struct {
                         if (field.default_value) |default| {
                             try self.text(" = ");
                             try self.expr(default.*);
-                        } else if (field.default_property_value) |property| {
-                            try self.text(" = ");
-                            try self.text(property);
                         }
                         try self.text("\n");
                     }

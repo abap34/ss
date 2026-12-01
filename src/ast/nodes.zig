@@ -180,7 +180,6 @@ pub fn Tree(comptime surface: bool) type {
             name_span: ?Span = null,
             value_type: Type,
             default_value: ?*Expr = null,
-            default_property_value: ?[]const u8 = null,
             span: Span,
 
             pub fn deinit(self: *FieldDecl, allocator: Allocator) void {
@@ -190,7 +189,6 @@ pub fn Tree(comptime surface: bool) type {
                     expr.deinit(allocator);
                     allocator.destroy(expr);
                 }
-                if (self.default_property_value) |value| allocator.free(value);
             }
 
             pub fn clone(self: FieldDecl, allocator: Allocator) anyerror!FieldDecl {
@@ -209,14 +207,11 @@ pub fn Tree(comptime surface: bool) type {
                     copy.* = try value.clone(allocator);
                     default_value = copy;
                 }
-                const default_property_value = if (self.default_property_value) |value| try allocator.dupe(u8, value) else null;
-                errdefer if (default_property_value) |value| allocator.free(value);
                 return .{
                     .name = name,
                     .name_span = self.name_span,
                     .value_type = value_type,
                     .default_value = default_value,
-                    .default_property_value = default_property_value,
                     .span = self.span,
                 };
             }

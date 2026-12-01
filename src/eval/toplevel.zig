@@ -517,6 +517,7 @@ pub fn executeGraph(
         while (iter.next()) |execution_state| execution_state.deinit();
         page_states.deinit();
     }
+    try evaluateSettingsDefaults(evaluation);
     {
         const measure_start = utils.profile.start();
         defer utils.profile.recordWysiwyg(.execute_units, measure_start);
@@ -539,6 +540,27 @@ pub fn executeGraph(
             }
             for (drawing.nodes.items) |id| evaluation.state.getNode(id).?.draw_enabled = visible;
         }
+    }
+}
+
+/// Settings defaults are ordinary expressions of the settings record. They
+/// are evaluated once, in document scope, before any execution unit reads a
+/// setting; call analysis has rejected defaults that need a page or place.
+fn evaluateSettingsDefaults(evaluation: *EvalContext) !void {
+    const state = evaluation.state;
+    const id = state.declaration_index.settingsId() orelse return;
+    const record = state.declaration_index.record(id) orelse return;
+    const previous = evaluation.module_id;
+    evaluation.module_id = id.module_id;
+    defer evaluation.module_id = previous;
+    for (record.decl.fields.items) |field| {
+        const default = field.default_value orelse continue;
+        var env = Environment.init(state.allocator);
+        defer env.deinit();
+        const origin = state.sourceOrigin(id.module_id, field.span);
+        var value = try evalExpr(evaluation, state.graph.document_id, .document, &env, origin, default.*);
+        errdefer value.deinit(state.allocator);
+        try state.putSettingsDefault(field.name, value);
     }
 }
 
@@ -1058,7 +1080,6 @@ fn materializePropertyRecord(
         var slot = slot_value;
         defer slot.deinit(state.allocator);
         if (slot.value != .record) return error.InvalidValueTag;
-        if (slot.owns_tagged_text) return try cloneTaggedRecordForRuntime(state, slot.value.record);
         return try slot.value.record.clone(state.allocator);
     }
     const record_id = ty.nominalId() orelse {
@@ -1066,43 +1087,6 @@ fn materializePropertyRecord(
         return error.InvalidType;
     };
     return evalRecordDefaults(evaluation, page_id, scope, origin, record_id);
-}
-
-fn cloneTaggedRecordForRuntime(state: *core.DocumentState, record: core.RecordValue) anyerror!core.RecordValue {
-    var cloned = core.RecordValue.init(try record.ty.clone(state.allocator));
-    errdefer cloned.deinit(state.allocator);
-    try retainTypeNames(state, &cloned.ty);
-    for (record.fields.items) |field| {
-        const name = try state.copyString(field.name);
-        const value = try cloneTaggedValueForRuntime(state, field.value);
-        try putRecordFieldValue(state.allocator, &cloned, name, value, field.explicit);
-    }
-    return cloned;
-}
-
-fn retainTypeNames(state: *core.DocumentState, ty: *ast.Type) anyerror!void {
-    if (ty.type_name) |name| ty.type_name = try state.copyString(name);
-    if (ty.enum_name) |name| ty.enum_name = try state.copyString(name);
-    for (ty.mutableArguments()) |*argument| try retainTypeNames(state, argument);
-    for (ty.fn_params) |*parameter| try retainTypeNames(state, parameter);
-    if (ty.fn_result) |result| try retainTypeNames(state, result);
-    if (ty.optional_child) |child| try retainTypeNames(state, child);
-}
-
-fn cloneTaggedValueForRuntime(state: *core.DocumentState, value: core.Value) anyerror!core.Value {
-    return switch (value) {
-        .string => |text| .{ .string = try state.copyString(text) },
-        .enum_case => |case| .{ .enum_case = .{
-            .enum_name = try state.copyString(case.enum_name),
-            .module_id = case.module_id,
-            .case_name = try state.copyString(case.case_name),
-        } },
-        .record => |record| .{ .record = try cloneTaggedRecordForRuntime(state, record) },
-        .none => .{ .none = {} },
-        .number => |number| .{ .number = number },
-        .boolean => |boolean| .{ .boolean = boolean },
-        else => try value.clone(state.allocator),
-    };
 }
 
 fn evalCall(

@@ -1,7 +1,6 @@
 const std = @import("std");
 const ast = @import("ast");
 const model = @import("model");
-const value_text = @import("value_text.zig");
 
 const Node = model.Node;
 const Value = model.Value;
@@ -9,15 +8,9 @@ const Value = model.Value;
 pub const ValueSlot = struct {
     value: Value,
     owned: bool = false,
-    owns_tagged_text: bool = false,
 
     pub fn deinit(self: *ValueSlot, allocator: std.mem.Allocator) void {
-        if (!self.owned) return;
-        if (self.owns_tagged_text) {
-            value_text.deinitParsedPropertyValue(allocator, &self.value);
-        } else {
-            self.value.deinit(allocator);
-        }
+        if (self.owned) self.value.deinit(allocator);
     }
 };
 
@@ -72,33 +65,11 @@ pub fn nonNegativeRecordFloatProperty(state: anytype, node: *const Node, record_
     return nonNegativePathFloatProperty(state, node, record_key, &.{field_name});
 }
 
+/// Settings defaults are evaluated once per document, before execution.
 fn defaultValue(allocator: std.mem.Allocator, state: anytype, node: *const Node, key: []const u8) !?ValueSlot {
-    if (node.kind == .document or node.kind == .page) {
-        const descriptor = state.declaration_index.settingsField(key) orelse return null;
-        return descriptorDefault(allocator, state, descriptor);
-    }
-    return null;
-}
-
-fn descriptorDefault(allocator: std.mem.Allocator, state: anytype, descriptor: anytype) !?ValueSlot {
-    const text = descriptor.default_property_value orelse return null;
-    if (!isNoneDefault(text) and value_text.typedPropertyValueOwnsTaggedText(descriptor.value_type)) {
-        return .{ .value = try state.cachedFieldDefault(text, descriptor.value_type) };
-    }
-    return try parseDefault(allocator, descriptor.default_property_value, descriptor.value_type);
-}
-
-fn parseDefault(allocator: std.mem.Allocator, maybe_text: ?[]const u8, ty: ast.Type) !?ValueSlot {
-    const text = maybe_text orelse return null;
-    const parsed = if (isNoneDefault(text))
-        Value{ .none = {} }
-    else
-        try value_text.typedPropertyValue(allocator, text, ty);
-    return .{
-        .value = parsed,
-        .owned = true,
-        .owns_tagged_text = !isNoneDefault(text) and value_text.typedPropertyValueOwnsTaggedText(ty),
-    };
+    _ = allocator;
+    if (node.kind != .document and node.kind != .page) return null;
+    return .{ .value = state.settingsDefault(key) orelse return null };
 }
 
 fn readSlotPath(
@@ -148,10 +119,6 @@ fn valueNumber(value_to_read: Value) ?f32 {
         },
         else => null,
     };
-}
-
-fn isNoneDefault(value_text_value: []const u8) bool {
-    return std.mem.eql(u8, std.mem.trim(u8, value_text_value, " \t\r\n"), "none");
 }
 
 pub fn recordPathFloatProperty(state: anytype, node: *const Node, record_key: []const u8, path: []const []const u8) ?f32 {

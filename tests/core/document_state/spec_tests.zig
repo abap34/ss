@@ -1042,13 +1042,11 @@ fn initDocumentStateWithLayoutSettingsDefaults() !core.DocumentState {
     try program.types.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "layout_v"),
         .value_type = ast.Type.enumType("VerticalFlow"),
-        .default_property_value = try allocator.dupe(u8, "top"),
         .span = zeroSpan(),
     });
     try program.types.items[0].fields.append(allocator, .{
         .name = try allocator.dupe(u8, "layout_v_center_offset"),
         .value_type = ast.Type.number,
-        .default_property_value = try allocator.dupe(u8, "0"),
         .span = zeroSpan(),
     });
 
@@ -1057,6 +1055,9 @@ fn initDocumentStateWithLayoutSettingsDefaults() !core.DocumentState {
     errdefer state.deinit();
     try state.modules.order.append(allocator, state.modules.project_id);
     state.declaration_index.settings_module_id = state.modules.project_id;
+    // Evaluation supplies the defaults before any setting is read.
+    try state.putSettingsDefault("layout_v", .{ .enum_case = .{ .enum_name = "VerticalFlow", .case_name = "top" } });
+    try state.putSettingsDefault("layout_v_center_offset", .{ .number = 0 });
     return state;
 }
 

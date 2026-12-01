@@ -35,7 +35,6 @@ pub fn writeField(root: *json.Object, allocator: std.mem.Allocator, state: *core
         try item.stringField("name", field.name);
         try item.stringField("record", field.record_name);
         try item.stringField("type", type_label);
-        try item.optionalStringField("defaultProperty", field.default_property_value);
         try item.intField("moduleId", field.module_id);
         try item.end();
     }

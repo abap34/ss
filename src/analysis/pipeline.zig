@@ -380,7 +380,7 @@ pub fn buildDocumentStateWithOptions(
         const sema = SemanticEnv.init(&state, state.declaration_index, &state.functions);
         try semantics.resolveTypeReferences(allocator, &state, &sema);
         try state.rebuildDeclarationIndex();
-        try semantics.resolveEnumCaseExpressionsAndDefaults(allocator, &state, &sema);
+        try semantics.resolveEnumCaseExpressions(allocator, &state, &sema);
         var transform = @import("instantiate.zig").Transform{ .allocator = allocator, .next_expression_id = &state.next_expression_id };
         for (state.modules.entries.items) |*module| {
             try @import("scheduled_bindings.zig").collect(&state, module);

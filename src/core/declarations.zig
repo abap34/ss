@@ -19,7 +19,6 @@ pub const RecordFieldDescriptor = struct {
     record_name: []const u8,
     value_type: ast.Type,
     default_value: ?*const ast.Expr,
-    default_property_value: ?[]const u8,
     module_id: u32,
 };
 
@@ -124,8 +123,12 @@ pub const DeclarationIndex = struct {
     }
 
     pub fn settingsField(self: *const DeclarationIndex, field_name: []const u8) ?RecordFieldDescriptor {
-        const module_id = self.settings_module_id orelse return null;
-        return self.recordField(.{ .module_id = module_id, .name = "PageSettings" }, field_name);
+        return self.recordField(self.settingsId() orelse return null, field_name);
+    }
+
+    /// The record type whose fields are the Document and Page settings.
+    pub fn settingsId(self: *const DeclarationIndex) ?model.NominalId {
+        return .{ .module_id = self.settings_module_id orelse return null, .name = "PageSettings" };
     }
 };
 
@@ -188,7 +191,6 @@ fn appendRecordFields(index: *DeclarationIndex, module_id: u32, record_name: []c
             .record_name = record_name,
             .value_type = field.value_type,
             .default_value = field.default_value,
-            .default_property_value = field.default_property_value,
             .module_id = module_id,
         });
         try index.record_field_by_record.put(.{ .module_id = module_id, .owner = record_name, .member = field.name }, field_index);

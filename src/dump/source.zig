@@ -217,7 +217,6 @@ fn writeFieldsField(allocator: std.mem.Allocator, object: *json.Object, fields: 
         } else {
             try item.nullField("default");
         }
-        try item.optionalStringField("defaultProperty", field.default_property_value);
         try writeSpan(&item, field.span);
         try item.end();
     }

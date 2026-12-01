@@ -31,14 +31,6 @@ pub fn parsePropertyValue(allocator: std.mem.Allocator, text: []const u8) !model
     return try parseTaggedValue(allocator, parsed.value);
 }
 
-pub fn typedPropertyValueOwnsTaggedText(ty: ast.Type) bool {
-    if (ty.kind == .optional) {
-        const child = ty.optional_child orelse return false;
-        return typedPropertyValueOwnsTaggedText(child.*);
-    }
-    return ty.kind == .record or ty.kind == .path;
-}
-
 pub fn deinitParsedPropertyValue(allocator: std.mem.Allocator, value: *model.Value) void {
     switch (value.*) {
         .string => |text| allocator.free(text),

@@ -1230,27 +1230,20 @@ test "syntax spec: type field defaults are parsed as expressions" {
     const card = parsed.module.types.items[0];
     try testing.expectEqual(@as(usize, 7), card.fields.items.len);
     try expectNumber(card.fields.items[0].default_value.?.*, 1.02);
-    try testing.expect(card.fields.items[0].default_property_value == null);
 
     const neg = try expectCall(card.fields.items[1].default_value.?.*, "neg", 1);
     try expectNumber(neg.args.items[0], 1.5);
-    try testing.expect(card.fields.items[1].default_property_value == null);
 
     const enum_member = try expectMember(card.fields.items[2].default_value.?.*, "center");
     switch (enum_member.target.*) {
         .ident => |ident| try testing.expectEqualStrings("Align", ident.name),
         else => return error.ExpectedIdentifier,
     }
-    try testing.expect(card.fields.items[2].default_property_value == null);
 
     try expectColor(card.fields.items[3].default_value.?.*, "0.2,0.26666668,0.33333334");
-    try testing.expect(card.fields.items[3].default_property_value == null);
     try expectNone(card.fields.items[4].default_value.?.*);
-    try testing.expect(card.fields.items[4].default_property_value == null);
     try expectBoolean(card.fields.items[5].default_value.?.*, true);
-    try testing.expect(card.fields.items[5].default_property_value == null);
     try expectString(card.fields.items[6].default_value.?.*, "caption");
-    try testing.expect(card.fields.items[6].default_property_value == null);
 }
 
 test "syntax spec: member optional and coalesce keep nested targets" {

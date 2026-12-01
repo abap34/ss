@@ -26,54 +26,6 @@ const nodeField = model.nodeField;
 
 pub const SourceModuleId = u32;
 
-const DefaultValueKey = struct {
-    pointer: usize,
-    length: usize,
-};
-
-const DefaultValueCache = struct {
-    allocator: Allocator,
-    values: std.AutoHashMap(DefaultValueKey, Value),
-    mutex: std.atomic.Mutex = .unlocked,
-
-    fn create(allocator: Allocator) !*DefaultValueCache {
-        const cache = try allocator.create(DefaultValueCache);
-        cache.* = .{
-            .allocator = allocator,
-            .values = std.AutoHashMap(DefaultValueKey, Value).init(allocator),
-        };
-        return cache;
-    }
-
-    fn clear(self: *DefaultValueCache) void {
-        var iterator = self.values.valueIterator();
-        while (iterator.next()) |value| value_text.deinitParsedPropertyValue(self.allocator, value);
-        self.values.clearRetainingCapacity();
-    }
-
-    fn destroy(self: *DefaultValueCache) void {
-        self.clear();
-        self.values.deinit();
-        self.allocator.destroy(self);
-    }
-
-    fn getOrParse(self: *DefaultValueCache, text: []const u8, value_type: ast.Type) !Value {
-        while (!self.mutex.tryLock()) std.atomic.spinLoopHint();
-        defer self.mutex.unlock();
-
-        const key = DefaultValueKey{
-            .pointer = @intFromPtr(text.ptr),
-            .length = text.len,
-        };
-        if (self.values.get(key)) |value| return value;
-
-        var value = try value_text.typedPropertyValue(self.allocator, text, value_type);
-        errdefer value_text.deinitParsedPropertyValue(self.allocator, &value);
-        try self.values.put(key, value);
-        return value;
-    }
-};
-
 pub const FunctionKey = model.FunctionKey;
 pub const FunctionKeyContext = model.FunctionKeyContext;
 
@@ -322,13 +274,19 @@ pub const DocumentRuntime = struct {
     analysis_cancellation: ?utils.Cancellation = null,
     strings: std.ArrayList([]u8) = .empty,
     string_provenance: std.AutoHashMap(usize, std.ArrayList(ContentProvenance)),
-    default_values: *DefaultValueCache,
+    /// Evaluated defaults of the Document and Page settings, by field name.
+    settings_defaults: std.StringHashMapUnmanaged(Value) = .empty,
 
     fn init(allocator: Allocator) !DocumentRuntime {
         return .{
             .string_provenance = .init(allocator),
-            .default_values = try DefaultValueCache.create(allocator),
         };
+    }
+
+    fn clearSettingsDefaults(self: *DocumentRuntime, allocator: Allocator) void {
+        var values = self.settings_defaults.valueIterator();
+        while (values.next()) |value| value.deinit(allocator);
+        self.settings_defaults.clearRetainingCapacity();
     }
 
     fn deinit(self: *DocumentRuntime, allocator: Allocator) void {
@@ -338,7 +296,8 @@ pub const DocumentRuntime = struct {
             entries.deinit(allocator);
         }
         self.string_provenance.deinit();
-        self.default_values.destroy();
+        self.clearSettingsDefaults(allocator);
+        self.settings_defaults.deinit(allocator);
         for (self.strings.items) |text| allocator.free(text);
         self.strings.deinit(allocator);
     }
@@ -467,7 +426,7 @@ pub const DocumentState = struct {
         const next = try declarations.build(self.allocator, self);
         self.declaration_index.deinit();
         self.declaration_index.* = next;
-        self.runtime.default_values.clear();
+        self.runtime.clearSettingsDefaults(self.allocator);
     }
 
     const InputOwnership = enum { borrowed, owned };
@@ -506,9 +465,16 @@ pub const DocumentState = struct {
         if (inputs == .owned) self.allocator.free(self.asset_base_dir);
     }
 
-    pub fn cachedFieldDefault(self: *DocumentState, text: []const u8, value_type: ast.Type) !Value {
-        std.debug.assert(value_text.typedPropertyValueOwnsTaggedText(value_type));
-        return self.runtime.default_values.getOrParse(text, value_type);
+    /// The evaluated default of a Document or Page setting.
+    pub fn settingsDefault(self: *const DocumentState, name: []const u8) ?Value {
+        return self.runtime.settings_defaults.get(name);
+    }
+
+    /// Adopts `value` as the default of setting `name`; the key borrows the declaration.
+    pub fn putSettingsDefault(self: *DocumentState, name: []const u8, value: Value) !void {
+        const entry = try self.runtime.settings_defaults.getOrPut(self.allocator, name);
+        if (entry.found_existing) entry.value_ptr.deinit(self.allocator);
+        entry.value_ptr.* = value;
     }
 
     fn stringKey(text: []const u8) usize {

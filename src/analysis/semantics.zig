@@ -350,16 +350,13 @@ const TypeReferences = struct {
     }
 };
 
-pub fn resolveEnumCaseExpressionsAndDefaults(
+pub fn resolveEnumCaseExpressions(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
 ) !void {
     for (state.modules.entries.items) |*module| {
         try resolveModuleEnumCaseExpressions(allocator, module.id, sema, &module.syntax);
-    }
-    for (state.modules.entries.items) |*module| {
-        try resolveModuleFieldDefaults(allocator, module.id, sema, &module.syntax);
     }
 }
 
@@ -408,147 +405,6 @@ fn resolveFieldEnumCaseExpressions(
         defer env.deinit();
         try resolveExprEnumCases(allocator, module_id, sema, &env, default_value);
     }
-}
-
-fn resolveModuleFieldDefaults(
-    allocator: std.mem.Allocator,
-    module_id: core.SourceModuleId,
-    sema: *const SemanticEnv,
-    program: *ast.Module,
-) !void {
-    for (program.types.items) |*type_decl| {
-        if (type_decl.type_params.items.len != 0) continue;
-        try materializeFieldDefaults(allocator, module_id, sema, type_decl.fields.items);
-    }
-}
-
-fn materializeFieldDefaults(
-    allocator: std.mem.Allocator,
-    module_id: core.SourceModuleId,
-    sema: *const SemanticEnv,
-    fields_list: []ast.FieldDecl,
-) !void {
-    for (fields_list) |*field| {
-        const property_value = if (field.default_value) |default_value|
-            try staticDefaultPropertyValue(allocator, sema, module_id, default_value.*)
-        else
-            null;
-        try setDefaultPropertyValue(allocator, field, property_value);
-    }
-}
-
-fn setDefaultPropertyValue(
-    allocator: std.mem.Allocator,
-    field: *ast.FieldDecl,
-    maybe_value: ?[]const u8,
-) !void {
-    if (field.default_property_value) |value| allocator.free(value);
-    field.default_property_value = maybe_value;
-}
-
-fn staticDefaultPropertyValue(
-    allocator: std.mem.Allocator,
-    sema: *const SemanticEnv,
-    module_id: core.SourceModuleId,
-    expr: ast.Expr,
-) !?[]const u8 {
-    var value = (try staticPropertyValueFromExpr(allocator, sema, module_id, expr)) orelse return null;
-    defer value.deinit(allocator);
-    if (value == .none) return try allocator.dupe(u8, "none");
-    const text = try core.value_text.propertyString(allocator, value);
-    if (core.value_text.propertyStringNeedsFree(value)) return text;
-    return try allocator.dupe(u8, text);
-}
-
-fn staticPropertyValueFromExpr(
-    allocator: std.mem.Allocator,
-    sema: *const SemanticEnv,
-    module_id: core.SourceModuleId,
-    expr: ast.Expr,
-) anyerror!?core.Value {
-    return switch (expr) {
-        .string => |literal| .{ .string = literal.text },
-        .color => |text| .{ .string = text },
-        .number => |value| .{ .number = value },
-        .boolean => |value| .{ .boolean = value },
-        .none => .{ .none = {} },
-        .enum_case => |case| .{ .enum_case = .{
-            .enum_name = case.enum_name,
-            .module_id = case.module_id,
-            .case_name = case.case_name,
-        } },
-        .record => |record| try staticRecordPropertyValue(allocator, sema, module_id, record),
-        .call => |call| staticNumericPropertyValue(call),
-        else => null,
-    };
-}
-
-fn staticRecordPropertyValue(
-    allocator: std.mem.Allocator,
-    sema: *const SemanticEnv,
-    module_id: core.SourceModuleId,
-    record_expr: ast.RecordExpr,
-) anyerror!?core.Value {
-    if (sema.record(record_expr.module_id, record_expr.type_name)) |decl| {
-        if (decl.decl.type_params.items.len != 0) return null;
-    }
-    var value_type = ast.Type.recordType(record_expr.type_name);
-    value_type.nominal_module_id = record_expr.module_id;
-    var record = core.RecordValue.init(try value_type.withArguments(allocator, record_expr.type_args.items));
-    errdefer record.deinit(allocator);
-
-    if (sema.declarations) |index| {
-        for (index.record_fields.items) |field| {
-            if (field.module_id != record_expr.module_id or !std.mem.eql(u8, field.record_name, record_expr.type_name)) continue;
-            const default_value = field.default_value orelse continue;
-            var value = (try staticPropertyValueFromExpr(allocator, sema, field.module_id, default_value.*)) orelse {
-                record.deinit(allocator);
-                return null;
-            };
-            errdefer value.deinit(allocator);
-            try putStaticRecordFieldValue(allocator, &record, field.name, value, false);
-        }
-    }
-
-    for (record_expr.fields.items) |field| {
-        var value = (try staticPropertyValueFromExpr(allocator, sema, module_id, field.value)) orelse {
-            record.deinit(allocator);
-            return null;
-        };
-        errdefer value.deinit(allocator);
-        try putStaticRecordFieldValue(allocator, &record, field.name, value, true);
-    }
-    return .{ .record = record };
-}
-
-fn putStaticRecordFieldValue(
-    allocator: std.mem.Allocator,
-    record: *core.RecordValue,
-    name: []const u8,
-    value: core.Value,
-    explicit: bool,
-) !void {
-    // The caller retains ownership on failure; the record adopts on success.
-    for (record.fields.items) |*field| {
-        if (!std.mem.eql(u8, field.name, name)) continue;
-        field.value.deinit(allocator);
-        field.value = value;
-        field.explicit = explicit;
-        return;
-    }
-    try record.fields.append(allocator, .{
-        .name = name,
-        .value = value,
-        .explicit = explicit,
-    });
-}
-
-fn staticNumericPropertyValue(call: ast.CallExpr) ?core.Value {
-    if (!std.mem.eql(u8, call.callee.name, "neg") or call.args.items.len != 1) return null;
-    return switch (call.args.items[0]) {
-        .number => |value| .{ .number = -value },
-        else => null,
-    };
 }
 
 fn resolveRecordTypeName(

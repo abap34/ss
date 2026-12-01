@@ -37,9 +37,9 @@ fn documentFromSource(text: []const u8) !core.DocumentState {
     return compiler.analysis.buildDocumentState(allocator, "declarations-spec.ss", ".", &owned_source, &syntax, &index);
 }
 
-fn styleDefault(state: *core.DocumentState) !core.Value {
+fn styleDefault(state: *core.DocumentState) @typeInfo(@FieldType(core.declarations.RecordFieldDescriptor, "default_value")).optional.child {
     const descriptor = state.declaration_index.recordField(.{ .module_id = 0, .name = "Card" }, "style").?;
-    return state.cachedFieldDefault(descriptor.default_property_value.?, descriptor.value_type);
+    return descriptor.default_value.?;
 }
 
 test "declaration index: source type names resolve in their lexical declaration environment" {
@@ -97,21 +97,13 @@ test "declaration index: document moves and graph disposal preserve shared decla
     const descriptor = state.declaration_index.recordField(.{ .module_id = 0, .name = "Card" }, "style").?;
     try testing.expectEqualStrings("Card", descriptor.record_name);
     try testing.expectEqualStrings("Style", descriptor.value_type.type_name.?);
-    const index_fields = state.declaration_index.record_fields.items.ptr;
-    var previous_fields: ?[*]core.RecordFieldValue = null;
-    for (0..1000) |_| {
-        const value = try styleDefault(&state);
-        try testing.expectEqual(@as(f32, 12), value.record.field("amount").?.number);
-        if (previous_fields) |fields| try testing.expect(fields == value.record.fields.items.ptr);
-        previous_fields = value.record.fields.items.ptr;
-    }
-    try testing.expect(index_fields == state.declaration_index.record_fields.items.ptr);
+    try testing.expect(styleDefault(&state).* == .record);
 }
 
-test "declaration index: failed rebuilding preserves the previous index and parsed defaults" {
+test "declaration index: failed rebuilding preserves the previous index" {
     var state = try documentFromSource(source);
     defer state.deinit();
-    const original = try styleDefault(&state);
+    const original = styleDefault(&state);
     const index_fields = state.declaration_index.record_fields.items.ptr;
     var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
     state.allocator = failing.allocator();
@@ -119,24 +111,31 @@ test "declaration index: failed rebuilding preserves the previous index and pars
     state.allocator = testing.allocator;
     try testing.expectError(error.OutOfMemory, result);
     try testing.expect(index_fields == state.declaration_index.record_fields.items.ptr);
-    const retained = try styleDefault(&state);
-    try testing.expect(original.record.fields.items.ptr == retained.record.fields.items.ptr);
+    try testing.expect(original == styleDefault(&state));
 }
 
-test "declaration index: refreshing declarations invalidates parsed field defaults" {
-    var state = try documentFromSource(source);
-    defer state.deinit();
-    {
-        const original = try styleDefault(&state);
-        try testing.expectEqual(@as(f32, 12), original.record.field("amount").?.number);
-    }
-    const descriptor = state.declaration_index.recordField(.{ .module_id = 0, .name = "Card" }, "style").?;
-    const text = descriptor.default_property_value.?;
-    const offset = std.mem.indexOf(u8, text, "12").?;
-    @memcpy(@constCast(text[offset .. offset + 2]), "34");
-    try state.rebuildDeclarationIndex();
-    const refreshed = try styleDefault(&state);
-    try testing.expectEqual(@as(f32, 34), refreshed.record.field("amount").?.number);
+test "declaration index: settings defaults are evaluated from their declarations" {
+    const allocator = testing.allocator;
+    var owned_source = try allocator.dupe(u8, "page main\nend\n");
+    defer allocator.free(owned_source);
+    var syntax = try compiler.syntax.parseWithSourceName(allocator, owned_source, "settings-defaults.ss");
+    defer syntax.deinit(allocator);
+    var index = try compiler.analysis.loadModuleIndex(allocator, testing.io, ".", syntax, .{});
+    defer index.deinit();
+    var document = try compiler.analysis.buildDocumentState(allocator, "settings-defaults.ss", ".", &owned_source, &syntax, &index);
+    defer document.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(allocator, &document, .evaluation)).?;
+    defer graph.deinit();
+    try testing.expect(document.settingsDefault("fit") == null);
+    try compiler.lowering.evaluateDocument(&document, &graph, .{ .io = testing.io });
+    const state = &document;
+    const fit = state.settingsDefault("fit").?;
+    try testing.expectEqualStrings("warn", fit.enum_case.case_name);
+    try testing.expectEqualStrings("", state.settingsDefault("notes").?.string);
+    try testing.expect(state.settingsDefault("theme").? == .none);
+    const page = state.getNode(state.graph.page_order.items[0]).?;
+    try testing.expectApproxEqAbs(@as(f32, 0), core.fields.read(state.allocator, state, page, "layout_h_center_offset", &.{}, .number).?, 0.0001);
+    try testing.expect(state.settingsDefault("unknown") == null);
 }
 
 fn initializeDocument(allocator: std.mem.Allocator) !void {
