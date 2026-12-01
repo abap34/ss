@@ -1085,13 +1085,21 @@ fn inferPrimitiveCallInfo(
             const ty = if (selection) info.ty.selectionItem() else info.ty;
             if (placed) {
                 if (ty.kind != .placed) {
-                    try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "placed composition requires placement references; place each input first", .{});
+                    if (call.callee.composition) |composition| {
+                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
+                    } else {
+                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "{s} requires placement references; place each input first", .{call.callee.name});
+                    }
                     return error.InvalidType;
                 }
                 if (!selection) children[index] = ty.placedInput() orelse Type.any;
             } else {
                 if (selection or (ty.kind != .record and ty.kind != .group)) {
-                    try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "group requires unplaced presentation values; use group! for existing placements", .{});
+                    if (call.callee.composition) |composition| {
+                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
+                    } else {
+                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "{s} requires unplaced presentation values; use group! for existing placements", .{call.callee.name});
+                    }
                     return error.InvalidType;
                 }
                 children[index] = ty;
@@ -1210,6 +1218,17 @@ fn inferOperatorCallInfo(
             return error.InvalidType;
         },
     }
+}
+
+/// The composition operator a group construction was written with.
+fn compositionSymbol(composition: ast.GroupComposition) []const u8 {
+    return switch (composition) {
+        .horizontal => "||",
+        .vertical => "//",
+        .equal_horizontal => "|=|",
+        .equal_vertical => "/=/",
+        .overlay => "group",
+    };
 }
 
 fn isPrimitiveFunctionArgument(descriptor: registry.PrimitiveDescriptor, index: usize) bool {

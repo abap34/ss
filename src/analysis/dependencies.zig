@@ -340,7 +340,7 @@ pub fn appendResource(
             try out.append(allocator, ')');
         },
         .objects => |members| {
-            try out.appendSlice(allocator, "Objects(");
+            try out.appendSlice(allocator, "Placements(");
             try out.appendSlice(allocator, "type=");
             if (members.input_type) |ty| {
                 try ty.formatInto(allocator, out);

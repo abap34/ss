@@ -15,7 +15,7 @@ function run(args, error) {
   if (error) {
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, new RegExp(error));
-    assert.doesNotMatch(r.stderr, /LoweringFailed|UnscheduledPlacementReference/);
+    assert.doesNotMatch(r.stderr, /EvaluationFailed|UnscheduledPlacementReference/);
   } else assert.equal(r.status, 0, r.stderr);
 }
 async function source(text) {

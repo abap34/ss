@@ -599,7 +599,7 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\
     ;
     try expectDiagnostic(property_source, "bytes:", "write Property(owner=document, key=layout_h_center_offset)");
-    try expectDiagnostic(property_source, "bytes:", "read Objects(type=Heading,");
+    try expectDiagnostic(property_source, "bytes:", "read Placements(type=Heading,");
     try expectDiagnostic(property_source, "bytes:", "read Property(owner=document, key=layout_h_center_offset)");
 }
 
@@ -6707,6 +6707,19 @@ test "compiler semantics: erased selections cannot be returned as typed selectio
         \\page main
         \\end
     , "case.ss:bytes:", "InvalidGroupInput");
+}
+
+test "compiler semantics: composition diagnostics name the operator that was written" {
+    try expectDiagnostic(
+        \\page main
+        \\  let g = text!("A") || text("B")
+        \\end
+    , "case.ss:bytes:", "InvalidGroupInput: the operands of '||' must all be placements or all be unplaced presentation values");
+    try expectDiagnostic(
+        \\page main
+        \\  let g = text("A") // text!("B")
+        \\end
+    , "case.ss:bytes:", "InvalidGroupInput: the operands of '//' must all be placements or all be unplaced presentation values");
 }
 
 test "compiler semantics: erased selections cannot be property assignment targets" {

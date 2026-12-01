@@ -430,7 +430,7 @@ fn lowerDiagnosticCode(diagnostic: LowerDiagnostic) []const u8 {
         .unknown_name => |data| unknownNameCode(data.kind),
         .invalid_arity => "InvalidArity",
         .invalid_value_tag => "InvalidValueTag",
-        .generic => if (lowerErrorMessage(diagnostic.err) != null) @errorName(diagnostic.err) else "LoweringFailed",
+        .generic => if (lowerErrorMessage(diagnostic.err) != null) @errorName(diagnostic.err) else "EvaluationFailed",
     };
 }
 
@@ -462,9 +462,9 @@ fn lowerErrorMessage(err: anyerror) ?[]const u8 {
         error.RecursiveConst => "recursive constants are not allowed",
         error.EmptySelection => "selection is empty",
         error.InvalidSelectionItemType => "selection item kinds do not match",
-        error.InvalidSelectionMutation => "primitive callbacks must not add objects or pages to the selection being iterated",
+        error.InvalidSelectionMutation => "callbacks must not add placements or pages to the selection being iterated",
         error.ExecutionDependencyCycle => "document evaluation dependencies contain a cycle",
-        error.DuplicateObjectParent => "object occurs under multiple parents in the placed group",
+        error.DuplicateObjectParent => "a placement occurs under multiple parents in the group",
         error.DuplicatePropertyDefinition => "property is already defined on this target",
         error.ExpectedSelection => "expected a selection value",
         error.ExpectedConstraintSet => "expected a constraint set",
@@ -475,7 +475,7 @@ fn lowerErrorMessage(err: anyerror) ?[]const u8 {
         error.DuplicatePlacementParent => "placement already has a group parent; group its existing parent or create a fresh placement",
         error.CrossPageGroup => "group children must belong to the same page",
         error.InvalidGroupPage => "an empty group requires a current page",
-        error.InvalidGroupInput => "group! requires live placement references",
+        error.InvalidGroupInput => "a group of placements requires live placement references",
         error.InvalidPathArity => "path expects between 1 and 255 commands",
         error.InvalidPathCommandOrder => "drawing commands require an open subpath",
         error.InvalidPathVerb => "unknown path command verb",
@@ -483,7 +483,7 @@ fn lowerErrorMessage(err: anyerror) ?[]const u8 {
         error.InvalidPathCommandField => "path command field has the wrong type",
         error.NonFinitePathCoordinate => "path coordinates must be finite",
         error.InvalidArcRadius => "arc radii must not be negative",
-        error.ExpectedObject => "expected an object argument",
+        error.ExpectedObject => "expected a placement",
         error.UnknownAnchor => "unknown anchor",
         error.PageCannotBeConstraintTarget => "a page anchor or dimension cannot be a constraint target; constrain a placement relative to the page instead",
         error.InvalidConstraint => "'==' relates anchors to anchors and dimensions to dimensions or numbers",

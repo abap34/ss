@@ -229,7 +229,7 @@ test "display expansion cycles retain structural edge reasons after graph teardo
         try testing.expectEqualStrings("execution.ss", location.path.?);
         const message = diagnostic.data.user_report.message;
         try testing.expect(std.mem.indexOf(u8, message, "via display expansion input") != null);
-        try testing.expect(std.mem.indexOf(u8, message, "Objects(") != null);
+        try testing.expect(std.mem.indexOf(u8, message, "Placements(") != null);
         try testing.expect(std.mem.indexOf(u8, message, "Variable(") != null);
     }
 }
