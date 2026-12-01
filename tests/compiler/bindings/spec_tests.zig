@@ -11,7 +11,10 @@ fn document(allocator: std.mem.Allocator, source: []const u8) !core.DocumentStat
     defer syntax.deinit(allocator);
     var index = try compiler.analysis.loadModuleIndex(allocator, testing.io, ".", syntax, .{});
     defer index.deinit();
-    return compiler.analysis.buildDocumentState(allocator, "binding-spec.ss", ".", &text, &syntax, &index);
+    var state = try compiler.analysis.buildDocumentState(allocator, "binding-spec.ss", ".", &text, &syntax, &index);
+    errdefer state.deinit();
+    try compiler.analysis.definitions.indexDefinitions(&state);
+    return state;
 }
 
 fn expectType(state: *const core.DocumentState, name: []const u8, scope: []const u8, expected: compiler.language.Type) !void {
