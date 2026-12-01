@@ -2,6 +2,10 @@ const std = @import("std");
 const core = @import("core");
 const Type = @import("ast").Type;
 
+/// A page of the execution graph, by its position among the graph's pages.
+/// The evaluator registers the document page for each position.
+pub const PageId = u32;
+
 pub const ResourceKind = enum {
     placement_binding,
     variable,
@@ -13,7 +17,7 @@ pub const ResourceKind = enum {
 pub const PropertyOwner = union(enum) {
     any,
     document,
-    page: ?core.NodeId,
+    page: ?PageId,
 
     pub fn eql(self: PropertyOwner, other: PropertyOwner) bool {
         return switch (self) {
@@ -99,7 +103,7 @@ pub const PropertyKey = union(enum) {
 pub const ResourceScope = union(enum) {
     any,
     document: core.SourceModuleId,
-    page: core.NodeId,
+    page: PageId,
 
     pub fn eql(self: ResourceScope, other: ResourceScope) bool {
         return switch (self) {
@@ -226,7 +230,7 @@ pub const Resource = union(ResourceKind) {
         key: PropertyKey,
         // A fallback read is needed only if this page lacks a definitely
         // supplied value for the same setting. It is always a may-read.
-        unless_defined_on: ?core.NodeId = null,
+        unless_defined_on: ?PageId = null,
     },
 
     pub fn eql(self: Resource, other: Resource) bool {
@@ -277,7 +281,7 @@ pub const Resource = union(ResourceKind) {
         return .{ .property = .{ .owner = owner, .key = PropertyKey.fromName(key) } };
     }
 
-    pub fn makePages(page_id: ?core.NodeId) Resource {
+    pub fn makePages(page_id: ?PageId) Resource {
         return .{ .pages = if (page_id) |id| .{ .page = id } else .any };
     }
 };

@@ -1,7 +1,7 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const compiler = @import("compiler");
-const dependencies = compiler.analysis.dependencies;
+const dependencies = compiler.analysis.resources;
 const resource_index = compiler.analysis.resource_index;
 const Resource = dependencies.Resource;
 const Scope = dependencies.ResourceScope;
@@ -24,7 +24,7 @@ test "resource equality preserves wildcard and module page scope identities" {
 }
 
 test "closed reference reads distinguish unreachable paths from unknown targets" {
-    const inputs = compiler.core.placement_inputs;
+    const inputs = compiler.analysis.interp.domain;
     const candidates = inputs.BindingTargets{ .ids = &.{ 1, 3 } };
     const reached = inputs.ReadPath{};
     try testing.expectEqualSlices(u32, &.{ 1, 3 }, try reached.reads(candidates));

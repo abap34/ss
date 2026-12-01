@@ -1064,7 +1064,7 @@ test "typed placement: indirect display writes are rejected with the concrete in
 }
 
 test "typed membership: full input types and page scopes distinguish generated collections" {
-    const Resource = compiler.analysis.dependencies.Resource;
+    const Resource = compiler.analysis.resources.Resource;
     var text = try Type.recordType("Box").inModule(0).withArguments(testing.allocator, &.{Type.string});
     defer text.deinit(testing.allocator);
     var number = try Type.recordType("Box").inModule(0).withArguments(testing.allocator, &.{Type.number});
@@ -1085,7 +1085,7 @@ test "typed membership: full input types and page scopes distinguish generated c
 }
 
 fn buildDisplayGraph(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
-    var graph = try compiler.analysis.ExecutionGraph.build(allocator, state, state.declaration_index, .{ .page_id_mode = .synthetic });
+    var graph = try compiler.analysis.ExecutionGraph.build(allocator, state, state.declaration_index);
     defer graph.deinit();
 }
 

@@ -342,6 +342,17 @@ fn expectDiagnostic(source: []const u8, expected_origin: []const u8, expected_me
     try compiler_semantics.expectDiagnostic(testing.io, allocator, path, source, expected_origin, expected_message);
 }
 
+fn expectDependencyQuery(source: []const u8, expected_message: []const u8) !void {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const path = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}/case.ss", .{tmp.sub_path[0..]});
+    try compiler_semantics.expectDependencyQuery(testing.io, allocator, path, source, expected_message);
+}
+
 fn expectLoweredDiagnosticWithOrigin(source: []const u8, expected_origin: []const u8, expected_message: []const u8) !void {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -557,8 +568,8 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDiagnostic(page_source, "bytes:", "DependencyQuery:");
-    try expectDiagnostic(page_source, "bytes:", "write Variable(scope=page:sample, name=t)");
+    try expectDependencyQuery(page_source, "DependencyQuery:");
+    try expectDependencyQuery(page_source, "write Variable(scope=page:sample, name=t)");
 
     const document_source =
         \\document
@@ -567,7 +578,7 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDiagnostic(document_source, "bytes:", "write Variable(scope=document:case.ss, name=t)");
+    try expectDependencyQuery(document_source, "write Variable(scope=document:case.ss, name=t)");
 
     const function_call_source =
         \\fn echo(value: String) -> String
@@ -581,8 +592,8 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDiagnostic(function_call_source, "bytes:", "read Variable(scope=page:sample, name=t)");
-    try expectDiagnostic(function_call_source, "bytes:", "write Variable(scope=page:sample, name=out)");
+    try expectDependencyQuery(function_call_source, "read Variable(scope=page:sample, name=t)");
+    try expectDependencyQuery(function_call_source, "write Variable(scope=page:sample, name=out)");
 
     const property_source =
         \\fn heading_title(item: Placed<Heading>) -> String
@@ -598,9 +609,28 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDiagnostic(property_source, "bytes:", "write Property(owner=document, key=layout_h_center_offset)");
-    try expectDiagnostic(property_source, "bytes:", "read Placements(type=Heading,");
-    try expectDiagnostic(property_source, "bytes:", "read Property(owner=document, key=layout_h_center_offset)");
+    try expectDependencyQuery(property_source, "write Property(owner=document, key=layout_h_center_offset)");
+    try expectDependencyQuery(property_source, "read Placements(type=Heading,");
+    try expectDependencyQuery(property_source, "read Property(owner=document, key=layout_h_center_offset)");
+
+    const nested_source =
+        \\fn offset(value: Number) -> Number
+        \\  docctx().layout_h_center_offset = value
+        \\  ;; ^dep?
+        \\  return value
+        \\end
+        \\
+        \\page sample
+        \\  let t = "A"
+        \\  if true
+        \\    let inner = t
+        \\    ;; ^dep?
+        \\  end
+        \\end
+        \\
+    ;
+    try expectDependencyQuery(nested_source, "write Property(owner=document, key=layout_h_center_offset)");
+    try expectDependencyQuery(nested_source, "read Variable(scope=page:sample, name=t)");
 }
 
 test "compiler semantics: stdlib core components build when called directly" {

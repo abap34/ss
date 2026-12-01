@@ -2,9 +2,9 @@
 //!
 //! Parsing lowers each operator use to an intrinsic call named after its
 //! `Operator` tag. The checker resolves the use against this table once and
-//! records the selected `Implementation`; evaluation, call analysis,
-//! dependency analysis and editor queries read that record instead of
-//! inspecting operand values or types again.
+//! records the selected `Implementation`; evaluation, the abstract
+//! interpretation of execution and editor queries read that record instead
+//! of inspecting operand values or types again.
 const std = @import("std");
 const Type = @import("type.zig").Type;
 

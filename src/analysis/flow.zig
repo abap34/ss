@@ -1,7 +1,7 @@
 // Reachability is shared by the call, return-value and access analyses.
 // The type checker still checks unreachable statements.
 const ast = @import("ast");
-pub const Alternatives = @import("core").placement_inputs.Alternatives;
+pub const Alternatives = @import("interp/domain.zig").Alternatives;
 
 pub const Exits = struct {
     next: bool = true,

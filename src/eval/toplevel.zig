@@ -101,6 +101,7 @@ pub const EvalContext = struct {
     frames: call_frames.Stack,
     declarations: *const declarations.DeclarationIndex,
     captures: *const CaptureIndex,
+    graph: *const execution.ExecutionGraph,
     cancellation: ?utils.Cancellation,
 
     pub fn init(allocator: std.mem.Allocator, state: *core.DocumentState, graph: *const execution.ExecutionGraph, options: ExecuteOptions) !EvalContext {
@@ -114,6 +115,7 @@ pub const EvalContext = struct {
             .frames = call_frames.Stack.init(allocator, options.max_call_frames),
             .declarations = graph.declarations,
             .captures = &graph.captures,
+            .graph = graph,
             .cancellation = options.cancellation,
         };
         errdefer result.deinit();
@@ -481,7 +483,7 @@ pub fn executeGraph(
 
 /// Settings defaults are ordinary expressions of the settings record. They
 /// are evaluated once, in document scope, before any execution unit reads a
-/// setting; call analysis has rejected defaults that need a page or place.
+/// setting; static analysis has rejected defaults that need a page or place.
 fn evaluateSettingsDefaults(evaluation: *EvalContext) !void {
     const state = evaluation.state;
     const id = state.declaration_index.settingsId() orelse return;
@@ -581,9 +583,10 @@ fn executeUnitInner(
             try executeTopLevelStatement(evaluation, entry.value_ptr, state.graph.document_id, .document, document_statement.stmt);
         },
         .page_statement => |page_statement| {
-            const entry = try page_states.getOrPut(page_statement.page_id);
+            const page_id = evaluation.graph.pageNode(page_statement.page);
+            const entry = try page_states.getOrPut(page_id);
             if (!entry.found_existing) entry.value_ptr.* = TopLevelState.init(state.allocator);
-            try executeTopLevelStatement(evaluation, entry.value_ptr, page_statement.page_id, .page, page_statement.stmt);
+            try executeTopLevelStatement(evaluation, entry.value_ptr, page_id, .page, page_statement.stmt);
         },
     }
 }
@@ -1307,7 +1310,7 @@ fn evalPrimitiveCall(
     descriptor: registry.PrimitiveDescriptor,
 ) anyerror!core.Value {
     const state = evaluation.state;
-    // The static page capability check in analysis/calls.zig rejects every
+    // The static page capability check in analysis/interp rejects every
     // page requirement reachable from document scope.
     std.debug.assert(!descriptor.effects.requires_current_page or scope == .page);
     var ctx = BuiltinContext{

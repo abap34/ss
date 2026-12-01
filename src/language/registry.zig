@@ -64,7 +64,7 @@ pub const Placement = enum {
 };
 
 /// The effects of a primitive beyond computing its result from its
-/// arguments. Type checking, call analysis, dependency analysis and
+/// arguments. Type checking, the abstract interpretation of execution and
 /// evaluation all derive their primitive-specific rules from this record.
 pub const Effects = struct {
     reads_pages: PageRead = .none,

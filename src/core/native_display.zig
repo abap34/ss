@@ -66,7 +66,6 @@ pub const Plan = struct {
 pub const Store = struct {
     allocator: std.mem.Allocator,
     plans: std.ArrayList(Plan) = .empty,
-    inputs: @import("placement_inputs.zig").Store,
     call_targets: std.AutoHashMap(u64, usize),
     /// Checked calls that adopt existing placements instead of displaying inputs.
     adoptions: std.AutoHashMap(u64, ast.Type),
@@ -83,11 +82,10 @@ pub const Store = struct {
     }
 
     pub fn init(allocator: std.mem.Allocator) Store {
-        return .{ .allocator = allocator, .call_targets = .init(allocator), .adoptions = .init(allocator), .inputs = .init(allocator) };
+        return .{ .allocator = allocator, .call_targets = .init(allocator), .adoptions = .init(allocator) };
     }
 
     pub fn deinit(self: *Store) void {
-        self.inputs.deinit();
         for (self.plans.items) |*plan| plan.deinit();
         self.plans.deinit(self.allocator);
         self.call_targets.deinit();

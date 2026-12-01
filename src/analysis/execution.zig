@@ -3,7 +3,8 @@ const ast = @import("ast");
 const core = @import("core");
 const utils = @import("utils");
 
-const dependencies = @import("dependencies.zig");
+const interp = @import("interp.zig");
+const access = interp.access;
 const captures = @import("captures.zig");
 const resource_index = @import("resource_index.zig");
 const semantic_env = @import("../language/env.zig");
@@ -11,15 +12,15 @@ const declarations = @import("core").declarations;
 
 const SemanticEnv = semantic_env.SemanticEnv;
 
-pub const PageIdMode = enum {
-    /// Validate execution dependencies without adding pages or source mappings.
-    synthetic,
-    /// Register pages and their source mappings in document order before evaluation.
-    create,
-};
-
-pub const BuildOptions = struct {
-    page_id_mode: PageIdMode = .synthetic,
+/// A page block of the graph. Its document page is registered before
+/// evaluation, in document order.
+pub const Page = struct {
+    module_id: core.SourceModuleId,
+    index: usize,
+    name: []const u8,
+    span: ast.Span,
+    source_order: usize,
+    node: ?core.NodeId = null,
 };
 
 pub const ExecutionUnit = struct {
@@ -28,7 +29,7 @@ pub const ExecutionUnit = struct {
     path: []const u8,
     source_order: usize,
     span: ast.Span,
-    summary: dependencies.AccessSummary,
+    summary: access.AccessSummary,
     stage_label: ?[]const u8 = null,
     kind: Kind,
 
@@ -46,7 +47,7 @@ pub const ExecutionUnit = struct {
         },
         page_statement: struct {
             stmt: ast.Statement,
-            page_id: core.NodeId,
+            page: access.PageId,
             index: usize,
         },
     };
@@ -72,14 +73,17 @@ pub const ExecutionGraph = struct {
     units: std.ArrayList(ExecutionUnit),
     edges: std.ArrayList(DependencyEdge),
     order: []usize,
+    pages: std.ArrayList(Page) = .empty,
+    /// The document and page blocks, in document order.
+    blocks: std.ArrayList(interp.Block) = .empty,
 
-    /// Reads declarations and source modules, appends diagnostics, and registers
-    /// pages only in create mode. The returned graph borrows this source generation.
+    /// Reads declarations and source modules and appends diagnostics; it
+    /// does not change the document. The returned graph borrows this source
+    /// generation.
     pub fn build(
         allocator: std.mem.Allocator,
         state: *core.DocumentState,
         declaration_index: *const declarations.DeclarationIndex,
-        options: BuildOptions,
     ) !ExecutionGraph {
         var graph = ExecutionGraph{
             .allocator = allocator,
@@ -92,31 +96,36 @@ pub const ExecutionGraph = struct {
         };
         errdefer graph.deinit();
 
-        if (options.page_id_mode == .create) {
-            for (state.modules.entries.items) |module| try graph.captures.collectModule(module.syntax);
-            for (state.instantiations.entries.items) |instance| try graph.captures.collectFunction(instance.declaration);
-            for (state.type_instances.entries.items) |instance| try graph.captures.collectRecord(instance.declaration);
-        }
-
         var collected_modules = std.AutoHashMap(core.SourceModuleId, void).init(allocator);
         defer collected_modules.deinit();
-        var run_cache = dependencies.RunCache.init(allocator, graph.resource_strings.allocator());
-        defer run_cache.deinit();
-        try run_cache.reserve(state);
         var builder = GraphBuilder{
             .allocator = allocator,
             .state = state,
-            .functions = &state.functions,
-            .declarations = declaration_index,
-            .units = &graph.units,
+            .graph = &graph,
             .collected_modules = &collected_modules,
-            .run_cache = &run_cache,
             .source_order = 0,
-            .page_id_mode = options.page_id_mode,
         };
         defer builder.blocks.deinit(allocator);
         try builder.collectBlocks(state.projectModule());
-        for (builder.blocks.items) |block| try builder.summarizeBlock(block);
+        for (builder.blocks.items) |block| try graph.blocks.append(allocator, block.block);
+        const sema = SemanticEnv.init(state, declaration_index, &state.functions);
+        const roots = try interp.analyzeRoots(allocator, state, &sema, graph.blocks.items, .{
+            .allocator = allocator,
+            .strings = graph.resource_strings.allocator(),
+        });
+        defer {
+            for (roots.statements) |summaries| allocator.free(summaries);
+            allocator.free(roots.statements);
+        }
+        // Units take ownership of the summaries; release those not yet moved.
+        var moved = Moved{};
+        errdefer for (roots.statements[moved.block..], moved.block..) |summaries, index| {
+            for (summaries[if (index == moved.block) moved.statement else 0..]) |*summary| summary.deinit();
+        };
+        while (moved.block < roots.statements.len) : (moved.block += 1) {
+            moved.statement = 0;
+            try builder.appendBlockUnits(builder.blocks.items[moved.block], roots.statements[moved.block], &moved.statement);
+        }
         try graph.appendDisplayUnits(state);
         try graph.appendDrawingUnits(state);
         try validateExecutionUnits(state, graph.units.items);
@@ -145,7 +154,7 @@ pub const ExecutionGraph = struct {
                     summary.writes_layout_input = step.target != .group;
                     for (step.children.items) |child_index| {
                         const child = plan.steps.items[child_index];
-                        const resource = dependencies.Resource{ .objects = .{
+                        const resource = access.Resource{ .objects = .{
                             .input_type = child.input,
                             .placement = .exact(definition.call_id, child.path),
                             .page_scope = definition.page_scope,
@@ -223,7 +232,32 @@ pub const ExecutionGraph = struct {
         }
     }
 
+    /// Register each page block's document page and source, in document
+    /// order, before evaluation.
+    pub fn registerPages(self: *ExecutionGraph, state: *core.DocumentState) !void {
+        for (self.pages.items) |*page| {
+            if (page.node != null) continue;
+            const module = state.moduleById(page.module_id).?;
+            const previous_cursor = state.graph.composition_cursor;
+            state.graph.composition_cursor = .{ .source_order = page.source_order };
+            defer state.graph.composition_cursor = previous_cursor;
+            const node = try state.addPage(page.name);
+            try state.addPageSource(node, module.id, module.originPath(), page.span);
+            page.node = node;
+        }
+        for (state.modules.entries.items) |module| try self.captures.collectModule(module.syntax);
+        for (state.instantiations.entries.items) |instance| try self.captures.collectFunction(instance.declaration);
+        for (state.type_instances.entries.items) |instance| try self.captures.collectRecord(instance.declaration);
+    }
+
+    /// The document page of a page block, once registered.
+    pub fn pageNode(self: *const ExecutionGraph, page: access.PageId) core.NodeId {
+        return self.pages.items[page].node.?;
+    }
+
     pub fn deinit(self: *ExecutionGraph) void {
+        self.blocks.deinit(self.allocator);
+        self.pages.deinit(self.allocator);
         self.captures.deinit();
         self.allocator.free(self.order);
         self.edges.deinit(self.allocator);
@@ -236,24 +270,17 @@ pub const ExecutionGraph = struct {
 const GraphBuilder = struct {
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
-    functions: *const core.FunctionMap,
-    declarations: *const declarations.DeclarationIndex,
-    units: *std.ArrayList(ExecutionUnit),
+    graph: *ExecutionGraph,
     collected_modules: *std.AutoHashMap(core.SourceModuleId, void),
-    run_cache: *dependencies.RunCache,
     source_order: usize,
-    synthetic_page_count: core.NodeId = 0,
-    page_id_mode: PageIdMode,
 
-    // Register all static page identities before interpreting any initializer:
-    // a reference may name a placement in a module or page appearing later.
+    // Identify all pages before interpreting any initializer: a reference
+    // may name a placement in a module or page appearing later.
     blocks: std.ArrayList(Block) = .empty,
     const Block = struct {
-        module: *const core.SourceModule,
-        statements: []const ast.Statement,
+        block: interp.Block,
         statement_start: usize,
         source_order: usize,
-        page_id: ?core.NodeId = null,
         stage_label: ?[]const u8 = null,
     };
 
@@ -292,40 +319,36 @@ const GraphBuilder = struct {
 
     fn queueDocument(self: *GraphBuilder, module: *const core.SourceModule, start: usize, count: usize) !void {
         const statements = module.syntax.document_statements.items[start..][0..count];
-        try self.blocks.append(self.allocator, .{ .module = module, .statements = statements, .statement_start = start, .source_order = self.source_order });
+        try self.blocks.append(self.allocator, .{ .block = .{ .module = module, .statements = statements }, .statement_start = start, .source_order = self.source_order });
         self.source_order += count;
     }
 
     fn queuePage(self: *GraphBuilder, module: *const core.SourceModule, index: usize) !void {
         const page = module.syntax.pages.items[index];
-        const id = try self.nextPageId(module, page);
-        const slot = try self.run_cache.page_ids.getOrPut(self.allocator, .{ .module_id = module.id, .index = index });
-        // The same syntax may be composed more than once; keep such references open.
-        slot.value_ptr.* = if (slot.found_existing) null else id;
+        // Reserve a position even for empty static pages.
+        const id: access.PageId = @intCast(self.graph.pages.items.len);
+        try self.graph.pages.append(self.allocator, .{
+            .module_id = module.id,
+            .index = index,
+            .name = page.name,
+            .span = page.span,
+            .source_order = self.source_order,
+        });
+        self.source_order += 1;
         try self.blocks.append(self.allocator, .{
-            .module = module,
-            .statements = page.statements.items,
+            .block = .{ .module = module, .statements = page.statements.items, .page = id, .page_index = index },
             .statement_start = 0,
             .source_order = self.source_order,
-            .page_id = id,
             .stage_label = if (page.stage_index != null) page.name else null,
         });
         self.source_order += page.statements.items.len;
     }
 
-    fn summarizeBlock(self: *GraphBuilder, block: Block) !void {
-        const module = block.module;
-        const sema = SemanticEnv.init(self.state, self.declarations, self.functions).forModule(module.id);
-        const scope: dependencies.ResourceScope = if (block.page_id) |id| .{ .page = id } else .{ .document = module.id };
-        var analyzer = dependencies.Analyzer.initWithScopeAndCache(self.allocator, &sema, scope, self.run_cache);
-        defer analyzer.deinit();
-        try analyzer.bindScheduledStatements(if (block.page_id != null) block.statements else module.syntax.document_statements.items);
-        for (block.statements, 0..) |stmt, i| {
-            var summary = try self.statementSummary(&analyzer, module, stmt);
-            errdefer summary.deinit();
-            if (self.state.displays.inputs.reads.count() != 0)
-                try summary.applyBindingReads(self.state, .{ .statement = &block.statements[i] });
-            try self.units.append(self.allocator, .{
+    /// One execution unit per statement, owning the statement's summary.
+    fn appendBlockUnits(self: *GraphBuilder, block: Block, summaries: []access.AccessSummary, moved: *usize) !void {
+        const module = block.block.module;
+        for (block.block.statements, summaries, 0..) |stmt, summary, i| {
+            try self.graph.units.append(self.allocator, .{
                 .module_id = module.id,
                 .source = module.source,
                 .path = module.originPath(),
@@ -333,48 +356,14 @@ const GraphBuilder = struct {
                 .span = stmt.span,
                 .summary = summary,
                 .stage_label = block.stage_label,
-                .kind = if (block.page_id) |id| .{ .page_statement = .{ .stmt = stmt, .index = i, .page_id = id } } else .{ .document_statement = .{ .stmt = stmt, .index = block.statement_start + i } },
+                .kind = if (block.block.page) |page| .{ .page_statement = .{ .stmt = stmt, .index = i, .page = page } } else .{ .document_statement = .{ .stmt = stmt, .index = block.statement_start + i } },
             });
+            moved.* += 1;
         }
     }
-
-    fn statementSummary(self: *GraphBuilder, analyzer: *dependencies.Analyzer, module: *const core.SourceModule, stmt: ast.Statement) !dependencies.AccessSummary {
-        return analyzer.statement(stmt) catch |err| {
-            if (err == error.FunctionAnalysisLimitExceeded) {
-                try self.state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(module.originPath(), stmt.span), .{
-                    .user_report = .{ .code = "FunctionAnalysisLimitExceeded", .message = try self.state.allocator.dupe(u8, "cannot establish call effects within the dependency analysis depth limit") },
-                });
-            }
-            return err;
-        };
-    }
-
-    fn nextPageId(self: *GraphBuilder, module: *const core.SourceModule, page: ast.PageDecl) !core.NodeId {
-        // Reserve a position even for empty static pages, in both analysis modes.
-        const source_order = self.source_order;
-        self.source_order += 1;
-        return switch (self.page_id_mode) {
-            .create => blk: {
-                const previous_cursor = self.state.graph.composition_cursor;
-                self.state.graph.composition_cursor = .{ .source_order = source_order };
-                defer self.state.graph.composition_cursor = previous_cursor;
-                const page_id = try self.state.addPage(page.name);
-                try self.state.addPageSource(
-                    page_id,
-                    module.id,
-                    module.originPath(),
-                    page.span,
-                );
-                break :blk page_id;
-            },
-            .synthetic => blk: {
-                const id = std.math.maxInt(core.NodeId) - self.synthetic_page_count;
-                self.synthetic_page_count += 1;
-                break :blk id;
-            },
-        };
-    }
 };
+
+const Moved = struct { block: usize = 0, statement: usize = 0 };
 
 fn validateExecutionUnits(state: *core.DocumentState, units: []const ExecutionUnit) !void {
     for (units) |unit| {
@@ -452,7 +441,7 @@ const EdgeIndex = std.HashMap(EdgeKey, usize, EdgeKeyContext, std.hash_map.defau
 
 const EdgeVisitor = struct {
     allocator: std.mem.Allocator,
-    read: dependencies.Resource,
+    read: access.Resource,
     reader_index: usize,
     needs_own_write: bool,
     edges: *std.ArrayList(DependencyEdge),
@@ -587,14 +576,14 @@ fn addCycleDiagnostic(allocator: std.mem.Allocator, state: *core.DocumentState, 
     try addUnitErrorDiagnostic(state, units[cycle[first]], "ExecutionDependencyCycle", message.items);
 }
 
-fn appendDependencyReason(allocator: std.mem.Allocator, out: *std.ArrayList(u8), writer: dependencies.AccessSummary, reader: dependencies.AccessSummary, same_unit: bool) !void {
+fn appendDependencyReason(allocator: std.mem.Allocator, out: *std.ArrayList(u8), writer: access.AccessSummary, reader: access.AccessSummary, same_unit: bool) !void {
     for (writer.writes.items) |write| {
         for (reader.reads.items) |read| {
             if (!write.intersects(read) or (same_unit and !reader.needsOwnWrite(read))) continue;
-            try dependencies.appendResource(allocator, out, write, .{});
+            try access.appendResource(allocator, out, write, .{});
             if (!write.eql(read)) {
                 try out.appendSlice(allocator, " (read as ");
-                try dependencies.appendResource(allocator, out, read, .{});
+                try access.appendResource(allocator, out, read, .{});
                 try out.append(allocator, ')');
             }
             return;
@@ -760,7 +749,7 @@ pub fn executionGraphJson(allocator: std.mem.Allocator, state: *const core.Docum
             },
             .page_statement => |data| {
                 try item.stringField("kind", "page_statement");
-                try item.intField("page_id", data.page_id);
+                if (graph.pages.items[data.page].node) |node| try item.intField("page_id", node) else try item.nullField("page_id");
                 try item.intField("statement_index", data.index);
             },
         }

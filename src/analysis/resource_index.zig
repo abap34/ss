@@ -1,9 +1,9 @@
 const std = @import("std");
-const dependencies = @import("dependencies.zig");
+const resources = @import("resources.zig");
 
 const Allocator = std.mem.Allocator;
-const Resource = dependencies.Resource;
-const ResourceScope = dependencies.ResourceScope;
+const Resource = resources.Resource;
+const ResourceScope = resources.ResourceScope;
 
 pub const WriteEntry = struct {
     unit_index: usize,

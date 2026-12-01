@@ -4,9 +4,8 @@ const ast = @import("ast");
 const declarations = @import("core").declarations;
 const semantic_env = @import("../language/env.zig");
 const module_index = @import("module_index.zig");
-const calls = @import("calls.zig");
+const interp = @import("interp.zig");
 const checker = @import("check.zig");
-const dependencies = @import("dependencies.zig");
 const display = @import("display.zig");
 const fields = @import("fields.zig");
 const infer = @import("infer.zig");
@@ -34,7 +33,7 @@ pub fn checkFunctionDefinitions(
     var inference_context = infer.Context.init(allocator);
     defer inference_context.deinit();
     try checkBodiesAndDisplays(&inference_context, allocator, state, &sema, checkFunctionDefinitionsWithEnv);
-    try calls.checkFunctionCallGraph(allocator, state, &sema);
+    try interp.checkDeclarations(allocator, state, &sema);
 }
 
 /// Check bodies, then prepare the display plans of the placements they
@@ -132,20 +131,13 @@ pub fn analyzeDocumentStateWithMode(
     }
     const measure_start = utils.profile.start();
     defer utils.profile.recordAnalysis(.execution_graph, measure_start);
-    var graph = try execution.ExecutionGraph.build(allocator, state, declaration_index, .{
-        .page_id_mode = if (mode == .evaluation) .create else .synthetic,
-    });
+    var graph = try execution.ExecutionGraph.build(allocator, state, declaration_index);
     errdefer graph.deinit();
-    {
-        const query_start = utils.profile.start();
-        defer utils.profile.recordAnalysis(.semantics_dependency_queries, query_start);
-        const sema = SemanticEnv.init(state, declaration_index, &state.functions);
-        try addDependencyQueryDiagnostics(allocator, state, &sema, &graph);
-    }
     if (mode == .diagnostics_only) {
         graph.deinit();
         return null;
     }
+    try graph.registerPages(state);
     return graph;
 }
 
@@ -163,7 +155,7 @@ fn analyzeDocumentStateSemantics(
     // Effects of overloaded constructors require the checked argument types.
     const call_start = utils.profile.start();
     defer utils.profile.recordAnalysis(.semantics_call_graph, call_start);
-    try calls.checkFunctionCallGraph(allocator, state, &sema);
+    try interp.checkDeclarations(allocator, state, &sema);
     return declaration_index;
 }
 
@@ -214,135 +206,6 @@ fn checkDocumentBodies(inference_context: *infer.Context, allocator: std.mem.All
         }
     }
     if (had_body_diagnostics) return error.DiagnosticsFailed;
-}
-
-const DependencyQuery = struct {
-    span: ast.Span,
-};
-
-const DependencyQueryTarget = struct {
-    stmt: ast.Statement,
-    context: []const ast.Statement,
-    scope: dependencies.ResourceScope,
-    scope_display: dependencies.ScopeDisplayName,
-};
-
-fn addDependencyQueryDiagnostics(allocator: std.mem.Allocator, state: *core.DocumentState, sema: *const SemanticEnv, graph: *const execution.ExecutionGraph) !void {
-    for (state.modules.order.items) |module_id| {
-        const module = state.moduleById(module_id) orelse continue;
-        if (std.mem.indexOf(u8, module.source, "^dep?") == null) continue;
-        const module_sema = sema.forModule(module_id);
-        var query_iter = DependencyQueryIterator.init(module.source);
-        while (query_iter.next()) |query| {
-            const target = dependencyQueryTarget(module, query.span.start) orelse continue;
-            var analyzer = dependencies.Analyzer.initWithScope(allocator, &module_sema, target.scope);
-            defer analyzer.deinit();
-            var scope = target.scope;
-            var summary = dependencies.AccessSummary.init(allocator);
-            defer summary.deinit();
-            var scheduled = false;
-            for (graph.units.items) |unit| {
-                if (unit.kind == .display or unit.kind == .drawing) continue;
-                if (unit.module_id != module_id or unit.span.start != target.stmt.span.start or unit.span.end != target.stmt.span.end) continue;
-                summary = try unit.summary.clone(allocator);
-                scope = switch (unit.kind) {
-                    .display, .drawing => unreachable,
-                    .document_statement => .{ .document = module_id },
-                    .page_statement => |page| .{ .page = page.page_id },
-                };
-                scheduled = true;
-                break;
-            }
-            if (!scheduled) {
-                // Function bodies and nested statements have no execution unit.
-                for (target.context) |stmt| {
-                    var context_summary = try analyzer.statement(stmt);
-                    context_summary.deinit();
-                }
-                summary = try analyzer.statement(target.stmt);
-            }
-            const scope_displays = [_]dependencies.ScopeDisplay{.{ .scope = scope, .name = target.scope_display }};
-            const message = try dependencies.formatAccessSummaryWithOptions(state.allocator, summary, .{
-                .variable_scope_displays = &scope_displays,
-                .pages_scope_displays = &scope_displays,
-            });
-            const origin = core.SourceOrigin.at(module.originPath(), query.span);
-
-            try state.addValidationDiagnostic(.warning, null, null, origin, .{
-                .user_report = .{ .code = "DependencyQuery", .message = message },
-            });
-        }
-    }
-}
-
-const DependencyQueryIterator = struct {
-    lines: utils.source.LineIterator,
-
-    fn init(text: []const u8) DependencyQueryIterator {
-        return .{ .lines = utils.source.lineIterator(text) };
-    }
-
-    fn next(self: *DependencyQueryIterator) ?DependencyQuery {
-        while (self.lines.next()) |view| {
-            const line = view.text(self.lines.source);
-            const comment_index = std.mem.indexOf(u8, line, ";;") orelse continue;
-            const comment = line[comment_index + 2 ..];
-            const marker_index = std.mem.indexOf(u8, comment, "^dep?") orelse continue;
-            const start = view.span.start + comment_index + 2 + marker_index;
-            return .{ .span = .{ .start = start, .end = start + "^dep?".len } };
-        }
-        return null;
-    }
-};
-
-fn dependencyQueryTarget(module: *const core.SourceModule, query_start: usize) ?DependencyQueryTarget {
-    var best: ?DependencyQueryTarget = null;
-    var best_end: usize = 0;
-    const document_display = dependencies.ScopeDisplayName{ .document = dependencyQueryDocumentName(module) };
-    for (module.syntax.document_statements.items, 0..) |stmt, index| {
-        updateDependencyQueryTarget(&best, &best_end, stmt, module.syntax.document_statements.items[0..index], .{ .document = module.id }, document_display, query_start);
-    }
-    for (module.syntax.pages.items, 0..) |page, page_index| {
-        const page_scope = dependencies.ResourceScope{ .page = dependencyQuerySyntheticPageId(page_index) };
-        const page_display = dependencies.ScopeDisplayName{ .page = page.name };
-        for (page.statements.items, 0..) |stmt, index| {
-            updateDependencyQueryTarget(&best, &best_end, stmt, page.statements.items[0..index], page_scope, page_display, query_start);
-        }
-    }
-    const caller_display: dependencies.ScopeDisplayName = .caller;
-    for (module.syntax.functions.items) |func| {
-        for (func.statements.items, 0..) |stmt, index| {
-            updateDependencyQueryTarget(&best, &best_end, stmt, func.statements.items[0..index], .any, caller_display, query_start);
-        }
-    }
-    return best;
-}
-
-fn dependencyQueryDocumentName(module: *const core.SourceModule) []const u8 {
-    const origin_path = module.originPath();
-    if (origin_path.len == 0) return module.spec;
-    return std.fs.path.basename(origin_path);
-}
-
-fn dependencyQuerySyntheticPageId(page_index: usize) core.NodeId {
-    return std.math.maxInt(core.NodeId) - @as(core.NodeId, @intCast(page_index));
-}
-
-fn updateDependencyQueryTarget(
-    best: *?DependencyQueryTarget,
-    best_end: *usize,
-    stmt: ast.Statement,
-    context: []const ast.Statement,
-    scope: dependencies.ResourceScope,
-    scope_display: dependencies.ScopeDisplayName,
-    query_start: usize,
-) void {
-    if (stmt.span.end <= query_start and stmt.span.end >= best_end.*) {
-        best.* = .{ .stmt = stmt, .context = context, .scope = scope, .scope_display = scope_display };
-        best_end.* = stmt.span.end;
-    }
-    var blocks = stmt.blocks();
-    while (blocks.next()) |block| for (block) |nested| updateDependencyQueryTarget(best, best_end, nested, context, scope, scope_display, query_start);
 }
 
 pub fn buildDocumentState(

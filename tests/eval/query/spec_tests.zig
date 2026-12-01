@@ -307,7 +307,7 @@ test "typed queries: querying the collection produced by the same display is a d
     defer state.deinit();
     try testing.expectError(error.ExecutionDependencyCycle, analyzeGraph(&state));
     try testing.expect(state.diagnostics.entries.items.len != 0);
-    try testing.expectEqual(@as(usize, 0), state.placementRootsOf(state.graph.page_order.items[0]).len);
+    for (state.graph.page_order.items) |page| try testing.expectEqual(@as(usize, 0), state.placementRootsOf(page).len);
 }
 
 test "typed queries: shared display helpers retain each input subtree without depending on their own output" {
@@ -653,7 +653,7 @@ test "typed queries: reading one's own children during display rejects a depende
         var state = try document(source);
         defer state.deinit();
         try testing.expectError(error.ExecutionDependencyCycle, analyzeGraph(&state));
-        try testing.expectEqual(@as(usize, 0), state.placementRootsOf(state.graph.page_order.items[0]).len);
+        for (state.graph.page_order.items) |page| try testing.expectEqual(@as(usize, 0), state.placementRootsOf(page).len);
     }
 }
 

@@ -16,137 +16,67 @@ fn document(source: []const u8) !core.DocumentState {
     return compiler.analysis.buildDocumentState(allocator, "execution.ss", ".", &text, &syntax, &modules);
 }
 
-const CancelFunctionAnalysis = struct {
-    analyzer: *compiler.analysis.dependencies.Analyzer,
-    triggered: bool = false,
+const CancelRootAnalysis = struct {
+    checks: usize = 0,
+    limit: usize,
 
     fn canceled(context: *const anyopaque) bool {
-        const self: *CancelFunctionAnalysis = @ptrCast(@alignCast(@constCast(context)));
-        self.triggered = self.triggered or self.analyzer.environment.get("argument") != null;
-        return self.triggered;
+        const self: *CancelRootAnalysis = @ptrCast(@alignCast(@constCast(context)));
+        self.checks += 1;
+        return self.checks >= self.limit;
     }
 };
 
-test "canceled function dependency analysis releases argument summaries once" {
-    var state = try document(
-        \\fn increment(argument: Number) -> Number
-        \\  return argument + 1
-        \\end
-        \\document
-        \\  let seed = 1
-        \\  let result = increment(seed)
-        \\end
-    );
-    defer state.deinit();
-    const sema = compiler.semantic_env.SemanticEnv.init(&state, state.declaration_index, &state.functions);
-    var analyzer = compiler.analysis.dependencies.Analyzer.init(testing.allocator, &sema);
-    defer analyzer.deinit();
-    var cancellation = CancelFunctionAnalysis{ .analyzer = &analyzer };
-    state.runtime.analysis_cancellation = .{ .context = &cancellation, .is_canceled = CancelFunctionAnalysis.canceled };
-    defer state.runtime.analysis_cancellation = null;
-    try testing.expectError(error.Canceled, analyzer.documentStatements(state.projectSyntax().document_statements.items));
-    try testing.expect(cancellation.triggered);
-    state.runtime.analysis_cancellation = null;
-    var recovered = try analyzer.documentStatements(state.projectSyntax().document_statements.items);
-    defer recovered.deinit();
-    try testing.expect(recovered.reads.items.len > 0);
+fn buildGraph(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
+    var graph = try compiler.analysis.ExecutionGraph.build(allocator, state, state.declaration_index);
+    defer graph.deinit();
+    try testing.expect(graph.units.items.len != 0);
 }
 
-fn analyzeFunctionDependencies(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
-    const sema = compiler.semantic_env.SemanticEnv.init(state, state.declaration_index, &state.functions);
-    var analyzer = compiler.analysis.dependencies.Analyzer.init(allocator, &sema);
-    defer analyzer.deinit();
-    var summary = try analyzer.documentStatements(state.projectSyntax().document_statements.items);
-    defer summary.deinit();
-}
-
-test "function dependency summaries have one owner on allocation failure" {
-    var state = try document(
-        \\fn increment(argument: Number) -> Number
-        \\  return argument + 1
-        \\end
-        \\fn twice(argument: Number) -> Number
-        \\  return increment(increment(argument))
-        \\end
-        \\document
-        \\  let seed = 1
-        \\  let result = twice(seed)
-        \\end
-    );
-    defer state.deinit();
-    try allocation_testing.checkAllAllocationFailures(testing.allocator, analyzeFunctionDependencies, .{&state});
-}
-
-test "type facts preserve generic arguments and outlive individual analyzers" {
-    var state = try document(
-        \\type Holder<T> { item: T }
-        \\fn number(value: Holder<Number>) -> Number = value.item
-        \\fn first(value: Holder<Placed<Text>>) -> Number = value.item.x
-        \\fn second(value: Holder<Placed<Text>>) -> Number = value.item.x
-        \\document
-        \\  let a = number(input)
-        \\  let b = first(input)
-        \\  let c = second(input)
-        \\end
-    );
-    defer state.deinit();
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(&state, state.declaration_index, &state.functions);
-    var strings = std.heap.ArenaAllocator.init(testing.allocator);
-    defer strings.deinit();
-    var cache = dependencies.RunCache.init(testing.allocator, strings.allocator());
-    defer cache.deinit();
-    const statements = state.projectSyntax().document_statements.items;
-    var number_count: usize = 0;
-    {
-        var analyzer = dependencies.Analyzer.initWithScopeAndCache(testing.allocator, &sema, .{ .document = 0 }, &cache);
-        defer analyzer.deinit();
-        var numeric = try analyzer.documentStatements(statements[0..1]);
-        defer numeric.deinit();
-        number_count = cache.type_body_analyses;
-        try testing.expect(number_count > 0);
-        var placement = try analyzer.documentStatements(statements[1..2]);
-        defer placement.deinit();
-        try testing.expect(cache.type_body_analyses > number_count);
+fn unitReads(unit: compiler.analysis.execution.ExecutionUnit, owner: std.meta.Tag(compiler.analysis.resources.PropertyOwner), key: []const u8) bool {
+    for (unit.summary.reads.items) |read| {
+        if (read != .property or read.property.owner != owner) continue;
+        if (std.mem.eql(u8, read.property.key.displayName() orelse continue, key)) return true;
     }
-    const placement_count = cache.type_body_analyses;
-    var analyzer = dependencies.Analyzer.initWithScopeAndCache(testing.allocator, &sema, .{ .document = 0 }, &cache);
-    defer analyzer.deinit();
-    var reused = try analyzer.documentStatements(statements[2..]);
-    defer reused.deinit();
-    try testing.expectEqual(placement_count, cache.type_body_analyses);
-    var uncached = dependencies.Analyzer.init(testing.allocator, &sema);
-    defer uncached.deinit();
-    var expected = try uncached.documentStatements(statements[2..]);
-    defer expected.deinit();
-    try testing.expectEqualDeep(expected.reads.items, reused.reads.items);
-    try testing.expectEqualDeep(expected.writes.items, reused.writes.items);
+    return false;
 }
 
-fn analyzeCachedTypeFacts(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(state, state.declaration_index, &state.functions);
-    var strings = std.heap.ArenaAllocator.init(allocator);
-    defer strings.deinit();
-    var cache = dependencies.RunCache.init(allocator, strings.allocator());
-    defer cache.deinit();
-    var analyzer = dependencies.Analyzer.initWithScopeAndCache(allocator, &sema, .{ .document = 0 }, &cache);
-    defer analyzer.deinit();
-    var summary = try analyzer.documentStatements(state.projectSyntax().document_statements.items);
-    defer summary.deinit();
-}
+const function_source =
+    \\fn increment(argument: Number) -> Number
+    \\  return argument + 1
+    \\end
+    \\fn twice(argument: Number) -> Number
+    \\  return increment(increment(argument))
+    \\end
+    \\document
+    \\  let seed = 1
+    \\  let result = twice(seed)
+    \\end
+;
 
-test "cached type facts release every partially constructed field tree" {
-    var state = try document(
-        \\type Inner { item: Placed<Text> }
-        \\type Outer { inner: Inner }
-        \\fn read(value: Outer) -> Number = value.inner.item.x
-        \\document
-        \\  let result = read(input)
-        \\end
-    );
+test "canceled root analysis releases its storage and can be repeated" {
+    var state = try document(function_source);
     defer state.deinit();
-    try allocation_testing.checkAllAllocationFailures(testing.allocator, analyzeCachedTypeFacts, .{&state});
+    for ([_]usize{ 1, 8, 24 }) |limit| {
+        var cancellation = CancelRootAnalysis{ .limit = limit };
+        state.runtime.analysis_cancellation = .{ .context = &cancellation, .is_canceled = CancelRootAnalysis.canceled };
+        defer state.runtime.analysis_cancellation = null;
+        try testing.expectError(error.Canceled, buildGraph(testing.allocator, &state));
+        state.runtime.analysis_cancellation = null;
+        var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, state.declaration_index);
+        defer graph.deinit();
+        var found = false;
+        for (graph.units.items[1].summary.reads.items) |read| {
+            if (read == .variable and std.mem.eql(u8, read.variable.name, "seed")) found = true;
+        }
+        try testing.expect(found);
+    }
+}
+
+test "root analysis owns every summary on allocation failure" {
+    var state = try document(function_source);
+    defer state.deinit();
+    try allocation_testing.checkAllAllocationFailures(testing.allocator, buildGraph, .{&state});
 }
 
 test "diagnostic analysis leaves pages untouched while evaluation registers ordered pages and origins" {
@@ -178,7 +108,7 @@ test "diagnostic analysis leaves pages untouched while evaluation registers orde
         try testing.expectEqualStrings("execution.ss", origin.path);
         try testing.expect(origin.span_end > origin.span_start);
         const unit = graph.units.items[index];
-        try testing.expectEqual(page_id, unit.kind.page_statement.page_id);
+        try testing.expectEqual(page_id, graph.pageNode(unit.kind.page_statement.page));
         try testing.expectEqual(index * 2 + 1, unit.source_order);
     }
 }
@@ -195,7 +125,9 @@ test "dependency cycle diagnostics retain source locations in both graph constru
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
         try testing.expectError(error.ExecutionDependencyCycle, compiler.analysis.analyzeDocumentStateWithMode(arena.allocator(), &state, mode));
-        try testing.expectEqual(@as(usize, if (mode == .evaluation) 1 else 0), state.graph.page_order.items.len);
+        // Building the graph does not change the document; pages are
+        // registered only for a graph that can be evaluated.
+        try testing.expectEqual(@as(usize, 0), state.graph.page_order.items.len);
         const diagnostic = state.diagnostics.entries.items[state.diagnostics.entries.items.len - 1];
         try testing.expectEqualStrings("ExecutionDependencyCycle", diagnostic.code());
         const origin = diagnostic.origin.?.location().?;
@@ -320,7 +252,7 @@ test "nested record anchors depend on both immutable root bindings" {
     defer state.deinit();
     var declarations = try compiler.declarations.build(testing.allocator, &state);
     defer declarations.deinit();
-    var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, &declarations, .{});
+    var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, &declarations);
     defer graph.deinit();
     try testing.expectEqual(@as(usize, 5), graph.units.items.len);
     for ([_][]const u8{ "target", "source" }) |name| {
@@ -393,7 +325,7 @@ test "execution graph owns computed resource names after analyzers and cached su
         // This tests graph ownership before surface field validation.
         var declarations = try compiler.declarations.build(testing.allocator, &state);
         defer declarations.deinit();
-        var graph = try compiler.analysis.ExecutionGraph.build(allocator, &state, &declarations, .{});
+        var graph = try compiler.analysis.ExecutionGraph.build(allocator, &state, &declarations);
         defer graph.deinit();
         try testing.expectEqual(@as(usize, 3), graph.units.items.len);
         for (graph.units.items[0..2]) |unit| {
@@ -417,7 +349,7 @@ test "execution graph owns computed resource names after analyzers and cached su
     }
 }
 
-test "execution graph bounds effect analysis even when called without termination checking" {
+test "execution graph rejects recursion even when called without termination checking" {
     const cases = [_][]const u8{
         "fn recurse() -> Number = recurse()",
         "fn recurse() -> Number = indirect()\nfn indirect() -> Number = recurse()",
@@ -434,9 +366,11 @@ test "execution graph bounds effect analysis even when called without terminatio
         defer state.deinit();
         var declarations = try compiler.declarations.build(testing.allocator, &state);
         defer declarations.deinit();
-        try testing.expectError(error.FunctionAnalysisLimitExceeded, compiler.analysis.ExecutionGraph.build(testing.allocator, &state, &declarations, .{}));
+        // The roots analysis finds the recursion even when the declarations
+        // were not checked.
+        try testing.expectError(error.RecursiveFunction, compiler.analysis.ExecutionGraph.build(testing.allocator, &state, &declarations));
         const diagnostic = state.diagnostics.entries.items[state.diagnostics.entries.items.len - 1];
-        try testing.expectEqualStrings("FunctionAnalysisLimitExceeded", diagnostic.code());
+        try testing.expectEqualStrings("RecursiveFunction", diagnostic.code());
         const location = diagnostic.origin.?.location().?;
         try testing.expectEqualStrings("execution.ss", location.path.?);
         try testing.expect(location.span.end > location.span.start);
@@ -454,7 +388,7 @@ test "effect analysis preserves dependencies through a long finite call chain" {
     defer state.deinit();
     var declarations = try compiler.declarations.build(testing.allocator, &state);
     defer declarations.deinit();
-    var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, &declarations, .{});
+    var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, &declarations);
     defer graph.deinit();
     for (graph.units.items) |unit| {
         for (unit.summary.reads.items) |read| {
@@ -531,7 +465,7 @@ test "call analysis limit diagnostics survive temporary analysis storage" {
 }
 
 test "dependency summary deduplication preserves overlapping resources in either order" {
-    const deps = compiler.analysis.dependencies;
+    const deps = compiler.analysis.interp.access;
     const text_type = Type.recordType("Text").inModule(1);
     const typed: deps.Resource = .{ .objects = .{ .input_type = text_type } };
     const placed: deps.Resource = .{ .objects = .{ .input_type = text_type, .placement = .exact(1, &.{}) } };
@@ -588,7 +522,7 @@ test "execution graph owns typed display summaries after temporary analysis stor
         // Build display plans first, then inspect a graph whose temporary
         // summary allocations have already been freed and overwritten.
         try compiler.analysis.analyzeDocumentState(testing.allocator, &state);
-        var graph = try compiler.analysis.ExecutionGraph.build(allocator, &state, state.declaration_index, .{});
+        var graph = try compiler.analysis.ExecutionGraph.build(allocator, &state, state.declaration_index);
         defer graph.deinit();
         var found = false;
         for (graph.units.items, 0..) |unit, index| {
@@ -609,90 +543,36 @@ test "execution graph owns typed display summaries after temporary analysis stor
     }
 }
 
-test "combined dependency and return facts release defaults records and closures on allocation failure" {
-    var state = try document(
-        \\type Action { target: Document read: () -> Number }
-        \\fn make(argument: Document, seed: Number = argument.layout_h_center_offset) -> Action
-        \\  let reader = () |-> seed
-        \\  if true
-        \\    return Action { target = argument, read = reader }
-        \\  else
-        \\    return Action { target = argument, read = () |-> argument.layout_h_center_offset }
-        \\  end
-        \\end
-        \\fn invoke(action: Action) -> Number = action.read()
-        \\document
-        \\  let action = make(docctx())
-        \\  let value = invoke(action)
-        \\end
-    );
-    defer state.deinit();
-    try allocation_testing.checkAllAllocationFailures(testing.allocator, analyzeCachedTypeFacts, .{&state});
-}
+const closure_source =
+    \\type Action { target: Document read: () -> Number }
+    \\fn make(argument: Document, seed: Number = argument.layout_h_center_offset) -> Action
+    \\  let reader = () |-> seed
+    \\  if true
+    \\    return Action { target = argument, read = reader }
+    \\  else
+    \\    return Action { target = argument, read = () |-> argument.layout_h_center_offset }
+    \\  end
+    \\end
+    \\fn invoke(action: Action) -> Number = action.read()
+    \\document
+    \\  let action = make(docctx())
+    \\  let value = invoke(action)
+    \\end
+;
 
-test "combined dependency and return facts restore captured bindings after cancellation" {
-    var state = try document(
-        \\type Action { read: () -> Number }
-        \\fn make(argument: Document, seed: Number = argument.layout_h_center_offset) -> Action
-        \\  return Action { read = () |-> seed }
-        \\end
-        \\document
-        \\  let action = make(docctx())
-        \\  let value = action.read()
-        \\end
-    );
+test "defaults, records and closures read their captured settings at every allocation failure" {
+    var state = try document(closure_source);
     defer state.deinit();
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(&state, state.declaration_index, &state.functions);
-    var analyzer = dependencies.Analyzer.init(testing.allocator, &sema);
-    defer analyzer.deinit();
-    var cancellation = CancelFunctionAnalysis{ .analyzer = &analyzer };
-    state.runtime.analysis_cancellation = .{ .context = &cancellation, .is_canceled = CancelFunctionAnalysis.canceled };
-    defer state.runtime.analysis_cancellation = null;
-    const statements = state.projectSyntax().document_statements.items;
-    try testing.expectError(error.Canceled, analyzer.documentStatements(statements));
-    try testing.expect(cancellation.triggered);
-    state.runtime.analysis_cancellation = null;
-    var recovered = try analyzer.documentStatements(statements);
-    defer recovered.deinit();
-    var fresh = dependencies.Analyzer.init(testing.allocator, &sema);
-    defer fresh.deinit();
-    var expected = try fresh.documentStatements(statements);
-    defer expected.deinit();
-    try testing.expectEqualDeep(expected.reads.items, recovered.reads.items);
-    try testing.expectEqualDeep(expected.writes.items, recovered.writes.items);
-}
-
-fn analyzeConstantValues(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(state, state.declaration_index, &state.functions);
-    var strings = std.heap.ArenaAllocator.init(allocator);
-    defer strings.deinit();
-    var cache = dependencies.RunCache.init(allocator, strings.allocator());
-    defer cache.deinit();
-    const statements = state.projectSyntax().document_statements.items;
-    var analyzed: usize = 0;
-    // Destroy the first analyzer before reusing the cached closure and its captures.
-    for (0..2) |iteration| {
-        var analyzer = dependencies.Analyzer.initWithScopeAndCache(allocator, &sema, .{ .document = 0 }, &cache);
-        defer analyzer.deinit();
-        var actual = try analyzer.documentStatements(statements);
-        defer actual.deinit();
-        var uncached = dependencies.Analyzer.init(allocator, &sema);
-        defer uncached.deinit();
-        var expected = try uncached.documentStatements(statements);
-        defer expected.deinit();
-        try testing.expectEqualDeep(expected.reads.items, actual.reads.items);
-        try testing.expectEqualDeep(expected.writes.items, actual.writes.items);
-        try testing.expect(actual.writes.items.len != 0);
-        if (iteration == 0) {
-            analyzed = cache.constant_body_analyses;
-            try testing.expect(analyzed > 0);
-        } else try testing.expectEqual(analyzed, cache.constant_body_analyses);
+    {
+        var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, state.declaration_index);
+        defer graph.deinit();
+        // The default argument reads the setting where the action is made.
+        try testing.expect(unitReads(graph.units.items[0], .document, "layout_h_center_offset"));
     }
+    try allocation_testing.checkAllAllocationFailures(testing.allocator, buildGraph, .{&state});
 }
 
-test "constant value cache owns nested closures and their captured records" {
+test "constant closures and their captured records keep their facts in every activation" {
     var state = try document(
         \\type Choice { enabled: Bool = true }
         \\type Captured { choice: Choice = Choice {} }
@@ -705,14 +585,23 @@ test "constant value cache owns nested closures and their captured records" {
         \\end
         \\document
         \\  apply!()
+        \\  apply!()
         \\end
     );
     defer state.deinit();
-    try analyzeConstantValues(testing.allocator, &state);
-    try allocation_testing.checkAllAllocationFailures(testing.allocator, analyzeConstantValues, .{&state});
+    var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, state.declaration_index);
+    defer graph.deinit();
+    for (graph.units.items[0..2]) |unit| {
+        var found = false;
+        for (unit.summary.writes.items) |write| {
+            if (write == .property and write.property.owner == .document) found = true;
+        }
+        try testing.expect(found);
+    }
+    try allocation_testing.checkAllAllocationFailures(testing.allocator, buildGraph, .{&state});
 }
 
-test "recursive constant values never publish partial cache entries" {
+test "recursive constants terminate without a value" {
     var state = try document(
         \\type Choice { enabled: Bool }
         \\const choice: Choice = choice
@@ -721,80 +610,44 @@ test "recursive constant values never publish partial cache entries" {
         \\end
     );
     defer state.deinit();
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(&state, state.declaration_index, &state.functions);
-    var strings = std.heap.ArenaAllocator.init(testing.allocator);
-    defer strings.deinit();
-    var cache = dependencies.RunCache.init(testing.allocator, strings.allocator());
-    defer cache.deinit();
-    var analyzer = dependencies.Analyzer.initWithScopeAndCache(testing.allocator, &sema, .{ .document = 0 }, &cache);
-    defer analyzer.deinit();
-    for (0..2) |_| {
-        var summary = try analyzer.documentStatements(state.projectSyntax().document_statements.items);
-        defer summary.deinit();
-        try testing.expectEqual(@as(u32, 0), cache.constant_values.count());
+    for (0..2) |_| try buildGraph(testing.allocator, &state);
+}
+
+test "a closure applied on another page reads the variables of the page that made it" {
+    var state = try document(
+        \\type Action { run: () -> String }
+        \\fn display(self: Placed<Action>) -> Text = Text { content = TextContent { source = "Action" } }
+        \\page first
+        \\  let title = "A"
+        \\  place_on!(pagectx(), Action { run = () |-> title })
+        \\end
+        \\page second
+        \\  let label = first(select<Action>(docctx())).value.run()
+        \\end
+    );
+    defer state.deinit();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(arena.allocator(), &state, .evaluation)).?;
+    defer graph.deinit();
+    var reader: ?usize = null;
+    var writer: ?usize = null;
+    for (graph.units.items, 0..) |unit, index| {
+        if (unit.kind != .page_statement) continue;
+        const page = unit.kind.page_statement.page;
+        if (page == 0 and unit.kind.page_statement.index == 0) writer = index;
+        if (page == 1) reader = index;
     }
-}
-
-test "constant cache reuse preserves the value analysis depth limit" {
-    var state = try document(
-        \\type Choice { enabled: Bool = true }
-        \\const choice: Choice = Choice {}
-        \\document
-        \\  let a = choice.enabled
-        \\end
-    );
-    defer state.deinit();
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(&state, state.declaration_index, &state.functions);
-    var strings = std.heap.ArenaAllocator.init(testing.allocator);
-    defer strings.deinit();
-    var cache = dependencies.RunCache.init(testing.allocator, strings.allocator());
-    defer cache.deinit();
-    var analyzer = dependencies.Analyzer.initWithScopeAndCache(testing.allocator, &sema, .{ .document = 0 }, &cache);
-    defer analyzer.deinit();
-    const statements = state.projectSyntax().document_statements.items;
-    var warm = try analyzer.documentStatements(statements);
-    defer warm.deinit();
-    analyzer.value_depth = 126;
-    try testing.expectError(error.FunctionAnalysisLimitExceeded, analyzer.documentStatements(statements));
-    var uncached = dependencies.Analyzer.init(testing.allocator, &sema);
-    defer uncached.deinit();
-    uncached.value_depth = 126;
-    try testing.expectError(error.FunctionAnalysisLimitExceeded, uncached.documentStatements(statements));
-}
-
-test "canceled constant analysis can recover with the same run cache" {
-    var state = try document(
-        \\type Choice { enabled: Bool }
-        \\fn make(argument: Bool) -> Choice = Choice { enabled = argument }
-        \\const choice: Choice = make(true)
-        \\document
-        \\  let a = choice.enabled
-        \\end
-    );
-    defer state.deinit();
-    const dependencies = compiler.analysis.dependencies;
-    const sema = compiler.semantic_env.SemanticEnv.init(&state, state.declaration_index, &state.functions);
-    var strings = std.heap.ArenaAllocator.init(testing.allocator);
-    defer strings.deinit();
-    var cache = dependencies.RunCache.init(testing.allocator, strings.allocator());
-    defer cache.deinit();
-    var analyzer = dependencies.Analyzer.initWithScopeAndCache(testing.allocator, &sema, .{ .document = 0 }, &cache);
-    defer analyzer.deinit();
-    var cancellation = CancelFunctionAnalysis{ .analyzer = &analyzer };
-    state.runtime.analysis_cancellation = .{ .context = &cancellation, .is_canceled = CancelFunctionAnalysis.canceled };
-    defer state.runtime.analysis_cancellation = null;
-    const statements = state.projectSyntax().document_statements.items;
-    try testing.expectError(error.Canceled, analyzer.documentStatements(statements));
-    try testing.expectEqual(@as(u32, 0), cache.constant_values.count());
-    state.runtime.analysis_cancellation = null;
-    var recovered = try analyzer.documentStatements(statements);
-    defer recovered.deinit();
-    var uncached = dependencies.Analyzer.init(testing.allocator, &sema);
-    defer uncached.deinit();
-    var expected = try uncached.documentStatements(statements);
-    defer expected.deinit();
-    try testing.expectEqualDeep(expected.reads.items, recovered.reads.items);
-    try testing.expectEqualDeep(expected.writes.items, recovered.writes.items);
+    var found = false;
+    for (graph.units.items[reader.?].summary.reads.items) |read| {
+        if (read == .variable and std.mem.eql(u8, read.variable.name, "title")) {
+            try testing.expect(read.variable.scope.eql(.{ .page = 0 }));
+            found = true;
+        }
+    }
+    try testing.expect(found);
+    for (graph.edges.items) |edge| {
+        if (edge.from == writer.? and edge.to == reader.?) return;
+    }
+    return error.MissingDependency;
 }

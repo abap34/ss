@@ -13,6 +13,7 @@ const module_loader = @import("../modules/loader.zig");
 const module_index = @import("../analysis/module_index.zig");
 const analysis_pipeline = @import("../analysis/pipeline.zig");
 const execution = @import("../analysis/execution.zig");
+const dependency_queries = @import("../analysis/dependency_queries.zig");
 const query_completion = @import("query/completion.zig");
 const query_definition = @import("query/definition.zig");
 const query_folding = @import("query/folding.zig");
@@ -694,6 +695,8 @@ const SnapshotInputs = struct {
             try diagnostics.addDocumentStateFrom(diagnostic_bag, state, 0);
             return false;
         }
+        // Answer `;; ^dep?` markers from the graph the editor evaluates.
+        if (self.execution_graph) |*graph| try dependency_queries.report(allocator, state, graph);
         const declaration_index = state.declaration_index;
         try hole_facts.populateExpectedTypes(allocator, state, declaration_index, self.parse_holes);
         try options.checkCanceled();

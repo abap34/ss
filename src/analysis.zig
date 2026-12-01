@@ -1,7 +1,9 @@
 pub const captures = @import("analysis/captures.zig");
 pub const definitions = @import("analysis/index.zig");
 pub const resource_index = @import("analysis/resource_index.zig");
-pub const dependencies = @import("analysis/dependencies.zig");
+pub const interp = @import("analysis/interp.zig");
+pub const dependency_queries = @import("analysis/dependency_queries.zig");
+pub const resources = @import("analysis/resources.zig");
 pub const diagnostics = @import("analysis/diagnostics.zig");
 pub const display = @import("analysis/display.zig");
 pub const hole_facts = @import("analysis/hole_facts.zig");

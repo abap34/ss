@@ -7,6 +7,7 @@ const render_compile = @import("../render/compile.zig");
 const render_html = @import("../render/html.zig");
 const render_text = @import("render_text");
 const dump = @import("../dump.zig");
+const dependency_queries = @import("../analysis/dependency_queries.zig");
 const utils = @import("utils");
 
 const app_output = @import("output.zig");
@@ -59,6 +60,12 @@ pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request:
     var analyzed = try pipeline.analyzeFile(io, allocator, request, progress, .evaluation);
     defer analyzed.deinit();
     try app_output.validateOutputPathAgainstSources(io, allocator, &analyzed.state, output_path, .schedule_trace);
+    // The schedule answers `;; ^dep?` markers with the units it reports.
+    if (dependency_queries.hasQueries(&analyzed.state)) {
+        const first = analyzed.state.diagnostics.entries.items.len;
+        try dependency_queries.report(allocator, &analyzed.state, analyzed.executionGraph());
+        error_report.printDocumentStateDiagnosticsFrom(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state, first);
+    }
     const json = lowering.scheduleTraceJsonFromGraph(allocator, &analyzed.state, analyzed.executionGraph()) catch |err| {
         error_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
         if (error_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;

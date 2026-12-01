@@ -6,7 +6,7 @@ const resources = @import("resources.zig");
 
 pub const Key = struct {
     // null identifies the document. An unknown page never establishes a fact.
-    page: ?core.NodeId,
+    page: ?resources.PageId,
     name: []const u8,
 
     fn from(owner: resources.PropertyOwner, name: []const u8) ?Key {

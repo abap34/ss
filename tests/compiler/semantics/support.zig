@@ -453,6 +453,36 @@ fn buildFinalizedDocumentStateWithOverlays(
     return state;
 }
 
+/// Answer the source's `^dep?` markers from its execution graph, as the
+/// language server does, and expect one answer to contain a message.
+pub fn expectDependencyQuery(
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    path: []const u8,
+    source: []const u8,
+    expected_message: []const u8,
+) !void {
+    const asset_base_dir = std.fs.path.dirname(path) orelse ".";
+    var source_buf = try allocator.dupe(u8, source);
+    var program = try syntax.parseWithSourceName(allocator, source_buf, path);
+    var index = try analysis.loadModuleIndex(allocator, io, asset_base_dir, program, .{});
+    defer index.deinit();
+    var state = try analysis.buildDocumentStateWithOptions(allocator, path, asset_base_dir, &source_buf, &program, &index, .{});
+    defer state.deinit();
+    var graph = (try analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation)).?;
+    defer graph.deinit();
+    try analysis.dependency_queries.report(allocator, &state, &graph);
+    for (state.diagnostics.entries.items) |diagnostic| {
+        if (!std.mem.eql(u8, diagnostic.code(), "DependencyQuery")) continue;
+        if (std.mem.indexOf(u8, diagnostic.data.user_report.message, expected_message) != null) return;
+    }
+    std.debug.print("Expected dependency query containing '{s}'\n", .{expected_message});
+    for (state.diagnostics.entries.items) |diagnostic| {
+        if (diagnostic.data == .user_report) std.debug.print("{s}: {s}\n", .{ diagnostic.code(), diagnostic.data.user_report.message });
+    }
+    return error.ExpectedDiagnosticMissing;
+}
+
 pub fn expectDiagnostic(
     io: std.Io,
     allocator: std.mem.Allocator,
