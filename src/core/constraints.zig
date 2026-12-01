@@ -8,6 +8,11 @@ const Constraint = model.Constraint;
 const ConstraintSource = model.ConstraintSource;
 const ConstraintRole = model.ConstraintRole;
 
+/// Layout relations carry only finite offsets and extent factors.
+pub fn isFinite(constraint: Constraint) bool {
+    return std.math.isFinite(constraint.offset) and std.math.isFinite(constraint.source_extent_factor);
+}
+
 pub const DocumentConstraints = struct {
     active: std.ArrayList(Constraint) = .empty,
     updates: std.ArrayList(model.ConstraintUpdate) = .empty,
@@ -42,6 +47,7 @@ pub const DocumentConstraints = struct {
         origin: ?model.SourceOrigin,
         scope_depth: u32,
     ) !void {
+        if (!std.math.isFinite(offset)) return error.NonFiniteConstraintOffset;
         const constraint = Constraint{
             .target_node = target_node,
             .target_anchor = target_anchor,
@@ -86,6 +92,7 @@ pub const DocumentConstraints = struct {
         replacement: ?Constraint,
         origin: ?model.SourceOrigin,
     ) !void {
+        if (replacement) |rule| if (!isFinite(rule)) return error.NonFiniteConstraintOffset;
         try self.updates.append(allocator, .{
             .target_node = target_node,
             .target_anchor = target_anchor,

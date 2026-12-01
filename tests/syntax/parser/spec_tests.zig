@@ -2317,6 +2317,10 @@ test "syntax spec: bare assignment must say let" {
     );
 }
 
+test "syntax spec: number literals must be finite" {
+    try expectParseError(error.NumberLiteralOutOfRange, "page main\n  let x = 10000000000000000000000000000000000000000\nend\n");
+}
+
 test "syntax spec: grammar keywords are rejected as identifiers" {
     try expectParseError(error.ReservedIdentifier,
         \\fn bad(let: Number) -> Number

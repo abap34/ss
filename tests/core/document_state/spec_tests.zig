@@ -361,6 +361,19 @@ test "document state spec: page-local validation reports cross-page constraints"
     try expectDiagnosticCode(&state, "ConstraintAcrossPages:");
 }
 
+test "document state spec: constraints entering layout have finite offsets" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+
+    const page = try state.addPage("Page");
+    const object = try document_testing.native(&state, page, "item", .text, "Item");
+    try testing.expectError(error.NonFiniteConstraintOffset, state.constraints.addAnchor(state.allocator, object, .left, .{ .page = .left }, std.math.inf(f32), null));
+    try testing.expectError(error.NonFiniteConstraintOffset, state.constraints.addUpdate(state.allocator, object, .left, .position, 0, .{ .page = .left }, std.math.nan(f32), null));
+    try state.constraints.active.append(state.allocator, .{ .target_node = object, .target_anchor = .left, .source = .{ .page = .left }, .offset = std.math.nan(f32) });
+    try state.validatePageLocalLayout();
+    try expectDiagnosticCode(&state, "NonFiniteNumber:");
+}
+
 test "document state spec: position updates replace deeper constraints across anchors on the same axis" {
     var state = try initEmptyDocumentState();
     defer state.deinit();

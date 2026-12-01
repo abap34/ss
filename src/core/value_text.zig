@@ -88,7 +88,11 @@ pub fn typedPropertyValue(allocator: std.mem.Allocator, text: []const u8, ty: as
             if (parsed != .object) return error.InvalidValueTag;
             break :blk parsed;
         },
-        .number => .{ .number = std.fmt.parseFloat(f32, text) catch return error.InvalidValueTag },
+        .number => blk: {
+            const number = std.fmt.parseFloat(f32, text) catch return error.InvalidValueTag;
+            if (!std.math.isFinite(number)) return error.InvalidValueTag;
+            break :blk .{ .number = number };
+        },
         .boolean => blk: {
             if (std.mem.eql(u8, text, "true")) break :blk .{ .boolean = true };
             if (std.mem.eql(u8, text, "false")) break :blk .{ .boolean = false };

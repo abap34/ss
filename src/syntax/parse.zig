@@ -2415,7 +2415,9 @@ const Parser = struct {
         }
         if (start == self.pos) return self.fail(error.ExpectedNumber);
         const token = self.source[start..self.pos];
-        return std.fmt.parseFloat(f32, token);
+        const value = try std.fmt.parseFloat(f32, token);
+        if (!std.math.isFinite(value)) return self.failSpan(.{ .start = start, .end = self.pos }, error.NumberLiteralOutOfRange);
+        return value;
     }
 
     fn startsNumberLiteral(self: *Parser) bool {

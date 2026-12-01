@@ -7235,6 +7235,40 @@ test "compiler semantics: relations reject positions equal to dimensions" {
     , "ConstraintAxisMismatch");
 }
 
+test "compiler semantics: numbers stay finite" {
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  ~ a.left == b.left + 1 / 0
+        \\end
+    , "DivisionByZero: division by zero");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  text!("Size", default_text_style with { size = 0 / 0 })
+        \\end
+    , "DivisionByZero");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let big = 300000000000000000000000000000000000000 * 10
+        \\  text!(str(big))
+        \\end
+    , "NonFiniteNumber");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  ~ a.width * 0 == 10
+        \\end
+    , "DegenerateDimensionConstraint");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  ~ a.left == b.right + 300000000000000000000000000000000000000 + 300000000000000000000000000000000000000
+        \\end
+    , "NonFiniteNumber");
+}
+
 test "compiler semantics: ordinary input fields and placement anchors have separate types" {
     try expectObjectContent(
         \\type Card { left: Number = 10 right: Number = 20 }

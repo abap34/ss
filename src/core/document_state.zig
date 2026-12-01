@@ -5,7 +5,8 @@ const value_text = @import("value_text.zig");
 const declarations = @import("declarations.zig");
 const utils = @import("utils");
 const group_composition = @import("group_composition.zig");
-const DocumentConstraints = @import("constraints.zig").DocumentConstraints;
+const constraints_store = @import("constraints.zig");
+const DocumentConstraints = constraints_store.DocumentConstraints;
 const DocumentDiagnostics = @import("diagnostics.zig").DocumentDiagnostics;
 
 const Allocator = model.Allocator;
@@ -1119,6 +1120,13 @@ pub const DocumentState = struct {
     pub fn validatePageLocalLayout(self: *DocumentState) !void {
         try self.addPageOwnershipDiagnostics();
         for (self.constraints.active.items) |constraint| {
+            // Evaluation rejects non-finite numbers; layout never receives them.
+            if (!constraints_store.isFinite(constraint)) {
+                try self.addValidationDiagnostic(.@"error", constraint.page_id, constraint.target_node, constraint.origin, .{
+                    .user_report = .{ .code = "NonFiniteNumber", .message = try self.allocator.dupe(u8, "constraint offset is not a finite number") },
+                });
+                continue;
+            }
             try self.addConstraintEndpointOwnershipDiagnostics(constraint);
             try self.addCrossPageConstraintDiagnosticIfKnown(constraint);
         }

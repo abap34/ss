@@ -308,7 +308,10 @@ fn int(allocator: std.mem.Allocator, sink: Sink, value: anytype) !void {
     }
 }
 
+/// JSON has no infinities or NaN. Numbers are validated where they are
+/// produced, so a non-finite value here is an internal error, not `null`.
 fn float(allocator: std.mem.Allocator, sink: Sink, value: anytype, comptime fmt: []const u8) !void {
+    if (!std.math.isFinite(value)) return error.NonFiniteJsonNumber;
     var buf: [64]u8 = undefined;
     if (std.fmt.bufPrint(&buf, fmt, .{value})) |text| {
         try writeBytes(sink, text);

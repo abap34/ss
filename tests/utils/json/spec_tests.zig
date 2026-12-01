@@ -34,6 +34,20 @@ test "utils json spec: buffer object writer escapes primitive fields" {
     try testing.expectEqual(@as(usize, 1), json.arrayFieldObject(root, "items").?.items.len);
 }
 
+test "utils json spec: float writers refuse non-finite numbers" {
+    const allocator = testing.allocator;
+    var out = std.ArrayList(u8).empty;
+    defer out.deinit(allocator);
+    var object = try json.Object.beginBuffer(allocator, &out);
+    try testing.expectError(error.NonFiniteJsonNumber, object.floatField("inf", std.math.inf(f32), "{d}"));
+    try testing.expectError(error.NonFiniteJsonNumber, object.optionalFloatField("nan", @as(?f32, std.math.nan(f32)), "{d}"));
+    var items = std.ArrayList(u8).empty;
+    defer items.deinit(allocator);
+    try testing.expectError(error.NonFiniteJsonNumber, json.appendFloat(allocator, &items, -std.math.inf(f64), "{d}"));
+    try json.appendFloat(allocator, &items, @as(f32, 1.5), "{d}");
+    try testing.expectEqualStrings("1.5", items.items);
+}
+
 test "utils json spec: field readers expose nested values" {
     const allocator = testing.allocator;
     var parsed = try json.parseValue(allocator,

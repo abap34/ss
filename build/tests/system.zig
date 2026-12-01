@@ -72,9 +72,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
     tree_build_tests.addFileArg(.zig_exe);
     test_step.dependOn(&tree_build_tests.step);
     addFocusedTestStep(b, "test-tree-sitter-build", "Run isolated and concurrent tree-sitter preparation tests", &tree_build_tests.step);
-    suite.addFile("tests/utils/json/spec_tests.zig", &.{
+    const json_spec_mod = createModule(ctx, "tests/utils/json/spec_tests.zig", &.{
         import("utils", modules.utils),
     }, true);
+    _ = suite.add(json_spec_mod, .{ .name = "test-json", .description = "Check JSON reading and writing" });
     const cache_reference_mod = createModule(ctx, "tests/utils/render_cache/reference_spec_tests.zig", &.{
         import("utils", modules.utils),
     }, true);

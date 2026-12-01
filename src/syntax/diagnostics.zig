@@ -41,6 +41,7 @@ pub fn expected(err: anyerror) ?[]const u8 {
         error.ExpectedLineBreak => "line break after block header",
         error.ExpectedEnd => "'end'",
         error.ExpectedNumber => "number",
+        error.NumberLiteralOutOfRange => "a number literal within the range of finite numbers",
         error.UnterminatedString => "closing string delimiter",
         error.UnterminatedBlockString => "'>>' at the start of a line (indentation is allowed)",
         error.InvalidColorLiteral => "valid color literal",

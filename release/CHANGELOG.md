@@ -55,6 +55,10 @@ All notable changes to `ss` are recorded here.
 ### Fixed
 
 - `let _ = e` only discards the binding; placements created by `e` remain.
+- Numbers are always finite. Division by zero reports `DivisionByZero` and
+  overflowing arithmetic reports `NonFiniteNumber` at the operator, number
+  literals must be finite, and JSON output refuses non-finite numbers instead
+  of writing invalid JSON.
 - Documented the actual `ss.toml` editor settings and the `#:schema` directive
   in the VS Code extension README.
 - Failures that a command already explains, such as invalid `ss init`
