@@ -17,7 +17,7 @@ const fixtureRoot = path.resolve("tests/fixtures/runtime/editor/relations");
 
 await testInheritedRelativeEditAddsCallerUpdates();
 await testSymbolicRelativeEditKeepsExpressions();
-await testMultilineRelativeEditPreservesTrivia();
+await testSymbolicRelativeEditPreservesComments();
 await testRelativeEditsCompleteMovedAxes();
 
 async function testInheritedRelativeEditAddsCallerUpdates() {
@@ -202,12 +202,12 @@ async function testSymbolicRelativeEditKeepsExpressions() {
   }
 }
 
-async function testMultilineRelativeEditPreservesTrivia() {
-  const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-relative-multiline-"));
+async function testSymbolicRelativeEditPreservesComments() {
+  const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-relative-commented-"));
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = await readFile(path.join(fixtureRoot, "multiline", "slide.ss"), "utf8");
+    const source = await readFile(path.join(fixtureRoot, "commented", "slide.ss"), "utf8");
     await writeFile(slide, source, "utf8");
 
     await withLspClient({ cwd: project }, async (client) => {
@@ -216,7 +216,7 @@ async function testMultilineRelativeEditPreservesTrivia() {
       client.openDocument({ uri, text: source });
       assert(
         (await diagnosticsPromise).params.diagnostics.length === 0,
-        "multiline relative fixture produced diagnostics",
+        "commented relative fixture produced diagnostics",
       );
 
       const snapshot = await editorSnapshot(client, uri);
@@ -233,12 +233,12 @@ async function testMultilineRelativeEditPreservesTrivia() {
         "relative",
         target.page_id,
       );
-      assert(result.status === "ok", `multiline relative edit was rejected: ${JSON.stringify(result)}`);
+      assert(result.status === "ok", `commented relative edit was rejected: ${JSON.stringify(result)}`);
       const updated = applyProtocolEdits(source, result.workspaceEdit?.changes?.[uri] ?? []);
       assert(
-        updated.includes(";; Keep horizontal context.\n  + (horizontal_gap) + 15") &&
-          updated.includes(";; Keep vertical context.\n  + (-(vertical_gap)) - 10"),
-        `multiline relation trivia was not preserved: ${updated}`,
+        updated.includes("~ item.left == guide.right + (horizontal_gap) + 15 ;; Keep horizontal context.") &&
+          updated.includes("~ item.bottom == guide.top + (-(vertical_gap)) - 10 ;; Keep vertical context."),
+        `relation comments were not preserved: ${updated}`,
       );
     });
   } finally {

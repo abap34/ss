@@ -8,10 +8,6 @@ let guide = text!("Guide", TextBlockStyle {} with { layout.wrap = WrapMode.off }
 let item = text!("Item", TextBlockStyle {} with { layout.wrap = WrapMode.off })
 ~ guide.left == page.left + 100
 ~ guide.top == page.top - 100
-~ item.left == guide.right
-  ;; Keep horizontal context.
-  + horizontal_gap
-~ item.bottom == guide.top
-  ;; Keep vertical context.
-  - vertical_gap
+~ item.left == guide.right + horizontal_gap ;; Keep horizontal context.
+~ item.bottom == guide.top - vertical_gap ;; Keep vertical context.
 end

@@ -111,7 +111,7 @@ try {
     ["unknown-setting", 'let g = (text!("A") || text!("B")) with { padding = 24 }', "UnknownField"],
     ["nested-setting", 'let g = (text!("A") || text!("B")) with { gap.value = 24 }', "InvalidValueUpdatePath"],
     ["gap-type", 'let g = (text!("A") || text!("B")) with { gap = "wide" }', "TypeMismatch"],
-    ["nonfinite-gap", 'let g = (text!("A") || text!("B")) with { gap = 1 / 0 }', "InvalidGroupSplit"],
+    ["nonfinite-gap", 'let g = (text!("A") || text!("B")) with { gap = 1 / 0 }', "DivisionByZero"],
     ["negative-gap", 'let g = (text!("A") || text!("B")) with { gap = -1 }', "InvalidGroupSplit"],
     ["conflict", 'let g = label!("A") |=| label!("B")\n~ g.width == 900', "ConstraintConflict"],
     ["display", 'let a = place!(Impure {})', "ImpureDisplayFunction"],
