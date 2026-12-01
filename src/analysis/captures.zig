@@ -47,23 +47,7 @@ pub const Index = struct {
     }
 
     fn statements(self: *Index, items: []const ast.Statement) anyerror!void {
-        for (items) |statement| {
-            switch (statement.kind) {
-                .hole, .return_void => {},
-                .let_binding => |binding| try self.expr(binding.expr, null),
-                .return_expr, .expr_stmt => |value| try self.expr(value, null),
-                .constrain => |constraint| if (constraint.offset) |offset| try self.expr(offset, null),
-                .property_set => |property| {
-                    try self.expr(property.target, null);
-                    try self.expr(property.value, null);
-                },
-                .if_stmt => |branch| {
-                    try self.expr(branch.condition, null);
-                    try self.statements(branch.then_statements.items);
-                    try self.statements(branch.else_statements.items);
-                },
-            }
-        }
+        try ast.walkStatements(items, &Collector{ .index = self, .references = null });
     }
 
     pub fn lambdaNames(self: *Index, lambda: ast.LambdaExpr) anyerror![]const []const u8 {
@@ -88,39 +72,29 @@ pub const Index = struct {
     }
 
     fn expr(self: *Index, value: ast.Expr, references: ?*References) anyerror!void {
-        switch (value) {
-            .ident => |ident| if (references) |refs| try refs.add(ident.name),
+        try value.walk(&Collector{ .index = self, .references = references });
+    }
+};
+
+const Collector = struct {
+    index: *Index,
+    references: ?*References,
+
+    pub fn enter(self: *const Collector, value: *const ast.Expr) !bool {
+        switch (value.*) {
+            .ident => |ident| if (self.references) |refs| try refs.add(ident.name),
             .lambda => |lambda| {
-                const nested = try self.lambdaNames(lambda);
-                if (references) |refs| for (nested) |name| {
-                    try refs.add(name);
-                };
+                // A nested lambda contributes its own free names, not its body.
+                const nested = try self.index.lambdaNames(lambda);
+                if (self.references) |refs| for (nested) |name| try refs.add(name);
+                return false;
             },
-            .call => |call| {
-                if (!call.callee.isQualified() and call.callee.resolution == .lexical) {
-                    if (references) |refs| try refs.add(call.callee.name);
-                }
-                for (call.args.items) |arg| try self.expr(arg, references);
+            .call => |call| if (!call.callee.isQualified() and call.callee.resolution == .lexical) {
+                if (self.references) |refs| try refs.add(call.callee.name);
             },
-            .apply => |apply| {
-                try self.expr(apply.callee.*, references);
-                for (apply.args.items) |arg| try self.expr(arg, references);
-            },
-            .record => |record| for (record.fields.items) |field| {
-                try self.expr(field.value, references);
-            },
-            .record_update => |update| {
-                try self.expr(update.target.*, references);
-                for (update.fields.items) |field| try self.expr(field.value, references);
-            },
-            .member => |member| try self.expr(member.target.*, references),
-            .optional_check, .dereference => |check| try self.expr(check.target.*, references),
-            .coalesce => |coalesce| {
-                try self.expr(coalesce.target.*, references);
-                try self.expr(coalesce.fallback.*, references);
-            },
-            .hole, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => {},
+            else => {},
         }
+        return true;
     }
 };
 

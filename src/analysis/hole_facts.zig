@@ -56,30 +56,15 @@ fn statementExpectedTypes(
     function_result: ?ast.Type,
 ) !void {
     switch (stmt.kind) {
-        .hole, .return_void => {},
-        .let_binding => |binding| {
-            if (binding.type_annotation) |annotation| try expectExpr(allocator, holes, binding.expr, annotation);
-            try exprExpectedTypes(allocator, sema, binding.expr, holes);
-        },
-        .return_expr => |expr| {
-            if (function_result) |expected| try expectExpr(allocator, holes, expr, expected);
-            try exprExpectedTypes(allocator, sema, expr, holes);
-        },
-        .property_set => |property_set| {
-            try exprExpectedTypes(allocator, sema, property_set.target, holes);
-            try exprExpectedTypes(allocator, sema, property_set.value, holes);
-        },
-        .constrain => |constraint| {
-            if (constraint.offset) |offset| try exprExpectedTypes(allocator, sema, offset, holes);
-        },
-        .expr_stmt => |expr| try exprExpectedTypes(allocator, sema, expr, holes),
-        .if_stmt => |if_stmt| {
-            try expectExpr(allocator, holes, if_stmt.condition, ast.Type.boolean);
-            try exprExpectedTypes(allocator, sema, if_stmt.condition, holes);
-            for (if_stmt.then_statements.items) |nested| try statementExpectedTypes(allocator, sema, nested, holes, function_result);
-            for (if_stmt.else_statements.items) |nested| try statementExpectedTypes(allocator, sema, nested, holes, function_result);
-        },
+        .let_binding => |binding| if (binding.type_annotation) |annotation| try expectExpr(allocator, holes, binding.expr, annotation),
+        .return_expr => |expr| if (function_result) |expected| try expectExpr(allocator, holes, expr, expected),
+        .if_stmt => |if_stmt| try expectExpr(allocator, holes, if_stmt.condition, ast.Type.boolean),
+        else => {},
     }
+    var exprs = stmt.exprs();
+    while (exprs.next()) |expr| try exprExpectedTypes(allocator, sema, expr.*, holes);
+    var blocks = stmt.blocks();
+    while (blocks.next()) |block| for (block) |nested| try statementExpectedTypes(allocator, sema, nested, holes, function_result);
 }
 
 fn exprExpectedTypes(
@@ -88,33 +73,24 @@ fn exprExpectedTypes(
     expr: ast.Expr,
     holes: *syntax_hole.Result,
 ) !void {
-    switch (expr) {
-        .hole, .ident, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => {},
-        .call => |call| {
-            try callArgExpectedTypes(allocator, sema, call, holes);
-            for (call.args.items) |arg| try exprExpectedTypes(allocator, sema, arg, holes);
-        },
-        .apply => |apply| {
-            try exprExpectedTypes(allocator, sema, apply.callee.*, holes);
-            for (apply.args.items) |arg| try exprExpectedTypes(allocator, sema, arg, holes);
-        },
-        .lambda => |lambda| try exprExpectedTypes(allocator, sema, lambda.body.*, holes),
-        .member => |member| try exprExpectedTypes(allocator, sema, member.target.*, holes),
-        .record => |record| {
-            try recordFieldExpectedTypes(allocator, sema, record, holes);
-            for (record.fields.items) |field| try exprExpectedTypes(allocator, sema, field.value, holes);
-        },
-        .record_update => |update| {
-            try exprExpectedTypes(allocator, sema, update.target.*, holes);
-            for (update.fields.items) |field| try exprExpectedTypes(allocator, sema, field.value, holes);
-        },
-        .optional_check, .dereference => |check| try exprExpectedTypes(allocator, sema, check.target.*, holes),
-        .coalesce => |coalesce| {
-            try exprExpectedTypes(allocator, sema, coalesce.target.*, holes);
-            try exprExpectedTypes(allocator, sema, coalesce.fallback.*, holes);
-        },
-    }
+    try expr.walk(&ExpectedTypes{ .allocator = allocator, .sema = sema, .holes = holes });
 }
+
+/// Argument and field positions carry their declared types to nested holes.
+const ExpectedTypes = struct {
+    allocator: std.mem.Allocator,
+    sema: *const SemanticEnv,
+    holes: *syntax_hole.Result,
+
+    pub fn enter(self: *const ExpectedTypes, expr: *const ast.Expr) !bool {
+        switch (expr.*) {
+            .call => |call| try callArgExpectedTypes(self.allocator, self.sema, call, self.holes),
+            .record => |record| try recordFieldExpectedTypes(self.allocator, self.sema, record, self.holes),
+            else => {},
+        }
+        return true;
+    }
+};
 
 fn callArgExpectedTypes(
     allocator: std.mem.Allocator,

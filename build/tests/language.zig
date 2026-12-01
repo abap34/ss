@@ -30,6 +30,11 @@ pub fn register(suite: Suite, modules: project.ProjectModules) void {
         import("syntax", syntax_mod),
     }, true);
     _ = suite.add(print_spec_mod, .{ .name = "test-syntax-print", .description = "Check expanded AST source output without resugaring" });
+    const traversal_spec_mod = createModule(ctx, "tests/ast/traversal/spec_tests.zig", &.{
+        import("ast", modules.ast),
+        import("syntax", syntax_mod),
+    }, true);
+    _ = suite.add(traversal_spec_mod, .{ .name = "test-ast-traversal", .description = "Check shared AST child enumeration and walks" });
     const scanner_mod = createModule(ctx, "src/syntax/scanner.zig", &.{
         import("utils", modules.utils),
     }, null);

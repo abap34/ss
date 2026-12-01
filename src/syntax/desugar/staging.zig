@@ -102,24 +102,14 @@ const Rewriter = struct {
 
     fn statements(self: *Rewriter, items: []ast.Statement, initially_shadowed: bool) anyerror!void {
         var shadowed = initially_shadowed;
-        for (items) |*stmt| switch (stmt.kind) {
-            .hole, .return_void => {},
-            .let_binding => |*binding| {
-                try self.expr(&binding.expr, shadowed);
-                if (std.mem.eql(u8, binding.name, self.stages.name)) shadowed = true;
-            },
-            .return_expr, .expr_stmt => |*value| try self.expr(value, shadowed),
-            .property_set => |*property| {
-                try self.expr(&property.target, shadowed);
-                try self.expr(&property.value, shadowed);
-            },
-            .constrain => |*constraint| if (constraint.offset) |*value| try self.expr(value, shadowed),
-            .if_stmt => |*block| {
-                try self.expr(&block.condition, shadowed);
-                try self.statements(block.then_statements.items, shadowed);
-                try self.statements(block.else_statements.items, shadowed);
-            },
-        };
+        for (items) |*stmt| {
+            var exprs = stmt.exprsMut();
+            while (exprs.next()) |value| try self.expr(value, shadowed);
+            // A local binding shadows the stage variable after its initializer.
+            if (stmt.kind == .let_binding and std.mem.eql(u8, stmt.kind.let_binding.name, self.stages.name)) shadowed = true;
+            var blocks = stmt.blocksMut();
+            while (blocks.next()) |block| try self.statements(block, shadowed);
+        }
     }
 
     fn expr(self: *Rewriter, value: *ast.Expr, shadowed: bool) anyerror!void {
@@ -129,37 +119,17 @@ const Rewriter = struct {
                 value.deinit(self.allocator);
                 value.* = .{ .number = self.stages.value(self.index) };
             },
-            .member => |*member| {
-                if (!shadowed and member.target.* == .ident and std.mem.eql(u8, member.target.ident.name, self.stages.name)) {
-                    for (0..self.stages.count()) |index| {
-                        const name = self.stages.stageName(index) orelse break;
-                        if (std.mem.eql(u8, name, member.name)) {
-                            value.deinit(self.allocator);
-                            value.* = .{ .number = self.stages.value(index) };
-                            return;
-                        }
+            .member => |*member| if (!shadowed and member.target.* == .ident and std.mem.eql(u8, member.target.ident.name, self.stages.name)) {
+                for (0..self.stages.count()) |index| {
+                    const name = self.stages.stageName(index) orelse break;
+                    if (std.mem.eql(u8, name, member.name)) {
+                        value.deinit(self.allocator);
+                        value.* = .{ .number = self.stages.value(index) };
+                        return;
                     }
-                    self.failure.* = .{ .span = member.name_span, .detail = "Choose a stage name declared in this page's stages list." };
-                    return error.UnknownStage;
                 }
-                try self.expr(member.target, shadowed);
-            },
-            .call => |*call| {
-                for (call.args.items) |*arg| try self.expr(arg, shadowed);
-                if (!shadowed and !call.callee.isQualified() and call.callee.resolution == .lexical and std.mem.eql(u8, call.callee.name, self.stages.name)) {
-                    const callee = try self.allocator.create(ast.Expr);
-                    callee.* = .{ .number = self.stages.value(self.index) };
-                    const args = call.args;
-                    const arg_spans = call.arg_spans;
-                    for (call.type_args.items) |*argument| argument.deinit(self.allocator);
-                    call.type_args.deinit(self.allocator);
-                    call.callee.deinit(self.allocator);
-                    value.* = .{ .apply = .{ .callee = callee, .args = args, .arg_spans = arg_spans } };
-                }
-            },
-            .apply => |*apply| {
-                try self.expr(apply.callee, shadowed);
-                for (apply.args.items) |*arg| try self.expr(arg, shadowed);
+                self.failure.* = .{ .span = member.name_span, .detail = "Choose a stage name declared in this page's stages list." };
+                return error.UnknownStage;
             },
             .lambda => |*lambda| {
                 var local_shadowed = shadowed;
@@ -167,19 +137,24 @@ const Rewriter = struct {
                     if (param.default_value) |default| try self.expr(default, local_shadowed);
                     if (std.mem.eql(u8, param.name, self.stages.name)) local_shadowed = true;
                 }
-                try self.expr(lambda.body, local_shadowed);
-            },
-            .record => |*record| for (record.fields.items) |*field| try self.expr(&field.value, shadowed),
-            .record_update => |*update| {
-                try self.expr(update.target, shadowed);
-                for (update.fields.items) |*field| try self.expr(&field.value, shadowed);
-            },
-            .optional_check, .dereference => |*check| try self.expr(check.target, shadowed),
-            .coalesce => |*coalesce| {
-                try self.expr(coalesce.target, shadowed);
-                try self.expr(coalesce.fallback, shadowed);
+                return self.expr(lambda.body, local_shadowed);
             },
             else => {},
+        }
+        var children = value.childrenMut();
+        while (children.next()) |child| try self.expr(child, shadowed);
+        // Calling the stage variable applies its value to the rewritten arguments.
+        if (value.* == .call) {
+            const call = &value.call;
+            if (shadowed or call.callee.isQualified() or call.callee.resolution != .lexical or !std.mem.eql(u8, call.callee.name, self.stages.name)) return;
+            const callee = try self.allocator.create(ast.Expr);
+            callee.* = .{ .number = self.stages.value(self.index) };
+            const args = call.args;
+            const arg_spans = call.arg_spans;
+            for (call.type_args.items) |*argument| argument.deinit(self.allocator);
+            call.type_args.deinit(self.allocator);
+            call.callee.deinit(self.allocator);
+            value.* = .{ .apply = .{ .callee = callee, .args = args, .arg_spans = arg_spans } };
         }
     }
 };

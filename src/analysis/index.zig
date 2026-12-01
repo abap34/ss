@@ -70,28 +70,20 @@ fn collectDefinitionsFromStatement(
     scope: analysis_scope.SourceScope,
     visible_end: usize,
 ) !void {
+    var exprs = stmt.exprs();
+    while (exprs.next()) |expr| try collectLambdaDefinitions(allocator, state, source, module_id, expr.*, definitions, scope);
     switch (stmt.kind) {
-        .let_binding => |binding| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, binding.expr, definitions, scope);
-            if (!language_names.isDiscardBindingName(binding.name)) {
-                if (binding.type_annotation) |annotation| try recordAnnotation(state, module_id, binding.name_span, annotation);
-                try putDefinitionAtSpan(allocator, definitions, source, binding.name, binding.name_span, if (binding.binding_id != null) scope.start else stmt.span.end, visible_end, .variable, module_id, null, scope.kind, scope.name);
-            }
+        .let_binding => |binding| if (!language_names.isDiscardBindingName(binding.name)) {
+            if (binding.type_annotation) |annotation| try recordAnnotation(state, module_id, binding.name_span, annotation);
+            try putDefinitionAtSpan(allocator, definitions, source, binding.name, binding.name_span, if (binding.binding_id != null) scope.start else stmt.span.end, visible_end, .variable, module_id, null, scope.kind, scope.name);
         },
         .if_stmt => |if_stmt| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, if_stmt.condition, definitions, scope);
             const then_end = analysis_scope.statementsVisibleEnd(if_stmt.then_statements.items, stmt.span.end);
             for (if_stmt.then_statements.items) |nested| try collectDefinitionsFromStatement(allocator, state, source, module_id, nested, definitions, scope, then_end);
             const else_end = analysis_scope.statementsVisibleEnd(if_stmt.else_statements.items, stmt.span.end);
             for (if_stmt.else_statements.items) |nested| try collectDefinitionsFromStatement(allocator, state, source, module_id, nested, definitions, scope, else_end);
         },
-        .return_expr, .expr_stmt => |expr| try collectLambdaDefinitions(allocator, state, source, module_id, expr, definitions, scope),
-        .property_set => |property| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, property.target, definitions, scope);
-            try collectLambdaDefinitions(allocator, state, source, module_id, property.value, definitions, scope);
-        },
-        .constrain => |constraint| if (constraint.offset) |offset| try collectLambdaDefinitions(allocator, state, source, module_id, offset, definitions, scope),
-        .hole, .return_void => {},
+        else => {},
     }
 }
 
@@ -104,40 +96,36 @@ fn collectLambdaDefinitions(
     definitions: *std.ArrayList(core.Definition),
     scope: analysis_scope.SourceScope,
 ) anyerror!void {
-    switch (expr) {
-        .lambda => |lambda| {
-            for (lambda.params.items) |param| {
-                try recordAnnotation(state, module_id, param.name_span, param.ty);
-                // Container scope selects the page/function; the lambda's lexical
-                // extent keeps its parameters out of sibling and enclosing code.
-                try putDefinitionAtSpan(allocator, definitions, source, param.name, param.name_span, lambda.span.start, lambda.span.end, .variable, module_id, null, scope.kind, scope.name);
-                if (param.default_value) |value| try collectLambdaDefinitions(allocator, state, source, module_id, value.*, definitions, scope);
-            }
-            try collectLambdaDefinitions(allocator, state, source, module_id, lambda.body.*, definitions, scope);
-        },
-        .call => |call| for (call.args.items) |arg| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, arg, definitions, scope);
-        },
-        .apply => |apply| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, apply.callee.*, definitions, scope);
-            for (apply.args.items) |arg| try collectLambdaDefinitions(allocator, state, source, module_id, arg, definitions, scope);
-        },
-        .record => |record| for (record.fields.items) |field| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, field.value, definitions, scope);
-        },
-        .record_update => |update| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, update.target.*, definitions, scope);
-            for (update.fields.items) |field| try collectLambdaDefinitions(allocator, state, source, module_id, field.value, definitions, scope);
-        },
-        .member => |member| try collectLambdaDefinitions(allocator, state, source, module_id, member.target.*, definitions, scope),
-        .optional_check, .dereference => |check| try collectLambdaDefinitions(allocator, state, source, module_id, check.target.*, definitions, scope),
-        .coalesce => |coalesce| {
-            try collectLambdaDefinitions(allocator, state, source, module_id, coalesce.target.*, definitions, scope);
-            try collectLambdaDefinitions(allocator, state, source, module_id, coalesce.fallback.*, definitions, scope);
-        },
-        .hole, .ident, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => {},
-    }
+    try expr.walk(&LambdaDefinitions{
+        .allocator = allocator,
+        .state = state,
+        .source = source,
+        .module_id = module_id,
+        .definitions = definitions,
+        .scope = scope,
+    });
 }
+
+const LambdaDefinitions = struct {
+    allocator: std.mem.Allocator,
+    state: *core.DocumentState,
+    source: utils.source.LineIndex,
+    module_id: core.SourceModuleId,
+    definitions: *std.ArrayList(core.Definition),
+    scope: analysis_scope.SourceScope,
+
+    pub fn enter(self: *const LambdaDefinitions, expr: *const ast.Expr) !bool {
+        if (expr.* != .lambda) return true;
+        const lambda = expr.lambda;
+        for (lambda.params.items) |param| {
+            try recordAnnotation(self.state, self.module_id, param.name_span, param.ty);
+            // Container scope selects the page/function; the lambda's lexical
+            // extent keeps its parameters out of sibling and enclosing code.
+            try putDefinitionAtSpan(self.allocator, self.definitions, self.source, param.name, param.name_span, lambda.span.start, lambda.span.end, .variable, self.module_id, null, self.scope.kind, self.scope.name);
+        }
+        return true;
+    }
+};
 
 fn putDefinitionAtSpan(
     allocator: std.mem.Allocator,

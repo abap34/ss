@@ -40,21 +40,10 @@ pub fn expand(
 }
 
 fn decorate(allocator: std.mem.Allocator, statement: *ast.Statement, name: []const u8, condition_span: ast.Span) anyerror!void {
-    switch (statement.kind) {
-        .hole, .return_void => {},
-        .let_binding => |*binding| try wrap(allocator, &binding.expr, name, condition_span),
-        .expr_stmt, .return_expr => |*expr| try wrap(allocator, expr, name, condition_span),
-        .property_set => |*property| {
-            try wrap(allocator, &property.target, name, condition_span);
-            try wrap(allocator, &property.value, name, condition_span);
-        },
-        .constrain => |*constraint| if (constraint.offset) |*offset| try wrap(allocator, offset, name, condition_span),
-        .if_stmt => |*branch| {
-            try wrap(allocator, &branch.condition, name, condition_span);
-            for (branch.then_statements.items) |*nested| try decorate(allocator, nested, name, condition_span);
-            for (branch.else_statements.items) |*nested| try decorate(allocator, nested, name, condition_span);
-        },
-    }
+    var exprs = statement.exprsMut();
+    while (exprs.next()) |expr| try wrap(allocator, expr, name, condition_span);
+    var blocks = statement.blocksMut();
+    while (blocks.next()) |block| for (block) |*nested| try decorate(allocator, nested, name, condition_span);
 }
 
 fn wrap(allocator: std.mem.Allocator, expr: *ast.Expr, name: []const u8, condition_span: ast.Span) !void {

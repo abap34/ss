@@ -313,28 +313,13 @@ fn resolveStatementTypeReferences(
     module_id: core.SourceModuleId,
     sema: *const SemanticEnv,
 ) !void {
-    switch (stmt.kind) {
-        .hole => {},
-        .let_binding => |*binding| {
-            if (binding.type_annotation) |*annotation| try resolveTypeReference(annotation, module_id, sema);
-            try resolveExprTypeReferences(allocator, &binding.expr, module_id, sema);
-        },
-        .return_expr => |*expr| try resolveExprTypeReferences(allocator, expr, module_id, sema),
-        .return_void => {},
-        .constrain => |*constraint| {
-            if (constraint.offset) |*offset| try resolveExprTypeReferences(allocator, offset, module_id, sema);
-        },
-        .property_set => |*property_set| {
-            try resolveExprTypeReferences(allocator, &property_set.target, module_id, sema);
-            try resolveExprTypeReferences(allocator, &property_set.value, module_id, sema);
-        },
-        .if_stmt => |*if_stmt| {
-            try resolveExprTypeReferences(allocator, &if_stmt.condition, module_id, sema);
-            for (if_stmt.then_statements.items) |*nested| try resolveStatementTypeReferences(allocator, nested, module_id, sema);
-            for (if_stmt.else_statements.items) |*nested| try resolveStatementTypeReferences(allocator, nested, module_id, sema);
-        },
-        .expr_stmt => |*expr| try resolveExprTypeReferences(allocator, expr, module_id, sema),
+    if (stmt.kind == .let_binding) {
+        if (stmt.kind.let_binding.type_annotation) |*annotation| try resolveTypeReference(annotation, module_id, sema);
     }
+    var exprs = stmt.exprsMut();
+    while (exprs.next()) |expr| try resolveExprTypeReferences(allocator, expr, module_id, sema);
+    var blocks = stmt.blocksMut();
+    while (blocks.next()) |block| for (block) |*nested| try resolveStatementTypeReferences(allocator, nested, module_id, sema);
 }
 
 fn resolveExprTypeReferences(
@@ -343,37 +328,27 @@ fn resolveExprTypeReferences(
     module_id: core.SourceModuleId,
     sema: *const SemanticEnv,
 ) !void {
-    switch (expr.*) {
-        .ident, .hole, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => {},
-        .call => |*call| {
-            for (call.type_args.items) |*argument| try resolveTypeReference(argument, module_id, sema);
-            for (call.args.items) |*arg| try resolveExprTypeReferences(allocator, arg, module_id, sema);
-        },
-        .apply => |*apply| {
-            try resolveExprTypeReferences(allocator, apply.callee, module_id, sema);
-            for (apply.args.items) |*arg| try resolveExprTypeReferences(allocator, arg, module_id, sema);
-        },
-        .lambda => |*lambda| {
-            for (lambda.params.items) |*param| try resolveParamTypeReference(param, module_id, sema);
-            try resolveExprTypeReferences(allocator, lambda.body, module_id, sema);
-        },
-        .record => |*record| {
-            for (record.type_args.items) |*argument| try resolveTypeReference(argument, module_id, sema);
-            try resolveRecordTypeName(allocator, module_id, sema, record);
-            for (record.fields.items) |*field| try resolveExprTypeReferences(allocator, &field.value, module_id, sema);
-        },
-        .record_update => |*update| {
-            try resolveExprTypeReferences(allocator, update.target, module_id, sema);
-            for (update.fields.items) |*field| try resolveExprTypeReferences(allocator, &field.value, module_id, sema);
-        },
-        .member => |*member| try resolveExprTypeReferences(allocator, member.target, module_id, sema),
-        .optional_check, .dereference => |*check| try resolveExprTypeReferences(allocator, check.target, module_id, sema),
-        .coalesce => |*coalesce| {
-            try resolveExprTypeReferences(allocator, coalesce.target, module_id, sema);
-            try resolveExprTypeReferences(allocator, coalesce.fallback, module_id, sema);
-        },
-    }
+    try expr.walkMut(&TypeReferences{ .allocator = allocator, .module_id = module_id, .sema = sema });
 }
+
+const TypeReferences = struct {
+    allocator: std.mem.Allocator,
+    module_id: core.SourceModuleId,
+    sema: *const SemanticEnv,
+
+    pub fn enter(self: *const TypeReferences, expr: *ast.Expr) !bool {
+        switch (expr.*) {
+            .call => |*call| for (call.type_args.items) |*argument| try resolveTypeReference(argument, self.module_id, self.sema),
+            .lambda => |*lambda| for (lambda.params.items) |*param| try resolveParamTypeReference(param, self.module_id, self.sema),
+            .record => |*record| {
+                for (record.type_args.items) |*argument| try resolveTypeReference(argument, self.module_id, self.sema);
+                try resolveRecordTypeName(self.allocator, self.module_id, self.sema, record);
+            },
+            else => {},
+        }
+        return true;
+    }
+};
 
 pub fn resolveEnumCaseExpressionsAndDefaults(
     allocator: std.mem.Allocator,
@@ -622,35 +597,18 @@ fn resolveStatementEnumCases(
     env: *TypeEnv,
     stmt: *ast.Statement,
 ) !void {
-    switch (stmt.kind) {
-        .hole => {},
-        .let_binding => |*binding| {
-            try resolveExprEnumCases(allocator, module_id, sema, env, &binding.expr);
-            const info = if (binding.type_annotation) |annotation|
-                semantic_types.infoFromType(annotation)
-            else
-                semantic_types.infoFromType(ast.Type.any);
-            try env.put(binding.name, info);
-        },
-        .return_expr => |*expr| try resolveExprEnumCases(allocator, module_id, sema, env, expr),
-        .return_void => {},
-        .constrain => |*constraint| {
-            if (constraint.offset) |*offset| try resolveExprEnumCases(allocator, module_id, sema, env, offset);
-        },
-        .property_set => |*property_set| {
-            try resolveExprEnumCases(allocator, module_id, sema, env, &property_set.target);
-            try resolveExprEnumCases(allocator, module_id, sema, env, &property_set.value);
-        },
-        .if_stmt => |*if_stmt| {
-            try resolveExprEnumCases(allocator, module_id, sema, env, &if_stmt.condition);
-            var then_env = try env.clone();
-            defer then_env.deinit();
-            for (if_stmt.then_statements.items) |*nested| try resolveStatementEnumCases(allocator, module_id, sema, &then_env, nested);
-            var else_env = try env.clone();
-            defer else_env.deinit();
-            for (if_stmt.else_statements.items) |*nested| try resolveStatementEnumCases(allocator, module_id, sema, &else_env, nested);
-        },
-        .expr_stmt => |*expr| try resolveExprEnumCases(allocator, module_id, sema, env, expr),
+    var exprs = stmt.exprsMut();
+    while (exprs.next()) |expr| try resolveExprEnumCases(allocator, module_id, sema, env, expr);
+    if (stmt.kind == .let_binding) {
+        const binding = stmt.kind.let_binding;
+        try env.put(binding.name, semantic_types.infoFromType(binding.type_annotation orelse ast.Type.any));
+    }
+    // A nested block sees enclosing bindings but not those of its siblings.
+    var blocks = stmt.blocksMut();
+    while (blocks.next()) |block| {
+        var block_env = try env.clone();
+        defer block_env.deinit();
+        for (block) |*nested| try resolveStatementEnumCases(allocator, module_id, sema, &block_env, nested);
     }
 }
 
@@ -662,14 +620,6 @@ fn resolveExprEnumCases(
     expr: *ast.Expr,
 ) !void {
     switch (expr.*) {
-        .ident, .hole, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => {},
-        .call => |*call| {
-            for (call.args.items) |*arg| try resolveExprEnumCases(allocator, module_id, sema, env, arg);
-        },
-        .apply => |*apply| {
-            try resolveExprEnumCases(allocator, module_id, sema, env, apply.callee);
-            for (apply.args.items) |*arg| try resolveExprEnumCases(allocator, module_id, sema, env, arg);
-        },
         .lambda => |*lambda| {
             var local_env = try env.clone();
             defer local_env.deinit();
@@ -677,25 +627,13 @@ fn resolveExprEnumCases(
                 if (param.default_value) |default_value| try resolveExprEnumCases(allocator, module_id, sema, &local_env, default_value);
                 try local_env.put(param.name, semantic_types.infoFromType(param.ty));
             }
-            try resolveExprEnumCases(allocator, module_id, sema, &local_env, lambda.body);
+            return resolveExprEnumCases(allocator, module_id, sema, &local_env, lambda.body);
         },
-        .member => |*member| {
-            if (try resolveMemberAsEnumCase(allocator, module_id, sema, env, expr, member)) return;
-            try resolveExprEnumCases(allocator, module_id, sema, env, member.target);
-        },
-        .record => |*record| {
-            for (record.fields.items) |*field| try resolveExprEnumCases(allocator, module_id, sema, env, &field.value);
-        },
-        .record_update => |*update| {
-            try resolveExprEnumCases(allocator, module_id, sema, env, update.target);
-            for (update.fields.items) |*field| try resolveExprEnumCases(allocator, module_id, sema, env, &field.value);
-        },
-        .optional_check, .dereference => |*check| try resolveExprEnumCases(allocator, module_id, sema, env, check.target),
-        .coalesce => |*coalesce| {
-            try resolveExprEnumCases(allocator, module_id, sema, env, coalesce.target);
-            try resolveExprEnumCases(allocator, module_id, sema, env, coalesce.fallback);
-        },
+        .member => |*member| if (try resolveMemberAsEnumCase(allocator, module_id, sema, env, expr, member)) return,
+        else => {},
     }
+    var children = expr.childrenMut();
+    while (children.next()) |child| try resolveExprEnumCases(allocator, module_id, sema, env, child);
 }
 
 fn resolveMemberAsEnumCase(
@@ -788,6 +726,8 @@ pub fn rebuildFunctionDeclarations(state: *core.DocumentState) !void {
     }
 }
 
+// Children are checked independently so that one invalid annotation does not
+// hide diagnostics in sibling expressions or statements.
 fn checkStatementTypeAnnotations(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
@@ -796,56 +736,31 @@ fn checkStatementTypeAnnotations(
     origin_path: []const u8,
     stmt: ast.Statement,
 ) !void {
-    switch (stmt.kind) {
-        .hole => {},
-        .let_binding => |binding| {
-            const origin = core.SourceOrigin.at(origin_path, stmt.span);
-
-            var had_diagnostics = false;
-            if (binding.type_annotation) |annotation| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkTypeAnnotation(state, sema, module_id, annotation, origin) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            const expr_diagnostic_count = state.diagnostics.entries.items.len;
-            checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, binding.expr) catch |err| {
-                try continueAfterDiagnostic(state, expr_diagnostic_count, err);
-                had_diagnostics = true;
-            };
-            if (had_diagnostics) return error.DiagnosticsFailed;
-        },
-        .return_expr => |expr| try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, expr),
-        .return_void => {},
-        .property_set => |property_set| {
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, property_set.target);
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, property_set.value);
-        },
-        .if_stmt => |if_stmt| {
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, if_stmt.condition);
-            var had_diagnostics = false;
-            for (if_stmt.then_statements.items) |nested| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkStatementTypeAnnotations(allocator, state, sema, module_id, origin_path, nested) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            for (if_stmt.else_statements.items) |nested| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkStatementTypeAnnotations(allocator, state, sema, module_id, origin_path, nested) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            if (had_diagnostics) return error.DiagnosticsFailed;
-        },
-        .expr_stmt => |expr| try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, expr),
-        .constrain => |constraint| {
-            if (constraint.offset) |expr| try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, expr);
-        },
+    var had_diagnostics = false;
+    if (stmt.kind == .let_binding) if (stmt.kind.let_binding.type_annotation) |annotation| {
+        const diagnostic_count = state.diagnostics.entries.items.len;
+        checkTypeAnnotation(state, sema, module_id, annotation, core.SourceOrigin.at(origin_path, stmt.span)) catch |err| {
+            try continueAfterDiagnostic(state, diagnostic_count, err);
+            had_diagnostics = true;
+        };
+    };
+    var exprs = stmt.exprs();
+    while (exprs.next()) |expr| {
+        const diagnostic_count = state.diagnostics.entries.items.len;
+        checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, expr.*) catch |err| {
+            try continueAfterDiagnostic(state, diagnostic_count, err);
+            had_diagnostics = true;
+        };
     }
+    var blocks = stmt.blocks();
+    while (blocks.next()) |block| for (block) |nested| {
+        const diagnostic_count = state.diagnostics.entries.items.len;
+        checkStatementTypeAnnotations(allocator, state, sema, module_id, origin_path, nested) catch |err| {
+            try continueAfterDiagnostic(state, diagnostic_count, err);
+            had_diagnostics = true;
+        };
+    };
+    if (had_diagnostics) return error.DiagnosticsFailed;
 }
 
 fn checkExprTypeAnnotations(
@@ -856,37 +771,14 @@ fn checkExprTypeAnnotations(
     origin_path: []const u8,
     expr: ast.Expr,
 ) !void {
+    var had_diagnostics = false;
     switch (expr) {
-        .ident, .hole, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => {},
         .call => |call| {
             const origin = core.SourceOrigin{ .path = origin_path, .span = call.callee.span };
             for (call.type_args.items) |argument| try checkTypeAnnotation(state, sema, module_id, argument, origin);
-            var had_diagnostics = false;
-            for (call.args.items) |arg| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, arg) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            if (had_diagnostics) return error.DiagnosticsFailed;
-        },
-        .apply => |apply| {
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, apply.callee.*);
-            var had_diagnostics = false;
-            for (apply.args.items) |arg| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, arg) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            if (had_diagnostics) return error.DiagnosticsFailed;
         },
         .lambda => |lambda| {
             const origin = core.SourceOrigin.at(origin_path, lambda.span);
-
-            var had_diagnostics = false;
             for (lambda.params.items) |param| {
                 const diagnostic_count = state.diagnostics.entries.items.len;
                 checkTypeAnnotation(state, sema, module_id, param.ty, origin) catch |err| {
@@ -894,45 +786,22 @@ fn checkExprTypeAnnotations(
                     had_diagnostics = true;
                 };
             }
-            const body_diagnostic_count = state.diagnostics.entries.items.len;
-            checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, lambda.body.*) catch |err| {
-                try continueAfterDiagnostic(state, body_diagnostic_count, err);
-                had_diagnostics = true;
-            };
-            if (had_diagnostics) return error.DiagnosticsFailed;
         },
         .record => |record| {
             const origin = core.SourceOrigin{ .path = origin_path, .span = record.type_name_span };
             for (record.type_args.items) |argument| try checkTypeAnnotation(state, sema, module_id, argument, origin);
-            var had_diagnostics = false;
-            for (record.fields.items) |field| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, field.value) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            if (had_diagnostics) return error.DiagnosticsFailed;
         },
-        .record_update => |update| {
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, update.target.*);
-            var had_diagnostics = false;
-            for (update.fields.items) |field| {
-                const diagnostic_count = state.diagnostics.entries.items.len;
-                checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, field.value) catch |err| {
-                    try continueAfterDiagnostic(state, diagnostic_count, err);
-                    had_diagnostics = true;
-                };
-            }
-            if (had_diagnostics) return error.DiagnosticsFailed;
-        },
-        .member => |member| try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, member.target.*),
-        .optional_check, .dereference => |check| try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, check.target.*),
-        .coalesce => |coalesce| {
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, coalesce.target.*);
-            try checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, coalesce.fallback.*);
-        },
+        else => {},
     }
+    var children = expr.children();
+    while (children.next()) |child| {
+        const diagnostic_count = state.diagnostics.entries.items.len;
+        checkExprTypeAnnotations(allocator, state, sema, module_id, origin_path, child.*) catch |err| {
+            try continueAfterDiagnostic(state, diagnostic_count, err);
+            had_diagnostics = true;
+        };
+    }
+    if (had_diagnostics) return error.DiagnosticsFailed;
 }
 
 fn checkResultTypeAnnotation(state: *core.DocumentState, sema: *const SemanticEnv, module_id: core.SourceModuleId, ty: ast.Type, origin: core.SourceOrigin) anyerror!void {

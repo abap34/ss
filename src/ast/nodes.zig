@@ -1,5 +1,6 @@
 const std = @import("std");
 const common = @import("common.zig");
+const traversal = @import("traversal.zig");
 const Allocator = std.mem.Allocator;
 
 // The surface tree retains sugar; the expanded tree cannot represent it.
@@ -35,6 +36,7 @@ pub fn Tree(comptime surface: bool) type {
         pub const recordPathsOverlap = common.recordPathsOverlap;
         const cloneTypeParameters = common.cloneTypeParameters;
         const cloneTypeArguments = common.cloneTypeArguments;
+        pub const Traversal = traversal.Traversal(@This());
 
         pub const Operator = enum {
             add,
@@ -774,6 +776,11 @@ pub fn Tree(comptime surface: bool) type {
             pub fn clone(self: Expr, allocator: Allocator) anyerror!Expr {
                 return cloneExpr(self, allocator);
             }
+
+            pub const children = exprChildren;
+            pub const childrenMut = exprChildrenMut;
+            pub const walk = Traversal.walk;
+            pub const walkMut = Traversal.walkMut;
         };
 
         const SurfaceExpr = union(enum) {
@@ -805,7 +812,21 @@ pub fn Tree(comptime surface: bool) type {
             pub fn clone(self: Expr, allocator: Allocator) anyerror!Expr {
                 return cloneExpr(self, allocator);
             }
+
+            pub const children = exprChildren;
+            pub const childrenMut = exprChildrenMut;
+            pub const walk = Traversal.walk;
+            pub const walkMut = Traversal.walkMut;
         };
+
+        /// Direct child expressions in source order.
+        fn exprChildren(self: *const Expr) Traversal.ExprChildren(*const Expr) {
+            return .{ .expr = self };
+        }
+
+        fn exprChildrenMut(self: *Expr) Traversal.ExprChildren(*Expr) {
+            return .{ .expr = self };
+        }
 
         fn deinitExpr(self: *Expr, allocator: Allocator) void {
             switch (self.*) {
@@ -947,6 +968,24 @@ pub fn Tree(comptime surface: bool) type {
                 if_stmt: ControlBlock,
                 expr_stmt: Expr,
             };
+
+            /// Direct child expressions; nested statement lists are `blocks`.
+            pub fn exprs(self: *const Statement) Traversal.StatementExprs(*const Statement) {
+                return .{ .statement = self };
+            }
+
+            pub fn exprsMut(self: *Statement) Traversal.StatementExprs(*Statement) {
+                return .{ .statement = self };
+            }
+
+            /// Nested statement lists in source order.
+            pub fn blocks(self: *const Statement) Traversal.StatementBlocks(*const Statement) {
+                return .{ .statement = self };
+            }
+
+            pub fn blocksMut(self: *Statement) Traversal.StatementBlocks(*Statement) {
+                return .{ .statement = self };
+            }
 
             pub fn deinit(self: *Statement, allocator: Allocator) void {
                 switch (self.kind) {

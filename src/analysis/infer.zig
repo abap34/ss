@@ -60,29 +60,10 @@ fn firstHoleInArgs(args: []const ast.Expr) ?ast.HoleId {
 }
 
 fn firstHoleInExpr(expr: ast.Expr) ?ast.HoleId {
-    return switch (expr) {
-        .hole => |id| id,
-        .call => |call| firstHoleInArgs(call.args.items),
-        .apply => |apply| firstHoleInExpr(apply.callee.*) orelse firstHoleInArgs(apply.args.items),
-        .lambda => |lambda| firstHoleInExpr(lambda.body.*),
-        .record => |record| blk: {
-            for (record.fields.items) |field| {
-                if (firstHoleInExpr(field.value)) |hole_id| break :blk hole_id;
-            }
-            break :blk null;
-        },
-        .record_update => |update| blk: {
-            if (firstHoleInExpr(update.target.*)) |hole_id| break :blk hole_id;
-            for (update.fields.items) |field| {
-                if (firstHoleInExpr(field.value)) |hole_id| break :blk hole_id;
-            }
-            break :blk null;
-        },
-        .member => |member| firstHoleInExpr(member.target.*),
-        .optional_check, .dereference => |check| firstHoleInExpr(check.target.*),
-        .coalesce => |coalesce| firstHoleInExpr(coalesce.target.*) orelse firstHoleInExpr(coalesce.fallback.*),
-        .ident, .binding_ref, .string, .color, .number, .boolean, .none, .enum_case => null,
-    };
+    if (expr == .hole) return expr.hole;
+    var children = expr.children();
+    while (children.next()) |child| if (firstHoleInExpr(child.*)) |hole_id| return hole_id;
+    return null;
 }
 
 fn originPathForModule(sema: *const SemanticEnv) []const u8 {

@@ -56,62 +56,41 @@ pub const Transform = struct {
     }
 
     fn statements(self: *Transform, values: []ast.Statement) anyerror!void {
-        for (values) |*statement| switch (statement.kind) {
-            .let_binding => |*binding| {
-                if (binding.type_annotation) |*annotation| try self.ty(annotation);
-                try self.expr(&binding.expr);
-            },
-            .return_expr, .expr_stmt => |*value| try self.expr(value),
-            .if_stmt => |*branch| {
-                try self.expr(&branch.condition);
-                try self.statements(branch.then_statements.items);
-                try self.statements(branch.else_statements.items);
-            },
-            .property_set => |*property| {
-                try self.expr(&property.target);
-                try self.expr(&property.value);
-            },
-            .constrain => |*constraint| if (constraint.offset) |*offset| try self.expr(offset),
-            .hole, .return_void => {},
-        };
+        for (values) |*statement| {
+            if (statement.kind == .let_binding) {
+                if (statement.kind.let_binding.type_annotation) |*annotation| try self.ty(annotation);
+            }
+            var exprs = statement.exprsMut();
+            while (exprs.next()) |value| try self.expr(value);
+            var blocks = statement.blocksMut();
+            while (blocks.next()) |block| try self.statements(block);
+        }
     }
 
     fn expr(self: *Transform, value: *ast.Expr) anyerror!void {
+        try value.walkMut(self);
+    }
+
+    pub fn enter(self: *Transform, value: *ast.Expr) !bool {
         switch (value.*) {
             .call => |*call| {
                 call.callee.call_id = self.next_expression_id.*;
                 self.next_expression_id.* += 1;
                 for (call.type_args.items) |*argument| try self.ty(argument);
-                for (call.args.items) |*argument| try self.expr(argument);
-            },
-            .apply => |*call| {
-                try self.expr(call.callee);
-                for (call.args.items) |*argument| try self.expr(argument);
             },
             .lambda => |*lambda| {
                 lambda.analysis_id = self.next_expression_id.*;
                 self.next_expression_id.* += 1;
-                for (lambda.params.items) |*parameter| try self.param(parameter);
-                try self.expr(lambda.body);
+                for (lambda.params.items) |*parameter| try self.ty(&parameter.ty);
             },
             .record => |*record_value| {
                 record_value.analysis_id = self.next_expression_id.*;
                 self.next_expression_id.* += 1;
                 for (record_value.type_args.items) |*argument| try self.ty(argument);
-                for (record_value.fields.items) |*field| try self.expr(&field.value);
-            },
-            .record_update => |*update| {
-                try self.expr(update.target);
-                for (update.fields.items) |*field| try self.expr(&field.value);
-            },
-            .member => |*member| try self.expr(member.target),
-            .optional_check, .dereference => |*check| try self.expr(check.target),
-            .coalesce => |*coalesce| {
-                try self.expr(coalesce.target);
-                try self.expr(coalesce.fallback);
             },
             .binding_ref => |*ref| if (self.references) |refs| try refs.resolve(ref),
-            .ident, .hole, .string, .color, .number, .boolean, .none, .enum_case => {},
+            else => {},
         }
+        return true;
     }
 };

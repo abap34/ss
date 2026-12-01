@@ -37,3 +37,4 @@ pub const ConstraintDecl = Expanded.ConstraintDecl;
 pub const Statement = Expanded.Statement;
 pub const formatRecordPath = Expanded.formatRecordPath;
 pub const recordPathsOverlap = Expanded.recordPathsOverlap;
+pub const walkStatements = Expanded.Traversal.walkStatements;

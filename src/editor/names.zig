@@ -86,55 +86,18 @@ pub const Generator = struct {
     }
 
     fn reserveStatements(self: *Generator, statements: []const ast.Statement) !void {
-        for (statements) |statement| switch (statement.kind) {
-            .hole, .return_void => {},
-            .let_binding => |binding| {
-                try self.reserveName(binding.name);
-                try self.reserveExpr(binding.expr);
-            },
-            .return_expr => |expr| try self.reserveExpr(expr),
-            .constrain => |constraint| {
-                if (constraint.offset) |offset| try self.reserveExpr(offset);
-            },
-            .property_set => |property_set| {
-                try self.reserveExpr(property_set.target);
-                try self.reserveExpr(property_set.value);
-            },
-            .if_stmt => |conditional| {
-                try self.reserveExpr(conditional.condition);
-                try self.reserveStatements(conditional.then_statements.items);
-                try self.reserveStatements(conditional.else_statements.items);
-            },
-            .expr_stmt => |expr| try self.reserveExpr(expr),
-        };
+        for (statements) |*statement| {
+            if (statement.kind == .let_binding) try self.reserveName(statement.kind.let_binding.name);
+            var exprs = statement.exprs();
+            while (exprs.next()) |expr| try expr.walk(self);
+            var blocks = statement.blocks();
+            while (blocks.next()) |block| try self.reserveStatements(block);
+        }
     }
 
-    fn reserveExpr(self: *Generator, expr: ast.Expr) !void {
-        switch (expr) {
-            .call => |call| for (call.args.items) |arg| try self.reserveExpr(arg),
-            .apply => |apply| {
-                try self.reserveExpr(apply.callee.*);
-                for (apply.args.items) |arg| try self.reserveExpr(arg);
-            },
-            .lambda => |lambda| {
-                for (lambda.params.items) |param| {
-                    try self.reserveName(param.name);
-                    if (param.default_value) |default_value| try self.reserveExpr(default_value.*);
-                }
-                try self.reserveExpr(lambda.body.*);
-            },
-            .record => |record| for (record.fields.items) |field| try self.reserveExpr(field.value),
-            .record_update => |update| {
-                try self.reserveExpr(update.target.*);
-                for (update.fields.items) |field| try self.reserveExpr(field.value);
-            },
-            .member => |member| try self.reserveExpr(member.target.*),
-            .optional_check, .dereference => |check| try self.reserveExpr(check.target.*),
-            .coalesce => |coalesce| {
-                try self.reserveExpr(coalesce.target.*);
-                try self.reserveExpr(coalesce.fallback.*);
-            },
-            else => {},
-        }
+    /// Lambda parameters are reserved wherever they occur.
+    pub fn enter(self: *Generator, expr: *const ast.Expr) !bool {
+        if (expr.* == .lambda) for (expr.lambda.params.items) |param| try self.reserveName(param.name);
+        return true;
     }
 };

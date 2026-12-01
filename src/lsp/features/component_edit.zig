@@ -152,63 +152,32 @@ fn anchorReferences(anchor: ast.AnchorRef, binding: []const u8) bool {
 }
 
 fn statementReferences(statement: ast.Statement, binding: []const u8) bool {
-    return switch (statement.kind) {
-        .hole, .return_void => false,
-        .let_binding => |value| exprReferences(value.expr, binding),
-        .return_expr => |expr| exprReferences(expr, binding),
-        .constrain => |constraint| constraintReferences(constraint, binding),
-        .property_set => |property_set| exprReferences(property_set.target, binding) or
-            exprReferences(property_set.value, binding),
-        .if_stmt => |conditional| blk: {
-            if (exprReferences(conditional.condition, binding)) break :blk true;
-            for (conditional.then_statements.items) |nested| {
-                if (statementReferences(nested, binding)) break :blk true;
-            }
-            for (conditional.else_statements.items) |nested| {
-                if (statementReferences(nested, binding)) break :blk true;
-            }
-            break :blk false;
-        },
-        .expr_stmt => |expr| exprReferences(expr, binding),
+    if (statement.kind == .constrain) return constraintReferences(statement.kind.constrain, binding);
+    var exprs = statement.exprs();
+    while (exprs.next()) |expr| if (exprReferences(expr.*, binding)) return true;
+    var blocks = statement.blocks();
+    while (blocks.next()) |block| for (block) |nested| {
+        if (statementReferences(nested, binding)) return true;
     };
+    return false;
 }
 
 fn exprReferences(expr: ast.Expr, binding: []const u8) bool {
-    return switch (expr) {
-        .ident => |ident| std.mem.eql(u8, ident.name, binding),
-        .binding_ref => |ref| std.mem.eql(u8, ref.ident.name, binding),
-        .call => |call| blk: {
-            for (call.args.items) |arg| if (exprReferences(arg, binding)) break :blk true;
-            break :blk false;
-        },
-        .apply => |apply| blk: {
-            if (exprReferences(apply.callee.*, binding)) break :blk true;
-            for (apply.args.items) |arg| if (exprReferences(arg, binding)) break :blk true;
-            break :blk false;
-        },
-        .lambda => |lambda| blk: {
-            var shadowed = false;
+    switch (expr) {
+        .ident => |ident| return std.mem.eql(u8, ident.name, binding),
+        .binding_ref => |ref| return std.mem.eql(u8, ref.ident.name, binding),
+        .lambda => |lambda| {
+            // Defaults are outside the parameters' scope; the body may be shadowed.
             for (lambda.params.items) |param| {
-                if (param.default_value) |value| {
-                    if (exprReferences(value.*, binding)) break :blk true;
-                }
-                if (std.mem.eql(u8, param.name, binding)) shadowed = true;
+                const value = param.default_value orelse continue;
+                if (exprReferences(value.*, binding)) return true;
             }
-            break :blk !shadowed and exprReferences(lambda.body.*, binding);
+            for (lambda.params.items) |param| if (std.mem.eql(u8, param.name, binding)) return false;
+            return exprReferences(lambda.body.*, binding);
         },
-        .member => |member| exprReferences(member.target.*, binding),
-        .record => |record| blk: {
-            for (record.fields.items) |field| if (exprReferences(field.value, binding)) break :blk true;
-            break :blk false;
-        },
-        .record_update => |update| blk: {
-            if (exprReferences(update.target.*, binding)) break :blk true;
-            for (update.fields.items) |field| if (exprReferences(field.value, binding)) break :blk true;
-            break :blk false;
-        },
-        .optional_check, .dereference => |check| exprReferences(check.target.*, binding),
-        .coalesce => |coalesce| exprReferences(coalesce.target.*, binding) or
-            exprReferences(coalesce.fallback.*, binding),
-        .hole, .string, .color, .number, .boolean, .none, .enum_case => false,
-    };
+        else => {},
+    }
+    var children = expr.children();
+    while (children.next()) |child| if (exprReferences(child.*, binding)) return true;
+    return false;
 }

@@ -287,13 +287,8 @@ fn findStatement(module: *const ast.Module, span: ast.Span) ?*const ast.Statemen
 fn findStatementInList(statements: []const ast.Statement, span: ast.Span) ?*const ast.Statement {
     for (statements) |*statement| {
         if (statement.span.start == span.start and statement.span.end == span.end) return statement;
-        switch (statement.kind) {
-            .if_stmt => |conditional| {
-                if (findStatementInList(conditional.then_statements.items, span)) |nested| return nested;
-                if (findStatementInList(conditional.else_statements.items, span)) |nested| return nested;
-            },
-            else => {},
-        }
+        var blocks = statement.blocks();
+        while (blocks.next()) |block| if (findStatementInList(block, span)) |nested| return nested;
     }
     return null;
 }

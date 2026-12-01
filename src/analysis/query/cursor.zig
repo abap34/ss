@@ -362,55 +362,49 @@ fn memberInFields(budget: ?QueryBudget, fields: []const ast.FieldDecl, offset: u
     return null;
 }
 
-fn callableInStatements(budget: ?QueryBudget, statements: []const ast.Statement, offset: usize) ?CallableTarget {
-    if (expired(budget)) return null;
-    for (statements) |stmt| {
-        if (expired(budget)) return null;
-        if (!spanContainsOffset(stmt.span, offset)) continue;
-        if (callableInStatement(budget, stmt, offset)) |target| return target;
-    }
-    return null;
+/// Search the statements whose span contains `offset`: first the names a
+/// statement owns (`atStatement`), then its expressions and nested blocks.
+fn StatementSearch(
+    comptime T: type,
+    comptime inExpr: fn (?QueryBudget, ast.Expr, usize) ?T,
+    comptime atStatement: fn (?QueryBudget, ast.Statement, usize) ?T,
+) type {
+    return struct {
+        fn statements(budget: ?QueryBudget, items: []const ast.Statement, offset: usize) ?T {
+            if (expired(budget)) return null;
+            for (items) |stmt| {
+                if (expired(budget)) return null;
+                if (!spanContainsOffset(stmt.span, offset)) continue;
+                if (statement(budget, stmt, offset)) |target| return target;
+            }
+            return null;
+        }
+
+        fn statement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?T {
+            if (expired(budget)) return null;
+            if (atStatement(budget, stmt, offset)) |target| return target;
+            var exprs = stmt.exprs();
+            while (exprs.next()) |expr| if (inExpr(budget, expr.*, offset)) |target| return target;
+            var blocks = stmt.blocks();
+            while (blocks.next()) |block| if (statements(budget, block, offset)) |target| return target;
+            return null;
+        }
+    };
 }
 
-fn sourceNameInStatements(budget: ?QueryBudget, statements: []const ast.Statement, offset: usize) ?SourceNameTarget {
-    if (expired(budget)) return null;
-    for (statements) |stmt| {
-        if (expired(budget)) return null;
-        if (!spanContainsOffset(stmt.span, offset)) continue;
-        if (sourceNameInStatement(budget, stmt, offset)) |target| return target;
-    }
-    return null;
+fn noStatementTarget(comptime T: type) fn (?QueryBudget, ast.Statement, usize) ?T {
+    return struct {
+        fn find(_: ?QueryBudget, _: ast.Statement, _: usize) ?T {
+            return null;
+        }
+    }.find;
 }
 
-fn recordUpdatePathInStatements(budget: ?QueryBudget, statements: []const ast.Statement, offset: usize) ?RecordUpdatePathTarget {
-    if (expired(budget)) return null;
-    for (statements) |stmt| {
-        if (expired(budget)) return null;
-        if (!spanContainsOffset(stmt.span, offset)) continue;
-        if (recordUpdatePathInStatement(budget, stmt, offset)) |target| return target;
-    }
-    return null;
-}
-
-fn recordUpdateCompletionInStatements(budget: ?QueryBudget, statements: []const ast.Statement, offset: usize) ?RecordUpdateCompletionTarget {
-    if (expired(budget)) return null;
-    for (statements) |stmt| {
-        if (expired(budget)) return null;
-        if (!spanContainsOffset(stmt.span, offset)) continue;
-        if (recordUpdateCompletionInStatement(budget, stmt, offset)) |target| return target;
-    }
-    return null;
-}
-
-fn memberInStatements(budget: ?QueryBudget, statements: []const ast.Statement, offset: usize) ?MemberTarget {
-    if (expired(budget)) return null;
-    for (statements) |stmt| {
-        if (expired(budget)) return null;
-        if (!spanContainsOffset(stmt.span, offset)) continue;
-        if (memberInStatement(budget, stmt, offset)) |target| return target;
-    }
-    return null;
-}
+const callableInStatements = StatementSearch(CallableTarget, callableInExpr, noStatementTarget(CallableTarget)).statements;
+const sourceNameInStatements = StatementSearch(SourceNameTarget, sourceNameInExpr, sourceNameAtStatement).statements;
+const recordUpdatePathInStatements = StatementSearch(RecordUpdatePathTarget, recordUpdatePathInExpr, noStatementTarget(RecordUpdatePathTarget)).statements;
+const recordUpdateCompletionInStatements = StatementSearch(RecordUpdateCompletionTarget, recordUpdateCompletionInExpr, noStatementTarget(RecordUpdateCompletionTarget)).statements;
+const memberInStatements = StatementSearch(MemberTarget, memberInExpr, memberAtStatement).statements;
 
 fn visibleLetBindingInStatements(budget: ?QueryBudget, statements: []const ast.Statement, offset: usize, name: []const u8) ?LetBindingTarget {
     if (expired(budget)) return null;
@@ -436,169 +430,42 @@ fn visibleLetBindingInStatements(budget: ?QueryBudget, statements: []const ast.S
     return best;
 }
 
-fn callableInStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?CallableTarget {
-    if (expired(budget)) return null;
-    return switch (stmt.kind) {
-        .hole => null,
-        .let_binding => |binding| callableInExpr(budget, binding.expr, offset),
-        .return_expr => |expr| callableInExpr(budget, expr, offset),
-        .return_void => null,
-        .constrain => |constraint| if (constraint.offset) |expr| callableInExpr(budget, expr, offset) else null,
-        .property_set => |property_set| blk: {
-            if (callableInExpr(budget, property_set.target, offset)) |target| break :blk target;
-            break :blk callableInExpr(budget, property_set.value, offset);
-        },
-        .if_stmt => |if_stmt| blk: {
-            if (callableInExpr(budget, if_stmt.condition, offset)) |target| break :blk target;
-            if (callableInStatements(budget, if_stmt.then_statements.items, offset)) |target| break :blk target;
-            break :blk callableInStatements(budget, if_stmt.else_statements.items, offset);
-        },
-        .expr_stmt => |expr| callableInExpr(budget, expr, offset),
-    };
-}
-
-fn sourceNameInStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?SourceNameTarget {
-    if (expired(budget)) return null;
-    return switch (stmt.kind) {
-        .hole => null,
-        .let_binding => |binding| blk: {
-            if (spanContainsOptional(binding.name_span, offset)) break :blk .{
+fn sourceNameAtStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?SourceNameTarget {
+    switch (stmt.kind) {
+        .let_binding => |binding| {
+            if (spanContainsOptional(binding.name_span, offset)) return .{
                 .text = binding.name,
                 .kind = .identifier,
             };
-            if (binding.type_annotation) |annotation| {
-                if (sourceNameInType(budget, annotation, offset)) |target| break :blk target;
-            }
-            break :blk sourceNameInExpr(budget, binding.expr, offset);
+            if (binding.type_annotation) |annotation| return sourceNameInType(budget, annotation, offset);
         },
-        .return_expr => |expr| sourceNameInExpr(budget, expr, offset),
-        .return_void => null,
-        .constrain => |constraint| if (constraint.offset) |expr| sourceNameInExpr(budget, expr, offset) else null,
-        .property_set => |property_set| blk: {
-            if (sourceNameInExpr(budget, property_set.target, offset)) |target| break :blk target;
-            if (pathSegmentAt(budget, property_set.path.items, offset)) |target| break :blk .{
-                .text = target.segment.name,
-                .kind = .member_name,
-            };
-            break :blk sourceNameInExpr(budget, property_set.value, offset);
+        .property_set => |property_set| if (pathSegmentAt(budget, property_set.path.items, offset)) |target| return .{
+            .text = target.segment.name,
+            .kind = .member_name,
         },
-        .if_stmt => |if_stmt| blk: {
-            if (sourceNameInExpr(budget, if_stmt.condition, offset)) |target| break :blk target;
-            if (sourceNameInStatements(budget, if_stmt.then_statements.items, offset)) |target| break :blk target;
-            break :blk sourceNameInStatements(budget, if_stmt.else_statements.items, offset);
-        },
-        .expr_stmt => |expr| sourceNameInExpr(budget, expr, offset),
-    };
+        else => {},
+    }
+    return null;
 }
 
-fn recordUpdatePathInStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?RecordUpdatePathTarget {
-    if (expired(budget)) return null;
-    return switch (stmt.kind) {
-        .hole, .return_void => null,
-        .let_binding => |binding| recordUpdatePathInExpr(budget, binding.expr, offset),
-        .return_expr => |expr| recordUpdatePathInExpr(budget, expr, offset),
-        .constrain => |constraint| if (constraint.offset) |expr| recordUpdatePathInExpr(budget, expr, offset) else null,
-        .property_set => |property_set| blk: {
-            if (recordUpdatePathInExpr(budget, property_set.target, offset)) |target| break :blk target;
-            break :blk recordUpdatePathInExpr(budget, property_set.value, offset);
-        },
-        .if_stmt => |if_stmt| blk: {
-            if (recordUpdatePathInExpr(budget, if_stmt.condition, offset)) |target| break :blk target;
-            if (recordUpdatePathInStatements(budget, if_stmt.then_statements.items, offset)) |target| break :blk target;
-            break :blk recordUpdatePathInStatements(budget, if_stmt.else_statements.items, offset);
-        },
-        .expr_stmt => |expr| recordUpdatePathInExpr(budget, expr, offset),
-    };
-}
-
-fn recordUpdateCompletionInStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?RecordUpdateCompletionTarget {
-    if (expired(budget)) return null;
-    return switch (stmt.kind) {
-        .hole, .return_void => null,
-        .let_binding => |binding| recordUpdateCompletionInExpr(budget, binding.expr, offset),
-        .return_expr => |expr| recordUpdateCompletionInExpr(budget, expr, offset),
-        .constrain => |constraint| if (constraint.offset) |expr| recordUpdateCompletionInExpr(budget, expr, offset) else null,
-        .property_set => |property_set| blk: {
-            if (recordUpdateCompletionInExpr(budget, property_set.target, offset)) |target| break :blk target;
-            break :blk recordUpdateCompletionInExpr(budget, property_set.value, offset);
-        },
-        .if_stmt => |if_stmt| blk: {
-            if (recordUpdateCompletionInExpr(budget, if_stmt.condition, offset)) |target| break :blk target;
-            if (recordUpdateCompletionInStatements(budget, if_stmt.then_statements.items, offset)) |target| break :blk target;
-            break :blk recordUpdateCompletionInStatements(budget, if_stmt.else_statements.items, offset);
-        },
-        .expr_stmt => |expr| recordUpdateCompletionInExpr(budget, expr, offset),
-    };
-}
-
-fn memberInStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?MemberTarget {
-    if (expired(budget)) return null;
-    return switch (stmt.kind) {
-        .hole, .return_void => null,
-        .let_binding => |binding| memberInExpr(budget, binding.expr, offset),
-        .return_expr => |expr| memberInExpr(budget, expr, offset),
-        .constrain => |constraint| if (constraint.offset) |expr| memberInExpr(budget, expr, offset) else null,
-        .property_set => |property_set| blk: {
-            if (memberInExpr(budget, property_set.target, offset)) |target| break :blk target;
-            const target = pathSegmentAt(budget, property_set.path.items, offset) orelse break :blk memberInExpr(budget, property_set.value, offset);
-            if (target.index == 0) break :blk .{
-                .target = property_set.target,
-                .name = target.segment.name,
-            };
-            break :blk memberInExpr(budget, property_set.value, offset);
-        },
-        .if_stmt => |if_stmt| blk: {
-            if (memberInExpr(budget, if_stmt.condition, offset)) |target| break :blk target;
-            if (memberInStatements(budget, if_stmt.then_statements.items, offset)) |target| break :blk target;
-            break :blk memberInStatements(budget, if_stmt.else_statements.items, offset);
-        },
-        .expr_stmt => |expr| memberInExpr(budget, expr, offset),
+fn memberAtStatement(budget: ?QueryBudget, stmt: ast.Statement, offset: usize) ?MemberTarget {
+    if (stmt.kind != .property_set) return null;
+    const property_set = stmt.kind.property_set;
+    const target = pathSegmentAt(budget, property_set.path.items, offset) orelse return null;
+    // Only the first path segment is a member of the assignment target.
+    if (target.index != 0) return null;
+    return .{
+        .target = property_set.target,
+        .name = target.segment.name,
     };
 }
 
 fn callableInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?CallableTarget {
     if (expired(budget)) return null;
-    return switch (expr) {
-        .call => |call| blk: {
-            if (callableNameAt(call.callee, offset)) |target| break :blk target;
-            for (call.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (callableInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .apply => |apply| blk: {
-            if (callableInExpr(budget, apply.callee.*, offset)) |target| break :blk target;
-            for (apply.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (callableInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .lambda => |lambda| callableInExpr(budget, lambda.body.*, offset),
-        .record => |record| blk: {
-            for (record.fields.items) |field| {
-                if (expired(budget)) return null;
-                if (callableInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .record_update => |update| blk: {
-            if (callableInExpr(budget, update.target.*, offset)) |target| break :blk target;
-            for (update.fields.items) |field| {
-                if (expired(budget)) return null;
-                if (callableInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .member => |member| callableInExpr(budget, member.target.*, offset),
-        .optional_check, .dereference => |check| callableInExpr(budget, check.target.*, offset),
-        .coalesce => |coalesce| blk: {
-            if (callableInExpr(budget, coalesce.target.*, offset)) |target| break :blk target;
-            break :blk callableInExpr(budget, coalesce.fallback.*, offset);
-        },
-        else => null,
-    };
+    if (expr == .call) if (callableNameAt(expr.call.callee, offset)) |target| return target;
+    var children = expr.children();
+    while (children.next()) |child| if (callableInExpr(budget, child.*, offset)) |target| return target;
+    return null;
 }
 
 fn sourceNameInType(budget: ?QueryBudget, ty: ast.Type, offset: usize) ?SourceNameTarget {
@@ -630,225 +497,144 @@ fn sourceNameInType(budget: ?QueryBudget, ty: ast.Type, offset: usize) ?SourceNa
 
 fn sourceNameInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?SourceNameTarget {
     if (expired(budget)) return null;
-    return switch (expr) {
-        .binding_ref => |ref| blk: {
+    if (sourceNameAtExpr(budget, expr, offset)) |target| return target;
+    var children = expr.children();
+    while (children.next()) |child| if (sourceNameInExpr(budget, child.*, offset)) |target| return target;
+    return null;
+}
+
+/// Names that an expression owns itself, as opposed to names in its children.
+fn sourceNameAtExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?SourceNameTarget {
+    switch (expr) {
+        .binding_ref => |ref| {
             const name = ref.ident.reference();
-            const span = name.name_span orelse break :blk null;
-            if (spanContainsOffset(span, offset)) break :blk .{ .text = name.name, .kind = .placement_reference, .reference_offset = span.start };
-            if (spanContainsOptional(name.qualifier_span, offset)) break :blk .{ .text = name.qualifier.?, .kind = .placement_page, .reference_offset = span.start };
-            break :blk null;
+            const span = name.name_span orelse return null;
+            if (spanContainsOffset(span, offset)) return .{ .text = name.name, .kind = .placement_reference, .reference_offset = span.start };
+            if (spanContainsOptional(name.qualifier_span, offset)) return .{ .text = name.qualifier.?, .kind = .placement_page, .reference_offset = span.start };
         },
-        .ident => |ident| if (ident.reference().isQualified()) sourceNameInCallable(ident.reference(), offset) else if (spanContainsOptional(ident.name_span, offset)) .{
-            .text = ident.name,
-            .kind = .identifier,
-        } else null,
-        .call => |call| blk: {
-            if (sourceNameInCallable(call.callee, offset)) |target| break :blk target;
-            for (call.type_args.items) |argument| {
-                if (sourceNameInType(budget, argument, offset)) |target| break :blk target;
-            }
-            for (call.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (sourceNameInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .apply => |apply| blk: {
-            if (sourceNameInExpr(budget, apply.callee.*, offset)) |target| break :blk target;
-            for (apply.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (sourceNameInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .lambda => |lambda| blk: {
-            for (lambda.params.items) |param| {
-                if (expired(budget)) return null;
-                if (spanContainsOptional(param.name_span, offset)) break :blk .{
-                    .text = param.name,
-                    .kind = .identifier,
-                };
-            }
-            break :blk sourceNameInExpr(budget, lambda.body.*, offset);
-        },
-        .member => |member| blk: {
-            if (spanContainsOptional(member.name_span, offset)) break :blk .{
-                .text = member.name,
-                .kind = .member_name,
-                .qualifier = simpleIdentifierName(member.target.*),
+        .ident => |ident| {
+            if (ident.reference().isQualified()) return sourceNameInCallable(ident.reference(), offset);
+            if (spanContainsOptional(ident.name_span, offset)) return .{
+                .text = ident.name,
+                .kind = .identifier,
             };
-            break :blk sourceNameInExpr(budget, member.target.*, offset);
         },
-        .record => |record| blk: {
-            if (spanContainsOptional(record.type_name_span, offset)) break :blk .{
+        .call => |call| {
+            if (sourceNameInCallable(call.callee, offset)) |target| return target;
+            for (call.type_args.items) |argument| {
+                if (sourceNameInType(budget, argument, offset)) |target| return target;
+            }
+        },
+        .lambda => |lambda| for (lambda.params.items) |param| {
+            if (expired(budget)) return null;
+            if (spanContainsOptional(param.name_span, offset)) return .{
+                .text = param.name,
+                .kind = .identifier,
+            };
+        },
+        .member => |member| if (spanContainsOptional(member.name_span, offset)) return .{
+            .text = member.name,
+            .kind = .member_name,
+            .qualifier = simpleIdentifierName(member.target.*),
+        },
+        .record => |record| {
+            if (spanContainsOptional(record.type_name_span, offset)) return .{
                 .text = record.type_name,
                 .kind = .identifier,
             };
             for (record.type_args.items) |argument| {
-                if (sourceNameInType(budget, argument, offset)) |target| break :blk target;
+                if (sourceNameInType(budget, argument, offset)) |target| return target;
             }
             for (record.fields.items) |field| {
                 if (expired(budget)) return null;
-                if (spanContainsOptional(field.name_span, offset)) break :blk .{
+                if (spanContainsOptional(field.name_span, offset)) return .{
                     .text = field.name,
                     .kind = .record_field_name,
                     .qualifier = record.type_name,
                     .construction = record,
                 };
-                if (sourceNameInExpr(budget, field.value, offset)) |target| break :blk target;
             }
-            break :blk null;
         },
-        .record_update => |update| blk: {
-            if (sourceNameInExpr(budget, update.target.*, offset)) |target| break :blk target;
-            for (update.fields.items) |field| {
-                if (expired(budget)) return null;
-                for (field.path.items) |segment| {
-                    if (expired(budget)) return null;
-                    if (spanContainsOffset(segment.span, offset)) break :blk .{
-                        .text = segment.name,
-                        .kind = .record_update_path_segment,
-                    };
-                }
-                if (sourceNameInExpr(budget, field.value, offset)) |target| break :blk target;
+        .record_update => |update| for (update.fields.items) |field| {
+            if (expired(budget)) return null;
+            for (field.path.items) |segment| {
+                if (spanContainsOffset(segment.span, offset)) return .{
+                    .text = segment.name,
+                    .kind = .record_update_path_segment,
+                };
             }
-            break :blk null;
         },
-        .enum_case => |case| blk: {
-            if (spanContainsOptional(case.enum_name_span, offset)) break :blk .{
+        .enum_case => |case| {
+            if (spanContainsOptional(case.enum_name_span, offset)) return .{
                 .text = case.enum_name,
                 .kind = .enum_name,
             };
-            if (spanContainsOptional(case.case_name_span, offset)) break :blk .{
+            if (spanContainsOptional(case.case_name_span, offset)) return .{
                 .text = case.case_name,
                 .kind = .enum_case_name,
             };
-            break :blk null;
         },
-        .optional_check, .dereference => |check| sourceNameInExpr(budget, check.target.*, offset),
-        .coalesce => |coalesce| blk: {
-            if (sourceNameInExpr(budget, coalesce.target.*, offset)) |target| break :blk target;
-            break :blk sourceNameInExpr(budget, coalesce.fallback.*, offset);
-        },
-        else => null,
-    };
+        else => {},
+    }
+    return null;
 }
 
 fn recordUpdatePathInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?RecordUpdatePathTarget {
     if (expired(budget)) return null;
-    return switch (expr) {
-        .call => |call| blk: {
-            for (call.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (recordUpdatePathInExpr(budget, arg, offset)) |target| break :blk target;
+    if (expr == .record_update) {
+        const update = expr.record_update;
+        for (update.fields.items) |field| {
+            if (expired(budget)) return null;
+            for (field.path.items, 0..) |segment, segment_index| {
+                if (spanContainsOffset(segment.span, offset)) return .{
+                    .target = update.target.*,
+                    .path = field.path.items,
+                    .segment_index = segment_index,
+                };
             }
-            break :blk null;
-        },
-        .apply => |apply| blk: {
-            if (recordUpdatePathInExpr(budget, apply.callee.*, offset)) |target| break :blk target;
-            for (apply.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (recordUpdatePathInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .lambda => |lambda| recordUpdatePathInExpr(budget, lambda.body.*, offset),
-        .member => |member| recordUpdatePathInExpr(budget, member.target.*, offset),
-        .record => |record| blk: {
-            for (record.fields.items) |field| {
-                if (expired(budget)) return null;
-                if (recordUpdatePathInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .record_update => |update| blk: {
-            if (recordUpdatePathInExpr(budget, update.target.*, offset)) |target| break :blk target;
-            for (update.fields.items) |field| {
-                if (expired(budget)) return null;
-                for (field.path.items, 0..) |segment, segment_index| {
-                    if (expired(budget)) return null;
-                    if (spanContainsOffset(segment.span, offset)) break :blk .{
-                        .target = update.target.*,
-                        .path = field.path.items,
-                        .segment_index = segment_index,
-                    };
-                }
-                if (recordUpdatePathInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .optional_check, .dereference => |check| recordUpdatePathInExpr(budget, check.target.*, offset),
-        .coalesce => |coalesce| blk: {
-            if (recordUpdatePathInExpr(budget, coalesce.target.*, offset)) |target| break :blk target;
-            break :blk recordUpdatePathInExpr(budget, coalesce.fallback.*, offset);
-        },
-        else => null,
-    };
+        }
+    }
+    var children = expr.children();
+    while (children.next()) |child| if (recordUpdatePathInExpr(budget, child.*, offset)) |target| return target;
+    return null;
 }
 
 fn recordUpdateCompletionInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?RecordUpdateCompletionTarget {
     if (expired(budget)) return null;
-    return switch (expr) {
-        .call => |call| blk: {
-            for (call.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (recordUpdateCompletionInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .apply => |apply| blk: {
-            if (recordUpdateCompletionInExpr(budget, apply.callee.*, offset)) |target| break :blk target;
-            for (apply.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (recordUpdateCompletionInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .lambda => |lambda| recordUpdateCompletionInExpr(budget, lambda.body.*, offset),
-        .member => |member| recordUpdateCompletionInExpr(budget, member.target.*, offset),
-        .record => |record| blk: {
-            for (record.fields.items) |field| {
-                if (expired(budget)) return null;
-                if (recordUpdateCompletionInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .record_update => |update| blk: {
-            if (recordUpdateCompletionInExpr(budget, update.target.*, offset)) |target| break :blk target;
-            for (update.fields.items) |field| {
-                if (expired(budget)) return null;
-                for (field.path.items, 0..) |segment, segment_index| {
-                    if (expired(budget)) return null;
-                    if (spanContainsOffset(segment.span, offset)) break :blk .{
-                        .target = update.target.*,
-                        .path_prefix = field.path.items[0..segment_index],
-                    };
-                }
-                if (spanContainsOffset(field.path_span, offset)) break :blk .{
-                    .target = update.target.*,
-                    .path_prefix = field.path.items[0..(pathPrefixLengthAt(budget, field.path.items, offset) orelse return null)],
-                };
-                if (spanContainsOffset(field.value_span, offset)) {
-                    if (recordUpdateCompletionInExpr(budget, field.value, offset)) |target| break :blk target;
-                    // At the end of a name the author may still be typing it.
-                    // After a finished literal or closing delimiter a new key can start.
-                    if (offset < field.value_span.end or field.value_unfinished or
-                        sourceNameInExpr(budget, field.value, offset) != null) break :blk null;
-                }
-            }
-            if (spanContainsOffset(update.body_span, offset)) break :blk .{
+    if (expr == .record_update) return recordUpdateCompletionInUpdate(budget, expr.record_update, offset);
+    var children = expr.children();
+    while (children.next()) |child| if (recordUpdateCompletionInExpr(budget, child.*, offset)) |target| return target;
+    return null;
+}
+
+fn recordUpdateCompletionInUpdate(budget: ?QueryBudget, update: ast.RecordUpdateExpr, offset: usize) ?RecordUpdateCompletionTarget {
+    if (recordUpdateCompletionInExpr(budget, update.target.*, offset)) |target| return target;
+    for (update.fields.items) |field| {
+        if (expired(budget)) return null;
+        for (field.path.items, 0..) |segment, segment_index| {
+            if (expired(budget)) return null;
+            if (spanContainsOffset(segment.span, offset)) return .{
                 .target = update.target.*,
-                .path_prefix = &.{},
+                .path_prefix = field.path.items[0..segment_index],
             };
-            break :blk null;
-        },
-        .optional_check, .dereference => |check| recordUpdateCompletionInExpr(budget, check.target.*, offset),
-        .coalesce => |coalesce| blk: {
-            if (recordUpdateCompletionInExpr(budget, coalesce.target.*, offset)) |target| break :blk target;
-            break :blk recordUpdateCompletionInExpr(budget, coalesce.fallback.*, offset);
-        },
-        else => null,
+        }
+        if (spanContainsOffset(field.path_span, offset)) return .{
+            .target = update.target.*,
+            .path_prefix = field.path.items[0..(pathPrefixLengthAt(budget, field.path.items, offset) orelse return null)],
+        };
+        if (spanContainsOffset(field.value_span, offset)) {
+            if (recordUpdateCompletionInExpr(budget, field.value, offset)) |target| return target;
+            // At the end of a name the author may still be typing it.
+            // After a finished literal or closing delimiter a new key can start.
+            if (offset < field.value_span.end or field.value_unfinished or
+                sourceNameInExpr(budget, field.value, offset) != null) return null;
+        }
+    }
+    if (spanContainsOffset(update.body_span, offset)) return .{
+        .target = update.target.*,
+        .path_prefix = &.{},
     };
+    return null;
 }
 
 fn pathPrefixLengthAt(budget: ?QueryBudget, path: []const ast.RecordPathSegment, offset: usize) ?usize {
@@ -879,52 +665,13 @@ fn pathSegmentAt(budget: ?QueryBudget, path: []const ast.RecordPathSegment, offs
 
 fn memberInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?MemberTarget {
     if (expired(budget)) return null;
-    return switch (expr) {
-        .call => |call| blk: {
-            for (call.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (memberInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .apply => |apply| blk: {
-            if (memberInExpr(budget, apply.callee.*, offset)) |target| break :blk target;
-            for (apply.args.items) |arg| {
-                if (expired(budget)) return null;
-                if (memberInExpr(budget, arg, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .lambda => |lambda| memberInExpr(budget, lambda.body.*, offset),
-        .member => |member| blk: {
-            if (spanContainsOptional(member.name_span, offset)) break :blk .{
-                .target = member.target.*,
-                .name = member.name,
-            };
-            break :blk memberInExpr(budget, member.target.*, offset);
-        },
-        .record => |record| blk: {
-            for (record.fields.items) |field| {
-                if (expired(budget)) return null;
-                if (memberInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .record_update => |update| blk: {
-            if (memberInExpr(budget, update.target.*, offset)) |target| break :blk target;
-            for (update.fields.items) |field| {
-                if (expired(budget)) return null;
-                if (memberInExpr(budget, field.value, offset)) |target| break :blk target;
-            }
-            break :blk null;
-        },
-        .optional_check, .dereference => |check| memberInExpr(budget, check.target.*, offset),
-        .coalesce => |coalesce| blk: {
-            if (memberInExpr(budget, coalesce.target.*, offset)) |target| break :blk target;
-            break :blk memberInExpr(budget, coalesce.fallback.*, offset);
-        },
-        else => null,
+    if (expr == .member) if (spanContainsOptional(expr.member.name_span, offset)) return .{
+        .target = expr.member.target.*,
+        .name = expr.member.name,
     };
+    var children = expr.children();
+    while (children.next()) |child| if (memberInExpr(budget, child.*, offset)) |target| return target;
+    return null;
 }
 
 fn sourceNameInCallable(name: ast.CallableName, offset: usize) ?SourceNameTarget {
