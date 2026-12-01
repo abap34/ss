@@ -13,10 +13,6 @@ const ensureType = semantic_types.ensureType;
 const infoFromType = semantic_types.infoFromType;
 const inferExprInfo = infer.exprInfoWithContext;
 const validatePropertySetStatement = infer.validatePropertySetStatement;
-const StatementContext = enum {
-    document,
-    page,
-};
 
 const addUserReport = @import("diagnostics.zig").addUserReport;
 
@@ -145,7 +141,7 @@ pub fn checkPageStatements(
         try seedScheduledTypes(inference_context, &env, program.document_statements.items);
         for (program.document_statements.items) |stmt| {
             const diagnostic_count = state.diagnostics.entries.items.len;
-            checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, .document, &env, stmt) catch |err| {
+            checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &env, stmt) catch |err| {
                 try continueAfterDiagnostic(state, diagnostic_count, err);
                 had_diagnostics = true;
             };
@@ -158,7 +154,7 @@ pub fn checkPageStatements(
 
         for (page.statements.items) |stmt| {
             const diagnostic_count = state.diagnostics.entries.items.len;
-            checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, .page, &env, stmt) catch |err| {
+            checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &env, stmt) catch |err| {
                 try continueAfterDiagnostic(state, diagnostic_count, err);
                 had_diagnostics = true;
             };
@@ -183,12 +179,11 @@ fn checkTopLevelStatement(
     state: *core.DocumentState,
     sema: *const SemanticEnv,
     origin_path: []const u8,
-    context: StatementContext,
     env: *TypeEnv,
     stmt: ast.Statement,
 ) anyerror!void {
     const before = state.diagnostics.entries.items.len;
-    checkTopLevelStatementInner(inference_context, allocator, state, sema, origin_path, context, env, stmt) catch |err| {
+    checkTopLevelStatementInner(inference_context, allocator, state, sema, origin_path, env, stmt) catch |err| {
         try continueAfterDiagnostic(state, before, err);
         try retainFailedBinding(state, sema, env, stmt);
         return err;
@@ -201,7 +196,6 @@ fn checkTopLevelStatementInner(
     state: *core.DocumentState,
     sema: *const SemanticEnv,
     origin_path: []const u8,
-    context: StatementContext,
     env: *TypeEnv,
     stmt: ast.Statement,
 ) !void {
@@ -251,29 +245,18 @@ fn checkTopLevelStatementInner(
             var then_env = try env.clone();
             defer then_env.deinit();
             for (if_stmt.then_statements.items) |nested| {
-                try checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, context, &then_env, nested);
+                try checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &then_env, nested);
             }
             var else_env = try env.clone();
             defer else_env.deinit();
             for (if_stmt.else_statements.items) |nested| {
-                try checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, context, &else_env, nested);
+                try checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &else_env, nested);
             }
         },
         .expr_stmt => |expr| {
             _ = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
         },
-        .constrain => |decl| {
-            if (context != .page) {
-                try addUserReport(state, origin, "NoCurrentPage", "constraints are only valid inside a page block", .{});
-                return error.NoCurrentPage;
-            }
-            try validateAnchorRef(allocator, state, sema, env, origin, decl.target, true);
-            if (decl.source) |source| try validateAnchorRef(allocator, state, sema, env, origin, source, false);
-            if (decl.offset) |expr| {
-                const actual = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
-                try ensureType(state, allocator, actual, Type.number, origin);
-            }
-        },
+        .constrain => |decl| try checkConstraint(inference_context, allocator, state, sema, env, decl, origin),
     }
 }
 
@@ -290,83 +273,37 @@ fn rejectVoidValue(state: *core.DocumentState, info: semantic_types.TypeInfo, or
     return error.InvalidType;
 }
 
-fn validateAnchorRef(
+/// `~ e` registers a `Constraints` value. `~!~ m [== e]` names an anchor or
+/// a dimension; its replacement follows the typing of `m == e`.
+fn checkConstraint(
+    inference_context: *infer.Context,
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
     env: *TypeEnv,
+    decl: ast.ConstraintDecl,
     origin: core.SourceOrigin,
-    anchor_ref: ast.AnchorRef,
-    is_target: bool,
 ) !void {
-    switch (anchor_ref.kind) {
-        .page => if (is_target) {
-            try addUserReport(state, origin, "PageCannotBeConstraintTarget", "page anchors cannot be constraint targets", .{});
-            return error.PageCannotBeConstraintTarget;
-        },
-        .node => {
-            const path = anchorObjectPath(anchor_ref) orelse return;
-            const info = try resolveAnchorPathInfo(state, sema, env, origin, path);
-            if (info.hole != null) return;
-            if (!isPlacementReference(info) and (is_target or info.ty.kind != .page)) {
-                try semantic_types.ensurePlaced(state, allocator, info, origin);
-            }
+    const target = try inferExprInfo(inference_context, allocator, state, sema, env, decl.expr, origin);
+    if (decl.action == .add) return ensureType(state, allocator, target, Type.constraints, origin);
+    if (target.hole != null) return;
+    if (target.ty.kind != .anchor and target.ty.kind != .dimension) {
+        const label = try semantic_types.typeLabelAlloc(state.inferenceAllocator(), target.ty);
+        defer state.inferenceAllocator().free(label);
+        try addUserReport(state, origin, "InvalidConstraintUpdate", "'~!~' updates an anchor or a dimension, not a value of type '{s}'", .{label});
+        return error.InvalidType;
+    }
+    const replacement = decl.replacement orelse return;
+    const source = try inferExprInfo(inference_context, allocator, state, sema, env, replacement, origin);
+    if (source.hole != null) return;
+    switch (infer.relation(target.ty.kind, source.ty.kind)) {
+        .constraints => {},
+        .comparison => try ensureType(state, allocator, source, if (target.ty.kind == .anchor) Type.anchor else Type.number, origin),
+        .invalid => |message| {
+            try addUserReport(state, origin, "InvalidConstraint", "{s}", .{message});
+            return error.InvalidType;
         },
     }
-}
-
-fn anchorObjectPath(anchor_ref: ast.AnchorRef) ?[]const u8 {
-    return anchor_ref.node_path orelse anchor_ref.node_name;
-}
-
-fn resolveAnchorPathInfo(
-    state: *core.DocumentState,
-    sema: *const SemanticEnv,
-    env: *TypeEnv,
-    origin: core.SourceOrigin,
-    path: []const u8,
-) !semantic_types.TypeInfo {
-    var iter = std.mem.splitScalar(u8, path, '.');
-    const first = iter.next() orelse return error.UnknownIdentifier;
-    var info = env.get(first) orelse {
-        try addUserReport(state, origin, "UnknownIdentifier", "unknown constraint object '{s}'", .{first});
-        return error.UnknownIdentifier;
-    };
-    try info.requireValid();
-    while (iter.next()) |field_name| {
-        if (info.hole != null) return info;
-        if (info.ty.kind == .placed) {
-            const field_type = @import("../language/placement.zig").memberType(info.ty, field_name) orelse {
-                const label = try semantic_types.typeLabelAlloc(state.inferenceAllocator(), info.ty);
-                defer state.inferenceAllocator().free(label);
-                try addUserReport(state, origin, "UnknownField", "type '{s}' has no field '{s}'", .{ label, field_name });
-                return error.InvalidType;
-            };
-            info = infoFromType(field_type);
-            continue;
-        }
-        if (info.ty.kind != .record) {
-            try addUserReport(state, origin, "InvalidConstraintObject", "anchor path '{s}' does not resolve through a value with fields", .{path});
-            return error.InvalidType;
-        }
-        const record_id = info.ty.nominalId() orelse {
-            try addUserReport(state, origin, "InvalidType", "this value has a record type without a resolved declaration", .{});
-            return error.InvalidType;
-        };
-        const field_type = (try sema.recordFieldType(state.inferenceAllocator(), info.ty, field_name)) orelse {
-            try addUserReport(state, origin, "UnknownField", "type '{s}' has no field '{s}'", .{ record_id.name, field_name });
-            return error.InvalidType;
-        };
-        info = infoFromType(field_type);
-    }
-    return info;
-}
-
-fn isPlacementReference(info: semantic_types.TypeInfo) bool {
-    return switch (info.ty.kind) {
-        .placed => true,
-        else => false,
-    };
 }
 
 fn checkStatement(
@@ -444,13 +381,6 @@ fn checkStatementInner(
         .expr_stmt => |expr| {
             _ = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
         },
-        .constrain => |decl| {
-            try validateAnchorRef(allocator, state, sema, env, origin, decl.target, true);
-            if (decl.source) |source| try validateAnchorRef(allocator, state, sema, env, origin, source, false);
-            if (decl.offset) |expr| {
-                const actual = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
-                try ensureType(state, allocator, actual, Type.number, origin);
-            }
-        },
+        .constrain => |decl| try checkConstraint(inference_context, allocator, state, sema, env, decl, origin),
     }
 }

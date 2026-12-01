@@ -12,6 +12,17 @@ All notable changes to `ss` are recorded here.
 
 ### Changed
 
+- Unified constraints into one typed model. `~ e` registers any `Constraints`
+  expression, and `==` relates anchors to anchors and the new `Dimension`
+  members `width` and `height` of placements and pages to dimensions or
+  numbers, as in `~ b.width == a.width * 0.5 + 10`. Offsets use ordinary
+  left-associative arithmetic: `a.left - 10 + 5` is now `a.left - 5`.
+  `~!~` updates a member typed as an anchor or a dimension.
+- `page` in an expression denotes the current page unless a parameter, `let`,
+  or declaration named `page` is in scope.
+- `~` registers each constraint on the page of its placements, so helpers
+  called from `document` blocks can constrain the pages they place on.
+  Endpoints on different pages report `ConstraintAcrossPages`.
 - Reduced project editor settings to language support, WYSIWYG, automatic
   preview refresh, and page-guide switches. Scheduling delays are internal;
   automatic refresh follows both source and dependency changes.
@@ -43,6 +54,7 @@ All notable changes to `ss` are recorded here.
 
 ### Fixed
 
+- `let _ = e` only discards the binding; placements created by `e` remain.
 - Documented the actual `ss.toml` editor settings and the `#:schema` directive
   in the VS Code extension README.
 - Failures that a command already explains, such as invalid `ss init`
@@ -56,6 +68,8 @@ All notable changes to `ss` are recorded here.
 
 ### Removed
 
+- Removed the `p ~ rules` registration form and the `constrain_on!`
+  primitive; the page is inferred from the constrained placements.
 - Removed Zed editor support.
 
 ## [0.9.2] - 2026-11-20

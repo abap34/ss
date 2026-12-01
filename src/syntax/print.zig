@@ -258,25 +258,15 @@ const Printer = struct {
                 },
                 .constrain => |constraint| {
                     try self.text(if (constraint.action == .update) "~!~ " else "~ ");
-                    try self.anchor(constraint.target);
-                    if (constraint.source) |source| {
+                    try self.expr(constraint.expr);
+                    if (constraint.replacement) |replacement| {
                         try self.text(" == ");
-                        try self.anchor(source);
-                        if (constraint.offset) |offset| {
-                            try self.text(" + ");
-                            try self.expr(offset);
-                        }
+                        try self.expr(replacement);
                     }
                 },
             }
             try self.text("\n");
         }
-    }
-
-    fn anchor(self: *Printer, value: ast.AnchorRef) !void {
-        try self.text(if (value.kind == .page) "page" else value.node_path orelse value.node_name.?);
-        try self.text(".");
-        try self.text(@tagName(value.anchor));
     }
 
     fn exprs(self: *Printer, values: []const ast.Expr) anyerror!void {

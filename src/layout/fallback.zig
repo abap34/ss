@@ -1443,7 +1443,7 @@ fn hasHardPositionTargetConstraint(workspace: *const graph.AxisWorkspace, node_i
         if (constraint.target_node != node_id) continue;
         if (graph.anchorAxis(constraint.target_anchor) != axis) continue;
         switch (graph.classifySelfConstraint(constraint, axis)) {
-            .size, .tautology, .conflict => continue,
+            .size, .relative_size, .tautology, .conflict => continue,
             .none => return true,
         }
     }

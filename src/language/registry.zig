@@ -50,7 +50,6 @@ pub const PrimitiveCall = enum {
     place_on,
     draw_when,
     constraints,
-    constrain_on,
     report_error,
     report_warning,
     path,
@@ -66,7 +65,6 @@ pub fn primitiveAllowsDisplayEvaluation(op: PrimitiveCall) bool {
         .place_on,
         .draw_when,
         .group_placed,
-        .constrain_on,
         .report_error,
         .report_warning,
         .readlines,
@@ -237,7 +235,6 @@ const syntax_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .concat, .name = "concat", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.string, Type.string }, .result_type = Type.string, .summary = "Concatenate two strings" },
     .{ .op = .selection_union, .name = "selection_union", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.selection(.any), Type.selection(.any) }, .result_type = Type.selection(.any), .result_policy = .selection_algebra, .summary = "Return the union of two Selections" },
     .{ .op = .selection_intersection, .name = "selection_intersection", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "left", "right" }, .arg_types = &.{ Type.selection(.any), Type.selection(.any) }, .result_type = Type.selection(.any), .result_policy = .selection_algebra, .summary = "Return the intersection of two Selections" },
-    .{ .op = .constrain_on, .name = "constrain_on!", .min_arity = 2, .max_arity = 2, .arg_names = &.{ "page", "constraints" }, .arg_types = &.{ Type.page, Type.constraints }, .result_type = .{ .kind = .void }, .summary = "Register constraints on a page" },
 };
 
 const query_descriptors = [_]QueryDescriptor{

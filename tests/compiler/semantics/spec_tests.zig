@@ -4809,7 +4809,7 @@ test "compiler semantics: document callbacks may use explicit pages without curr
         \\
         \\fn decorate!(page_value: Page) -> Placed<Text>
         \\  let item = place_on!(page_value, text("explicit"))
-        \\  page_value ~ (item.left == page_value.left + 72)
+        \\  ~ item.left == page_value.left + 72
         \\  return item
         \\end
         \\
@@ -5190,15 +5190,13 @@ test "compiler semantics: operators do not resolve ordinary functions with inter
     , "1:4:custom");
     try buildSource(
         \\fn pagectx() -> Number = 0
-        \\fn constrain_on!(target: Page, rules: Constraints) -> Void
-        \\  report_error("constraint syntax resolved a user function")
-        \\end
+        \\fn num_eq(a: Number, b: Number) -> Constraints = constraints()
         \\page main
         \\  let a = text!("A")
         \\  let b = text!("B")
         \\  let rules = a.left == b.left + 20
         \\  ~ rules
-        \\  a.page ~ a.top == b.top - 10
+        \\  ~ a.top == page.top - 10
         \\end
     );
 }
@@ -6568,15 +6566,15 @@ test "compiler semantics: explicit constraints solve a representative layout" {
     try buildFixture("explicit-constraints");
 }
 
-test "compiler semantics: explicit constraint registration rejects page anchor mismatches" {
+test "compiler semantics: constraint registration rejects page anchor mismatches" {
     try expectLoweringErrorDiagnostic(
         \\document
         \\  let p = new_page(docctx(), "First")
         \\  let q = new_page(docctx(), "Second")
         \\  let item = place_on!(p, text("Item"))
-        \\  p ~ (item.left == q.left + 40)
+        \\  ~ (item.left == q.left + 40)
         \\end
-    , "CrossPageConstraint");
+    , "ConstraintAcrossPages");
 }
 
 test "compiler semantics: functions with constraint statements require a current page" {
@@ -6599,7 +6597,7 @@ test "compiler semantics: function constraint anchors are checked without invoca
         \\end
         \\page main
         \\end
-    , "case.ss:bytes:", "TypeMismatch");
+    , "case.ss:bytes:", "InvalidProperty");
     try expectDiagnostic(
         \\fn pin(item: Placed<Text>) -> Void
         \\  ~ item.left == missing.right
@@ -6613,7 +6611,7 @@ test "compiler semantics: constraint registration in display helpers is an effec
     try expectDiagnostic(
         \\type Label {}
         \\fn describe(item: Placed<Label>) -> String
-        \\  item.page ~ (item.left == item.page.left + 40)
+        \\  ~ (item.left == item.page.left + 40)
         \\  return "Item"
         \\end
         \\fn display(self: Placed<Label>) -> Text = text(describe(self))
@@ -6673,7 +6671,7 @@ test "compiler semantics: generic anchor paths reject nonplacement fields" {
         \\  let target = Box { value = Box { value = "Text" } }
         \\  ~ target.value.value.left == page.left + 24
         \\end
-    , "case.ss:bytes:", "TypeMismatch");
+    , "case.ss:bytes:", "InvalidProperty");
     try expectDiagnostic(
         \\type Box<T> { value: T }
         \\page main
@@ -6689,7 +6687,7 @@ test "compiler semantics: constraint anchor paths reject ordinary input fields" 
         \\  let item = text!("Item")
         \\  ~ item.value.content.left == page.left + 40
         \\end
-    , "case.ss:bytes:", "TypeMismatch");
+    , "case.ss:bytes:", "UnknownField");
 }
 
 test "compiler semantics: erased selections support counting without exposing elements" {
@@ -7167,7 +7165,7 @@ test "compiler semantics: constraint operators reject numbers and wrong registra
         \\  let item = text!("Item")
         \\  let invalid = item.left == 40
         \\end
-    , "case.ss:bytes:", "TypeMismatch");
+    , "case.ss:bytes:", "InvalidConstraint");
     try expectDiagnostic(
         \\page main
         \\  ~ true
@@ -7176,9 +7174,65 @@ test "compiler semantics: constraint operators reject numbers and wrong registra
     try expectDiagnostic(
         \\page main
         \\  let item = text!("Item")
-        \\  item ~ item.left == pagectx().left
+        \\  ~ item.left == "left"
         \\end
     , "case.ss:bytes:", "TypeMismatch");
+}
+
+test "compiler semantics: constraint endpoints resolve through module aliases" {
+    try buildSourceWithOverlay(
+        \\import "lib/types"
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  ~ b.left == types::edge(a) + types::inset
+        \\  ~ b.width == types::half(a.width)
+        \\end
+        \\
+    ,
+        \\const inset: Number = 12
+        \\fn edge(item: Placed<Text>) -> Anchor = item.right
+        \\fn half(extent: Dimension) -> Dimension = extent / 2
+        \\
+    );
+}
+
+test "compiler semantics: relations reject positions equal to dimensions" {
+    for ([_][]const u8{
+        "  ~ a.left == a.width\n",
+        "  ~ a.width == a.left\n",
+        "  ~ a.left == 40\n",
+        "  ~ 40 == a.width\n",
+        "  ~!~ a.left == a.height\n",
+    }) |line| {
+        const source = try std.fmt.allocPrint(testing.allocator, "page main\n  let a = text!(\"A\")\n{s}end\n", .{line});
+        defer testing.allocator.free(source);
+        try expectDiagnostic(source, "case.ss:bytes:", "InvalidConstraint");
+    }
+    try expectDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  ~!~ a.page
+        \\end
+    , "case.ss:bytes:", "InvalidConstraintUpdate");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  ~ page.left == a.left
+        \\end
+    , "PageCannotBeConstraintTarget");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  ~ a.left == a.top + 4
+        \\end
+    , "ConstraintAxisMismatch");
+    try expectLoweringErrorDiagnostic(
+        \\page main
+        \\  let a = text!("A")
+        \\  ~ a.height == a.width
+        \\end
+    , "ConstraintAxisMismatch");
 }
 
 test "compiler semantics: ordinary input fields and placement anchors have separate types" {

@@ -7,6 +7,7 @@ const drawing = @import("desugar/drawing.zig");
 const staging = @import("desugar/staging.zig");
 const functions = @import("desugar/functions.zig");
 const includes = @import("desugar/include.zig");
+const contextual_page = @import("desugar/page.zig");
 pub const IncludeResolver = includes.Resolver;
 
 pub const Failure = staging.Failure;
@@ -39,6 +40,7 @@ pub fn desugar(allocator: std.mem.Allocator, input: *const surface.Module, optio
     }
     var result = try context.module(if (expanded) |value| value else input.*);
     errdefer result.deinit(allocator);
+    try contextual_page.resolve(allocator, &result);
     if (expanded) |*value| {
         result.source_files = value.source_files;
         value.source_files = .empty;
@@ -168,8 +170,6 @@ const Context = struct {
             .selection_union => "selection_union",
             .selection_intersection => "selection_intersection",
             .horizontal, .vertical, .equal_horizontal, .equal_vertical => "group",
-            .current_page => "pagectx",
-            .constrain => "constrain_on!",
         };
         var result = try build.call(self.allocator, name, args.items, input.span);
         args.clearRetainingCapacity();
@@ -228,7 +228,6 @@ const Context = struct {
             if (input == .record_update) if (try self.compositionUpdate(input.record_update)) |result| return result;
         }
         if (T == std.ArrayList(ast.Statement)) return self.statements(input.items);
-        if (T == ast.AnchorRef) return input.cloneWithAnchor(self.allocator, input.anchor);
         if (T == @TypeOf(input) and @typeInfo(T) == .@"struct") {
             if (!@hasField(T, "items") and @hasDecl(T, "clone")) return input.clone(self.allocator);
         }

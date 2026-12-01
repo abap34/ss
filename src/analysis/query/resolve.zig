@@ -376,6 +376,9 @@ pub fn fieldForType(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot
         if (ty.kind == .page and @import("../../language/names.zig").parseAnchorName(name) != null) {
             return .{ .name = name, .value_type = ast.Type.anchor, .type_label = "Anchor" };
         }
+        if (ty.kind == .page and @import("../../language/placement.zig").dimensionAxis(name) != null) {
+            return .{ .name = name, .value_type = ast.Type.dimension, .type_label = "Dimension" };
+        }
         return recordField(budget, snapshot, settingsId(snapshot) orelse return null, name);
     }
     if (ty.kind == .placed) {

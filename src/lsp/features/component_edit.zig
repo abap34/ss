@@ -140,15 +140,9 @@ fn isDeletableBinding(statement: *const ast.Statement, binding: []const u8, bind
 }
 
 fn constraintReferences(constraint: ast.ConstraintDecl, binding: []const u8) bool {
-    if (anchorReferences(constraint.target, binding)) return true;
-    if (constraint.source) |source| if (anchorReferences(source, binding)) return true;
-    if (constraint.offset) |offset| if (exprReferences(offset, binding)) return true;
+    if (exprReferences(constraint.expr, binding)) return true;
+    if (constraint.replacement) |replacement| if (exprReferences(replacement, binding)) return true;
     return false;
-}
-
-fn anchorReferences(anchor: ast.AnchorRef, binding: []const u8) bool {
-    return anchor.kind == .node and
-        std.mem.eql(u8, anchor.node_name orelse return false, binding);
 }
 
 fn statementReferences(statement: ast.Statement, binding: []const u8) bool {

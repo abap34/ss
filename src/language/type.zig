@@ -66,6 +66,7 @@ pub const Type = struct {
         reference,
         selection,
         anchor,
+        dimension,
         function,
         string,
         color,
@@ -86,6 +87,7 @@ pub const Type = struct {
     pub const document = Type{ .kind = .document };
     pub const page = Type{ .kind = .page };
     pub const anchor = Type{ .kind = .anchor };
+    pub const dimension = Type{ .kind = .dimension };
     pub const function = Type{ .kind = .function };
     pub const string = Type{ .kind = .string };
     pub const color = Type{ .kind = .color };
@@ -521,6 +523,7 @@ pub const Type = struct {
             .group => "Group",
             .selection => "Selection",
             .anchor => "Anchor",
+            .dimension => "Dimension",
             .function => "Function",
             .string => "String",
             .color => "Color",

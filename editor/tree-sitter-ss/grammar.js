@@ -167,7 +167,7 @@ module.exports = grammar({
 
     let_statement: $ => seq("let", field("name", $.identifier), optional(seq(":", field("type", $.type))), "=", field("value", $._expression), $._terminator),
     return_statement: $ => seq("return", optional(field("value", $._expression)), $._terminator),
-    constrain_statement: $ => seq(optional(field("page", $._expression)), "~", field("value", $._expression), $._terminator),
+    constrain_statement: $ => seq("~", field("value", $._expression), $._terminator),
     constraint_update_statement: $ => seq(
       token(prec(1, "~!~")),
       field("target", $.member_expression),

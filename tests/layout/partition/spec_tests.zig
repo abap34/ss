@@ -230,7 +230,7 @@ test "layout partition: adopted groups retain page ownership and foreign endpoin
     var cross_page = false;
     for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
         .user_report => |report| {
-            cross_page = cross_page or std.mem.eql(u8, report.code, "CrossPageConstraint");
+            cross_page = cross_page or std.mem.eql(u8, report.code, "ConstraintAcrossPages");
         },
         else => {},
     };

@@ -828,6 +828,7 @@ fn constraintsSame(a: Constraint, b: Constraint) bool {
     if (a.target_anchor != b.target_anchor) return false;
     if (a.offset != b.offset) return false;
     if (a.source_extent_factor != b.source_extent_factor) return false;
+    if (a.extent_node != b.extent_node) return false;
     return a.source.eql(b.source);
 }
 
@@ -851,7 +852,8 @@ fn applyAxisConstraint(
     const target_node = state.source.getNode(constraint.target_node) orelse return error.UnknownNode;
     if (groups.isGroupNode(target_node)) return false;
 
-    switch (graph.classifySelfConstraint(constraint, workspace.axis)) {
+    const self_constraint = graph.classifySelfConstraint(constraint, workspace.axis);
+    switch (self_constraint) {
         .none => {},
         .tautology => return false,
         .conflict => {
@@ -870,7 +872,13 @@ fn applyAxisConstraint(
             }
             return false;
         },
-        .size => |size| {
+        .size, .relative_size => {
+            // A relative size waits until the extent it follows is known.
+            const size = switch (self_constraint) {
+                .size => |value| value,
+                .relative_size => |relative| (try graph.relativeSize(state, workspace, relative)) orelse return false,
+                else => unreachable,
+            };
             if (size < -ConstraintTolerance) {
                 if (is_soft) return false;
                 if (options.record_diagnostics) {
@@ -891,7 +899,12 @@ fn applyAxisConstraint(
                 return false;
             }
             if (is_soft and workspace.states[target_index].size != null) return false;
-            const applied = graph.setAxisSize(&workspace.states[target_index], size, constraint) catch |err| {
+            const target_state = &workspace.states[target_index];
+            const assigned = if (self_constraint == .relative_size)
+                graph.setRelativeAxisSize(target_state, size, constraint)
+            else
+                graph.setAxisSize(target_state, size, constraint);
+            const applied = assigned catch |err| {
                 if (is_soft) return false;
                 if (options.record_diagnostics) {
                     if (err == error.ConstraintConflict) {
@@ -1485,7 +1498,11 @@ fn constraintSourceLabel(allocator: std.mem.Allocator, state: *Workspace, constr
     };
     if (constraint.source_extent_factor == 0) return label;
     defer allocator.free(label);
-    return std.fmt.allocPrint(allocator, "{s} + {d} * source.{s}", .{ label, constraint.source_extent_factor, if (graph.anchorAxis(constraint.target_anchor) == .horizontal) "width" else "height" });
+    const dimension = if (graph.anchorAxis(constraint.target_anchor) == .horizontal) "width" else "height";
+    if (constraint.extent_node) |extent| {
+        return std.fmt.allocPrint(allocator, "{s} + {d} * {s}.{s}", .{ label, constraint.source_extent_factor, nodeLabel(state, extent), dimension });
+    }
+    return std.fmt.allocPrint(allocator, "{s} + {d} * source.{s}", .{ label, constraint.source_extent_factor, dimension });
 }
 
 fn nodeLabel(state: *Workspace, node_id: NodeId) []const u8 {
@@ -1954,7 +1971,7 @@ fn finalConstraintSourceValue(state: *Workspace, page_id: NodeId, constraint: Co
         .node => |node_source| try finalNodeAnchorValue(state, node_source.node_id, node_source.anchor),
     };
     if (constraint.source_extent_factor == 0 or value == .unknown) return value;
-    const id = switch (constraint.source) {
+    const id = constraint.extent_node orelse switch (constraint.source) {
         .page => page_id,
         .node => |node| node.node_id,
     };

@@ -109,6 +109,7 @@ fn constraintEql(left: core.Constraint, right: core.Constraint) bool {
         left.source.eql(right.source) and
         left.offset == right.offset and
         left.source_extent_factor == right.source_extent_factor and
+        left.extent_node == right.extent_node and
         core.SourceOrigin.optionalEql(left.origin, right.origin) and
         left.role == right.role and
         left.scope_depth == right.scope_depth and

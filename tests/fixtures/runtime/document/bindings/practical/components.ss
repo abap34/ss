@@ -16,8 +16,8 @@ end
 
 fn add_page_number!(target: Page) -> Void
   let item = place_on!(target, pageno())
-  target ~ item.right == target.right - 32
-  target ~ item.bottom == target.bottom + 32
+  ~ item.right == target.right - 32
+  ~ item.bottom == target.bottom + 32
 end
 
 fn add_pageno_all!(doc: Document) -> Void

@@ -107,6 +107,7 @@ fn expectedRuntimeKind(expected: ast.Type) ?core.ValueTag {
         .reference => .binding_ref,
         .selection => .selection,
         .anchor => .anchor,
+        .dimension => .dimension,
         .function => .function,
         .string, .color => .string,
         .enum_type => .enum_case,

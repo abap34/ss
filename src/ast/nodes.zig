@@ -31,7 +31,6 @@ pub fn Tree(comptime surface: bool) type {
         pub const StringLiteral = common.StringLiteral;
         pub const IdentifierExpr = common.IdentifierExpr;
         pub const BindingRefExpr = common.BindingRefExpr;
-        pub const AnchorRef = common.AnchorRef;
         pub const formatRecordPath = common.formatRecordPath;
         pub const recordPathsOverlap = common.recordPathsOverlap;
         const cloneTypeParameters = common.cloneTypeParameters;
@@ -58,8 +57,6 @@ pub fn Tree(comptime surface: bool) type {
             vertical,
             equal_horizontal,
             equal_vertical,
-            current_page,
-            constrain,
         };
 
         pub const OperationExpr = struct {
@@ -872,49 +869,64 @@ pub fn Tree(comptime surface: bool) type {
             };
         }
 
+        /// `~ e` registers the `Constraints` value of `e`. `~!~ m` releases
+        /// the update slot of the anchor or dimension member `m`, and
+        /// `~!~ m == e` also registers the replacement relation `m == e`.
         pub const ConstraintDecl = struct {
             pub const Action = enum {
                 add,
                 update,
             };
 
-            pub const TargetKind = enum {
-                anchor,
-                dimension,
-            };
-
+            /// Source spans of a relation written as `target == source`,
+            /// `target == source + offset` (any additive tail), or
+            /// `target == offset`. Endpoints are member paths rooted at an
+            /// identifier that name an anchor or a dimension. Source edits use
+            /// these spans; evaluation uses only the expressions.
             pub const Syntax = struct {
                 target: Span,
                 source: ?Span = null,
                 offset: ?Span = null,
+
+                pub const Endpoint = struct {
+                    object: []const u8,
+                    member: []const u8,
+                };
+
+                /// Split an endpoint span such as `item.left` into its object
+                /// path and member name.
+                pub fn endpoint(source: []const u8, span: Span) ?Endpoint {
+                    if (span.start > span.end or span.end > source.len) return null;
+                    const text = source[span.start..span.end];
+                    const dot = std.mem.lastIndexOfScalar(u8, text, '.') orelse return null;
+                    const object = std.mem.trim(u8, text[0..dot], " \t\r\n");
+                    const member = std.mem.trim(u8, text[dot + 1 ..], " \t\r\n");
+                    if (object.len == 0 or member.len == 0) return null;
+                    return .{ .object = object, .member = member };
+                }
             };
 
             action: Action = .add,
-            target_kind: TargetKind = .anchor,
-            target: AnchorRef,
-            source: ?AnchorRef,
-            offset: ?Expr = null,
+            /// `~`: the registered `Constraints` expression. `~!~`: the member.
+            expr: Expr,
+            /// `~!~ m == e`: the replacement right-hand side `e`.
+            replacement: ?Expr = null,
             syntax: ?Syntax = null,
 
             pub fn deinit(self: *ConstraintDecl, allocator: Allocator) void {
-                self.target.deinit(allocator);
-                if (self.source) |*source| source.deinit(allocator);
-                if (self.offset) |*offset| offset.deinit(allocator);
+                self.expr.deinit(allocator);
+                if (self.replacement) |*replacement| replacement.deinit(allocator);
             }
 
             pub fn clone(self: ConstraintDecl, allocator: Allocator) anyerror!ConstraintDecl {
-                var result = ConstraintDecl{
+                var expr = try self.expr.clone(allocator);
+                errdefer expr.deinit(allocator);
+                return .{
                     .action = self.action,
-                    .target_kind = self.target_kind,
-                    .target = try self.target.cloneWithAnchor(allocator, self.target.anchor),
-                    .source = null,
-                    .offset = null,
+                    .expr = expr,
+                    .replacement = if (self.replacement) |value| try value.clone(allocator) else null,
                     .syntax = self.syntax,
                 };
-                errdefer result.deinit(allocator);
-                if (self.source) |value| result.source = try value.cloneWithAnchor(allocator, value.anchor);
-                if (self.offset) |value| result.offset = try value.clone(allocator);
-                return result;
             }
         };
 

@@ -249,21 +249,22 @@ test "desugar: source queries lower sugar without duplicating stage pages" {
     try testing.expectEqual(offset + 2, predicate.callee.span.?.end);
 }
 
-test "desugar: constraint registration retains the marker span after whitespace" {
-    const text = "page Demo\n  let item = 1\n  item   ~ 2\n  ~ 3\nend\n";
+test "desugar: the contextual page becomes the intrinsic current page" {
+    const text = "fn f(page: Page) -> Anchor = page.left\npage Demo\n  let item = text!(\"x\")\n  ~ item.left == page.left + 3\nend\n";
     var parsed = try syntax.parseSurface(testing.allocator, text);
     defer parsed.deinit(testing.allocator);
     var expanded = try syntax.desugar(testing.allocator, &parsed, .{});
     defer expanded.deinit(testing.allocator);
-    for (expanded.pages.items[0].statements.items[1..]) |statement| {
-        const call = statement.kind.expr_stmt.call;
-        try testing.expectEqualStrings("constrain_on!", call.callee.name);
-        const span = call.callee.span.?;
-        try testing.expectEqualStrings("~", text[span.start..span.end]);
-    }
-    const current_page = expanded.pages.items[0].statements.items[2].kind.expr_stmt.call.args.items[0].call;
+    const parameter = expanded.functions.items[0].statements.items[0].kind.return_expr.member.target.*;
+    try testing.expectEqualStrings("page", parameter.ident.name);
+    const constraint = expanded.pages.items[0].statements.items[1].kind.constrain;
+    const relation = constraint.expr.call;
+    try testing.expectEqualStrings("num_eq", relation.callee.name);
+    const current_page = relation.args.items[1].call.args.items[0].member.target.call;
     try testing.expectEqualStrings("pagectx", current_page.callee.name);
     try testing.expect(current_page.callee.resolution == .intrinsic);
+    const span = current_page.callee.span.?;
+    try testing.expectEqualStrings("page", text[span.start..span.end]);
 }
 
 fn parseExpandClone(allocator: std.mem.Allocator) !void {

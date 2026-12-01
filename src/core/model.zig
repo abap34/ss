@@ -155,8 +155,11 @@ pub const Constraint = struct {
     target_anchor: Anchor,
     source: ConstraintSource,
     offset: f32,
-    /// Internal affine cut: source anchor + factor * source axis extent.
+    /// Affine term: source anchor + factor * axis extent of `extent_node`,
+    /// or of the source node when `extent_node` is null.
     source_extent_factor: f32 = 0,
+    /// The placement or page whose extent scales `source_extent_factor`.
+    extent_node: ?NodeId = null,
     origin: ?SourceOrigin = null,
     role: ConstraintRole = .position,
     scope_depth: u32 = 0,
@@ -366,6 +369,29 @@ pub const AnchorValue = union(enum) {
     }
 };
 
+/// A placement's or a page's extent on one axis, as `scale * extent + offset`.
+pub const DimensionValue = struct {
+    node_id: NodeId,
+    /// The node is a page rather than a placement.
+    page: bool = false,
+    axis: Axis,
+    scale: f32 = 1,
+    offset: f32 = 0,
+
+    pub fn shifted(self: DimensionValue, amount: f32) DimensionValue {
+        var result = self;
+        result.offset += amount;
+        return result;
+    }
+
+    pub fn scaled(self: DimensionValue, factor: f32) DimensionValue {
+        var result = self;
+        result.scale *= factor;
+        result.offset *= factor;
+        return result;
+    }
+};
+
 pub const Frame = struct {
     x: f32 = 0,
     y: f32 = 0,
@@ -467,6 +493,7 @@ pub const ValueTag = enum {
     binding_ref,
     selection,
     anchor,
+    dimension,
     function,
     string,
     enum_case,
@@ -654,6 +681,7 @@ pub const Value = union(ValueTag) {
     binding_ref: u32,
     selection: Selection,
     anchor: AnchorValue,
+    dimension: DimensionValue,
     function: FunctionRef,
     string: []const u8,
     enum_case: EnumCaseValue,
@@ -685,6 +713,7 @@ pub const Value = union(ValueTag) {
             .binding_ref => |id| .{ .binding_ref = id },
             .selection => |selection| .{ .selection = try selection.clone(allocator) },
             .anchor => |anchor| .{ .anchor = anchor },
+            .dimension => |dimension| .{ .dimension = dimension },
             .function => |function| .{ .function = function },
             .string => |text| .{ .string = text },
             .enum_case => |enum_case| .{ .enum_case = enum_case },

@@ -137,8 +137,8 @@ end
         const generation = `
 fn add_number!(p: Page) -> Void
   let number = place_on!(p, pageno(default_theme().text))
-  p ~ number.right == p.right - 24
-  p ~ number.bottom == p.bottom + 20
+  ~ number.right == p.right - 24
+  ~ number.bottom == p.bottom + 20
 end
 document
   foreach(pages(docctx()), (p: Page) |-> add_number!(p))

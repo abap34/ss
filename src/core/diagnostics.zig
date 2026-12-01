@@ -193,6 +193,7 @@ fn constraintEq(a: Constraint, b: Constraint) bool {
     if (a.target_anchor != b.target_anchor) return false;
     if (a.offset != b.offset) return false;
     if (a.source_extent_factor != b.source_extent_factor) return false;
+    if (a.extent_node != b.extent_node) return false;
     if (a.default_alignment != b.default_alignment) return false;
     if (a.group_split != b.group_split) return false;
     if (!a.source.eql(b.source)) return false;

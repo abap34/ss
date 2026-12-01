@@ -23,7 +23,7 @@ pub const Queue = struct {
         var edges = std.ArrayList(graph.NodeAdjacency.Edge).empty;
         defer edges.deinit(allocator);
         const constraint_count = workspace.hard_constraints.len + workspace.soft_constraints.len;
-        try edges.ensureTotalCapacity(allocator, constraint_count * 2);
+        try edges.ensureTotalCapacity(allocator, constraint_count * 3);
         for (0..constraint_count) |index| {
             const entry = constraintAt(workspace, index);
             if (groups.constraintTargetsGroup(state, entry.constraint) or groups.constraintUsesGroupSource(state, entry.constraint)) continue;
@@ -32,6 +32,12 @@ pub const Queue = struct {
             if (entry.constraint.source == .node) {
                 if (workspace.indexOf(entry.constraint.source.node.node_id)) |source| {
                     if (source != target) edges.appendAssumeCapacity(.{ .node = source, .value = index });
+                }
+            }
+            // A relative size is reconsidered when the extent it follows changes.
+            if (entry.constraint.extent_node) |extent_node| {
+                if (workspace.indexOf(extent_node)) |extent| {
+                    if (extent != target) edges.appendAssumeCapacity(.{ .node = extent, .value = index });
                 }
             }
         }

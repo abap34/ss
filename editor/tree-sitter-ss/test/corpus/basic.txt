@@ -127,13 +127,13 @@ end
       source: (number))))
 
 ================================================================================
-Constraint values and explicit page registration
+Constraint values
 ================================================================================
 
 page Values
   let rule = a.left == b.right + 24
   ~ rule
-  target ~ rule
+  ~ a.width == b.width * 0.5
 end
 
 --------------------------------------------------------------------------------
@@ -149,4 +149,9 @@ end
           (member_expression (identifier) (identifier))
           (number))))
     (constrain_statement (identifier))
-    (constrain_statement (identifier) (identifier))))
+    (constrain_statement
+      (binary_expression
+        (member_expression (identifier) (identifier))
+        (binary_expression
+          (member_expression (identifier) (identifier))
+          (number))))))

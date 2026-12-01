@@ -562,6 +562,9 @@ fn inferMemberInfoFromTargetInfo(
     if (target_info.ty.kind == .page and language_names.parseAnchorName(member_name) != null) {
         return infoFromType(Type.anchor);
     }
+    if (target_info.ty.kind == .page and @import("../language/placement.zig").dimensionAxis(member_name) != null) {
+        return infoFromType(Type.dimension);
+    }
     const field_type = fieldTypeForTarget(sema, target_info, member_name) orelse {
         try addUserReportAtSpan(state, origin, member_span, "UnknownField", "unknown field: {s}", .{member_name});
         return error.InvalidType;
@@ -1095,7 +1098,7 @@ fn inferPrimitiveCallInfo(
             },
             .declared => switch (descriptor.op) {
                 // These overloads (and literal concatenation) inspect their arguments.
-                .group, .group_placed, .add, .sub, .num_eq, .concat => {},
+                .group, .group_placed, .add, .sub, .mul, .div, .num_eq, .concat => {},
                 else => return infoFromType(registry.primitiveResultType(descriptor) orelse return error.InvalidType),
             },
             .selection_algebra => {},
@@ -1121,9 +1124,16 @@ fn inferPrimitiveCallInfo(
         if (descriptor.op == .sub and left == .selection and right == .selection) {
             return inferSelectionAlgebraInfo(allocator, state, call, .sub, origin, argument_infos);
         }
-        if (descriptor.op == .num_eq and left == .anchor and right == .anchor) return infoFromType(Type.constraints);
-        if ((descriptor.op == .add or descriptor.op == .sub) and left == .anchor and right == .number) return infoFromType(Type.anchor);
-        if (descriptor.op == .add and left == .number and right == .anchor) return infoFromType(Type.anchor);
+        if (descriptor.op == .num_eq) switch (relation(left, right)) {
+            .constraints => return infoFromType(Type.constraints),
+            .comparison => {},
+            .invalid => |message| {
+                const at = if (call.callee.span) |span| origin.withSpan(span) else origin;
+                try addUserReport(state, at, "InvalidConstraint", "{s}", .{message});
+                return error.InvalidType;
+            },
+        };
+        if (geometryArithmetic(descriptor.op, left, right)) |kind| return infoFromType(.{ .kind = kind });
     }
     if (descriptor.op == .group or descriptor.op == .group_placed) {
         if (call.callee.composition != null) {
@@ -1201,6 +1211,54 @@ fn inferPrimitiveCallInfo(
     return primitiveResultTypeInfo(allocator, state, sema, call, descriptor, origin, argument_infos);
 }
 
+pub const Relation = union(enum) {
+    /// `==` builds a `Constraints` value.
+    constraints,
+    /// `==` compares numbers.
+    comparison,
+    invalid: []const u8,
+};
+
+/// The static semantics of `left == right` on layout geometry. Positions
+/// relate to positions and extents to extents or numbers; the constrained
+/// endpoint is always the left operand.
+pub fn relation(left: Type.Kind, right: Type.Kind) Relation {
+    return switch (left) {
+        .anchor => switch (right) {
+            .anchor => .constraints,
+            .dimension => .{ .invalid = "a position cannot equal a dimension; relate anchors to anchors and dimensions to dimensions or numbers" },
+            .number => .{ .invalid = "an anchor is a position, not a number; relate it to another anchor, for example 'b.left + 10'" },
+            else => .comparison,
+        },
+        .dimension => switch (right) {
+            .dimension, .number => .constraints,
+            .anchor => .{ .invalid = "a dimension cannot equal a position; relate anchors to anchors and dimensions to dimensions or numbers" },
+            else => .comparison,
+        },
+        .number => switch (right) {
+            .anchor, .dimension => .{ .invalid = "the constrained anchor or dimension must be the left operand of '=='" },
+            else => .comparison,
+        },
+        else => .comparison,
+    };
+}
+
+/// Anchors move by numbers; dimensions also scale by numbers.
+fn geometryArithmetic(op: registry.PrimitiveCall, left: Type.Kind, right: Type.Kind) ?Type.Kind {
+    return switch (op) {
+        .add => if ((left == .anchor and right == .number) or (left == .number and right == .anchor))
+            .anchor
+        else if ((left == .dimension and right == .number) or (left == .number and right == .dimension))
+            .dimension
+        else
+            null,
+        .sub => if ((left == .anchor or left == .dimension) and right == .number) left else null,
+        .mul => if ((left == .dimension and right == .number) or (left == .number and right == .dimension)) .dimension else null,
+        .div => if (left == .dimension and right == .number) .dimension else null,
+        else => null,
+    };
+}
+
 fn isPrimitiveFunctionArgument(descriptor: registry.PrimitiveDescriptor, index: usize) bool {
     const callback = descriptor.callback orelse return false;
     return index == callback.function_arg_index;
@@ -1220,6 +1278,7 @@ fn returnTypeNeedsInferredFacts(ty: Type) bool {
         .document,
         .page,
         .anchor,
+        .dimension,
         .color,
         .number,
         .boolean,

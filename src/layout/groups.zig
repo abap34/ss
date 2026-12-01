@@ -102,6 +102,9 @@ fn requiredChildAxisSize(state: *Workspace, workspace: *const graph.AxisWorkspac
         if (constraint.group_split or graph.anchorAxis(constraint.target_anchor) != workspace.axis) continue;
         switch (graph.classifySelfConstraint(constraint, workspace.axis)) {
             .size => |size| if (size >= 0) return size,
+            .relative_size => |relative| if (try graph.relativeSize(state, workspace, relative)) |size| {
+                if (size >= 0) return size;
+            },
             else => {},
         }
     }
@@ -234,7 +237,8 @@ fn applyGroupTargetConstraintSlice(
         used.* = true;
         last_constraint.* = constraint;
 
-        switch (graph.classifySelfConstraint(constraint, workspace.axis)) {
+        const self_constraint = graph.classifySelfConstraint(constraint, workspace.axis);
+        switch (self_constraint) {
             .none => {},
             .tautology => continue,
             .conflict => {
@@ -253,7 +257,12 @@ fn applyGroupTargetConstraintSlice(
                 }
                 continue;
             },
-            .size => |size| {
+            .size, .relative_size => {
+                const size = switch (self_constraint) {
+                    .size => |value| value,
+                    .relative_size => |relative| (try graph.relativeSize(state, workspace, relative)) orelse continue,
+                    else => unreachable,
+                };
                 if (size < -graph.ConstraintTolerance) {
                     if (!is_soft and options.record_diagnostics) {
                         try state.diagnostics.noteConstraintFailureDetailed(

@@ -2036,7 +2036,7 @@ test "syntax spec: explicit call arguments preserve source spans" {
 }
 
 test "syntax spec: assignment syntax separates bindings, properties, and constraints" {
-    var parsed = try parse(
+    const source_text =
         \\page Layout
         \\  let local = 42
         \\  ~ box.width == 100
@@ -2045,31 +2045,41 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
         \\  box.left = "red"
         \\end
         \\
-    );
+    ;
+    var parsed = try parse(source_text);
     defer parsed.deinit();
     const program = &parsed.module;
 
     const statements = program.pages.items[0].statements.items;
     try testing.expectEqualStrings("local", statements[0].kind.let_binding.name);
 
+    // A constraint statement registers an ordinary Constraints expression.
     const width = statements[1].kind.constrain;
-    try testing.expectEqual(.node, width.target.kind);
-    try testing.expectEqualStrings("box", width.target.node_name.?);
-    try testing.expectEqual(.right, width.target.anchor);
-    try testing.expectEqual(.left, width.source.?.anchor);
-    try expectNumber(width.offset.?, 100);
+    try testing.expectEqual(.add, width.action);
+    const width_relation = try expectCall(width.expr, "num_eq", 2);
+    const width_member = try expectMember(width_relation.args.items[0], "width");
+    try expectIdent(width_member.target.*, "box");
+    try expectNumber(width_relation.args.items[1], 100);
+    try expectSpanText(source_text, width.syntax.?.target, "box.width");
+    try testing.expect(width.syntax.?.source == null);
+    try expectSpanText(source_text, width.syntax.?.offset.?, "100");
 
+    // `page` without a lexical binding denotes the current page.
     const left = statements[2].kind.constrain;
-    try testing.expectEqual(.left, left.target.anchor);
-    try testing.expectEqual(.page, left.source.?.kind);
-    try testing.expectEqual(.left, left.source.?.anchor);
-    try expectNumber(left.offset.?, 10);
+    const left_relation = try expectCall(left.expr, "num_eq", 2);
+    const shifted = try expectCall(left_relation.args.items[1], "add", 2);
+    const page_left = try expectMember(shifted.args.items[0], "left");
+    _ = try expectCall(page_left.target.*, "pagectx", 0);
+    try expectNumber(shifted.args.items[1], 10);
+    try expectSpanText(source_text, left.syntax.?.target, "box.left");
+    try expectSpanText(source_text, left.syntax.?.source.?, "page.left");
+    try expectSpanText(source_text, left.syntax.?.offset.?, "+ 10");
 
     const right = statements[3].kind.constrain;
-    try testing.expectEqual(.right, right.target.anchor);
-    try testing.expectEqual(.page, right.source.?.kind);
-    const neg = try expectCall(right.offset.?, "neg", 1);
-    try expectNumber(neg.args.items[0], 20);
+    const right_relation = try expectCall(right.expr, "num_eq", 2);
+    const difference = try expectCall(right_relation.args.items[1], "sub", 2);
+    try expectNumber(difference.args.items[1], 20);
+    try expectSpanText(source_text, right.syntax.?.offset.?, "- 20");
 
     const property = statements[4].kind.property_set;
     try expectIdent(property.target, "box");
@@ -2087,27 +2097,38 @@ test "syntax spec: assignment syntax separates bindings, properties, and constra
 }
 
 test "syntax spec: constraints accept record member anchor paths" {
-    var parsed = try parse(
+    const source_text =
         \\page Layout
         \\  ~ caption.top == parts.root.bottom - 16
+        \\  ~ (caption.left == parts.root.left + 8)
         \\end
         \\
-    );
+    ;
+    var parsed = try parse(source_text);
     defer parsed.deinit();
 
-    const constraint = parsed.module.pages.items[0].statements.items[0].kind.constrain;
-    try testing.expectEqual(.node, constraint.target.kind);
-    try testing.expectEqualStrings("caption", constraint.target.node_name.?);
-    try testing.expectEqualStrings("caption", constraint.target.node_path.?);
-    try testing.expectEqual(.top, constraint.target.anchor);
-    try testing.expectEqual(.node, constraint.source.?.kind);
-    try testing.expectEqualStrings("parts", constraint.source.?.node_name.?);
-    try testing.expectEqualStrings("parts.root", constraint.source.?.node_path.?);
-    try testing.expectEqual(.bottom, constraint.source.?.anchor);
+    const statements = parsed.module.pages.items[0].statements.items;
+    const constraint = statements[0].kind.constrain;
+    const relation = try expectCall(constraint.expr, "num_eq", 2);
+    const target = try expectMember(relation.args.items[0], "top");
+    try expectIdent(target.target.*, "caption");
+    const difference = try expectCall(relation.args.items[1], "sub", 2);
+    const source_member = try expectMember(difference.args.items[0], "bottom");
+    const root = try expectMember(source_member.target.*, "root");
+    try expectIdent(root.target.*, "parts");
+    try expectSpanText(source_text, constraint.syntax.?.target, "caption.top");
+    try expectSpanText(source_text, constraint.syntax.?.source.?, "parts.root.bottom");
+    try expectSpanText(source_text, constraint.syntax.?.offset.?, "- 16");
+
+    // Parentheses around the whole relation do not enter the offset text.
+    const grouped = statements[1].kind.constrain;
+    try expectSpanText(source_text, grouped.syntax.?.target, "caption.left");
+    try expectSpanText(source_text, grouped.syntax.?.source.?, "parts.root.left");
+    try expectSpanText(source_text, grouped.syntax.?.offset.?, "+ 8");
 }
 
-test "syntax spec: constraint syntax spans follow multiline source" {
-    const source = try readFixture("constraints/multiline.ss");
+test "syntax spec: constraint syntax spans follow spaced member paths" {
+    const source = try readFixture("constraints/spaced.ss");
     defer testing.allocator.free(source);
     var parsed = try parse(source);
     defer parsed.deinit();
@@ -2120,7 +2141,7 @@ test "syntax spec: constraint syntax spans follow multiline source" {
 }
 
 test "syntax spec: constraint updates accept optional replacement relations" {
-    var parsed = try parse(
+    const source_text =
         \\page Layout
         \\  ~!~ box.left
         \\  ~!~box.top==page.top-24
@@ -2128,37 +2149,74 @@ test "syntax spec: constraint updates accept optional replacement relations" {
         \\  ~!~ box.height
         \\end
         \\
-    );
+    ;
+    var parsed = try parse(source_text);
     defer parsed.deinit();
 
     const statements = parsed.module.pages.items[0].statements.items;
     const discard = statements[0].kind.constrain;
     try testing.expectEqual(.update, discard.action);
-    try testing.expectEqual(.anchor, discard.target_kind);
-    try testing.expectEqual(.left, discard.target.anchor);
-    try testing.expect(discard.source == null);
-    try testing.expect(discard.offset == null);
+    _ = try expectMember(discard.expr, "left");
+    try testing.expect(discard.replacement == null);
+    try expectSpanText(source_text, discard.syntax.?.target, "box.left");
 
     const replace = statements[1].kind.constrain;
     try testing.expectEqual(.update, replace.action);
-    try testing.expectEqual(.top, replace.target.anchor);
-    try testing.expectEqual(.page, replace.source.?.kind);
-    try testing.expectEqual(.top, replace.source.?.anchor);
-    const neg = try expectCall(replace.offset.?, "neg", 1);
-    try expectNumber(neg.args.items[0], 24);
+    _ = try expectMember(replace.expr, "top");
+    const difference = try expectCall(replace.replacement.?, "sub", 2);
+    const page_top = try expectMember(difference.args.items[0], "top");
+    _ = try expectCall(page_top.target.*, "pagectx", 0);
+    try expectNumber(difference.args.items[1], 24);
+    try expectSpanText(source_text, replace.syntax.?.target, "box.top");
+    try expectSpanText(source_text, replace.syntax.?.source.?, "page.top");
+    try expectSpanText(source_text, replace.syntax.?.offset.?, "-24");
 
     const width = statements[2].kind.constrain;
     try testing.expectEqual(.update, width.action);
-    try testing.expectEqual(.dimension, width.target_kind);
-    try testing.expectEqual(.right, width.target.anchor);
-    try testing.expectEqual(.left, width.source.?.anchor);
-    try expectNumber(width.offset.?, 320);
+    _ = try expectMember(width.expr, "width");
+    try expectNumber(width.replacement.?, 320);
+    try testing.expect(width.syntax.?.source == null);
+    try expectSpanText(source_text, width.syntax.?.offset.?, "320");
 
     const height = statements[3].kind.constrain;
     try testing.expectEqual(.update, height.action);
-    try testing.expectEqual(.dimension, height.target_kind);
-    try testing.expectEqual(.top, height.target.anchor);
-    try testing.expect(height.source == null);
+    _ = try expectMember(height.expr, "height");
+    try testing.expect(height.replacement == null);
+
+    try expectParseError(error.ExpectedConstraintMember, "page Bad\n  ~!~ box\nend\n");
+    try expectParseError(error.ExpectedEqualityOperator, "page Bad\n  ~!~ box.left + 4 == page.left\nend\n");
+}
+
+test "syntax spec: a page cannot be written before a constraint" {
+    try expectParseError(error.ExplicitConstraintPage, "page Bad\n  p ~ a.left == p.left\nend\n");
+    try expectParseError(error.ExplicitConstraintPage, "page Bad\n  pagectx() ~ rule\nend\n");
+}
+
+test "syntax spec: page is a contextual expression unless a binding shadows it" {
+    var parsed = try parse(
+        \\fn shadowed(page: Page) -> Anchor = page.left
+        \\fn lambda() -> (Page -> Anchor) = (page: Page) |-> page.left
+        \\fn local() -> Anchor
+        \\  let before = page.left
+        \\  let page = pagectx()
+        \\  return page.left
+        \\end
+        \\page main
+        \\  let current = page.left
+        \\end
+        \\
+    );
+    defer parsed.deinit();
+    const functions = parsed.module.functions.items;
+    const parameter = try expectMember(functions[0].statements.items[0].kind.return_expr, "left");
+    try expectIdent(parameter.target.*, "page");
+    const lambda = functions[1].statements.items[0].kind.return_expr.lambda;
+    try expectIdent((try expectMember(lambda.body.*, "left")).target.*, "page");
+    const local = functions[2].statements.items;
+    _ = try expectCall((try expectMember(local[0].kind.let_binding.expr, "left")).target.*, "pagectx", 0);
+    try expectIdent((try expectMember(local[2].kind.return_expr, "left")).target.*, "page");
+    const current = parsed.module.pages.items[0].statements.items[0].kind.let_binding.expr;
+    _ = try expectCall((try expectMember(current, "left")).target.*, "pagectx", 0);
 }
 
 test "syntax spec: member expressions stay in the AST" {
@@ -2250,21 +2308,13 @@ test "syntax spec: member assignments keep nested property paths" {
     try expectString(font.value, "Avenir");
 }
 
-test "syntax spec: bare assignment must say let and page dimensions are not targets" {
+test "syntax spec: bare assignment must say let" {
     try expectParseError(error.AssignmentRequiresLet,
         \\page Bad
         \\  local = 1
         \\end
         \\
     );
-
-    const diagnostic = try expectParseErrorDiagnostic(error.PageCannotBeConstraintTarget,
-        \\page Bad
-        \\  ~ page.width == 100
-        \\end
-        \\
-    );
-    try testing.expectEqualStrings("an object anchor as the constraint target", diagnostic.expected.?);
 }
 
 test "syntax spec: grammar keywords are rejected as identifiers" {
@@ -2538,9 +2588,10 @@ test "syntax spec: ordinary type declarations preserve field defaults and spans"
 
 test "syntax spec: constraint value registration releases parsed ownership" {
     try allocation_testing.checkAllAllocationFailures(testing.allocator, parseAndDeinitSource, .{
-        "page main\n  let rule = a.left + 4 == b.right + 28\n  ~ rule\n  pagectx() ~ rule\nend\n",
+        "page main\n  let rule = a.left + 4 == b.right + 28\n  ~ rule\n  ~ (a.left == b.right - 4 + 2)\n  ~!~ a.width == b.width * 2\nend\n",
     });
-    try expectParseErrorWithoutLeaks(error.ExpectedExpression, "page main\n  target ~\nend\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedExpression, "page main\n  ~\nend\n");
+    try expectParseErrorWithoutLeaks(error.ExplicitConstraintPage, "page main\n  target ~ rule\nend\n");
 }
 
 test "syntax spec: nested selection arguments retain function and optional children" {

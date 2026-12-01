@@ -8,6 +8,7 @@ pub fn placementMember(state: *core.DocumentState, id: core.NodeId, name: []cons
         .page => .{ .page = placement.page_id },
         .document => .{ .document = state.graph.document_id },
         .anchor => |anchor| .{ .anchor = .{ .node = .{ .node_id = id, .anchor = anchor } } },
+        .dimension => |axis| .{ .dimension = .{ .node_id = id, .axis = axis } },
     };
 }
 

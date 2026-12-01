@@ -65,20 +65,39 @@ pub const DocumentConstraints = struct {
         replacement_offset: f32,
         origin: ?model.SourceOrigin,
     ) !void {
+        const replacement: ?Constraint = if (replacement_source) |source| .{
+            .target_node = target_node,
+            .target_anchor = target_anchor,
+            .source = source,
+            .offset = replacement_offset,
+        } else null;
+        try self.addUpdateReplacing(allocator, target_node, target_anchor, role, scope_depth, replacement, origin);
+    }
+
+    /// Record an update of the slot of `target_node.target_anchor`. A
+    /// replacement keeps its endpoints and takes the update's scope and origin.
+    pub fn addUpdateReplacing(
+        self: *DocumentConstraints,
+        allocator: Allocator,
+        target_node: NodeId,
+        target_anchor: Anchor,
+        role: ConstraintRole,
+        scope_depth: u32,
+        replacement: ?Constraint,
+        origin: ?model.SourceOrigin,
+    ) !void {
         try self.updates.append(allocator, .{
             .target_node = target_node,
             .target_anchor = target_anchor,
             .role = role,
             .scope_depth = scope_depth,
-            .replacement = if (replacement_source) |source| .{
-                .target_node = target_node,
-                .target_anchor = target_anchor,
-                .source = source,
-                .offset = replacement_offset,
-                .origin = origin,
-                .role = role,
-                .scope_depth = scope_depth,
-                .from_update = true,
+            .replacement = if (replacement) |rule| blk: {
+                var value = rule;
+                value.origin = origin;
+                value.role = role;
+                value.scope_depth = scope_depth;
+                value.from_update = true;
+                break :blk value;
             } else null,
             .origin = origin,
         });

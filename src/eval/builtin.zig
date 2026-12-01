@@ -33,8 +33,8 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             defer left.deinit(ctx.state.allocator);
             var right = try ctx.evalExprValue(call.args.items[1]);
             defer right.deinit(ctx.state.allocator);
-            if (left == .anchor and right == .anchor) {
-                break :blk .{ .constraints = try ctx.equalAnchorConstraintSet(left.anchor, right.anchor, 0) };
+            if (left == .anchor or left == .dimension) {
+                break :blk .{ .constraints = try ctx.relationConstraintSet(left, right) };
             }
             break :blk .{ .boolean = try eval_value.number(left) == try eval_value.number(right) };
         },
@@ -69,19 +69,31 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             if (descriptor.op == .sub and left == .selection and right == .selection) {
                 break :blk try selectionAlgebra(ctx, .sub, left, right);
             }
-            if (left == .anchor) break :blk .{ .anchor = left.anchor.shifted(sign * try eval_value.number(right)) };
-            if (descriptor.op == .add and right == .anchor) break :blk .{ .anchor = right.anchor.shifted(try eval_value.number(left)) };
-            break :blk .{ .number = try eval_value.number(left) + sign * try eval_value.number(right) };
+            if (left == .anchor) break :blk .{ .anchor = try finiteAnchor(ctx, call, left.anchor.shifted(sign * try eval_value.number(right))) };
+            if (left == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, left.dimension.shifted(sign * try eval_value.number(right))) };
+            if (descriptor.op == .add and right == .anchor) break :blk .{ .anchor = try finiteAnchor(ctx, call, right.anchor.shifted(try eval_value.number(left))) };
+            if (descriptor.op == .add and right == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, right.dimension.shifted(try eval_value.number(left))) };
+            break :blk .{ .number = try ctx.finite(call, try eval_value.number(left) + sign * try eval_value.number(right)) };
         },
         .mul => blk: {
-            const left = try ctx.evalNumberArg(call, 0);
-            const right = try ctx.evalNumberArg(call, 1);
-            break :blk .{ .number = left * right };
+            var left = try ctx.evalExprValue(call.args.items[0]);
+            defer left.deinit(ctx.state.allocator);
+            var right = try ctx.evalExprValue(call.args.items[1]);
+            defer right.deinit(ctx.state.allocator);
+            if (left == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, left.dimension.scaled(try eval_value.number(right))) };
+            if (right == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, right.dimension.scaled(try eval_value.number(left))) };
+            break :blk .{ .number = try ctx.finite(call, try eval_value.number(left) * try eval_value.number(right)) };
         },
         .div => blk: {
-            const left = try ctx.evalNumberArg(call, 0);
+            var left = try ctx.evalExprValue(call.args.items[0]);
+            defer left.deinit(ctx.state.allocator);
             const right = try ctx.evalNumberArg(call, 1);
-            break :blk .{ .number = left / right };
+            if (right == 0) {
+                try ctx.reportAtOperator(call, "DivisionByZero", "division by zero");
+                return error.DiagnosticsFailed;
+            }
+            if (left == .dimension) break :blk .{ .dimension = try finiteDimension(ctx, call, left.dimension.scaled(1 / right)) };
+            break :blk .{ .number = try ctx.finite(call, try eval_value.number(left) / right) };
         },
         .min => blk: {
             const left = try ctx.evalNumberArg(call, 0);
@@ -361,19 +373,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             if (value != .record and value != .group) return error.InvalidType;
             break :blk .{ .object = try ctx.registerPlacement(page_id, value, call.callee.call_id) };
         },
-        .constrain_on => blk: {
-            var page_value = try ctx.evalExprValue(call.args.items[0]);
-            defer page_value.deinit(ctx.state.allocator);
-            var rules = try ctx.evalExprValue(call.args.items[1]);
-            defer rules.deinit(ctx.state.allocator);
-            const page_id = switch (page_value) {
-                .page => |id| id,
-                else => return error.ExpectedPage,
-            };
-            if (rules != .constraints) return error.ExpectedConstraintSet;
-            try ctx.registerConstraints(page_id, rules.constraints.items.items);
-            break :blk .{ .void = {} };
-        },
         .constraints => blk: {
             var bundle = core.ConstraintSet.init();
             errdefer bundle.deinit(ctx.state.allocator);
@@ -448,6 +447,17 @@ fn itemValue(tag: core.SelectionItemTag, id: core.NodeId) core.Value {
         .page => .{ .page = id },
         .object => .{ .object = id },
     };
+}
+
+fn finiteAnchor(ctx: anytype, call: ast.CallExpr, value: core.AnchorValue) !core.AnchorValue {
+    _ = try ctx.finite(call, value.offset());
+    return value;
+}
+
+fn finiteDimension(ctx: anytype, call: ast.CallExpr, value: core.DimensionValue) !core.DimensionValue {
+    _ = try ctx.finite(call, value.scale);
+    _ = try ctx.finite(call, value.offset);
+    return value;
 }
 
 fn evalFunctionArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.FunctionRef {

@@ -171,7 +171,11 @@ test "comparisons: constraint equality and bang calls remain distinct" {
     const statements = module.pages.items[0].statements.items;
     try testing.expectEqual(ast.ConstraintDecl.Action.add, statements[0].kind.constrain.action);
     try testing.expectEqual(ast.ConstraintDecl.Action.update, statements[1].kind.constrain.action);
-    try testing.expectEqual(@as(f32, 2), statements[0].kind.constrain.offset.?.number);
+    const relation = try call(statements[0].kind.constrain.expr, "num_eq", 2);
+    const offset = try call(relation.args.items[1], "add", 2);
+    try testing.expectEqual(@as(f32, 2), offset.args.items[1].number);
+    try testing.expect(statements[1].kind.constrain.expr == .member);
+    try testing.expect(statements[1].kind.constrain.replacement.? == .member);
     const comparison = try call(statements[2].kind.let_binding.expr, "num_ne", 2);
     try testing.expect(comparison.args.items[0] == .member);
     _ = try call(comparison.args.items[1], "value!", 0);

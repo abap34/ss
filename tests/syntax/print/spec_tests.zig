@@ -98,8 +98,8 @@ test "print: declarations paired functions and every expanded expression retain 
         "if num_lt(1, 2)",
         "a.value = 4",
         ";; composition: horizontal",
-        "~ row.right == row.left + 300",
-        "~!~ row.left == page.left + 10",
+        "~ num_eq((row).width, 300)",
+        "~!~ (row).left == add((pagectx()).left, 10)",
     }) |fragment| {
         try testing.expect(std.mem.indexOf(u8, output, fragment) != null);
     }

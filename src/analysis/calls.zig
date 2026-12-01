@@ -1164,7 +1164,8 @@ const Analyzer = struct {
                 },
                 .constrain => |decl| {
                     if (self.checking_display) return self.rejectDisplayWrite();
-                    if (decl.offset) |expr| _ = try self.expressionValue(expr, env, owner);
+                    _ = try self.expressionValue(decl.expr, env, owner);
+                    if (decl.replacement) |expr| _ = try self.expressionValue(expr, env, owner);
                 },
                 .expr_stmt => |expr| _ = try self.expressionValue(expr, env, owner),
                 .return_expr, .return_void, .if_stmt => unreachable,

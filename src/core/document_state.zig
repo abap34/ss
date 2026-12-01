@@ -1172,7 +1172,7 @@ pub const DocumentState = struct {
             .{ target_name, self.pageIndexOf(target_page), self.pageIndexOf(source_page), self.pageIndexOf(registered_page) },
         );
         try self.addValidationDiagnostic(.@"error", target_page, constraint.target_node, constraint.origin, .{
-            .user_report = .{ .code = "CrossPageConstraint", .message = message },
+            .user_report = .{ .code = "ConstraintAcrossPages", .message = message },
         });
     }
 
@@ -1222,7 +1222,7 @@ pub const DocumentState = struct {
             if (diagnostic.phase != .validation or diagnostic.node_id != constraint.target_node) continue;
             switch (diagnostic.data) {
                 .user_report => |data| {
-                    if (!std.mem.eql(u8, data.code, "CrossPageConstraint")) continue;
+                    if (!std.mem.eql(u8, data.code, "ConstraintAcrossPages")) continue;
                     if (constraint.origin == null and diagnostic.origin == null) return true;
                     if (constraint.origin == null or diagnostic.origin == null) continue;
                     if (constraint.origin.?.eql(diagnostic.origin.?)) return true;

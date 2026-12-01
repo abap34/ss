@@ -19,6 +19,7 @@ pub const annotations = [_]BuiltinType{
     .{ .name = "Ref", .ty = .{ .kind = .reference } },
     .{ .name = "Placed", .ty = .{ .kind = .placed } },
     .{ .name = "Anchor", .ty = ast.Type.anchor },
+    .{ .name = "Dimension", .ty = ast.Type.dimension },
     .{ .name = "String", .ty = ast.Type.string },
     .{ .name = "Color", .ty = ast.Type.color },
     .{ .name = "Number", .ty = ast.Type.number },

@@ -77,6 +77,13 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
             }
             try object.floatField("offset", anchor.offset(), "{d}");
         },
+        .dimension => |dimension| {
+            try object.stringField("target_kind", if (dimension.page) "page" else "node");
+            try object.intField("id", dimension.node_id);
+            try object.enumTagField("axis", dimension.axis);
+            try object.floatField("scale", dimension.scale, "{d}");
+            try object.floatField("offset", dimension.offset, "{d}");
+        },
         .constraints => |constraints| try layout.writeConstraintsField(object, constraints.items.items),
         .path => |path| {
             var commands = try object.arrayField("commands");

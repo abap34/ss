@@ -100,7 +100,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const constraints_spec_mod = createModule(ctx, "tests/compiler/constraints/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(constraints_spec_mod, .{ .name = "test-constraint-registration", .description = "Check explicit constraint values and registration" });
+    _ = suite.add(constraints_spec_mod, .{ .layout_fixture = true, .name = "test-constraint-registration", .description = "Check constraint values, registration and solved relations" });
 
     const compiler_semantics_support_mod = createModule(ctx, "tests/compiler/semantics/support.zig", &.{
         import("utils", modules.utils),

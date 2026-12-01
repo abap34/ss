@@ -875,9 +875,9 @@ let first_page = new_page(docctx(), "first")
 let second_page = new_page(docctx(), "second")
 let a = place_on!(first_page, text("A"))
 let b = place_on!(second_page, text("B"))
-first_page ~ b.left == a.right + 32
+~ b.left == a.right + 32
 end
-`, "CrossPageConstraint");
+`, "ConstraintAcrossPages");
   await expectFailure("mixed-directions", `${prelude}
 page main
 ${boxes}

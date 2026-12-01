@@ -32,7 +32,6 @@ pub const CoalesceExpr = Expanded.CoalesceExpr;
 pub const Span = Expanded.Span;
 pub const StringLiteral = Expanded.StringLiteral;
 pub const Expr = Expanded.Expr;
-pub const AnchorRef = Expanded.AnchorRef;
 pub const ConstraintDecl = Expanded.ConstraintDecl;
 pub const Statement = Expanded.Statement;
 pub const formatRecordPath = Expanded.formatRecordPath;

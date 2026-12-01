@@ -358,7 +358,7 @@ test "document state spec: page-local validation reports cross-page constraints"
     try state.constraints.addAnchor(state.allocator, target, .top, .{ .node = .{ .node_id = source, .anchor = .top } }, 0, .{ .label = "cross-page" });
     try state.validatePageLocalLayout();
 
-    try expectDiagnosticCode(&state, "CrossPageConstraint:");
+    try expectDiagnosticCode(&state, "ConstraintAcrossPages:");
 }
 
 test "document state spec: position updates replace deeper constraints across anchors on the same axis" {
@@ -510,7 +510,7 @@ test "document state spec: suppressed cross-page constraints are not diagnosed" 
 
     for (state.diagnostics.entries.items) |diagnostic| {
         switch (diagnostic.data) {
-            .user_report => |data| try testing.expect(!std.mem.eql(u8, data.code, "CrossPageConstraint")),
+            .user_report => |data| try testing.expect(!std.mem.eql(u8, data.code, "ConstraintAcrossPages")),
             else => {},
         }
     }

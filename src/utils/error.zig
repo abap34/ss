@@ -931,11 +931,10 @@ pub fn parseDiagnosticMessage(buf: []u8, diagnostic: anytype) []const u8 {
     return switch (diagnostic.err) {
         error.UnterminatedString => "unterminated string",
         error.UnterminatedBlockString => "unterminated block string opened here; expected '>>' at the start of a line (indentation is allowed) before end of file",
-        error.UnknownAnchor => "unknown anchor name",
         error.AssignmentRequiresLet => "plain assignment statements are not supported; use 'let name = expr'",
         error.ZeroArgCallRequiresParens => "a bare name is not a statement; use parentheses for a zero-argument call, or pass the value to a placing function such as 'text!(name)'",
         error.MixedCompositionDirections => "mixed layout composition operators ('||', '//', '|=|', '/=/') require parentheses",
-        error.PageCannotBeConstraintTarget => "page dimensions cannot be constraint targets; constrain an object dimension to a page anchor instead",
+        error.ExplicitConstraintPage => "'~' registers each constraint on the page of its placements; remove the expression before '~'",
         else => blk: {
             const expected = diagnostic.expected orelse @errorName(diagnostic.err);
             const found = diagnostic.found orelse "unknown token";

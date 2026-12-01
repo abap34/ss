@@ -168,7 +168,7 @@ fn axisFrameFixedByUserConstraints(state: *Workspace, node_id: NodeId, axis: Axi
         if (graph.anchorAxis(constraint.target_anchor) != axis) continue;
 
         switch (graph.classifySelfConstraint(constraint, axis)) {
-            .size => return true,
+            .size, .relative_size => return true,
             .none => {},
             .tautology, .conflict => continue,
         }

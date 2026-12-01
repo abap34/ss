@@ -348,17 +348,11 @@ fn writeStatement(allocator: std.mem.Allocator, statements: *json.Array, stmt: a
         .constrain => |decl| {
             try item.stringField("kind", "constrain");
             try item.enumTagField("action", decl.action);
-            try item.enumTagField("target_kind", decl.target_kind);
-            try writeAnchorRef(&item, "target", decl.target);
-            if (decl.source) |source| {
-                try writeAnchorRef(&item, "source", source);
+            try writeExpr(allocator, &item, "expr", decl.expr);
+            if (decl.replacement) |replacement| {
+                try writeExpr(allocator, &item, "replacement", replacement);
             } else {
-                try item.nullField("source");
-            }
-            if (decl.offset) |expr| {
-                try writeExpr(allocator, &item, "offset", expr);
-            } else {
-                try item.nullField("offset");
+                try item.nullField("replacement");
             }
         },
         .property_set => |property_set| {
@@ -380,15 +374,6 @@ fn writeStatement(allocator: std.mem.Allocator, statements: *json.Array, stmt: a
             try else_items.end();
         },
     }
-    try item.end();
-}
-
-fn writeAnchorRef(object: *json.Object, key: []const u8, anchor_ref: ast.AnchorRef) !void {
-    var item = try object.objectField(key);
-    try item.stringField("kind", @tagName(anchor_ref.kind));
-    try item.enumTagField("anchor", anchor_ref.anchor);
-    try item.optionalStringField("node_name", anchor_ref.node_name);
-    try item.optionalStringField("node_path", anchor_ref.node_path);
     try item.end();
 }
 

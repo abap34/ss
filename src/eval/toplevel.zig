@@ -22,7 +22,6 @@ const FunctionDecl = ast.FunctionDecl;
 const Statement = ast.Statement;
 const Expr = ast.Expr;
 const CallExpr = ast.CallExpr;
-const AnchorRef = ast.AnchorRef;
 const SemanticEnv = semantic_env.SemanticEnv;
 const MAX_READLINES_BYTES = 1024 * 1024;
 
@@ -492,7 +491,11 @@ fn lowerErrorMessage(err: anyerror) ?[]const u8 {
         error.ExpectedObject => "expected an object argument",
         error.NoCurrentPage => "this operation is only valid inside a page block",
         error.UnknownAnchor => "unknown anchor",
-        error.PageCannotBeConstraintTarget => "page anchors cannot be constraint targets",
+        error.PageCannotBeConstraintTarget => "a page anchor or dimension cannot be a constraint target; constrain a placement relative to the page instead",
+        error.InvalidConstraint => "'==' relates anchors to anchors and dimensions to dimensions or numbers",
+        error.ConstraintAxisMismatch => "a constraint relates a horizontal endpoint to a vertical one",
+        error.SelfDimensionConstraint => "a dimension cannot be constrained by its own extent",
+        error.DegenerateDimensionConstraint => "the constrained dimension is scaled by zero",
         error.FunctionDidNotReturnValue => "function did not return a value",
         error.EvaluationResourceLimit => "evaluation exhausted its call-frame resource limit",
         else => null,
@@ -858,6 +861,9 @@ fn evalMemberValue(
     if (target == .page) {
         if (names.parseAnchorName(name)) |anchor| {
             return .{ .anchor = .{ .page = .{ .page_id = target.page, .anchor = anchor } } };
+        }
+        if (@import("../language/placement.zig").dimensionAxis(name)) |axis| {
+            return .{ .dimension = .{ .node_id = target.page, .page = true, .axis = axis } };
         }
     }
     const node_id = switch (target) {
@@ -1403,17 +1409,26 @@ const BuiltinContext = struct {
         return self.state.pageCount();
     }
 
-    pub fn equalAnchorConstraintSet(
-        self: *BuiltinContext,
-        target: core.AnchorValue,
-        source: core.AnchorValue,
-        offset: f32,
-    ) !core.ConstraintSet {
-        return try anchorEqualityConstraintSet(self.evaluation, target, source, offset, self.current_origin);
+    /// Reject a non-finite result of the operator `call`.
+    pub fn finite(self: *BuiltinContext, call: CallExpr, value: f32) !f32 {
+        if (std.math.isFinite(value)) return value;
+        try reportNonFiniteNumber(self.state, self.operatorOrigin(call));
+        return error.DiagnosticsFailed;
     }
 
-    pub fn registerConstraints(self: *BuiltinContext, page_id: core.NodeId, rules: []const core.Constraint) !void {
-        try registerConstraintsOnPage(self.evaluation, page_id, rules, self.current_origin);
+    pub fn reportAtOperator(self: *BuiltinContext, call: CallExpr, code: []const u8, message: []const u8) !void {
+        try self.state.addValidationDiagnostic(.@"error", null, null, self.operatorOrigin(call), .{
+            .user_report = .{ .code = code, .message = try self.state.allocator.dupe(u8, message) },
+        });
+    }
+
+    fn operatorOrigin(self: *const BuiltinContext, call: CallExpr) core.SourceOrigin {
+        const span = call.callee.span orelse return self.current_origin;
+        return if (self.current_origin.span != null) self.current_origin.withSpan(span) else self.current_origin;
+    }
+
+    pub fn relationConstraintSet(self: *BuiltinContext, target: core.Value, source: core.Value) !core.ConstraintSet {
+        return try singleConstraintSet(self.state, try relationConstraint(self.state, target, source, self.current_origin));
     }
 
     pub fn emitDiagnosticReport(self: *BuiltinContext, severity: core.DiagnosticSeverity, message: []const u8) !void {
@@ -1453,6 +1468,14 @@ fn evalPrimitiveCall(
         .current_origin = current_origin,
     };
     return try builtin.evalCall(&ctx, call, descriptor);
+}
+
+/// Numbers are finite. An operation that would produce an infinity or NaN
+/// is rejected at its source span instead of flowing into layout or output.
+fn reportNonFiniteNumber(state: *core.DocumentState, origin: core.SourceOrigin) !void {
+    try state.addValidationDiagnostic(.@"error", null, null, origin, .{
+        .user_report = .{ .code = "NonFiniteNumber", .message = try state.allocator.dupe(u8, "this computation does not produce a finite number") },
+    });
 }
 
 fn emitUserReport(
@@ -1689,44 +1712,113 @@ fn singleConstraintSet(state: *core.DocumentState, constraint: core.Constraint) 
     return bundle;
 }
 
-fn anchorEqualityConstraintSet(
-    evaluation: *EvalContext,
-    target: core.AnchorValue,
-    source: core.AnchorValue,
-    offset: f32,
-    origin: core.SourceOrigin,
-) !core.ConstraintSet {
-    const state = evaluation.state;
-    return switch (target) {
-        .page => error.PageCannotBeConstraintTarget,
-        .node => |node| try singleConstraintSet(state, .{
-            .target_node = node.node_id,
-            .target_anchor = node.anchor,
-            .source = source.toConstraintSource(),
-            .offset = offset + source.offset() - target.offset(),
-            .origin = origin,
-            .role = core.constraintRoleForRelation(node.node_id, node.anchor, source.toConstraintSource()),
-            .page_id = if (source == .page) source.page.page_id else null,
-        }),
-    };
+/// The dynamic semantics of `target == source` on layout geometry, after
+/// static typing has accepted the operands (see `analysis/infer.zig`).
+/// A position relation keeps both anchors; a dimension relation constrains the
+/// target's end anchor against its start anchor, optionally scaled by another
+/// node's extent.
+fn relationConstraint(state: *core.DocumentState, target: core.Value, source: core.Value, origin: core.SourceOrigin) !core.Constraint {
+    switch (target) {
+        .anchor => |anchor| {
+            const source_anchor = switch (source) {
+                .anchor => |value| value,
+                else => return error.InvalidConstraint,
+            };
+            const node = switch (anchor) {
+                .page => return error.PageCannotBeConstraintTarget,
+                .node => |node| node,
+            };
+            const endpoint = switch (source_anchor) {
+                .page => |page| page.anchor,
+                .node => |source_node| source_node.anchor,
+            };
+            if (core.anchorAxis(node.anchor) != core.anchorAxis(endpoint)) return error.ConstraintAxisMismatch;
+            const constraint_source = source_anchor.toConstraintSource();
+            return .{
+                .target_node = node.node_id,
+                .target_anchor = node.anchor,
+                .source = constraint_source,
+                .offset = try finiteOffset(state, source_anchor.offset() - anchor.offset(), origin),
+                .origin = origin,
+                .role = core.constraintRoleForRelation(node.node_id, node.anchor, constraint_source),
+                .page_id = if (source_anchor == .page) source_anchor.page.page_id else null,
+            };
+        },
+        .dimension => |dimension| {
+            if (dimension.page) return error.PageCannotBeConstraintTarget;
+            if (dimension.scale == 0) return error.DegenerateDimensionConstraint;
+            const target_anchor: core.Anchor = if (dimension.axis == .horizontal) .right else .top;
+            const start_anchor: core.Anchor = if (dimension.axis == .horizontal) .left else .bottom;
+            var constraint = core.Constraint{
+                .target_node = dimension.node_id,
+                .target_anchor = target_anchor,
+                .source = .{ .node = .{ .node_id = dimension.node_id, .anchor = start_anchor } },
+                .offset = 0,
+                .origin = origin,
+                .role = .size,
+            };
+            // scale * extent + offset == rhs, solved for the target extent.
+            switch (source) {
+                .number => |number| constraint.offset = try finiteOffset(state, (number - dimension.offset) / dimension.scale, origin),
+                .dimension => |extent| {
+                    if (extent.axis != dimension.axis) return error.ConstraintAxisMismatch;
+                    if (!extent.page and extent.node_id == dimension.node_id) return error.SelfDimensionConstraint;
+                    constraint.offset = try finiteOffset(state, (extent.offset - dimension.offset) / dimension.scale, origin);
+                    constraint.source_extent_factor = try finiteOffset(state, extent.scale / dimension.scale, origin);
+                    constraint.extent_node = extent.node_id;
+                    if (extent.page) constraint.page_id = extent.node_id;
+                },
+                else => return error.InvalidConstraint,
+            }
+            return constraint;
+        },
+        else => return error.InvalidConstraint,
+    }
 }
 
-fn registerConstraintsOnPage(evaluation: *EvalContext, page_id: core.NodeId, rules: []const core.Constraint, origin: core.SourceOrigin) !void {
+fn finiteOffset(state: *core.DocumentState, value: f32, origin: core.SourceOrigin) !f32 {
+    if (std.math.isFinite(value)) return value;
+    try reportNonFiniteNumber(state, origin);
+    return error.DiagnosticsFailed;
+}
+
+/// A constraint is registered on the page of its target placement. Its
+/// source, a page anchor or extent, and any scaling placement must belong to
+/// that page as well.
+fn constraintPage(state: *core.DocumentState, rule: core.Constraint, origin: core.SourceOrigin) !core.NodeId {
+    const page_id = placementPage(state, rule.target_node) orelse return error.ExpectedObject;
+    var other: ?core.NodeId = rule.page_id;
+    if (other == null or other.? == page_id) other = switch (rule.source) {
+        .page => null,
+        .node => |source| placementPage(state, source.node_id),
+    };
+    if (other == null or other.? == page_id) if (rule.extent_node) |extent| {
+        const node = state.getNode(extent) orelse return error.UnknownNode;
+        other = if (node.kind == .page) extent else placementPage(state, extent);
+    };
+    if (other) |found| if (found != page_id) {
+        const message = try std.fmt.allocPrint(state.allocator, "constraint endpoints belong to page {d} and page {d}; relate placements on one page", .{ state.pageIndexOf(page_id), state.pageIndexOf(found) });
+        try state.addValidationDiagnostic(.@"error", page_id, rule.target_node, origin, .{
+            .user_report = .{ .code = "ConstraintAcrossPages", .message = message },
+        });
+        return error.DiagnosticsFailed;
+    };
+    return page_id;
+}
+
+fn placementPage(state: *core.DocumentState, node_id: core.NodeId) ?core.NodeId {
+    const node = state.getNode(node_id) orelse return null;
+    const placement = node.placement orelse return null;
+    return placement.page_id;
+}
+
+fn registerConstraints(evaluation: *EvalContext, rules: []const core.Constraint, origin: core.SourceOrigin) !void {
     const state = evaluation.state;
-    const page = state.getNode(page_id) orelse return error.ExpectedPage;
-    if (page.kind != .page) return error.ExpectedPage;
-    for (rules) |rule| {
-        if (rule.page_id) |required_page| {
-            if (required_page != page_id) {
-                try state.addValidationDiagnostic(.@"error", page_id, rule.target_node, origin, .{
-                    .user_report = .{ .code = "CrossPageConstraint", .message = try state.allocator.dupe(u8, "constraint page anchor refers to a different page from its registration") },
-                });
-                return error.DiagnosticsFailed;
-            }
-        }
-    }
+    const pages = try state.allocator.alloc(core.NodeId, rules.len);
+    defer state.allocator.free(pages);
+    for (rules, pages) |rule, *page| page.* = try constraintPage(state, rule, origin);
     try state.constraints.active.ensureUnusedCapacity(state.allocator, rules.len);
-    for (rules) |rule| {
+    for (rules, pages) |rule, page_id| {
         var registered = rule;
         registered.page_id = page_id;
         registered.scope_depth = evaluation.frames.depth;
@@ -1735,10 +1827,41 @@ fn registerConstraintsOnPage(evaluation: *EvalContext, page_id: core.NodeId, rul
     }
 }
 
-const ResolvedTarget = struct {
-    node_id: core.NodeId,
-    anchor: core.Anchor,
-};
+/// `~!~ member [== source]` releases the member's update slot in this scope
+/// and optionally registers the replacement relation.
+fn updateConstraint(
+    evaluation: *EvalContext,
+    page_id: core.NodeId,
+    scope: EvalScope,
+    env: *Environment,
+    origin: core.SourceOrigin,
+    decl: ast.ConstraintDecl,
+) !void {
+    const state = evaluation.state;
+    var target = try evalExpr(evaluation, page_id, scope, env, origin, decl.expr);
+    defer target.deinit(state.allocator);
+    const slot: struct { node_id: core.NodeId, anchor: core.Anchor, role: core.ConstraintRole } = switch (target) {
+        .anchor => |anchor| switch (anchor) {
+            .page => return error.PageCannotBeConstraintTarget,
+            .node => |node| .{ .node_id = node.node_id, .anchor = node.anchor, .role = .position },
+        },
+        .dimension => |dimension| blk: {
+            if (dimension.page) return error.PageCannotBeConstraintTarget;
+            break :blk .{ .node_id = dimension.node_id, .anchor = if (dimension.axis == .horizontal) .right else .top, .role = .size };
+        },
+        else => return error.InvalidConstraint,
+    };
+    var replacement: ?core.Constraint = null;
+    if (decl.replacement) |expr| {
+        var source = try evalExpr(evaluation, page_id, scope, env, origin, expr);
+        defer source.deinit(state.allocator);
+        var rule = try relationConstraint(state, target, source, origin);
+        rule.page_id = try constraintPage(state, rule, origin);
+        replacement = rule;
+    }
+    const role = if (replacement) |rule| rule.role else slot.role;
+    try state.constraints.addUpdateReplacing(state.allocator, slot.node_id, slot.anchor, role, evaluation.frames.depth, replacement, origin);
+}
 
 fn writeNodeFieldValue(
     state: *core.DocumentState,
@@ -1929,55 +2052,14 @@ fn executeStatement(
                 }
             }
         },
-        .constrain => |decl| {
-            if (scope != .page) {
-                try reportLowerError(state, error.NoCurrentPage, origin);
-                return error.NoCurrentPage;
-            }
-            const target = try resolveAnchorRef(state, env, origin, page_id, decl.target, true);
-            const source_value: ?core.AnchorValue = if (decl.source) |source_ref|
-                try resolveAnchorRef(state, env, origin, page_id, source_ref, false)
-            else
-                null;
-            const resolved_source: ?core.ConstraintSource = if (source_value) |value| value.toConstraintSource() else null;
-            if (source_value) |value| {
-                if (value == .page and value.page.page_id != page_id) {
-                    try state.addValidationDiagnostic(.@"error", page_id, target.node_id, origin, .{
-                        .user_report = .{ .code = "CrossPageConstraint", .message = try state.allocator.dupe(u8, "constraint page anchor refers to a different page from its registration") },
-                    });
-                    return error.DiagnosticsFailed;
-                }
-            }
-            const offset: f32 = if (decl.offset) |expr| blk: {
-                const value = try evalExpr(evaluation, page_id, scope, env, origin, expr);
-                break :blk try resolveValueNumber(value);
-            } else 0;
-            const role: core.ConstraintRole = if (decl.target_kind == .dimension)
-                .size
-            else if (resolved_source) |source|
-                core.constraintRoleForRelation(target.node_id, target.anchor, source)
-            else
-                .position;
-            switch (decl.action) {
-                .add => try registerConstraintsOnPage(evaluation, page_id, &.{.{
-                    .target_node = target.node_id,
-                    .target_anchor = target.anchor,
-                    .source = resolved_source orelse return error.InvalidConstraint,
-                    .offset = offset,
-                    .origin = origin,
-                    .role = role,
-                }}, origin),
-                .update => try state.constraints.addUpdate(
-                    state.allocator,
-                    target.node_id,
-                    target.anchor,
-                    role,
-                    evaluation.frames.depth,
-                    resolved_source,
-                    offset,
-                    origin,
-                ),
-            }
+        .constrain => |decl| switch (decl.action) {
+            .add => {
+                var rules = try evalExpr(evaluation, page_id, scope, env, origin, decl.expr);
+                defer rules.deinit(state.allocator);
+                if (rules != .constraints) return error.ExpectedConstraintSet;
+                try registerConstraints(evaluation, rules.constraints.items.items, origin);
+            },
+            .update => try updateConstraint(evaluation, page_id, scope, env, origin, decl),
         },
         .expr_stmt => |expr| {
             var value = try evalExpr(evaluation, page_id, scope, env, origin, expr);
@@ -2106,62 +2188,4 @@ fn invokeUserFunctionValues(
         return .{ .void = {} };
     }
     return error.FunctionDidNotReturnValue;
-}
-
-fn resolveAnchorRef(
-    state: *core.DocumentState,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    page_id: core.NodeId,
-    anchor_ref: AnchorRef,
-    comptime is_target: bool,
-) !if (is_target) ResolvedTarget else core.AnchorValue {
-    switch (anchor_ref.kind) {
-        .page => {
-            if (is_target) return error.PageCannotBeConstraintTarget;
-            return .{ .page = .{ .page_id = page_id, .anchor = anchor_ref.anchor } };
-        },
-        .node => {
-            var value = try resolveAnchorPathValue(state, env, current_origin, anchor_ref.node_path orelse anchor_ref.node_name.?);
-            defer value.deinit(state.allocator);
-            if (!is_target and value == .page) return .{ .page = .{ .page_id = value.page, .anchor = anchor_ref.anchor } };
-            const node_id = try resolveValueObjectId(value);
-            if (is_target) {
-                return .{ .node_id = node_id, .anchor = anchor_ref.anchor };
-            }
-            return .{ .node = .{ .node_id = node_id, .anchor = anchor_ref.anchor } };
-        },
-    }
-}
-
-fn resolveAnchorPathValue(
-    state: *core.DocumentState,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    path: []const u8,
-) !core.Value {
-    var iter = std.mem.splitScalar(u8, path, '.');
-    const first = iter.next() orelse return error.UnknownIdentifier;
-    const base = env.get(first) orelse {
-        try reportUnknownIdentifier(state, first, current_origin);
-        return error.UnknownIdentifier;
-    };
-    var current = try base.clone(state.allocator);
-    errdefer current.deinit(state.allocator);
-    while (iter.next()) |field_name| {
-        const next = switch (current) {
-            .object => |id| try eval_value.placementMember(state, id, field_name),
-            .record => |record| blk: {
-                const field_value = record.field(field_name) orelse {
-                    try reportUnknownIdentifier(state, field_name, current_origin);
-                    return error.UnknownIdentifier;
-                };
-                break :blk try field_value.clone(state.allocator);
-            },
-            else => return error.InvalidValueTag,
-        };
-        current.deinit(state.allocator);
-        current = next;
-    }
-    return current;
 }

@@ -1277,12 +1277,13 @@ pub const Analyzer = struct {
                 try summary.merge(nested);
             },
             .constrain => |decl| {
-                try self.addAnchorReads(summary, decl.target);
-                if (decl.source) |source| try self.addAnchorReads(summary, source);
-                if (decl.offset) |offset| {
-                    var nested = try self.analyzeExpr(offset);
-                    defer nested.deinit();
-                    try summary.merge(nested);
+                var nested = try self.analyzeExpr(decl.expr);
+                defer nested.deinit();
+                try summary.merge(nested);
+                if (decl.replacement) |replacement| {
+                    var source = try self.analyzeExpr(replacement);
+                    defer source.deinit();
+                    try summary.merge(source);
                 }
                 summary.writes_layout_input = true;
             },
@@ -2496,13 +2497,6 @@ pub const Analyzer = struct {
         return params;
     }
 
-    fn addAnchorReads(self: *Analyzer, summary: *AccessSummary, anchor: ast.AnchorRef) !void {
-        if (anchor.kind == .page) return;
-        const path = anchor.node_path orelse anchor.node_name orelse return;
-        var parts = std.mem.splitScalar(u8, path, '.');
-        try self.addVariableRead(summary, parts.first());
-    }
-
     fn primitiveCall(
         self: *Analyzer,
         call: ast.CallExpr,
@@ -2561,9 +2555,6 @@ pub const Analyzer = struct {
             .page_index, .page_count => try summary.addRead(Resource.makePages(null)),
             .new_page => {
                 try summary.addWrite(Resource.makePages(null));
-                summary.writes_layout_input = true;
-            },
-            .constrain_on => {
                 summary.writes_layout_input = true;
             },
             else => {},
@@ -2709,9 +2700,6 @@ pub const Analyzer = struct {
             .place_on => {
                 if (arg_facts.len > 1) try self.addEscapedObjects(&summary, arg_facts[1].values);
                 if (arg_facts.len > 1) try self.addPlacementWrites(&summary, arg_facts[1].values, arg_facts[0].values.page_scope);
-                summary.writes_layout_input = true;
-            },
-            .constrain_on => {
                 summary.writes_layout_input = true;
             },
             .report_error,

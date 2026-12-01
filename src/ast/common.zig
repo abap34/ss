@@ -1,5 +1,4 @@
 const std = @import("std");
-const core = @import("model");
 pub const types = @import("language_type");
 const Allocator = std.mem.Allocator;
 pub const Type = types.Type;
@@ -518,48 +517,5 @@ pub const BindingRefExpr = struct {
         var result = self;
         result.ident = try self.ident.clone(allocator);
         return result;
-    }
-};
-
-pub const AnchorRef = struct {
-    kind: enum {
-        page,
-        node,
-    },
-    anchor: core.Anchor,
-    node_name: ?[]const u8 = null,
-    node_path: ?[]const u8 = null,
-
-    pub fn page(anchor: core.Anchor) AnchorRef {
-        return .{ .kind = .page, .anchor = anchor };
-    }
-
-    pub fn nodePath(allocator: Allocator, path: []const u8, anchor: core.Anchor) !AnchorRef {
-        const cloned_path = try allocator.dupe(u8, path);
-        return .{
-            .kind = .node,
-            .anchor = anchor,
-            .node_name = firstPathSegment(cloned_path),
-            .node_path = cloned_path,
-        };
-    }
-
-    pub fn cloneWithAnchor(self: AnchorRef, allocator: Allocator, anchor: core.Anchor) !AnchorRef {
-        if (self.kind == .page) return page(anchor);
-
-        return nodePath(allocator, self.node_path orelse self.node_name.?, anchor);
-    }
-
-    pub fn deinit(self: *AnchorRef, allocator: Allocator) void {
-        if (self.node_path) |path| {
-            allocator.free(path);
-        } else if (self.node_name) |name| {
-            allocator.free(name);
-        }
-    }
-
-    fn firstPathSegment(path: []const u8) []const u8 {
-        if (std.mem.indexOfScalar(u8, path, '.')) |index| return path[0..index];
-        return path;
     }
 };

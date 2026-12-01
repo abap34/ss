@@ -51,12 +51,12 @@ end
 
 fn add_footer!(p: Page) -> Void
   let footer = place_on!(p, text("Page anchors and automatic placement", TextBlockStyle {} with { size = 12 }))
-  p ~ footer.left == p.left + 72
-  p ~ footer.bottom == p.bottom + 20
+  ~ footer.left == p.left + 72
+  ~ footer.bottom == p.bottom + 20
 end
 
 fn add_number!(p: Page) -> Void
   let number = place_on!(p, pageno(default_theme().text))
-  p ~ number.right == p.right - 24
-  p ~ number.bottom == p.bottom + 20
+  ~ number.right == p.right - 24
+  ~ number.bottom == p.bottom + 20
 end

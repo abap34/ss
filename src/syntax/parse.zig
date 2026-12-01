@@ -20,7 +20,6 @@ const PageDecl = ast.PageDecl;
 const Statement = ast.Statement;
 const Expr = ast.Expr;
 const ConstraintDecl = ast.ConstraintDecl;
-const AnchorRef = ast.AnchorRef;
 
 pub const ParseDiagnostic = diagnostics.ParseDiagnostic;
 
@@ -1204,22 +1203,13 @@ const Parser = struct {
             return .{ .span = .{ .start = start, .end = self.pos }, .kind = .{ .let_binding = .{ .name = name.text, .name_span = name.span, .type_annotation = type_annotation, .expr = expr } } };
         }
         if (self.consumeConstraintUpdateMarker()) {
-            var decl = try self.parseMemberConstraintDecl(.update);
+            var decl = try self.parseConstraintUpdate();
             errdefer decl.deinit(self.allocator);
             try self.consumeStatementTerminator();
             return .{ .span = .{ .start = start, .end = self.pos }, .kind = .{ .constrain = decl } };
         }
         if (self.consumeConstraintMarker()) {
-            if (!self.startsDirectConstraint()) {
-                var rules = try self.parseConstraintValue();
-                errdefer rules.deinit(self.allocator);
-                var current_page = try self.makeOperation(.current_page, &.{}, null);
-                errdefer current_page.deinit(self.allocator);
-                try self.consumeStatementTerminator();
-                const call = try self.makeOperation(.constrain, &.{ current_page, rules }, .{ .start = start, .end = start + 1 });
-                return .{ .span = .{ .start = start, .end = self.pos }, .kind = .{ .expr_stmt = call } };
-            }
-            var decl = try self.parseMemberConstraintDecl(.add);
+            var decl = try self.parseConstraintAddition();
             errdefer decl.deinit(self.allocator);
             try self.consumeStatementTerminator();
             return .{ .span = .{ .start = start, .end = self.pos }, .kind = .{ .constrain = decl } };
@@ -1295,12 +1285,10 @@ const Parser = struct {
         source.skipInlineSpaces(self.source, &self.pos);
         const expression_end = start + std.mem.trimEnd(u8, self.source[start..self.pos], " \t\r\n").len;
         const same_line = std.mem.indexOfScalar(u8, self.source[expression_end..self.pos], '\n') == null;
-        const marker_start = self.pos;
-        if (same_line and self.consumeConstraintMarker()) {
-            var rules = try self.parseConstraintValue();
-            errdefer rules.deinit(self.allocator);
-            const call = try self.makeOperation(.constrain, &.{ expr, rules }, .{ .start = marker_start, .end = marker_start + 1 });
-            expr = call;
+        // The page of a constraint is inferred from its endpoints, so a
+        // registration page cannot be written before '~'.
+        if (same_line and !self.eof() and self.source[self.pos] == '~') {
+            return self.failSpan(.{ .start = self.pos, .end = self.pos + 1 }, error.ExplicitConstraintPage);
         }
         // A missing expression may leave its delimiter for an enclosing parser.
         // At statement level, recovery must consume it before trying again.
@@ -1492,6 +1480,8 @@ const Parser = struct {
     }
 
     fn parseComparisonExpr(self: *Parser) anyerror!Expr {
+        source.skipInlineSpaces(self.source, &self.pos);
+        const left_start = self.pos;
         var left = try self.parseConcatExpr();
         errdefer left.deinit(self.allocator);
         while (true) {
@@ -1501,15 +1491,23 @@ const Parser = struct {
             var matched = false;
             inline for (operators, comparison_ops) |operator, operation| {
                 if (!matched and source.startsWithAt(self.source, self.pos, operator)) {
+                    const left_span = self.trimExpressionSpan(left_start, self.pos);
                     const operator_start = self.pos;
                     self.pos += operator.len;
                     source.skipInlineSpaces(self.source, &self.pos);
+                    const right_start = self.pos;
                     var right = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
                         if (!self.recovering) return self.fail(error.ExpectedExpression);
                         break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
                     } else try self.parseConcatExpr();
                     errdefer right.deinit(self.allocator);
+                    // Operand spans let a constraint statement locate the
+                    // sides of its relation, including inside parentheses.
+                    var spans = std.ArrayList(ast.Span).empty;
+                    errdefer spans.deinit(self.allocator);
+                    try spans.appendSlice(self.allocator, &.{ left_span, self.trimExpressionSpan(right_start, self.pos) });
                     left = try self.makeOperation(operation, &.{ left, right }, .{ .start = operator_start, .end = operator_start + operator.len });
+                    left.operation.arg_spans = spans;
                     matched = true;
                 }
             }
@@ -2272,132 +2270,89 @@ const Parser = struct {
         return self.parseExpr();
     }
 
-    fn parseMemberConstraintDecl(self: *Parser, action: ConstraintDecl.Action) !ConstraintDecl {
-        var target = try self.parseConstraintMemberRef(true);
-        errdefer target.anchor_ref.deinit(self.allocator);
-        if (action == .update and self.atStatementBoundary()) {
-            return .{
-                .action = action,
-                .target_kind = if (target.dimension == null) .anchor else .dimension,
-                .target = target.anchor_ref,
-                .source = null,
-                .syntax = .{ .target = target.span },
-            };
+    /// `~ e`: `e` is an ordinary expression typed as `Constraints`.
+    fn parseConstraintAddition(self: *Parser) !ConstraintDecl {
+        var expr = try self.parseConstraintValue();
+        errdefer expr.deinit(self.allocator);
+        return .{ .action = .add, .expr = expr, .syntax = self.relationSyntax(expr) };
+    }
+
+    /// `~!~ m [== e]`: `m` is a member expression naming an anchor or a
+    /// dimension; `e` is parsed as the right operand of a comparison.
+    fn parseConstraintUpdate(self: *Parser) !ConstraintDecl {
+        source.skipInlineSpaces(self.source, &self.pos);
+        const target_start = self.pos;
+        var target = try self.parsePostfixExpr();
+        errdefer target.deinit(self.allocator);
+        const target_span = self.trimExpressionSpan(target_start, self.pos);
+        if (target != .member or target.member.optional) return self.failSpan(target_span, error.ExpectedConstraintMember);
+        if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) {
+            const syntax: ?ConstraintDecl.Syntax = if (endpointSpan(target)) |span| .{ .target = span } else null;
+            return .{ .action = .update, .expr = target, .syntax = syntax };
         }
         try self.expectEqualityOperator();
-        if (target.dimension) |dimension| {
-            if (target.anchor_ref.kind == .page) return self.fail(error.PageCannotBeConstraintTarget);
-            source.skipTriviaFrom(self.source, &self.pos);
-            const offset_start = self.pos;
-            var offset = try self.parseExpr();
-            errdefer offset.deinit(self.allocator);
-            const offset_end = self.pos;
-            var target_anchor = try target.anchor_ref.cloneWithAnchor(self.allocator, dimension.target_anchor);
-            errdefer target_anchor.deinit(self.allocator);
-            const source_anchor = try target.anchor_ref.cloneWithAnchor(self.allocator, dimension.source_anchor);
-            target.anchor_ref.deinit(self.allocator);
+        source.skipInlineSpaces(self.source, &self.pos);
+        const replacement_start = self.pos;
+        var replacement = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
+            if (!self.recovering) return self.fail(error.ExpectedExpression);
+            break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
+        } else try self.parseConcatExpr();
+        errdefer replacement.deinit(self.allocator);
+        const replacement_span = self.trimExpressionSpan(replacement_start, self.pos);
+        return .{
+            .action = .update,
+            .expr = target,
+            .replacement = replacement,
+            .syntax = self.relationSides(target, replacement, replacement_span),
+        };
+    }
+
+    /// Record the source spans of `target == right` for source edits. The
+    /// relation remains an ordinary expression; these spans are only a view.
+    fn relationSyntax(self: *const Parser, expr: Expr) ?ConstraintDecl.Syntax {
+        if (expr != .operation or expr.operation.operator != .eq or expr.operation.args.items.len != 2) return null;
+        if (expr.operation.arg_spans.items.len != 2) return null;
+        return self.relationSides(expr.operation.args.items[0], expr.operation.args.items[1], expr.operation.arg_spans.items[1]);
+    }
+
+    fn relationSides(self: *const Parser, target: Expr, right: Expr, right_span: ast.Span) ?ConstraintDecl.Syntax {
+        const target_span = endpointSpan(target) orelse return null;
+        // The leftmost operand of an additive chain is its endpoint; the rest
+        // of the chain, including its first operator, is the offset text.
+        var leftmost = right;
+        while (leftmost == .operation and (leftmost.operation.operator == .add or leftmost.operation.operator == .sub) and
+            leftmost.operation.args.items.len == 2) leftmost = leftmost.operation.args.items[0];
+        if (endpointSpan(leftmost)) |source_span| {
+            if (source_span.start != right_span.start or source_span.end > right_span.end) return null;
+            var offset_start = source_span.end;
+            source.skipInlineSpaces(self.source, &offset_start);
             return .{
-                .action = action,
-                .target_kind = .dimension,
-                .target = target_anchor,
-                .source = source_anchor,
-                .offset = offset,
-                .syntax = .{
-                    .target = target.span,
-                    .offset = .{ .start = offset_start, .end = offset_end },
-                },
+                .target = target_span,
+                .source = source_span,
+                .offset = if (offset_start < right_span.end) .{ .start = offset_start, .end = right_span.end } else null,
             };
         }
-        const target_anchor = target.anchor_ref;
-        var source_member = try self.parseConstraintMemberRef(false);
-        errdefer source_member.anchor_ref.deinit(self.allocator);
-        var offset: ?Expr = null;
-        var offset_span: ?ast.Span = null;
-        source.skipTriviaFrom(self.source, &self.pos);
-        if (!self.eof() and (self.source[self.pos] == '+' or self.source[self.pos] == '-')) {
-            const offset_start = self.pos;
-            const sign = self.source[self.pos];
-            self.pos += 1;
-            var expr = try self.parseExpr();
-            errdefer expr.deinit(self.allocator);
-            if (sign == '-') expr = try self.makeNegCall(expr);
-            offset = expr;
-            offset_span = .{ .start = offset_start, .end = self.pos };
-        }
-        return .{
-            .action = action,
-            .target = target_anchor,
-            .source = source_member.anchor_ref,
-            .offset = offset,
-            .syntax = .{
-                .target = target.span,
-                .source = source_member.span,
-                .offset = offset_span,
-            },
-        };
+        // A dimension can equal a plain number expression.
+        if (!isDimensionName(target.member.name) or right_span.start >= right_span.end) return null;
+        return .{ .target = target_span, .offset = right_span };
     }
 
-    const ConstraintMemberRef = struct {
-        anchor_ref: AnchorRef,
-        span: ast.Span,
-        dimension: ?struct {
-            target_anchor: core.Anchor,
-            source_anchor: core.Anchor,
-        } = null,
-    };
-
-    fn parseConstraintMemberRef(self: *Parser, allow_dimension: bool) !ConstraintMemberRef {
-        source.skipInlineSpaces(self.source, &self.pos);
-        const path_start = self.pos;
-        const first_name = try self.parseIdentifier();
-        defer self.allocator.free(first_name);
-        var member_name: ?[]const u8 = null;
-        defer if (member_name) |name| self.allocator.free(name);
-        var path_end: usize = path_start;
-        var member_end: usize = path_start;
-        while (true) {
-            source.skipInlineSpaces(self.source, &self.pos);
-            path_end = self.pos;
-            try self.expectChar('.');
-            const parsed_member = try self.parseIdentifier();
-            member_end = self.pos;
-            if (member_name) |name| self.allocator.free(name);
-            member_name = parsed_member;
-            source.skipInlineSpaces(self.source, &self.pos);
-            if (self.eof() or self.source[self.pos] != '.') break;
-        }
-        const final_member_name = member_name.?;
-        const object_path = std.mem.trim(u8, self.source[path_start..path_end], " \t\r\n");
-        if (allow_dimension) {
-            if (std.mem.eql(u8, final_member_name, "width")) {
-                return .{
-                    .anchor_ref = try self.makeParsedAnchorRef(object_path, .right),
-                    .span = .{ .start = path_start, .end = member_end },
-                    .dimension = .{ .target_anchor = .right, .source_anchor = .left },
-                };
-            }
-            if (std.mem.eql(u8, final_member_name, "height")) {
-                return .{
-                    .anchor_ref = try self.makeParsedAnchorRef(object_path, .top),
-                    .span = .{ .start = path_start, .end = member_end },
-                    .dimension = .{ .target_anchor = .top, .source_anchor = .bottom },
-                };
-            }
-        }
-        const anchor = names.parseAnchorName(final_member_name) orelse return self.fail(error.UnknownAnchor);
-        return .{
-            .anchor_ref = try self.makeParsedAnchorRef(object_path, anchor),
-            .span = .{ .start = path_start, .end = member_end },
-        };
+    /// The span of `root.path.member` when the member names an anchor or a
+    /// dimension.
+    fn endpointSpan(expr: Expr) ?ast.Span {
+        if (expr != .member or expr.member.optional) return null;
+        const name = expr.member.name;
+        if (names.parseAnchorName(name) == null and !isDimensionName(name)) return null;
+        const end = (expr.member.name_span orelse return null).end;
+        var root = expr.member.target.*;
+        while (root == .member and !root.member.optional) root = root.member.target.*;
+        if (root != .ident) return null;
+        const start = (root.ident.name_span orelse return null).start;
+        return .{ .start = start, .end = end };
     }
 
-    fn makeParsedAnchorRef(self: *Parser, object_path: []const u8, anchor: core.Anchor) !AnchorRef {
-        if (std.mem.eql(u8, object_path, "page")) return AnchorRef.page(anchor);
-        return AnchorRef.nodePath(self.allocator, object_path, anchor);
-    }
-
-    fn makeNegCall(self: *Parser, expr: Expr) !Expr {
-        return self.makeOperation(.neg, &.{expr}, null);
+    fn isDimensionName(name: []const u8) bool {
+        return std.mem.eql(u8, name, "width") or std.mem.eql(u8, name, "height");
     }
 
     fn parseLineTextLiteral(self: *Parser) !ast.StringLiteral {
@@ -2686,31 +2641,6 @@ const Parser = struct {
 
     fn atStatementBoundary(self: *Parser) bool {
         return scanner.atStatementBoundary(self.source, self.pos);
-    }
-
-    fn startsDirectConstraint(self: *const Parser) bool {
-        var probe = self.pos;
-        source.skipInlineSpaces(self.source, &probe);
-        if (!scanner.scanIdentifier(self.source, &probe)) return false;
-        var last_member: ?[]const u8 = null;
-        while (true) {
-            source.skipInlineSpaces(self.source, &probe);
-            if (probe >= self.source.len or self.source[probe] != '.') break;
-            probe += 1;
-            source.skipInlineSpaces(self.source, &probe);
-            const member_start = probe;
-            if (!scanner.scanIdentifier(self.source, &probe)) return false;
-            last_member = self.source[member_start..probe];
-        }
-        const member = last_member orelse return false;
-        if (!source.startsWithAt(self.source, probe, "==")) return false;
-        if (std.mem.eql(u8, member, "width") or std.mem.eql(u8, member, "height")) return true;
-        if (names.parseAnchorName(member) == null) return false;
-        probe += 2;
-        source.skipInlineSpaces(self.source, &probe);
-        if (!scanner.scanIdentifier(self.source, &probe)) return false;
-        source.skipInlineSpaces(self.source, &probe);
-        return probe < self.source.len and self.source[probe] == '.';
     }
 
     fn peekSimpleAssignment(self: *Parser) bool {

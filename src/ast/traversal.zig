@@ -147,7 +147,11 @@ pub fn Traversal(comptime Tree: type) type {
                     if (comptime eql(name, "hole") or eql(name, "return_void")) break :blk null;
                     if (comptime eql(name, "return_expr") or eql(name, "expr_stmt")) break :blk if (index == 0) payload else null;
                     if (comptime eql(name, "let_binding")) break :blk if (index == 0) &payload.expr else null;
-                    if (comptime eql(name, "constrain")) break :blk if (index == 0) optional(Result, &payload.offset) else null;
+                    if (comptime eql(name, "constrain")) break :blk switch (index) {
+                        0 => &payload.expr,
+                        1 => optional(Result, &payload.replacement),
+                        else => null,
+                    };
                     if (comptime eql(name, "property_set")) break :blk switch (index) {
                         0 => &payload.target,
                         1 => &payload.value,

@@ -437,7 +437,7 @@ pub const PageLayoutGraph = struct {
                 },
             }
             switch (classifySelfConstraint(constraint, axis)) {
-                .none, .size => {},
+                .none, .size, .relative_size => {},
                 .tautology, .conflict => continue,
             }
             switch (axis) {
@@ -668,7 +668,7 @@ pub const PageLayoutGraph = struct {
         const target_node = state.source.getNode(constraint.target_node) orelse return .external_source;
         switch (classifySelfConstraint(constraint, axis)) {
             .none => {},
-            .size => return .self_size,
+            .size, .relative_size => return .self_size,
             .tautology, .conflict => return .self_anchor,
         }
         if (isGroupNode(target_node)) return .group_target;
@@ -1031,6 +1031,14 @@ pub const SelfConstraint = union(enum) {
     tautology: void,
     conflict: void,
     size: f32,
+    /// The size equals `offset + factor * extent(node)` on the same axis.
+    relative_size: RelativeSize,
+};
+
+pub const RelativeSize = struct {
+    offset: f32,
+    factor: f32,
+    node: NodeId,
 };
 
 pub fn classifySelfConstraint(constraint: Constraint, axis: Axis) SelfConstraint {
@@ -1048,9 +1056,31 @@ pub fn classifySelfConstraint(constraint: Constraint, axis: Axis) SelfConstraint
             .{ .conflict = {} };
     }
     if (sizeFromAnchorPair(constraint.target_anchor, node_source.anchor, constraint.offset)) |size| {
+        if (constraint.extent_node) |node| {
+            // The anchor pair scales the whole affine source term alike.
+            const scale = sizeFromAnchorPair(constraint.target_anchor, node_source.anchor, 1).?;
+            return .{ .relative_size = .{ .offset = size, .factor = scale * constraint.source_extent_factor, .node = node } };
+        }
         return .{ .size = size };
     }
     return .{ .none = {} };
+}
+
+/// The current extent of a placement or the page on the workspace axis.
+pub fn axisExtent(state: *Workspace, workspace: *const AxisWorkspace, id: NodeId) !?f32 {
+    if (id == workspace.graph.page_id) {
+        const frame = state.frame(id).*;
+        return if (workspace.axis == .horizontal) frame.width else frame.height;
+    }
+    if (workspace.indexOf(id)) |index| return workspace.states[index].size;
+    const node = state.source.getNode(id) orelse return error.UnknownNode;
+    const geometry = state.geometry.get(node.id) orelse return null;
+    return if (workspace.axis == .horizontal) geometry.frame.width else geometry.frame.height;
+}
+
+pub fn relativeSize(state: *Workspace, workspace: *const AxisWorkspace, relative: RelativeSize) !?f32 {
+    const extent = (try axisExtent(state, workspace, relative.node)) orelse return null;
+    return relative.offset + relative.factor * extent;
 }
 
 pub fn constraintSourceValue(state: *Workspace, workspace: *const AxisWorkspace, source: ConstraintSource) !?f32 {
@@ -1077,17 +1107,11 @@ pub fn constraintSourceValue(state: *Workspace, workspace: *const AxisWorkspace,
 pub fn constraintAffineSourceValue(state: *Workspace, workspace: *const AxisWorkspace, constraint: Constraint) !?f32 {
     const anchor = (try constraintSourceValue(state, workspace, constraint.source)) orelse return null;
     if (constraint.source_extent_factor == 0) return anchor;
-    const id = switch (constraint.source) {
+    const id = constraint.extent_node orelse switch (constraint.source) {
         .page => workspace.graph.page_id,
         .node => |node| node.node_id,
     };
-    const extent = if (workspace.indexOf(id)) |index|
-        workspace.states[index].size orelse return null
-    else blk: {
-        const node = state.source.getNode(id) orelse return error.UnknownNode;
-        const geometry = state.geometry.get(node.id) orelse return null;
-        break :blk if (workspace.axis == .horizontal) geometry.frame.width else geometry.frame.height;
-    };
+    const extent = (try axisExtent(state, workspace, id)) orelse return null;
     return anchor + constraint.source_extent_factor * extent;
 }
 
@@ -1373,12 +1397,31 @@ fn constraintsEquivalent(a: Constraint, b: Constraint) bool {
     if (a.target_anchor != b.target_anchor) return false;
     if (!approxEq(a.offset, b.offset)) return false;
     if (a.source_extent_factor != b.source_extent_factor) return false;
+    if (a.extent_node != b.extent_node) return false;
     return a.source.eql(b.source);
 }
 
 fn constraintsEquivalentOptional(a: ?Constraint, b: ?Constraint) bool {
     if (a == null or b == null) return a == null and b == null;
     return constraintsEquivalent(a.?, b.?);
+}
+
+/// Apply a size that depends on another extent. Anchors that were only
+/// derived from an earlier default or relative size are recomputed.
+pub fn setRelativeAxisSize(state: *AxisState, value: f32, source: Constraint) !bool {
+    if (state.size) |current| {
+        if (approxEq(current, value)) return false;
+        const same_source = if (state.size_source) |existing| constraintsEquivalent(existing, source) else false;
+        if (!state.size_is_default and !same_source) return error.ConstraintConflict;
+    }
+    if (state.start_source == null) state.start = null;
+    if (state.end_source == null) state.end = null;
+    if (state.center_source == null) state.center = null;
+    state.size = value;
+    state.size_source = source;
+    state.size_is_default = false;
+    _ = try reconcileAxisState(state);
+    return true;
 }
 
 pub fn setAxisSize(state: *AxisState, value: f32, source: ?Constraint) !bool {

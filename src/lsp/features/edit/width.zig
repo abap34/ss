@@ -3,6 +3,7 @@ const ast = @import("ast");
 
 const editor_edit = @import("../../../editor/edit.zig");
 const syntax = @import("../../../syntax.zig");
+const Endpoint = ast.ConstraintDecl.Syntax;
 
 pub const invalid_width_message = std.fmt.comptimePrint(
     "Component width must be at least {d} points and remain inside the page.",
@@ -25,23 +26,26 @@ pub fn existingUpdate(
             .constrain => |value| value,
             else => continue,
         };
-        if (constraint.action != .update or
-            !anchorMatchesBinding(constraint.target, binding, .right)) continue;
-        const constraint_syntax = constraint.syntax orelse continue;
-        if (constraint.target_kind == .dimension) {
-            const source_anchor = constraint.source orelse continue;
-            if (!anchorMatchesBinding(source_anchor, binding, .left)) continue;
-            const offset = constraint_syntax.offset orelse continue;
+        if (constraint.action != .update) continue;
+        const spans = constraint.syntax orelse continue;
+        const target = Endpoint.endpoint(source, spans.target) orelse continue;
+        if (!std.mem.eql(u8, target.object, binding)) continue;
+        if (std.mem.eql(u8, target.member, "width")) {
+            // `~!~ item.width == N`; a width that follows another extent is not a literal.
+            if (spans.source != null) continue;
+            const offset = spans.offset orelse continue;
             latest = .{
                 .value = .{ .start = offset.start, .end = offset.end },
                 .direct_dimension = true,
             };
             continue;
         }
-        const source_anchor = constraint.source orelse continue;
-        if (!anchorMatchesBinding(source_anchor, binding, .left)) continue;
-        const source_span = constraint_syntax.source orelse continue;
-        const offset: ast.Span = constraint_syntax.offset orelse .{
+        // `~!~ item.right == item.left + N`
+        if (!std.mem.eql(u8, target.member, "right")) continue;
+        const source_span = spans.source orelse continue;
+        const source_endpoint = Endpoint.endpoint(source, source_span) orelse continue;
+        if (!std.mem.eql(u8, source_endpoint.object, binding) or !std.mem.eql(u8, source_endpoint.member, "left")) continue;
+        const offset: ast.Span = spans.offset orelse .{
             .start = source_span.end,
             .end = source_span.end,
         };
@@ -60,7 +64,3 @@ fn sourcePage(module: *const ast.Module, span: editor_edit.ByteSpan) ?*const ast
     return null;
 }
 
-fn anchorMatchesBinding(anchor: ast.AnchorRef, binding: []const u8, expected: @TypeOf(anchor.anchor)) bool {
-    if (anchor.kind != .node or anchor.anchor != expected) return false;
-    return std.mem.eql(u8, anchor.node_path orelse anchor.node_name orelse return false, binding);
-}

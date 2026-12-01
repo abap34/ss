@@ -1,5 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const layout_testing = @import("layout_testing");
 const testing = std.testing;
 const core = compiler.core;
 
@@ -14,8 +15,25 @@ fn evaluate(allocator: std.mem.Allocator, source: []const u8) !core.DocumentStat
     errdefer state.deinit();
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation)).?;
     defer graph.deinit();
-    try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
+    // Typed runtime diagnostics remain in the returned state for inspection.
+    compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io }) catch |err| {
+        if (err != error.DiagnosticsFailed) return err;
+    };
     return state;
+}
+
+fn explicitRules(allocator: std.mem.Allocator, state: *const core.DocumentState) ![]core.Constraint {
+    var rules = std.ArrayList(core.Constraint).empty;
+    for (state.constraints.active.items) |rule| {
+        if (!rule.default_alignment) try rules.append(allocator, rule);
+    }
+    return rules.toOwnedSlice(allocator);
+}
+
+fn solve(state: *core.DocumentState) !core.layout.Document {
+    var pages = try core.prepared.prepare(state.allocator, state);
+    defer pages.deinit(state.allocator);
+    return core.layout.solveDocument(state, null, .{ .jobs = 1, .measurement_provider = .{ .context = state, .measure = layout_testing.fixedContentMeasurement } });
 }
 
 fn countExplicit(state: *const core.DocumentState) usize {
@@ -67,7 +85,7 @@ test "constraint registration is explicit and a bundle is reusable" {
         \\  let b = text!("B")
         \\  let rules = constraints(relation(a, b))
         \\  ~ rules
-        \\  pagectx() ~ rules
+        \\  ~ rules
         \\  ~ constraints()
         \\end
     );
@@ -80,14 +98,14 @@ test "constraint registration is explicit and a bundle is reusable" {
     }
 }
 
-test "constraint statements and explicit page registration have the same registration semantics" {
+test "the contextual page and pagectx denote the same page" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\page main
         \\  let item = text!("Item")
         \\  ~ item.left == page.left + 40
-        \\  pagectx() ~ (item.left == pagectx().left + 40)
+        \\  ~ (item.left == pagectx().left + 40)
         \\end
     );
     defer state.deinit();
@@ -107,36 +125,213 @@ test "constraint statements and explicit page registration have the same registr
     try testing.expectEqual(@as(usize, 2), countExplicit(&state));
 }
 
-test "explicit registration from document context does not require a current page" {
+test "registration infers the page of its placements in document scope" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\document
         \\  let p = first(pages(docctx()))
         \\  let item = place_on!(p, text("Item"))
-        \\  p ~ (item.left == p.left + 40)
+        \\  ~ item.left == p.left + 40
         \\end
         \\page main
         \\end
     );
     defer state.deinit();
-    try testing.expectEqual(@as(usize, 1), countExplicit(&state));
-    try testing.expect(!hasDiagnostic(&state, "CrossPageConstraint"));
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 1), rules.len);
+    try testing.expectEqual(state.graph.page_order.items[0], rules[0].page_id.?);
+    try testing.expect(!hasDiagnostic(&state, "ConstraintAcrossPages"));
 }
 
-test "registration rejects placements owned by a different page" {
+test "registration rejects endpoints on different pages" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    var state = try evaluate(arena.allocator(),
+    var page_anchor = try evaluate(arena.allocator(),
         \\document
         \\  let p = new_page(docctx(), "First")
         \\  let q = new_page(docctx(), "Second")
         \\  let item = place_on!(q, text("Item"))
-        \\  p ~ (item.left == p.left + 40)
+        \\  ~ item.left == p.left + 40
+        \\end
+    );
+    defer page_anchor.deinit();
+    try testing.expect(hasDiagnostic(&page_anchor, "ConstraintAcrossPages"));
+    try testing.expectEqual(@as(usize, 0), countExplicit(&page_anchor));
+
+    var placements = try evaluate(arena.allocator(),
+        \\document
+        \\  let p = new_page(docctx(), "First")
+        \\  let q = new_page(docctx(), "Second")
+        \\  let a = place_on!(p, text("A"))
+        \\  let b = place_on!(q, text("B"))
+        \\  ~ b.width == a.width
+        \\end
+    );
+    defer placements.deinit();
+    try testing.expect(hasDiagnostic(&placements, "ConstraintAcrossPages"));
+}
+
+test "a helper called from document scope registers on the page of its placements" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\fn add_page_number!(target: Page) -> Void
+        \\  let number = place_on!(target, text(str(page_index(target))))
+        \\  ~ number.right == target.right - 24
+        \\end
+        \\document
+        \\  foreach(pages(docctx()), (p: Page) |-> add_page_number!(p))
+        \\end
+        \\page one
+        \\end
+        \\page two
         \\end
     );
     defer state.deinit();
-    try testing.expect(hasDiagnostic(&state, "CrossPageConstraint"));
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 2), rules.len);
+    for (rules, state.graph.page_order.items) |rule, page| {
+        try testing.expectEqual(page, rule.page_id.?);
+        try testing.expectEqual(@as(f32, -24), rule.offset);
+        try testing.expectEqual(core.ConstraintSource{ .page = .right }, rule.source);
+    }
+}
+
+test "offsets in relations use left-associative arithmetic" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\const gap: Number = 5
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  let c = text!("C")
+        \\  let d = text!("D")
+        \\  ~ a.left == page.left + 200
+        \\  ~ b.left == a.left - 10 + 5
+        \\  ~ c.left == a.left - 10 - 5
+        \\  ~ d.left == a.left + (10 - gap)
+        \\end
+    );
+    defer state.deinit();
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 4), rules.len);
+    try testing.expectEqual(@as(f32, 200), rules[0].offset);
+    try testing.expectEqual(@as(f32, -5), rules[1].offset);
+    try testing.expectEqual(@as(f32, -15), rules[2].offset);
+    try testing.expectEqual(@as(f32, 5), rules[3].offset);
+    var layout = try solve(&state);
+    defer layout.deinit(state.allocator);
+    try testing.expectApproxEqAbs(@as(f32, 195), layout.nodeFrame(rules[1].target_node).?.x, core.layout.graph.ConstraintTolerance);
+    try testing.expectApproxEqAbs(@as(f32, 185), layout.nodeFrame(rules[2].target_node).?.x, core.layout.graph.ConstraintTolerance);
+    try testing.expectApproxEqAbs(@as(f32, 205), layout.nodeFrame(rules[3].target_node).?.x, core.layout.graph.ConstraintTolerance);
+}
+
+test "constraint endpoints are ordinary expressions" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\const inset: Number = 12
+        \\fn edge(item: Placed<Text>) -> Anchor = item.right
+        \\fn beside!(item: Placed<Text>, other: Placed<Text>) -> Void
+        \\  let rule = item.left == edge(other) + inset
+        \\  ~ rule
+        \\end
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  beside!(b, a)
+        \\end
+    );
+    defer state.deinit();
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 1), rules.len);
+    try testing.expectEqual(@as(f32, 12), rules[0].offset);
+    try testing.expectEqual(core.Anchor.right, rules[0].source.node.anchor);
+}
+
+test "a parameter named page shadows the current page" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\fn pin!(item: Placed<Text>, page: Page) -> Void
+        \\  ~ item.left == page.left + 30
+        \\end
+        \\document
+        \\  let p = first(pages(docctx()))
+        \\  pin!(place_on!(p, text("Item")), p)
+        \\end
+        \\page main
+        \\end
+    );
+    defer state.deinit();
+    try testing.expectEqual(@as(usize, 0), state.diagnostics.entries.items.len);
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 1), rules.len);
+    try testing.expectEqual(@as(f32, 30), rules[0].offset);
+}
+
+test "width and height relate extents to numbers and to other extents" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  ~ a.left == page.left + 40
+        \\  ~ b.left == a.right + 20
+        \\  ~ a.width == 200
+        \\  ~ b.width == a.width * 0.5 + 10
+        \\  ~ b.height == page.height / 4
+        \\end
+    );
+    defer state.deinit();
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 5), rules.len);
+    try testing.expectEqual(core.ConstraintRole.size, rules[2].role);
+    try testing.expectEqual(@as(f32, 200), rules[2].offset);
+    try testing.expectEqual(rules[2].target_node, rules[3].extent_node.?);
+    try testing.expectEqual(@as(f32, 0.5), rules[3].source_extent_factor);
+    try testing.expectEqual(@as(f32, 10), rules[3].offset);
+    var layout = try solve(&state);
+    defer layout.deinit(state.allocator);
+    const a = layout.nodeFrame(rules[2].target_node).?;
+    const b = layout.nodeFrame(rules[3].target_node).?;
+    try testing.expectApproxEqAbs(@as(f32, 200), a.width, core.layout.graph.ConstraintTolerance);
+    try testing.expectApproxEqAbs(@as(f32, 110), b.width, core.layout.graph.ConstraintTolerance);
+    try testing.expectApproxEqAbs(@as(f32, 260), b.x, core.layout.graph.ConstraintTolerance);
+    try testing.expectApproxEqAbs(core.layout.document.pageFrame.height / 4, b.height, core.layout.graph.ConstraintTolerance);
+}
+
+test "constraint updates name a member and relate it like ==" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\fn card!() -> Placed<Text>
+        \\  let item = text!("Card")
+        \\  ~ item.left == page.left + 10
+        \\  ~ item.width == 300
+        \\  return item
+        \\end
+        \\page main
+        \\  let item = card!()
+        \\  let other = text!("Other")
+        \\  ~!~ item.left == other.right - 10 + 4
+        \\  ~!~item.width == other.width
+        \\end
+    );
+    defer state.deinit();
+    try testing.expectEqual(@as(usize, 2), state.constraints.updates.items.len);
+    const position = state.constraints.updates.items[0];
+    try testing.expectEqual(core.ConstraintRole.position, position.role);
+    try testing.expectEqual(@as(f32, -6), position.replacement.?.offset);
+    const width = state.constraints.updates.items[1];
+    try testing.expectEqual(core.ConstraintRole.size, width.role);
+    try testing.expectEqual(core.Anchor.right, width.target_anchor);
+    try testing.expect(width.replacement.?.extent_node != null);
+    for (state.constraints.overridden.items) |rule| try testing.expect(!rule.from_update);
+    try testing.expectEqual(@as(usize, 2), state.constraints.overridden.items.len);
 }
 
 test "constraint construction has no layout write effect but registration does" {
@@ -201,7 +396,7 @@ test "anchor operators normalize offsets and preserve numeric equality" {
     }
 }
 
-test "page operator registers a relation on a generated page" {
+test "a relation value registers on a generated page" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
@@ -209,10 +404,12 @@ test "page operator registers a relation on a generated page" {
         \\  let p = new_page(docctx(), "Generated")
         \\  let a = place_on!(p, text("A"))
         \\  let rule = a.left == p.left + 40
-        \\  p ~ rule
+        \\  ~ rule
         \\end
     );
     defer state.deinit();
-    try testing.expectEqual(@as(usize, 1), countExplicit(&state));
-    try testing.expect(!hasDiagnostic(&state, "CrossPageConstraint"));
+    const rules = try explicitRules(arena.allocator(), &state);
+    try testing.expectEqual(@as(usize, 1), rules.len);
+    try testing.expectEqual(state.graph.page_order.items[0], rules[0].page_id.?);
+    try testing.expect(!hasDiagnostic(&state, "ConstraintAcrossPages"));
 }

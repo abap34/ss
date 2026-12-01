@@ -105,6 +105,7 @@ fn writeConstraintFields(
     }
     try item.floatField("offset", constraint.offset, "{d:.1}");
     try item.floatField("source_extent_factor", constraint.source_extent_factor, "{d}");
+    try item.optionalIntField("extent_node", constraint.extent_node);
     try utils.err.writeOriginField(item, "origin", constraint.origin);
     try item.enumTagField("role", constraint.role);
     try item.intField("scope_depth", constraint.scope_depth);

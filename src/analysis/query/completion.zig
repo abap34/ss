@@ -367,6 +367,7 @@ fn appendProperties(builder: *CandidateBuilder, snapshot: anytype, target: Prope
             if (resolve_query.settingsId(snapshot)) |id| try appendRecordFields(builder, snapshot, ast.Type.recordType(id.name).inModule(id.module_id));
             if (ty.kind == .page) {
                 for (comptime std.meta.fieldNames(core.Anchor)) |name| try builder.add(.{ .label = name, .kind = .property, .detail = "Anchor" });
+                for (@import("../../language/placement.zig").dimension_members) |name| try builder.add(.{ .label = name, .kind = .property, .detail = "Dimension" });
             }
             return;
         },
@@ -383,6 +384,9 @@ fn appendProperties(builder: *CandidateBuilder, snapshot: anytype, target: Prope
             }
             for (comptime std.meta.fieldNames(core.Anchor)) |name| {
                 try builder.add(.{ .label = name, .kind = .property, .detail = "Anchor" });
+            }
+            for (placement.dimension_members) |name| {
+                try builder.add(.{ .label = name, .kind = .property, .detail = "Dimension" });
             }
             return;
         },

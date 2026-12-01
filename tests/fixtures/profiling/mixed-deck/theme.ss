@@ -112,8 +112,8 @@ end
 
 fn item076!(target: Page) -> Void
   let item075 = place_on!(target, pageno(theme.text))
-  target ~ item075.right == target.right - 24
-  target ~ item075.bottom == target.bottom + 20
+  ~ item075.right == target.right - 24
+  ~ item075.bottom == target.bottom + 20
 end
 
 fn/! item077(content: String, style: TextBlockStyle = theme.text, config: LatexConfig = latex_config) -> Text

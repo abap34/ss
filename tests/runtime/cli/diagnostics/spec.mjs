@@ -943,7 +943,7 @@ end
 end
 `,
       diagnostic: "PageCannotBeConstraintTarget:",
-      message: "PageCannotBeConstraintTarget: page dimensions cannot be constraint targets; constrain an object dimension to a page anchor instead",
+      message: "PageCannotBeConstraintTarget: a page anchor or dimension cannot be a constraint target; constrain a placement relative to the page instead",
       bare: /^error: PageCannotBeConstraintTarget\s*$/m,
     },
   ];
