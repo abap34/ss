@@ -18,10 +18,6 @@ const StatementContext = enum {
     page,
 };
 
-pub fn originPathForModule(module: *const core.SourceModule) []const u8 {
-    return module.path orelse module.spec;
-}
-
 const addUserReport = @import("diagnostics.zig").addUserReport;
 
 pub fn continueAfterDiagnostic(state: *const core.DocumentState, diagnostic_count_before: usize, err: anyerror) !void {
@@ -60,7 +56,7 @@ pub fn checkPageNamesUnique(
 
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
-        const origin_path = originPathForModule(module);
+        const origin_path = module.originPath();
         for (module.syntax.pages.items) |page| {
             if (page.stage_index) |index| if (index != 0) continue;
             const name = page.source_name orelse page.name;

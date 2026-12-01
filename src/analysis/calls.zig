@@ -478,7 +478,7 @@ const BindingPropagation = struct {
         };
         var captured = FunctionEnv.init(self.allocator);
         captured.scheduled = env.scheduled;
-        for (names) |name| if (env.get(name)) |value| try captured.bind(name, value);
+        for (names) |name| if (env.get(name)) |value| try captured.put(name, value);
         entry.environment = captured;
         return captured;
     }
@@ -709,7 +709,7 @@ const Closures = struct {
         var scheduled: scheduled_bindings.Scope = .{};
         for (references) |name| {
             if (env.get(name)) |value| {
-                try captured.bind(name, value);
+                try captured.put(name, value);
                 continue;
             }
             const outer = env.scheduled orelse continue;
@@ -863,7 +863,7 @@ const Analyzer = struct {
             const func = entry.value_ptr.*;
             const label = self.namedLabel(entry.key_ptr.*);
             var env = FunctionEnv.init(self.allocator);
-            for (func.params.items) |param| try env.bind(param.name, AbstractValue.unknownValue(self.allocator));
+            for (func.params.items) |param| try env.put(param.name, AbstractValue.unknownValue(self.allocator));
             _ = try self.enter(.{ .label = label, .env = env, .owner = func });
         }
     }
@@ -875,7 +875,7 @@ const Analyzer = struct {
             const func = entry.value_ptr.*;
             if (!func.isDisplay()) continue;
             var env = FunctionEnv.init(self.allocator);
-            for (func.params.items) |param| try env.bind(param.name, AbstractValue.unknownValue(self.allocator));
+            for (func.params.items) |param| try env.put(param.name, AbstractValue.unknownValue(self.allocator));
             _ = try self.enter(.{ .label = self.namedLabel(entry.key_ptr.*), .env = env, .owner = func });
         }
     }
@@ -1154,7 +1154,7 @@ const Analyzer = struct {
                         try self.discoverBinding(binding.binding_id.?, env)
                     else
                         try self.expressionValue(binding.expr, env, owner);
-                    if (binding.binding_id == null and !language_names.isDiscardBindingName(binding.name)) try env.bind(binding.name, value);
+                    if (binding.binding_id == null and !language_names.isDiscardBindingName(binding.name)) try env.put(binding.name, value);
                 },
                 .property_set => |assignment| {
                     if (self.checking_display) return self.rejectDisplayWrite();
@@ -1755,7 +1755,7 @@ const Analyzer = struct {
                     {
                         defer self.sema = previous;
                         const labels = try self.expressionValue(default_value.*, &env, func);
-                        try env.bind(param.name, labels);
+                        try env.put(param.name, labels);
                     }
                 }
             }
@@ -1802,7 +1802,7 @@ const Analyzer = struct {
         _ = self;
         var index: usize = 0;
         while (index < params.len and index < args.len) : (index += 1) {
-            try env.bind(params[index].name, args[index]);
+            try env.put(params[index].name, args[index]);
         }
     }
 

@@ -27,24 +27,16 @@ pub fn ValueEnv(comptime Value: type) type {
             };
         }
 
-        pub fn bind(self: *Self, name: []const u8, value: Value) !void {
+        pub fn put(self: *Self, name: []const u8, value: Value) !void {
             try self.values.put(name, value);
         }
 
-        pub fn lookup(self: *const Self, name: []const u8) ?Value {
+        pub fn get(self: *const Self, name: []const u8) ?Value {
             return self.values.get(name);
         }
 
         pub fn contains(self: *const Self, name: []const u8) bool {
             return self.values.contains(name);
-        }
-
-        pub fn put(self: *Self, name: []const u8, value: Value) !void {
-            try self.bind(name, value);
-        }
-
-        pub fn get(self: *const Self, name: []const u8) ?Value {
-            return self.lookup(name);
         }
     };
 }

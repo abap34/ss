@@ -2,7 +2,7 @@ const control = @import("flow.zig");
 const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
-const declarations = @import("../language/declarations.zig");
+const declarations = @import("core").declarations;
 const language_names = @import("../language/names.zig");
 const semantic_env = @import("../language/env.zig");
 const registry = @import("../language/registry.zig");
@@ -66,11 +66,6 @@ fn firstHoleInExpr(expr: ast.Expr) ?ast.HoleId {
     return null;
 }
 
-fn originPathForModule(sema: *const SemanticEnv) []const u8 {
-    const state = sema.state orelse return "";
-    const module = state.moduleById(sema.module_id) orelse return "";
-    return module.path orelse module.spec;
-}
 
 pub fn exprInfo(
     allocator: std.mem.Allocator,
@@ -146,7 +141,7 @@ fn exprInfoWithOptions(
                     var constant_env = TypeEnv.init(allocator);
                     defer constant_env.deinit();
                     const constant_sema = sema.forModule(resolved.module_id);
-                    const constant_origin = core.SourceOrigin.at(originPathForModule(&constant_sema), resolved.decl.span);
+                    const constant_origin = core.SourceOrigin.at(constant_sema.originPath(), resolved.decl.span);
                     var nested = options;
                     nested.declaration_scope = false;
                     const value = try exprInfoWithOptions(allocator, state, &constant_sema, &constant_env, resolved.decl.value, constant_origin, nested);
@@ -194,7 +189,7 @@ pub fn bindingResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, stm
     defer trial.deinit();
     var env = TypeEnv.init(allocator);
     defer env.deinit();
-    return exprInfoWithOptions(allocator, null, sema, &env, stmt.kind.let_binding.expr, core.SourceOrigin.at(originPathForModule(sema), stmt.span), .{
+    return exprInfoWithOptions(allocator, null, sema, &env, stmt.kind.let_binding.expr, core.SourceOrigin.at(sema.originPath(), stmt.span), .{
         .context = &trial,
         .validate_contracts = false,
         .binding_query = solver,
@@ -382,9 +377,9 @@ fn checkRecordInstanceDefaults(
     var env = TypeEnv.init(allocator);
     defer env.deinit();
     for (declaration.fields.items) |field| {
-        try @import("semantics.zig").checkFieldTypeAnnotation(allocator, state, sema, sema.module_id, originPathForModule(sema), field);
+        try @import("semantics.zig").checkFieldTypeAnnotation(allocator, state, sema, sema.module_id, sema.originPath(), field);
         const default = field.default_value orelse continue;
-        const origin = core.SourceOrigin.at(originPathForModule(sema), field.span);
+        const origin = core.SourceOrigin.at(sema.originPath(), field.span);
         const actual = try exprInfoWithOptions(allocator, state, sema, &env, default.*, origin, options);
         try ensureType(state, allocator, actual, field.value_type, origin);
     }
@@ -556,7 +551,7 @@ fn inferMemberInfoFromTargetInfo(
         };
         return infoFromType(field_type);
     }
-    if (!semantic_types.isPropertyReadTarget(target_info)) {
+    if (!isPropertyTarget(target_info)) {
         const message = if (target_info.ty.kind == .selection)
             "selection fields cannot be read directly; select an element with first(...) before reading its fields"
         else
@@ -863,7 +858,7 @@ fn instantiateBoundFunction(
         var body_sema = caller_sema.forModule(definition.module_id);
         body_sema.record_source_facts = false;
         const checker = @import("check.zig");
-        const path = originPathForModule(&body_sema);
+        const path = body_sema.originPath();
         try @import("semantics.zig").checkFunctionTypeAnnotations(allocator, state, &body_sema, definition.module_id, path, entry.declaration);
         checker.checkFunction(context, allocator, state, &body_sema, path, entry.declaration) catch |err| {
             if (err == error.OutOfMemory or err == error.Canceled) return err;
@@ -1267,7 +1262,7 @@ fn inferUserFunctionReturnInfo(
         var param_info = infoFromType(param.ty);
         if (index >= actual_arguments.len) {
             if (param.default_value) |default_value| {
-                const default_origin = core.SourceOrigin.at(originPathForModule(sema), param.name_span orelse func.span);
+                const default_origin = core.SourceOrigin.at(sema.originPath(), param.name_span orelse func.span);
                 const default_info = try exprInfoWithOptions(allocator, state, sema, &env, default_value.*, default_origin, options);
                 try ensureType(state, allocator, default_info, param.ty, default_origin);
                 param_info = semantic_types.refineTypeInfo(param_info, default_info);
@@ -1287,7 +1282,7 @@ fn inferUserFunctionReturnInfo(
         .allocator = allocator,
         .state = state,
         .sema = sema,
-        .origin_path = originPathForModule(sema),
+        .origin_path = sema.originPath(),
         .options = if (options.binding_query != null) options else .{ .context = context, .validate_contracts = false },
         .env = &env,
         .result = &returns,

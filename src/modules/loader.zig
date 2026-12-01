@@ -128,11 +128,11 @@ pub const EmbeddedSyntaxCache = struct {
         if (self.modules[index] == null) {
             const parse_start = utils.profile.start();
             defer utils.profile.recordAnalysis(.embedded_parse, parse_start);
-            self.modules[index] = try syntax.parseWithSourceNameAndFailure(
+            self.modules[index] = try syntax.parseWithOptions(
                 self.arena.allocator(),
                 embedded_modules[index].source,
                 embedded_modules[index].spec,
-                failure,
+                .{ .failure = failure },
             );
         }
         const clone_start = utils.profile.start();

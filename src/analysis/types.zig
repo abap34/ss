@@ -138,13 +138,7 @@ pub fn concatStringLiterals(allocator: std.mem.Allocator, left: ?[]const u8, rig
     return try std.fmt.allocPrint(allocator, "{s}{s}", .{ a, b });
 }
 
-pub fn isPropertyReadTarget(info: TypeInfo) bool {
-    return switch (info.ty.kind) {
-        .document, .page => true,
-        else => false,
-    };
-}
-
+/// Settings properties are read from and written to documents and pages.
 pub fn isPropertyTarget(info: TypeInfo) bool {
     return switch (info.ty.kind) {
         .document, .page => true,

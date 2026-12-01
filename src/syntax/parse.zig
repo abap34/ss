@@ -33,29 +33,11 @@ pub const ParseFailure = struct {
     diagnostic: ?ParseDiagnostic = null,
 };
 
-pub const ParseResult = struct {
-    module: Module,
-    holes: hole.Result,
-
-    pub fn deinit(self: *ParseResult, allocator: Allocator) void {
-        self.module.deinit(allocator);
-        self.holes.deinit(allocator);
-    }
-};
-
 pub fn parse(allocator: Allocator, text: []const u8) !Module {
-    return parseWithSourceName(allocator, text, "");
+    return parseWithSourceName(allocator, text, "", null);
 }
 
-pub fn parseWithSourceName(allocator: Allocator, text: []const u8, source_name: []const u8) !Module {
-    return parseWithSourceNameInner(allocator, text, source_name, null);
-}
-
-pub fn parseWithSourceNameAndFailure(allocator: Allocator, text: []const u8, source_name: []const u8, failure: *ParseFailure) !Module {
-    return parseWithSourceNameInner(allocator, text, source_name, failure);
-}
-
-fn parseWithSourceNameInner(allocator: Allocator, text: []const u8, source_name: []const u8, failure: ?*ParseFailure) !Module {
+pub fn parseWithSourceName(allocator: Allocator, text: []const u8, source_name: []const u8, failure: ?*ParseFailure) !Module {
     if (failure) |out| out.* = .{};
     var parser = initParser(allocator, text, source_name);
     return parser.parseModule() catch |err| {
@@ -78,15 +60,6 @@ fn parseWithSourceNameInner(allocator: Allocator, text: []const u8, source_name:
         }
         return err;
     };
-}
-
-pub fn parseRecoveringWithOptions(allocator: Allocator, text: []const u8, source_name: []const u8, options: ParseOptions) !ParseResult {
-    var builder = hole.Builder{ .allocator = allocator };
-    errdefer builder.deinit();
-
-    var module = try parseRecoveringInto(allocator, text, source_name, options, &builder, 0);
-    errdefer module.deinit(allocator);
-    return .{ .module = module, .holes = try builder.finish() };
 }
 
 // Included files share hole IDs with their entry module. Only diagnostics use

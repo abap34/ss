@@ -12,7 +12,7 @@ const TypeEnv = semantic_types.TypeEnv;
 pub fn checkTypeFields(allocator: std.mem.Allocator, state: *core.DocumentState, sema: *const SemanticEnv) !void {
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
-        const origin_path = originPathForModule(module);
+        const origin_path = module.originPath();
         const module_sema = sema.forModule(module_id);
         for (module.syntax.types.items) |type_decl| {
             try checkTypeDeclaration(allocator, state, &module_sema, origin_path, type_decl);
@@ -82,6 +82,3 @@ fn fieldTypeLabel(allocator: std.mem.Allocator, ty: ast.Type) ![]const u8 {
 
 const addUserReport = @import("diagnostics.zig").addUserReport;
 
-fn originPathForModule(module: *const core.SourceModule) []const u8 {
-    return module.path orelse module.spec;
-}

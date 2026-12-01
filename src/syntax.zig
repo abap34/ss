@@ -37,45 +37,25 @@ pub const ParseResult = struct {
 };
 
 pub fn parse(allocator: std.mem.Allocator, text: []const u8) !ast.Module {
-    return parseWithSourceName(allocator, text, "");
+    return parseWithOptions(allocator, text, "", .{});
 }
 
 pub fn parseWithSourceName(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8) !ast.Module {
-    return parseWithSourceNameInner(allocator, text, source_name, null);
-}
-
-pub fn parseWithSourceNameAndFailure(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8, failure: *ParseFailure) !ast.Module {
-    return parseWithSourceNameInner(allocator, text, source_name, failure);
+    return parseWithOptions(allocator, text, source_name, .{});
 }
 
 pub fn parseWithOptions(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8, options: ParseOptions) !ast.Module {
-    var surface = if (options.failure) |failure|
-        try parser.parseWithSourceNameAndFailure(allocator, text, source_name, failure)
-    else
-        try parser.parseWithSourceName(allocator, text, source_name);
+    var surface = try parser.parseWithSourceName(allocator, text, source_name, options.failure);
     defer surface.deinit(allocator);
     return expand(allocator, &surface, text, source_name, options, null);
 }
 
-fn parseWithSourceNameInner(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8, failure: ?*ParseFailure) !ast.Module {
-    var surface = if (failure) |output|
-        try parser.parseWithSourceNameAndFailure(allocator, text, source_name, output)
-    else
-        try parser.parseWithSourceName(allocator, text, source_name);
-    defer surface.deinit(allocator);
-    return expand(allocator, &surface, text, source_name, .{ .failure = failure }, null);
-}
-
 pub fn parseRecovering(allocator: std.mem.Allocator, text: []const u8) !ParseResult {
-    return parseRecoveringWithSourceName(allocator, text, "");
+    return parseRecoveringWithOptions(allocator, text, "", .{});
 }
 
 pub fn parseRecoveringWithSourceName(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8) !ParseResult {
     return parseRecoveringWithOptions(allocator, text, source_name, .{});
-}
-
-pub fn parseRecoveringWithSourceNameAndFailure(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8, failure: *ParseFailure) !ParseResult {
-    return parseRecoveringWithOptions(allocator, text, source_name, .{ .failure = failure });
 }
 
 pub fn parseRecoveringWithOptions(allocator: std.mem.Allocator, text: []const u8, source_name: []const u8, options: ParseOptions) !ParseResult {

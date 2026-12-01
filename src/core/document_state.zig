@@ -118,8 +118,14 @@ pub const SourceModule = struct {
 
     pub const Location = ast.SourceFile.Location;
 
+    /// The path diagnostics report: the file path, or the import spec of an
+    /// embedded module.
+    pub fn originPath(self: *const SourceModule) []const u8 {
+        return self.path orelse self.spec;
+    }
+
     pub fn location(self: *const SourceModule, span: model.SourceSpan) Location {
-        return ast.SourceFile.locate(self.syntax.source_files.items, self.path orelse self.spec, self.original_source orelse self.source, span);
+        return ast.SourceFile.locate(self.syntax.source_files.items, self.originPath(), self.original_source orelse self.source, span);
     }
 
     pub fn expandedSource(allocator: Allocator, root: []u8, syntax: ast.Module) ![]u8 {
@@ -566,7 +572,7 @@ pub const DocumentState = struct {
 
     pub fn sourceOrigin(self: *const DocumentState, module_id: SourceModuleId, span: model.SourceSpan) model.SourceOrigin {
         const module = self.moduleById(module_id);
-        const path = if (module) |value| value.path orelse value.spec else "";
+        const path = if (module) |value| value.originPath() else "";
         return model.SourceOrigin.at(path, span);
     }
 

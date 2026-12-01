@@ -79,7 +79,7 @@ const Context = struct {
         var child = (if (self.recovery) |builder|
             parser.parseRecoveringInto(self.allocator, file.source, file.path, .{ .failure = &failure, .cancellation = self.cancellation }, builder, file.offset)
         else
-            parser.parseWithSourceNameAndFailure(self.allocator, file.source, file.path, &failure)) catch |err| {
+            parser.parseWithSourceName(self.allocator, file.source, file.path, &failure)) catch |err| {
             if (self.resolver.report) |report| try report(self.resolver.context, file.path, file.source, err, failure.diagnostic);
             return err;
         };

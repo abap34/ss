@@ -11,16 +11,16 @@ fn exerciseEnvironment(allocator: std.mem.Allocator) !void {
     defer allocator.free(input);
     var env = Environment.init(allocator);
     defer env.deinit();
-    try env.bind("first", input);
-    try env.bind("second", input);
-    try env.bind("first", env.lookup("first").?);
+    try env.put("first", input);
+    try env.put("second", input);
+    try env.put("first", env.get("first").?);
     var copied = try env.clone();
     defer copied.deinit();
-    try env.bind("first", "replacement");
-    try testing.expectEqualStrings("replacement", env.lookup("first").?);
-    try testing.expectEqualStrings("original", copied.lookup("first").?);
-    try testing.expect(copied.lookup("first").?.ptr == input.ptr);
-    try testing.expect(env.lookup("second").?.ptr == input.ptr);
+    try env.put("first", "replacement");
+    try testing.expectEqualStrings("replacement", env.get("first").?);
+    try testing.expectEqualStrings("original", copied.get("first").?);
+    try testing.expect(copied.get("first").?.ptr == input.ptr);
+    try testing.expect(env.get("second").?.ptr == input.ptr);
 }
 
 test "analysis environments own binding maps and borrow immutable values at every allocation failure" {

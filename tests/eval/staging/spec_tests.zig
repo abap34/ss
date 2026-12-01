@@ -340,7 +340,7 @@ test "staging: invalid declarations and unknown stage names point to source" {
     };
     for (cases) |case| {
         var failure = compiler.syntax.ParseFailure{};
-        try testing.expectError(case.expected, compiler.syntax.parseWithSourceNameAndFailure(testing.allocator, case.source, "staging-spec.ss", &failure));
+        try testing.expectError(case.expected, compiler.syntax.parseWithOptions(testing.allocator, case.source, "staging-spec.ss", .{ .failure = &failure }));
         const span = failure.diagnostic.?.span;
         try testing.expect(std.mem.startsWith(u8, case.source[span.start..], case.token));
     }

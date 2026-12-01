@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
+const language_names = @import("../language/names.zig");
 
 pub const Scope = std.StringHashMapUnmanaged(u32);
 
@@ -27,7 +28,7 @@ pub fn collect(state: *core.DocumentState, module: *core.SourceModule) !void {
 
 fn collectStatements(state: *core.DocumentState, module_id: core.SourceModuleId, page_index: ?usize, page_name_span: ?ast.Span, statements: []ast.Statement) !void {
     for (statements) |*stmt| {
-        if (stmt.kind != .let_binding or std.mem.eql(u8, stmt.kind.let_binding.name, "_")) continue;
+        if (stmt.kind != .let_binding or language_names.isDiscardBindingName(stmt.kind.let_binding.name)) continue;
         const binding = &stmt.kind.let_binding;
         const id = std.math.cast(u32, state.scheduled_bindings.items.len) orelse return error.TooManyBindings;
         try state.scheduled_bindings.append(state.allocator, .{
@@ -65,7 +66,7 @@ pub const Resolver = struct {
         for (module.syntax.pages.items, pages, 0..) |page, *scope, i| {
             scope.* = try scopeFor(allocator, page.statements.items);
             const name = page.source_name orelse page.name;
-            if (std.mem.eql(u8, name, "_")) continue;
+            if (language_names.isAnonymousPageName(name)) continue;
             const entry = try self.names.getOrPut(allocator, name);
             entry.value_ptr.* = if (entry.found_existing) null else i;
         }
@@ -83,7 +84,7 @@ pub const Resolver = struct {
     pub fn resolve(self: *Resolver, ref: *ast.BindingRefExpr) !void {
         const name = ref.ident.reference();
         const scope = if (name.qualifier) |page_name| blk: {
-            if (std.mem.eql(u8, page_name, "_")) return;
+            if (language_names.isAnonymousPageName(page_name)) return;
             if (self.page_index) |i| {
                 const page = self.source_pages[i];
                 if (std.mem.eql(u8, page_name, page.source_name orelse page.name)) break :blk &self.pages[i];

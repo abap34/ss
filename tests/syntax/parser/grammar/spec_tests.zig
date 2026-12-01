@@ -15,7 +15,7 @@ fn checkExample(outcome: Outcome, context: Context, expected_error: ?[]const u8,
         .module => example,
     };
     var failure: syntax.ParseFailure = .{};
-    if (syntax.parseWithSourceNameAndFailure(allocator, source, document_path, &failure)) |parsed| {
+    if (syntax.parseWithOptions(allocator, source, document_path, .{ .failure = &failure })) |parsed| {
         var module = parsed;
         defer module.deinit(allocator);
         if (outcome == .reject) return error.ExpectedParseError;

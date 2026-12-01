@@ -2457,15 +2457,6 @@ pub const Analyzer = struct {
         }
     }
 
-    fn bindLocalParams(self: *Analyzer, params: []const ast.ParamDecl) !void {
-        for (params) |param| {
-            var binding = self.environment.get(param.name) orelse Binding{ .values = try self.typeValue(param.ty, 0) };
-            binding.policy = .local;
-            if (binding.property_target == null) binding.property_target = self.propertyTargetForType(param.ty);
-            try self.environment.put(param.name, binding);
-        }
-    }
-
     fn bindStaticParams(self: *Analyzer, comptime Argument: type, params: []const ast.ParamDecl, args: []const Argument) anyerror!void {
         for (params, 0..) |param, index| {
             const facts = if (index < args.len)

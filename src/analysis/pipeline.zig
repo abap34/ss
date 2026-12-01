@@ -1,7 +1,7 @@
 const std = @import("std");
 const core = @import("core");
 const ast = @import("ast");
-const declarations = @import("../language/declarations.zig");
+const declarations = @import("core").declarations;
 const semantic_env = @import("../language/env.zig");
 const module_index = @import("module_index.zig");
 const calls = @import("calls.zig");
@@ -51,7 +51,7 @@ fn checkFunctionDefinitionsWithEnv(
         try state.checkAnalysisCanceled();
         const module_id = entry.key_ptr.module_id;
         const origin_path = blk: {
-            if (state.moduleById(module_id)) |module| break :blk checker.originPathForModule(module);
+            if (state.moduleById(module_id)) |module| break :blk module.originPath();
             break :blk "";
         };
         const module_sema = sema.forModule(module_id);
@@ -75,7 +75,7 @@ fn checkFunctionDefinitionsWithEnv(
         const func = sema.functions.get(key).?;
         const module_id = key.module_id;
         const origin_path = blk: {
-            if (state.moduleById(module_id)) |module| break :blk checker.originPathForModule(module);
+            if (state.moduleById(module_id)) |module| break :blk module.originPath();
             break :blk "";
         };
         const module_sema = sema.forModule(module_id);
@@ -185,7 +185,7 @@ fn checkDocumentBodies(inference_context: *infer.Context, allocator: std.mem.All
             try state.checkAnalysisCanceled();
             const module = state.moduleById(module_id) orelse continue;
             const module_sema = sema.forModule(module_id);
-            checker.checkPageStatements(inference_context, allocator, state, &module_sema, checker.originPathForModule(module), module.syntax) catch |err| {
+            checker.checkPageStatements(inference_context, allocator, state, &module_sema, module.originPath(), module.syntax) catch |err| {
                 if (err != error.DiagnosticsFailed) return err;
                 had_body_diagnostics = true;
             };
@@ -244,7 +244,7 @@ fn addDependencyQueryDiagnostics(allocator: std.mem.Allocator, state: *core.Docu
                 .variable_scope_displays = &scope_displays,
                 .pages_scope_displays = &scope_displays,
             });
-            const origin = core.SourceOrigin.at(checker.originPathForModule(module), query.span);
+            const origin = core.SourceOrigin.at(module.originPath(), query.span);
 
             try state.addValidationDiagnostic(.warning, null, null, origin, .{
                 .user_report = .{ .code = "DependencyQuery", .message = message },
@@ -297,7 +297,7 @@ fn dependencyQueryTarget(module: *const core.SourceModule, query_start: usize) ?
 }
 
 fn dependencyQueryDocumentName(module: *const core.SourceModule) []const u8 {
-    const origin_path = checker.originPathForModule(module);
+    const origin_path = module.originPath();
     if (origin_path.len == 0) return module.spec;
     return std.fs.path.basename(origin_path);
 }

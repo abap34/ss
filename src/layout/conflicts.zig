@@ -240,7 +240,7 @@ fn cloneLocation(allocator: std.mem.Allocator, state: anytype, origin: ?model.So
         return .{ .path = try allocator.dupe(u8, physical.path), .start = physical.span.start, .end = physical.span.end };
     }
     const path = if (module) |value|
-        value.path orelse value.spec
+        value.originPath()
     else
         located.path orelse state.projectPath();
     return .{

@@ -76,7 +76,7 @@ fn expectParseErrorDiagnostic(expected: anyerror, source: []const u8) !syntax.Pa
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var failure: syntax.ParseFailure = .{};
-    var program = syntax.parseWithSourceNameAndFailure(arena.allocator(), source, "unit-test.ss", &failure) catch |err| {
+    var program = syntax.parseWithOptions(arena.allocator(), source, "unit-test.ss", .{ .failure = &failure }) catch |err| {
         try testing.expectEqual(expected, err);
         const diagnostic = failure.diagnostic orelse return error.MissingParseDiagnostic;
         try testing.expectEqual(expected, diagnostic.err);
@@ -92,7 +92,7 @@ fn expectParseError(expected: anyerror, source: []const u8) !void {
 
 fn expectParseErrorWithoutLeaks(expected: anyerror, source: []const u8) !void {
     var failure: syntax.ParseFailure = .{};
-    if (syntax.parseWithSourceNameAndFailure(testing.allocator, source, "unit-test.ss", &failure)) |result| {
+    if (syntax.parseWithOptions(testing.allocator, source, "unit-test.ss", .{ .failure = &failure })) |result| {
         var program = result;
         defer program.deinit(testing.allocator);
         return error.ExpectedParseError;
@@ -121,7 +121,7 @@ test "syntax spec: parse diagnostics belong to their parse attempt" {
     var first_failure: syntax.ParseFailure = .{};
     try testing.expectError(
         error.ExpectedKeyword,
-        syntax.parseWithSourceNameAndFailure(arena.allocator(), "@", "first.ss", &first_failure),
+        syntax.parseWithOptions(arena.allocator(), "@", "first.ss", .{ .failure = &first_failure }),
     );
     const first = first_failure.diagnostic orelse return error.MissingParseDiagnostic;
     try testing.expectEqual(error.ExpectedKeyword, first.err);
@@ -132,7 +132,7 @@ test "syntax spec: parse diagnostics belong to their parse attempt" {
     var second_failure: syntax.ParseFailure = .{};
     try testing.expectError(
         error.ExpectedString,
-        syntax.parseWithSourceNameAndFailure(arena.allocator(), "page", "second.ss", &second_failure),
+        syntax.parseWithOptions(arena.allocator(), "page", "second.ss", .{ .failure = &second_failure }),
     );
     const second = second_failure.diagnostic orelse return error.MissingParseDiagnostic;
     try testing.expectEqual(error.ExpectedString, second.err);
@@ -141,11 +141,11 @@ test "syntax spec: parse diagnostics belong to their parse attempt" {
     try testing.expectEqualStrings("end of file", second.found.?);
     try testing.expectEqualStrings("@", first_failure.diagnostic.?.found.?);
 
-    var program = try syntax.parseWithSourceNameAndFailure(
+    var program = try syntax.parseWithOptions(
         arena.allocator(),
         "page Good\nend\n",
         "valid.ss",
-        &first_failure,
+        .{ .failure = &first_failure },
     );
     defer program.deinit(arena.allocator());
     try testing.expect(first_failure.diagnostic == null);

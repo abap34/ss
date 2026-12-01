@@ -235,7 +235,7 @@ test "generated formatting preserves mixed composition errors and operator spans
                     });
                     errdefer std.debug.print("\nGenerated mixed composition failure:\n{s}\n", .{text});
                     var failure: syntax.ParseFailure = .{};
-                    try testing.expectError(error.MixedCompositionDirections, syntax.parseWithSourceNameAndFailure(allocator, text, "generated.ss", &failure));
+                    try testing.expectError(error.MixedCompositionDirections, syntax.parseWithOptions(allocator, text, "generated.ss", .{ .failure = &failure }));
                     const diagnostic = failure.diagnostic.?;
                     try testing.expectEqualStrings(second, text[diagnostic.span.start..diagnostic.span.end]);
                     const recovered = try syntax.parseRecovering(allocator, text);

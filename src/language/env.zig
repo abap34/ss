@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
 
-const declarations = @import("declarations.zig");
+const declarations = @import("core").declarations;
 const name_resolution = @import("name_resolution.zig");
 const registry = @import("registry.zig");
 const type_defs = @import("type_defs.zig");
@@ -233,6 +233,13 @@ pub const SemanticEnv = struct {
         };
     }
 
+    /// The diagnostic path of the module this environment checks.
+    pub fn originPath(self: *const SemanticEnv) []const u8 {
+        const state = self.state orelse return "";
+        const module = state.moduleById(self.module_id) orelse return "";
+        return module.originPath();
+    }
+
     fn declarationIndex(self: *const SemanticEnv) ?*const declarations.DeclarationIndex {
         if (self.declarations) |index| return index;
         return if (self.state) |state| state.declaration_index else null;
@@ -298,100 +305,61 @@ pub const SemanticEnv = struct {
     }
 };
 
-const FunctionResolver = struct {
-    env: *const SemanticEnv,
+/// Name resolution reads imports and aliases through the environment; the
+/// resolvers differ only in how a module's own declaration is found.
+fn ModuleResolver(
+    comptime Target: type,
+    comptime find: fn (*const SemanticEnv, core.SourceModuleId, []const u8) ?Target,
+) type {
+    return struct {
+        env: *const SemanticEnv,
 
-    pub fn resolveAlias(self: FunctionResolver, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
-        return self.env.resolveAliasInModule(module_id, alias);
-    }
+        const Self = @This();
 
-    pub fn findInModule(self: FunctionResolver, module_id: core.SourceModuleId, name: []const u8) ?ResolvedFunction {
-        return self.env.findFunctionInModule(module_id, name);
-    }
+        pub fn resolveAlias(self: Self, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
+            return self.env.resolveAliasInModule(module_id, alias);
+        }
 
-    pub fn explicitImportCount(self: FunctionResolver, module_id: core.SourceModuleId) usize {
-        return self.env.explicitImportCount(module_id);
-    }
+        pub fn findInModule(self: Self, module_id: core.SourceModuleId, name: []const u8) ?Target {
+            return find(self.env, module_id, name);
+        }
 
-    pub fn explicitImport(self: FunctionResolver, module_id: core.SourceModuleId, index: usize) ?name_resolution.OpenImport {
-        return self.env.explicitImport(module_id, index);
-    }
+        pub fn explicitImportCount(self: Self, module_id: core.SourceModuleId) usize {
+            return self.env.explicitImportCount(module_id);
+        }
 
-    pub fn implicitImportCount(self: FunctionResolver, module_id: core.SourceModuleId) usize {
-        return self.env.implicitImportCount(module_id);
-    }
+        pub fn explicitImport(self: Self, module_id: core.SourceModuleId, index: usize) ?name_resolution.OpenImport {
+            return self.env.explicitImport(module_id, index);
+        }
 
-    pub fn implicitImport(self: FunctionResolver, module_id: core.SourceModuleId, index: usize) ?core.SourceModuleId {
-        return self.env.implicitImport(module_id, index);
-    }
-};
+        pub fn implicitImportCount(self: Self, module_id: core.SourceModuleId) usize {
+            return self.env.implicitImportCount(module_id);
+        }
 
-const ConstResolver = struct {
-    env: *const SemanticEnv,
+        pub fn implicitImport(self: Self, module_id: core.SourceModuleId, index: usize) ?core.SourceModuleId {
+            return self.env.implicitImport(module_id, index);
+        }
+    };
+}
 
-    pub fn resolveAlias(self: ConstResolver, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
-        return self.env.resolveAliasInModule(module_id, alias);
-    }
+const FunctionResolver = ModuleResolver(ResolvedFunction, SemanticEnv.findFunctionInModule);
+const ConstResolver = ModuleResolver(ResolvedConst, SemanticEnv.findConstInModule);
+const TypeResolver = ModuleResolver(type_resolution.Binding(void), findTypeInModule);
 
-    pub fn findInModule(self: ConstResolver, module_id: core.SourceModuleId, name: []const u8) ?ResolvedConst {
-        return self.env.findConstInModule(module_id, name);
-    }
-
-    pub fn explicitImportCount(self: ConstResolver, module_id: core.SourceModuleId) usize {
-        return self.env.explicitImportCount(module_id);
-    }
-
-    pub fn explicitImport(self: ConstResolver, module_id: core.SourceModuleId, index: usize) ?name_resolution.OpenImport {
-        return self.env.explicitImport(module_id, index);
-    }
-
-    pub fn implicitImportCount(self: ConstResolver, module_id: core.SourceModuleId) usize {
-        return self.env.implicitImportCount(module_id);
-    }
-
-    pub fn implicitImport(self: ConstResolver, module_id: core.SourceModuleId, index: usize) ?core.SourceModuleId {
-        return self.env.implicitImport(module_id, index);
-    }
-};
-
-const TypeResolver = struct {
-    env: *const SemanticEnv,
-
-    pub fn resolveAlias(self: TypeResolver, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
-        return self.env.resolveAliasInModule(module_id, alias);
-    }
-
-    pub fn findInModule(self: TypeResolver, module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(void) {
-        const index = self.env.declarationIndex() orelse return null;
-        if (index.record(.{ .module_id = module_id, .name = name })) |decl| return .{
-            .kind = .record,
-            .ty = ast.Type.recordType(decl.name).inModule(module_id),
-            .target = {},
-        };
-        if (index.enumInModule(module_id, name)) |decl| return .{
-            .kind = .enum_type,
-            .ty = ast.Type.enumType(decl.name).inModule(module_id),
-            .target = {},
-        };
-        return null;
-    }
-
-    pub fn explicitImportCount(self: TypeResolver, module_id: core.SourceModuleId) usize {
-        return self.env.explicitImportCount(module_id);
-    }
-
-    pub fn explicitImport(self: TypeResolver, module_id: core.SourceModuleId, index: usize) ?name_resolution.OpenImport {
-        return self.env.explicitImport(module_id, index);
-    }
-
-    pub fn implicitImportCount(self: TypeResolver, module_id: core.SourceModuleId) usize {
-        return self.env.implicitImportCount(module_id);
-    }
-
-    pub fn implicitImport(self: TypeResolver, module_id: core.SourceModuleId, index: usize) ?core.SourceModuleId {
-        return self.env.implicitImport(module_id, index);
-    }
-};
+fn findTypeInModule(env: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(void) {
+    const index = env.declarationIndex() orelse return null;
+    if (index.record(.{ .module_id = module_id, .name = name })) |decl| return .{
+        .kind = .record,
+        .ty = ast.Type.recordType(decl.name).inModule(module_id),
+        .target = {},
+    };
+    if (index.enumInModule(module_id, name)) |decl| return .{
+        .kind = .enum_type,
+        .ty = ast.Type.enumType(decl.name).inModule(module_id),
+        .target = {},
+    };
+    return null;
+}
 
 pub const isBuiltinTypeName = type_resolution.isBuiltinTypeName;
 

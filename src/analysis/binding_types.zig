@@ -5,6 +5,7 @@ const ast = @import("ast");
 const core = @import("core");
 const infer = @import("infer.zig");
 const types = @import("types.zig");
+const language_names = @import("../language/names.zig");
 const SemanticEnv = @import("../language/env.zig").SemanticEnv;
 const addUserReport = @import("diagnostics.zig").addUserReport;
 
@@ -48,7 +49,7 @@ pub const Solver = struct {
         for (statements) |*stmt| {
             if (stmt.kind != .let_binding) continue;
             const binding = stmt.kind.let_binding;
-            if (std.mem.eql(u8, binding.name, "_")) continue;
+            if (language_names.isDiscardBindingName(binding.name)) continue;
             const node_index = self.nodes.items.len;
             try self.nodes.append(self.arena, .{ .stmt = stmt, .scope = scope });
             // Duplicate declarations are diagnosed in the source checker.
@@ -256,7 +257,7 @@ pub const Solver = struct {
         }
         const first = self.nodes.items[component[0]];
         const module = self.state.moduleById(self.scopes.items[first.scope].module_id).?;
-        try addUserReport(self.state, core.SourceOrigin.at(module.path orelse module.spec, first.stmt.span), "ReferenceNeedsType", "cannot infer the mutually dependent types of {s}; annotate a binding in the cycle", .{names.items});
+        try addUserReport(self.state, core.SourceOrigin.at(module.originPath(), first.stmt.span), "ReferenceNeedsType", "cannot infer the mutually dependent types of {s}; annotate a binding in the cycle", .{names.items});
     }
 };
 

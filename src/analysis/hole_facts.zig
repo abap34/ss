@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
 
-const declarations = @import("../language/declarations.zig");
+const declarations = @import("core").declarations;
 const semantic_env = @import("../language/env.zig");
 const syntax_hole = @import("../syntax/hole.zig");
 

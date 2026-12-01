@@ -1434,14 +1434,14 @@ fn constraintOriginLabel(allocator: std.mem.Allocator, state: *Workspace, constr
     var source = state.source.projectModule().line_index;
     if (located.path) |origin_path| {
         if (state.source.moduleByPathOrSpec(origin_path)) |module| {
-            path = module.path orelse module.spec;
+            path = module.originPath();
             source = module.line_index;
         } else {
             path = origin_path;
         }
     } else {
         const module = state.source.projectModule();
-        path = module.path orelse module.spec;
+        path = module.originPath();
         source = module.line_index;
     }
     const loc = source.locationAt(located.span.start);

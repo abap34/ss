@@ -7,7 +7,7 @@ const project = @import("project");
 
 const diagnostics = @import("diagnostics.zig");
 const hole_facts = @import("hole_facts.zig");
-const declarations = @import("../language/declarations.zig");
+const declarations = @import("core").declarations;
 const registry = @import("../language/registry.zig");
 const module_loader = @import("../modules/loader.zig");
 const module_index = @import("module_index.zig");

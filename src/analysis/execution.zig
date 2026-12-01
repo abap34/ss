@@ -7,7 +7,7 @@ const dependencies = @import("dependencies.zig");
 const captures = @import("captures.zig");
 const resource_index = @import("resource_index.zig");
 const semantic_env = @import("../language/env.zig");
-const declarations = @import("../language/declarations.zig");
+const declarations = @import("core").declarations;
 
 const SemanticEnv = semantic_env.SemanticEnv;
 
@@ -178,7 +178,7 @@ pub const ExecutionGraph = struct {
                     try self.units.append(self.allocator, .{
                         .module_id = module_id,
                         .source = module.source,
-                        .path = module.path orelse module.spec,
+                        .path = module.originPath(),
                         .source_order = source.source_order,
                         .stage_label = source.stage_label,
                         .span = span,
@@ -328,7 +328,7 @@ const GraphBuilder = struct {
             try self.units.append(self.allocator, .{
                 .module_id = module.id,
                 .source = module.source,
-                .path = module.path orelse module.spec,
+                .path = module.originPath(),
                 .source_order = block.source_order + i,
                 .span = stmt.span,
                 .summary = summary,
@@ -341,7 +341,7 @@ const GraphBuilder = struct {
     fn statementSummary(self: *GraphBuilder, analyzer: *dependencies.Analyzer, module: *const core.SourceModule, stmt: ast.Statement) !dependencies.AccessSummary {
         return analyzer.statement(stmt) catch |err| {
             if (err == error.FunctionAnalysisLimitExceeded) {
-                try self.state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(module.path orelse module.spec, stmt.span), .{
+                try self.state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(module.originPath(), stmt.span), .{
                     .user_report = .{ .code = "FunctionAnalysisLimitExceeded", .message = try self.state.allocator.dupe(u8, "cannot establish call effects within the dependency analysis depth limit") },
                 });
             }
@@ -362,7 +362,7 @@ const GraphBuilder = struct {
                 try self.state.addPageSource(
                     page_id,
                     module.id,
-                    module.path orelse module.spec,
+                    module.originPath(),
                     page.span,
                 );
                 break :blk page_id;

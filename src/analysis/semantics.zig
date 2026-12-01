@@ -39,7 +39,7 @@ pub fn checkSelectedImports(state: *core.DocumentState, sema: *const SemanticEnv
             const imported_id = if (index < module.resolved_import_ids.items.len) module.resolved_import_ids.items[index] else null;
             for (import_decl.mode.selected) |item| {
                 if (imported_id) |id| if (sema.hasModuleExport(id, item.name)) continue;
-                const origin = core.SourceOrigin.at(checker.originPathForModule(module), item.span);
+                const origin = core.SourceOrigin.at(module.originPath(), item.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
                     .user_report = .{ .code = "UnknownImportedName", .message = try std.fmt.allocPrint(state.allocator, "module '{s}' does not export '{s}'", .{ import_decl.spec, item.name }) },
@@ -54,7 +54,7 @@ pub fn checkSelectedImports(state: *core.DocumentState, sema: *const SemanticEnv
 pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
-        const origin_path = checker.originPathForModule(module);
+        const origin_path = module.originPath();
         var names = std.StringHashMap([]const u8).init(allocator);
         defer names.deinit();
 
@@ -136,7 +136,7 @@ pub fn checkTypeAnnotations(
     var had_diagnostics = false;
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
-        const origin_path = checker.originPathForModule(module);
+        const origin_path = module.originPath();
 
         for (module.syntax.types.items) |type_decl| {
             for (type_decl.fields.items) |field| {
@@ -880,7 +880,7 @@ pub fn checkDuplicateValueDeclarations(
         const module = state.moduleById(module_id) orelse continue;
         var names = std.StringHashMap(void).init(allocator);
         defer names.deinit();
-        const origin_path = checker.originPathForModule(module);
+        const origin_path = module.originPath();
         for (module.syntax.functions.items) |func| {
             if (func.isDisplay()) continue;
             if (names.contains(func.name)) {

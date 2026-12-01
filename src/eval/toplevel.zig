@@ -8,7 +8,7 @@ const fs_utils = utils.fs;
 const ast = @import("ast");
 const names = @import("../language/names.zig");
 const semantic_env = @import("../language/env.zig");
-const declarations = @import("../language/declarations.zig");
+const declarations = @import("core").declarations;
 const registry = @import("../language/registry.zig");
 const analysis_cache = @import("../analysis/cache.zig");
 const execution = @import("../analysis/execution.zig");
@@ -511,13 +511,13 @@ pub fn executeGraph(
     var evaluation_context = try EvalContext.init(allocator, state, graph, options);
     defer evaluation_context.deinit();
     const evaluation = &evaluation_context;
-    var document_states = std.AutoHashMap(core.SourceModuleId, DocumentExecutionState).init(allocator);
+    var document_states = std.AutoHashMap(core.SourceModuleId, TopLevelState).init(allocator);
     defer {
         var iter = document_states.valueIterator();
         while (iter.next()) |execution_state| execution_state.deinit();
         document_states.deinit();
     }
-    var page_states = std.AutoHashMap(core.NodeId, PageExecutionState).init(allocator);
+    var page_states = std.AutoHashMap(core.NodeId, TopLevelState).init(allocator);
     defer {
         var iter = page_states.valueIterator();
         while (iter.next()) |execution_state| execution_state.deinit();
@@ -548,24 +548,23 @@ pub fn executeGraph(
     }
 }
 
-const DocumentExecutionState = struct {
+/// The variables of one module's document statements or of one page.
+const TopLevelState = struct {
     env: Environment,
 
-    fn init(allocator: std.mem.Allocator) DocumentExecutionState {
+    fn init(allocator: std.mem.Allocator) TopLevelState {
         return .{ .env = Environment.init(allocator) };
     }
 
-    fn deinit(self: *DocumentExecutionState) void {
+    fn deinit(self: *TopLevelState) void {
         self.env.deinit();
     }
 };
 
-const PageExecutionState = DocumentExecutionState;
-
 fn executeUnit(
     evaluation: *EvalContext,
-    document_states: *std.AutoHashMap(core.SourceModuleId, DocumentExecutionState),
-    page_states: *std.AutoHashMap(core.NodeId, PageExecutionState),
+    document_states: *std.AutoHashMap(core.SourceModuleId, TopLevelState),
+    page_states: *std.AutoHashMap(core.NodeId, TopLevelState),
     unit: execution.ExecutionUnit,
 ) !void {
     const state = evaluation.state;
@@ -578,8 +577,8 @@ fn executeUnit(
 
 fn executeUnitInner(
     evaluation: *EvalContext,
-    document_states: *std.AutoHashMap(core.SourceModuleId, DocumentExecutionState),
-    page_states: *std.AutoHashMap(core.NodeId, PageExecutionState),
+    document_states: *std.AutoHashMap(core.SourceModuleId, TopLevelState),
+    page_states: *std.AutoHashMap(core.NodeId, TopLevelState),
     unit: execution.ExecutionUnit,
 ) !void {
     const state = evaluation.state;
@@ -626,52 +625,30 @@ fn executeUnitInner(
         },
         .document_statement => |document_statement| {
             const entry = try document_states.getOrPut(unit.module_id);
-            if (!entry.found_existing) entry.value_ptr.* = DocumentExecutionState.init(state.allocator);
-            try executeDocumentStatement(evaluation, entry.value_ptr, document_statement.stmt);
+            if (!entry.found_existing) entry.value_ptr.* = TopLevelState.init(state.allocator);
+            try executeTopLevelStatement(evaluation, entry.value_ptr, state.graph.document_id, .document, document_statement.stmt);
         },
         .page_statement => |page_statement| {
             const entry = try page_states.getOrPut(page_statement.page_id);
-            if (!entry.found_existing) entry.value_ptr.* = PageExecutionState.init(state.allocator);
-            try executePageStatement(evaluation, entry.value_ptr, page_statement.page_id, page_statement.stmt);
+            if (!entry.found_existing) entry.value_ptr.* = TopLevelState.init(state.allocator);
+            try executeTopLevelStatement(evaluation, entry.value_ptr, page_statement.page_id, .page, page_statement.stmt);
         },
     }
 }
 
-fn executeDocumentStatement(
+fn executeTopLevelStatement(
     evaluation: *EvalContext,
-    execution_state: *DocumentExecutionState,
-    stmt: Statement,
-) !void {
-    const state = evaluation.state;
-    const error_count = diagnosticErrorCount(state);
-    const flow = executeStatement(evaluation, state.graph.document_id, .document, &execution_state.env, stmt) catch |err| {
-        if (err == error.Canceled) return err;
-        const origin = state.sourceOrigin(evaluation.module_id, stmt.span);
-        if (diagnosticErrorCount(state) == error_count) try reportLowerError(state, err, origin);
-        return err;
-    };
-    switch (flow) {
-        .none => {},
-        .returned => |value| {
-            var owned = value;
-            owned.deinit(state.allocator);
-            return error.ReturnOutsideFunction;
-        },
-    }
-}
-
-fn executePageStatement(
-    evaluation: *EvalContext,
-    execution_state: *PageExecutionState,
+    execution_state: *TopLevelState,
     page_id: core.NodeId,
+    scope: EvalScope,
     stmt: Statement,
 ) !void {
     const state = evaluation.state;
-    const error_count = diagnosticErrorCount(state);
-    const flow = executeStatement(evaluation, page_id, .page, &execution_state.env, stmt) catch |err| {
+    const diagnostic_start = state.diagnostics.entries.items.len;
+    const flow = executeStatement(evaluation, page_id, scope, &execution_state.env, stmt) catch |err| {
         if (err == error.Canceled) return err;
-        const origin = state.sourceOrigin(evaluation.module_id, stmt.span);
-        if (diagnosticErrorCount(state) == error_count) try reportLowerError(state, err, origin);
+        // A failure that already reported an error needs no generic report.
+        if (!hasErrorSince(state, diagnostic_start)) try reportLowerError(state, err, state.sourceOrigin(evaluation.module_id, stmt.span));
         return err;
     };
     switch (flow) {
@@ -684,12 +661,12 @@ fn executePageStatement(
     }
 }
 
-fn diagnosticErrorCount(state: *const core.DocumentState) usize {
-    var count: usize = 0;
-    for (state.diagnostics.entries.items) |diagnostic| {
-        if (diagnostic.severity == .@"error") count += 1;
+fn hasErrorSince(state: *const core.DocumentState, start: usize) bool {
+    const entries = state.diagnostics.entries.items;
+    for (entries[@min(start, entries.len)..]) |diagnostic| {
+        if (diagnostic.severity == .@"error") return true;
     }
-    return count;
+    return false;
 }
 
 fn evalExpr(

@@ -41,7 +41,7 @@ fn expectEntries(entries: []const u8, expected: []const i32) !void {
 
 fn expectFailure(source: []const u8, expected: anyerror) !syntax.ParseDiagnostic {
     var failure: syntax.ParseFailure = .{};
-    if (syntax.parseWithSourceNameAndFailure(testing.allocator, source, "stages.ss", &failure)) |parsed| {
+    if (syntax.parseWithOptions(testing.allocator, source, "stages.ss", .{ .failure = &failure })) |parsed| {
         var module = parsed;
         defer module.deinit(testing.allocator);
         return error.ExpectedStageError;
@@ -218,7 +218,7 @@ test "integer stages: every possible byte between digits is either valid syntax 
             try expectEntries(&entries, &.{ 1, 2 });
         } else {
             var failure: syntax.ParseFailure = .{};
-            if (syntax.parseWithSourceNameAndFailure(testing.allocator, source, "bytes.ss", &failure)) |parsed| {
+            if (syntax.parseWithOptions(testing.allocator, source, "bytes.ss", .{ .failure = &failure })) |parsed| {
                 var module = parsed;
                 defer module.deinit(testing.allocator);
                 return error.ExpectedStageError;
@@ -287,7 +287,7 @@ test "integer stages: every truncated prefix terminates and recovering diagnosti
         const truncated = source[0..length];
         errdefer std.debug.print("\nTruncated source: {s}\n", .{truncated});
         var failure: syntax.ParseFailure = .{};
-        if (syntax.parseWithSourceNameAndFailure(testing.allocator, truncated, "prefix.ss", &failure)) |parsed| {
+        if (syntax.parseWithOptions(testing.allocator, truncated, "prefix.ss", .{ .failure = &failure })) |parsed| {
             var module = parsed;
             module.deinit(testing.allocator);
         } else |_| {

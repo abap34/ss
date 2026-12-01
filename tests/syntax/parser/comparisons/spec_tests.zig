@@ -219,7 +219,7 @@ test "comparisons: missing right operand cannot consume the next statement" {
             defer testing.allocator.free(source);
             errdefer std.debug.print("Comparison source: {s}\n", .{source});
             var failure: syntax.ParseFailure = .{};
-            try testing.expectError(error.ExpectedExpression, syntax.parseWithSourceNameAndFailure(testing.allocator, source, "comparisons.ss", &failure));
+            try testing.expectError(error.ExpectedExpression, syntax.parseWithOptions(testing.allocator, source, "comparisons.ss", .{ .failure = &failure }));
             var expected_pos = std.mem.indexOf(u8, source, "left ").? + "left ".len + operator.len;
             while (source[expected_pos] == ' ') expected_pos += 1;
             try testing.expectEqual(expected_pos, failure.diagnostic.?.span.start);
