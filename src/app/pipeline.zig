@@ -78,14 +78,8 @@ pub fn analyzeFile(
     errdefer if (progress) |p| p.abort();
     var source = readSource(io, allocator, request) catch |err| {
         if (!error_report.isFileSystemError(err)) return err;
-        var message_buf: [8192]u8 = undefined;
-        diagnostic_report.print(.{
-            .path = request.input_path,
-            .source = "",
-            .severity = .@"error",
-            .message = error_report.formatPathFailure(&message_buf, "InputReadFailed", "read input file", request.input_path, err),
-            .span = null,
-        });
+        var reason_buf: [256]u8 = undefined;
+        diagnostic_report.printFileFormat(request.input_path, .InputReadFailed, .{ request.input_path, error_report.formatErrorReason(&reason_buf, err) });
         return error.DiagnosticsFailed;
     };
     errdefer allocator.free(source);

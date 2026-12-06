@@ -1,6 +1,7 @@
 const std = @import("std");
 const build_options = @import("build_options");
 const core = @import("core");
+const catalog = core.catalog;
 const app_layout = @import("../app/layout.zig");
 const render_compiler = @import("../render/compile.zig");
 const render_resources = @import("render_resources");
@@ -725,11 +726,13 @@ const Server = struct {
             };
             break :blk owned_source orelse "";
         };
-        var message_buf: [512]u8 = undefined;
+        var reason_buf: [256]u8 = undefined;
+        var failure_buf: [512]u8 = undefined;
+        const failure = catalog.projectFileError(&failure_buf, err, path, utils.err.formatErrorReason(&reason_buf, err));
         const diagnostic = project.configErrorDiagnostic(text, err);
-        const explanation = project.configErrorMessage(err) orelse utils.err.formatBuildFailure(&message_buf, err);
-        const message = if (diagnostic.message().len == 0) explanation else try std.fmt.bufPrint(&message_buf, "{s}: {s}", .{ explanation, diagnostic.message() });
-        try diagnostics.add(path, text, .@"error", @errorName(err), message, diagnostic.span, null);
+        var message_buf: [1024]u8 = undefined;
+        const message = if (diagnostic.message().len == 0) failure.message else try std.fmt.bufPrint(&message_buf, "{s}: {s}", .{ failure.message, diagnostic.message() });
+        try diagnostics.add(path, text, .@"error", @tagName(failure.code), message, diagnostic.span, null);
     }
 
     fn clearChangedDocumentDiagnostics(self: *Server, uri: []const u8) !void {

@@ -267,65 +267,6 @@ pub fn configurationPaths(allocator: std.mem.Allocator, input_path: ?[]const u8,
     return try paths.toOwnedSlice(allocator);
 }
 
-pub fn isConfigError(err: anyerror) bool {
-    return switch (err) {
-        error.InvalidToml,
-        error.UnknownConfigKey,
-        error.InvalidConfigTable,
-        error.InvalidProjectPath,
-        error.MissingPackageName,
-        error.InvalidPackageName,
-        error.InvalidPackageEntry,
-        error.InvalidDependencySource,
-        error.InvalidDependencyName,
-        error.InvalidEditorSetting,
-        error.InvalidPasteImagePath,
-        error.MissingProjectEntry,
-        error.UnknownHighlightLanguageField,
-        error.BuiltinHighlightLanguageReserved,
-        error.MissingHighlightParser,
-        error.MissingHighlightQuery,
-        error.UnknownHighlightParser,
-        error.DuplicateHighlightLanguage,
-        error.InvalidDiagnosticLevel,
-        error.InvalidCliJobs,
-        error.InvalidCacheAutomaticPruning,
-        error.InvalidCacheMaxSize,
-        error.InvalidCachePruneInterval,
-        => true,
-        else => false,
-    };
-}
-
-pub fn configErrorMessage(err: anyerror) ?[]const u8 {
-    return switch (err) {
-        error.InvalidToml => "InvalidToml: use valid TOML 1.1, including quoted strings and unique keys and tables",
-        error.UnknownConfigKey => "UnknownConfigKey: remove or correct the unsupported configuration key",
-        error.InvalidConfigTable => "InvalidConfigTable: this configuration section must be a TOML table",
-        error.MissingPackageName => "MissingPackageName: add name under [package]",
-        error.InvalidPackageName => "InvalidPackageName: package.name must be an identifier",
-        error.InvalidPackageEntry => "InvalidPackageEntry: package.entry must be a relative .ss path inside the package",
-        error.InvalidDependencySource => "InvalidDependencySource: declare a Git URL and at most one tag, branch or revision",
-        error.InvalidDependencyName => "InvalidDependencyName: dependency names must be identifiers",
-        error.InvalidProjectPath => "InvalidProjectPath: use a string path without NUL characters and a non-empty project entry",
-        error.InvalidEditorSetting => "InvalidEditorSetting: use booleans for editor switches",
-        error.InvalidPasteImagePath => "InvalidPasteImagePath: editor.paste_image.path must be a relative file path without quotes or backslashes, using only the {stem}, {datetime} and {ext} placeholders",
-        error.MissingProjectEntry => "MissingProjectEntry: add or set 'entry = \"path/to/slides.ss\"' under [project] using a quoted path",
-        error.UnknownHighlightLanguageField => "UnknownHighlightLanguageField: remove the unsupported key from the highlight language section",
-        error.BuiltinHighlightLanguageReserved => "BuiltinHighlightLanguageReserved: rename the custom language because its name is reserved by a built-in language",
-        error.MissingHighlightParser => "MissingHighlightParser: add or set the parser key in the highlight language section using a quoted built-in parser name",
-        error.MissingHighlightQuery => "MissingHighlightQuery: add or set the query key in the highlight language section using a quoted path or builtin:name value",
-        error.UnknownHighlightParser => "UnknownHighlightParser: use a supported built-in tree-sitter parser name",
-        error.DuplicateHighlightLanguage => "DuplicateHighlightLanguage: each highlight language name may be declared only once",
-        error.InvalidDiagnosticLevel => "InvalidDiagnosticLevel: use warning, error, or off for cli.diagnostic_level",
-        error.InvalidCliJobs => "InvalidCliJobs: cli.jobs must be a positive integer",
-        error.InvalidCacheAutomaticPruning => "InvalidCacheAutomaticPruning: cache.automatic_pruning must be true or false",
-        error.InvalidCacheMaxSize => "InvalidCacheMaxSize: cache.max_size_mib must be a positive integer whose byte value fits in 64 bits",
-        error.InvalidCachePruneInterval => "InvalidCachePruneInterval: cache.prune_interval_seconds must be a non-negative integer",
-        else => null,
-    };
-}
-
 pub fn projectArgumentPath(allocator: std.mem.Allocator, arg: []const u8) ![]u8 {
     const absolute = try absolutePath(allocator, arg);
     defer allocator.free(absolute);

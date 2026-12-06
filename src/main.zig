@@ -16,6 +16,7 @@ const cli_completion = @import("cli/completion.zig");
 const cli_expand = @import("cli/expand.zig");
 const error_report = utils.err;
 const diagnostic_report = @import("diagnostic").report;
+const catalog = @import("model").catalog;
 
 fn failUsage(comptime fmt: []const u8, args: anytype) error{CliUsage} {
     std.debug.print(fmt ++ "\n", args);
@@ -228,9 +229,11 @@ fn doctorProject(
             return 1;
         }
         var reason_buf: [256]u8 = undefined;
-        const reason = project.configErrorMessage(err) orelse error_report.formatErrorReason(&reason_buf, err);
+        const reason = error_report.formatErrorReason(&reason_buf, err);
         if (failure.config_path) |path| {
-            try utils.io.print(io, .stdout, "  fail project configuration {s}: {s}\n", .{ path, reason });
+            var message_buf: [8192]u8 = undefined;
+            const config_failure = catalog.projectFileError(&message_buf, err, path, reason);
+            try utils.io.print(io, .stdout, "  fail project configuration {s}: {s}: {s}\n", .{ path, @tagName(config_failure.code), config_failure.message });
         } else {
             try utils.io.print(io, .stdout, "  fail resolve: {s}\n", .{reason});
         }
@@ -447,36 +450,12 @@ fn printProjectConfigFailure(
     config_path: []const u8,
     err: anyerror,
 ) !bool {
-    if (project.isConfigError(err)) return printProjectConfigError(allocator, io, config_path, err);
+    if (catalog.projectError(err) != null) return printProjectConfigError(allocator, io, config_path, err);
     if (!error_report.isFileSystemError(err)) return false;
-    const message = switch (err) {
-        error.IsDir => try std.fmt.allocPrint(
-            allocator,
-            "ProjectConfigIsDirectory: expected an ss.toml file, but found a directory: {s}",
-            .{config_path},
-        ),
-        error.FileNotFound => try std.fmt.allocPrint(
-            allocator,
-            "ProjectConfigNotFound: project configuration file was not found: {s}",
-            .{config_path},
-        ),
-        else => blk: {
-            var reason_buf: [256]u8 = undefined;
-            break :blk try std.fmt.allocPrint(
-                allocator,
-                "ProjectConfigReadFailed: could not read project configuration '{s}': {s}",
-                .{ config_path, error_report.formatErrorReason(&reason_buf, err) },
-            );
-        },
-    };
-    defer allocator.free(message);
-    diagnostic_report.print(.{
-        .path = config_path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    var reason_buf: [256]u8 = undefined;
+    var message_buf: [8192]u8 = undefined;
+    const failure = catalog.projectFileError(&message_buf, err, config_path, error_report.formatErrorReason(&reason_buf, err));
+    diagnostic_report.printFile(config_path, failure.code, failure.message);
     return true;
 }
 
@@ -498,16 +477,12 @@ fn validateResolvedEntryPath(
         },
         else => {
             if (!error_report.isFileSystemError(err)) return err;
-            var message_buf: [8192]u8 = undefined;
-            const code = if (options.input_path != null) "InputAccessFailed" else "ProjectEntryAccessFailed";
-            const operation = if (options.input_path != null) "inspect input file" else "inspect project entry file";
-            diagnostic_report.print(.{
-                .path = resolved.entry_path,
-                .source = "",
-                .severity = .@"error",
-                .message = error_report.formatPathFailure(&message_buf, code, operation, resolved.entry_path, err),
-                .span = null,
-            });
+            var reason_buf: [256]u8 = undefined;
+            const reason = error_report.formatErrorReason(&reason_buf, err);
+            if (options.input_path != null)
+                diagnostic_report.printFileFormat(resolved.entry_path, .InputAccessFailed, .{ resolved.entry_path, reason })
+            else
+                diagnostic_report.printFileFormat(resolved.entry_path, .ProjectEntryAccessFailed, .{ resolved.entry_path, reason });
             return error.DiagnosticsFailed;
         },
     };
@@ -524,30 +499,13 @@ fn printEntryPathDiagnostic(
     problem: EntryPathProblem,
 ) !void {
     const explicit_input = options.input_path != null;
-    const message = if (explicit_input)
-        switch (problem) {
-            .not_found => try std.fmt.allocPrint(
-                allocator,
-                "InputNotFound: input file was not found: {s}",
-                .{resolved.entry_path},
-            ),
-            .is_directory => try std.fmt.allocPrint(
-                allocator,
-                "InputIsDirectory: input path is a directory: {s}; use `--project {s}` to load its ss.toml",
-                .{ resolved.entry_path, resolved.entry_path },
-            ),
-        }
-    else switch (problem) {
-        .not_found => try std.fmt.allocPrint(
-            allocator,
-            "ProjectEntryNotFound: project entry file was not found: {s}",
-            .{resolved.entry_path},
-        ),
-        .is_directory => try std.fmt.allocPrint(
-            allocator,
-            "ProjectEntryIsDirectory: project entry must be a file, but found a directory: {s}",
-            .{resolved.entry_path},
-        ),
+    const path = resolved.entry_path;
+    const code: catalog.Code, const message = if (explicit_input) switch (problem) {
+        .not_found => .{ .InputNotFound, try catalog.format(allocator, .InputNotFound, .{path}) },
+        .is_directory => .{ .InputIsDirectory, try catalog.format(allocator, .InputIsDirectory, .{ path, path }) },
+    } else switch (problem) {
+        .not_found => .{ .ProjectEntryNotFound, try catalog.format(allocator, .ProjectEntryNotFound, .{path}) },
+        .is_directory => .{ .ProjectEntryIsDirectory, try catalog.format(allocator, .ProjectEntryIsDirectory, .{path}) },
     };
     defer allocator.free(message);
 
@@ -560,6 +518,7 @@ fn printEntryPathDiagnostic(
                     .path = config_path,
                     .source = source_text,
                     .severity = .@"error",
+                    .code = @tagName(code),
                     .message = message,
                     .span = project.tomlKeySpan(source_text, "project", "entry"),
                 });
@@ -568,13 +527,7 @@ fn printEntryPathDiagnostic(
         }
     }
 
-    diagnostic_report.print(.{
-        .path = resolved.entry_path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    diagnostic_report.printFile(path, code, message);
 }
 
 fn printProjectConfigError(
@@ -585,14 +538,15 @@ fn printProjectConfigError(
 ) !bool {
     const source = utils.fs.readFileAlloc(io, allocator, config_path) catch return false;
     defer allocator.free(source);
-    const explanation = project.configErrorMessage(err) orelse return false;
+    const failure = catalog.projectError(err) orelse return false;
     const diagnostic = project.configErrorDiagnostic(source, err);
     var message_buffer: [512]u8 = undefined;
-    const message = if (diagnostic.message().len == 0) explanation else try std.fmt.bufPrint(&message_buffer, "{s}: {s}", .{ explanation, diagnostic.message() });
+    const message = if (diagnostic.message().len == 0) failure.message else try std.fmt.bufPrint(&message_buffer, "{s}: {s}", .{ failure.message, diagnostic.message() });
     diagnostic_report.print(.{
         .path = config_path,
         .source = source,
         .severity = .@"error",
+        .code = @tagName(failure.code),
         .message = message,
         .span = diagnostic.span,
     });
@@ -621,8 +575,7 @@ fn runWatchCommand(
             if (watchRecoverableProjectError(options, err)) {
                 if (last_error == null or last_error.? != err) {
                     try printWatchProjectError(io, generation_allocator, failure.config_path, err);
-                    std.debug.print("watch: project configuration is unavailable: {s}; waiting every {d}ms\n", .{
-                        project.configErrorMessage(err) orelse "project configuration could not be loaded",
+                    std.debug.print("watch: project configuration is unavailable; waiting every {d}ms\n", .{
                         @max(watch_options.interval_ms, 50),
                     });
                 }
@@ -653,14 +606,8 @@ fn printWatchProjectError(
 ) !void {
     if (config_path) |path| {
         if (try printProjectConfigFailure(allocator, io, path, err)) return;
-        if (project.isConfigError(err)) {
-            diagnostic_report.print(.{
-                .path = path,
-                .source = "",
-                .severity = .@"error",
-                .message = project.configErrorMessage(err) orelse "ProjectConfigInvalid: ss.toml is invalid; fix the reported configuration and save the file to resume watching",
-                .span = null,
-            });
+        if (catalog.projectError(err)) |failure| {
+            diagnostic_report.printFile(path, failure.code, failure.message);
         }
         return;
     }
@@ -669,18 +616,12 @@ fn printWatchProjectError(
         defer allocator.free(current_dir);
         const expected_config = try std.fs.path.join(allocator, &.{ current_dir, "ss.toml" });
         defer allocator.free(expected_config);
-        diagnostic_report.print(.{
-            .path = expected_config,
-            .source = "",
-            .severity = .@"error",
-            .message = "WatchInputUnavailable: no input file was given and no ss.toml was found; pass an input file or --project, or create ss.toml to resume watching",
-            .span = null,
-        });
+        diagnostic_report.printFileFormat(expected_config, .WatchInputUnavailable, .{});
     }
 }
 
 fn watchRecoverableProjectError(options: SourceOptions, err: anyerror) bool {
-    return project.isConfigError(err) or
+    return catalog.projectError(err) != null or
         (options.input_path == null and err == error.MissingInputPath) or
         error_report.isFileSystemError(err);
 }
@@ -756,17 +697,19 @@ fn validateOutputParentOrCliError(io: std.Io, output_path: []const u8) !void {
         },
         else => {
             if (!error_report.isFileSystemError(err)) return err;
-            var message_buf: [8192]u8 = undefined;
+            var reason_buf: [256]u8 = undefined;
             const parent = std.fs.path.dirname(output_path) orelse ".";
-            return failCli("{s}", .{error_report.formatPathFailure(&message_buf, "OutputPathAccessFailed", "inspect output parent", parent, err)});
+            diagnostic_report.printFileFormat(parent, .OutputPathAccessFailed, .{ "inspect output parent", parent, error_report.formatErrorReason(&reason_buf, err) });
+            return error.Reported;
         },
     };
     const output_stat = utils.fs.statFile(io, output_path) catch |err| switch (err) {
         error.FileNotFound => return,
         else => {
             if (!error_report.isFileSystemError(err)) return err;
-            var message_buf: [8192]u8 = undefined;
-            return failCli("{s}", .{error_report.formatPathFailure(&message_buf, "OutputPathAccessFailed", "inspect output path", output_path, err)});
+            var reason_buf: [256]u8 = undefined;
+            diagnostic_report.printFileFormat(output_path, .OutputPathAccessFailed, .{ "inspect output path", output_path, error_report.formatErrorReason(&reason_buf, err) });
+            return error.Reported;
         },
     };
     if (output_stat.kind == .directory) {
@@ -789,19 +732,15 @@ fn validateOutputPathConflicts(
         if (try project.pathsReferToSameFile(allocator, io, output.path, resolved.entry_path)) {
             const absolute = try project.absolutePath(allocator, output.path);
             defer allocator.free(absolute);
-            return failCli(
-                "OutputPathConflictsWithInput: {s} resolves to the input file '{s}'; choose a different output path",
-                .{ output.option, absolute },
-            );
+            diagnostic_report.printFileFormat("", .OutputPathConflictsWithInput, .{ output.option, absolute });
+            return error.Reported;
         }
         if (resolved.project_file) |project_file| {
             if (try project.pathsReferToSameFile(allocator, io, output.path, project_file)) {
                 const absolute = try project.absolutePath(allocator, output.path);
                 defer allocator.free(absolute);
-                return failCli(
-                    "OutputPathConflictsWithProject: {s} resolves to project configuration '{s}'; choose a different output path",
-                    .{ output.option, absolute },
-                );
+                diagnostic_report.printFileFormat("", .OutputPathConflictsWithProject, .{ output.option, absolute });
+                return error.Reported;
             }
         }
     }
@@ -811,10 +750,8 @@ fn validateOutputPathConflicts(
             if (!try project.pathsReferToSameFile(allocator, io, left.path, right.path)) continue;
             const absolute = try project.absolutePath(allocator, left.path);
             defer allocator.free(absolute);
-            return failCli(
-                "OutputPathsConflict: {s} and {s} resolve to the same file '{s}'; choose different output paths",
-                .{ left.option, right.option, absolute },
-            );
+            diagnostic_report.printFileFormat("", .OutputPathsConflict, .{ left.option, right.option, absolute });
+            return error.Reported;
         }
     }
 }
@@ -841,7 +778,7 @@ fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_argumen
                 } else |err| switch (err) {
                     error.MissingInputPath => {},
                     else => {
-                        if (failure.config_path) |config_path| if (project.configErrorMessage(err)) |message| return failCli("{s}: {s}", .{ config_path, message });
+                        if (failure.config_path) |config_path| if (try printProjectConfigFailure(allocator, io, config_path, err)) return error.DiagnosticsFailed;
                         return err;
                     },
                 }
@@ -967,6 +904,10 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
                 .rev = parsed.value(.rev),
             }) catch |err| {
                 if (cli_packages.errorMessage(err)) |message| return failCli("{s}", .{message});
+                if (catalog.projectError(err)) |failure| {
+                    diagnostic_report.printFile("", failure.code, failure.message);
+                    return error.Reported;
+                }
                 return err;
             };
         },

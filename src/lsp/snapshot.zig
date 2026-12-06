@@ -829,7 +829,7 @@ fn readSnapshotSource(sources: *const SourceSet, entry_path: []const u8, diagnos
             "",
             .@"error",
             "ProjectReadFailed",
-            utils.err.formatPathFailure(&message_buf, "ProjectReadFailed", "read project entry", entry_path, err),
+            utils.err.formatPathFailure(&message_buf, "read project entry", entry_path, err),
             null,
             null,
         );

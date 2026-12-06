@@ -146,7 +146,7 @@ pub fn errorMessage(err: anyerror) ?[]const u8 {
         error.PackageDependencyCycle => "PackageDependencyCycle: package dependencies must not form a cycle",
         error.PackageSubmodulesUnsupported => "PackageSubmodulesUnsupported: package assets and sources must be stored in the repository itself",
         error.PackageManifestChanged => "PackageManifestChanged: ss.toml changed during fetching; run the command again",
-        else => project.configErrorMessage(err),
+        else => null,
     };
 }
 

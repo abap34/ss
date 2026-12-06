@@ -29,20 +29,14 @@ pub const OutputTarget = struct {
 
 pub fn acquireRenderCacheLeaseOrPrintDiagnostic(io: std.Io) !utils.render_cache.Lease {
     return utils.render_cache.Lease.acquire(io) catch |err| {
-        var message_buf: [8192]u8 = undefined;
         var reason_buf: [256]u8 = undefined;
+        var message_buf: [8192]u8 = undefined;
         const message = std.fmt.bufPrint(
             &message_buf,
-            "RenderCacheAccessFailed: could not acquire a render cache lease for '{s}': {s}; remove a conflicting file or fix the cache permissions",
+            "could not acquire a render cache lease for '{s}': {s}; remove a conflicting file or fix the cache permissions",
             .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) },
-        ) catch "RenderCacheAccessFailed: could not acquire a render cache lease";
-        diagnostic_report.print(.{
-            .path = utils.render_cache.path,
-            .source = "",
-            .severity = .@"error",
-            .message = message,
-            .span = null,
-        });
+        ) catch "could not acquire a render cache lease";
+        diagnostic_report.printFile(utils.render_cache.path, .RenderCacheAccessFailed, message);
         return error.DiagnosticsFailed;
     };
 }
@@ -76,19 +70,7 @@ fn validateSourceOutputPath(io: std.Io, allocator: std.mem.Allocator, path: []co
     if (!try project.pathsReferToSameFile(allocator, io, path, source_path)) return;
     const absolute_output = try project.absolutePath(allocator, path);
     defer allocator.free(absolute_output);
-    const message = try std.fmt.allocPrint(
-        allocator,
-        "OutputPathConflictsWithSource: {s} '{s}' resolves to source module '{s}'; choose a different output path",
-        .{ outputKindLabel(kind), absolute_output, source_path },
-    );
-    defer allocator.free(message);
-    diagnostic_report.print(.{
-        .path = absolute_output,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    diagnostic_report.printFileFormat(absolute_output, .OutputPathConflictsWithSource, .{ outputKindLabel(kind), absolute_output, source_path });
     return error.DiagnosticsFailed;
 }
 
@@ -102,19 +84,7 @@ pub fn validateDistinctOutputPaths(
             if (!try project.pathsReferToSameFile(allocator, io, left.path, right.path)) continue;
             const absolute_path = try project.absolutePath(allocator, left.path);
             defer allocator.free(absolute_path);
-            const message = try std.fmt.allocPrint(
-                allocator,
-                "OutputPathsConflict: {s} and {s} resolve to the same file '{s}'; choose different output paths",
-                .{ outputKindLabel(left.kind), outputKindLabel(right.kind), absolute_path },
-            );
-            defer allocator.free(message);
-            diagnostic_report.print(.{
-                .path = absolute_path,
-                .source = "",
-                .severity = .@"error",
-                .message = message,
-                .span = null,
-            });
+            diagnostic_report.printFileFormat(absolute_path, .OutputPathsConflict, .{ outputKindLabel(left.kind), outputKindLabel(right.kind), absolute_path });
             return error.DiagnosticsFailed;
         }
     }
@@ -126,57 +96,21 @@ pub fn outputWriteFailed(kind: OutputKind, path: []const u8, err: anyerror) erro
 }
 
 pub fn htmlMaterializationFailed(path: []const u8, operation: []const u8, err: anyerror) error{DiagnosticsFailed} {
-    var message_buf: [8192]u8 = undefined;
     var reason_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "HtmlMaterializationFailed: could not {s} for '{s}': {s}; retry the command",
-        .{ operation, path, outputFailureReason(&reason_buf, err) },
-    ) catch "HtmlMaterializationFailed: HTML materialization failed and its diagnostic message was too long";
-    diagnostic_report.print(.{
-        .path = path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    diagnostic_report.printFileFormat(path, .HtmlMaterializationFailed, .{ operation, path, outputFailureReason(&reason_buf, err) });
     return error.DiagnosticsFailed;
 }
 
 pub fn layoutTraceMaterializationFailed(path: []const u8, operation: []const u8, err: anyerror) error{DiagnosticsFailed} {
-    var message_buf: [8192]u8 = undefined;
     var reason_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "LayoutTraceGenerationFailed: could not {s} for '{s}': {s}; retry the command",
-        .{ operation, path, outputFailureReason(&reason_buf, err) },
-    ) catch "LayoutTraceGenerationFailed: layout trace generation failed and its diagnostic message was too long";
-    diagnostic_report.print(.{
-        .path = path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    diagnostic_report.printFileFormat(path, .LayoutTraceGenerationFailed, .{ operation, path, outputFailureReason(&reason_buf, err) });
     return error.DiagnosticsFailed;
 }
 
 pub fn pruneRenderCacheOrPrintWarning(io: std.Io, allocator: std.mem.Allocator, config: utils.render_cache.Config) void {
     utils.render_cache.pruneConfigured(io, allocator, config) catch |err| {
-        var message_buf: [8192]u8 = undefined;
         var reason_buf: [256]u8 = undefined;
-        const message = std.fmt.bufPrint(
-            &message_buf,
-            "RenderCachePruneFailed: could not prune render cache '{s}': {s}; rendered output was written successfully",
-            .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) },
-        ) catch "RenderCachePruneFailed: rendered output was written, but the render cache could not be pruned";
-        diagnostic_report.print(.{
-            .path = utils.render_cache.path,
-            .source = "",
-            .severity = .warning,
-            .message = message,
-            .span = null,
-        });
+        diagnostic_report.printFileFormat(utils.render_cache.path, .RenderCachePruneFailed, .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) });
     };
 }
 
@@ -230,107 +164,50 @@ pub fn writeDiagnosticsJsonIfRequested(
 }
 
 fn printOutputWriteFailure(kind: OutputKind, path: []const u8, err: anyerror) void {
-    var message_buf: [8192]u8 = undefined;
     var reason_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "{s}: could not write {s} '{s}': {s}",
-        .{ outputFailureCode(kind), outputKindLabel(kind), path, outputFailureReason(&reason_buf, err) },
-    ) catch "OutputWriteFailed: the output operation failed and its diagnostic message was too long";
-    diagnostic_report.print(.{
-        .path = path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    switch (kind) {
+        inline else => |value| diagnostic_report.printFileFormat(path, comptime outputFailureCode(value), .{ outputKindLabel(value), path, outputFailureReason(&reason_buf, err) }),
+    }
 }
 
 fn printPdfWriteFailure(failure: *const pdf.WriteFailure, fallback_output_path: []const u8) void {
     const cause = failure.cause orelse return;
     const path = failure.pathOr(fallback_output_path);
-    var message_buf: [8192]u8 = undefined;
     var reason_buf: [256]u8 = undefined;
     const detail = failure.detail orelse outputFailureReason(&reason_buf, cause);
-    const message = switch (failure.kind) {
-        .preparation => std.fmt.bufPrint(
-            &message_buf,
-            "PdfPreparationFailed: could not {s} for '{s}': {s}; retry, or run 'ss cache clear' if the failure persists",
-            .{ failure.operation, path, detail },
-        ) catch "PdfPreparationFailed: PDF preparation failed and its diagnostic message was too long",
-        .output => std.fmt.bufPrint(
-            &message_buf,
-            "PdfOutputWriteFailed: could not {s} '{s}': {s}",
-            .{ failure.operation, path, detail },
-        ) catch "PdfOutputWriteFailed: the PDF output operation failed and its diagnostic message was too long",
-        .cache => std.fmt.bufPrint(
-            &message_buf,
-            "PdfCacheAccessFailed: could not {s} '{s}': {s}; fix the conflicting path or its permissions, or run 'ss cache clear' if the cache is stale",
-            .{ failure.operation, path, detail },
-        ) catch "PdfCacheAccessFailed: the PDF cache operation failed and its diagnostic message was too long",
-        .page_render => std.fmt.bufPrint(
-            &message_buf,
-            "PdfPageRenderFailed: could not {s} '{s}': {s}",
-            .{ failure.operation, path, detail },
-        ) catch "PdfPageRenderFailed: a PDF page could not be rendered and its diagnostic message was too long",
-        .assembly => std.fmt.bufPrint(
-            &message_buf,
-            "PdfAssemblyFailed: could not {s} '{s}': {s}; run 'ss cache clear' and retry",
-            .{ failure.operation, path, detail },
-        ) catch "PdfAssemblyFailed: the PDF document could not be assembled and its diagnostic message was too long",
-    };
-    diagnostic_report.print(.{
-        .path = path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    const arguments = .{ failure.operation, path, detail };
+    switch (failure.kind) {
+        .preparation => diagnostic_report.printFileFormat(path, .PdfPreparationFailed, arguments),
+        .output => {
+            // The publication steps name their own operation.
+            var message_buf: [8192]u8 = undefined;
+            diagnostic_report.printFile(path, .PdfOutputWriteFailed, std.fmt.bufPrint(&message_buf, "could not {s} '{s}': {s}", arguments) catch "the PDF output could not be written");
+        },
+        .cache => diagnostic_report.printFileFormat(path, .PdfCacheAccessFailed, arguments),
+        .page_render => diagnostic_report.printFileFormat(path, .PdfPageRenderFailed, arguments),
+        .assembly => diagnostic_report.printFileFormat(path, .PdfAssemblyFailed, arguments),
+    }
 }
 
 fn printUnclassifiedPdfFailure(path: []const u8, err: anyerror) void {
-    var message_buf: [8192]u8 = undefined;
     var reason_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "PdfPreparationFailed: PDF generation failed for '{s}': {s}",
-        .{ path, outputFailureReason(&reason_buf, err) },
-    ) catch "PdfPreparationFailed: PDF generation failed";
-    diagnostic_report.print(.{
-        .path = path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    diagnostic_report.printFileFormat(path, .PdfPreparationFailed, .{ "generate the PDF", path, outputFailureReason(&reason_buf, err) });
 }
 
 fn printDiagnosticsSerializationFailure(path: []const u8, err: anyerror) void {
-    var message_buf: [8192]u8 = undefined;
     var reason_buf: [256]u8 = undefined;
-    const message = std.fmt.bufPrint(
-        &message_buf,
-        "DiagnosticsOutputFailed: could not serialize diagnostics for '{s}': {s}",
-        .{ path, error_report.formatErrorReason(&reason_buf, err) },
-    ) catch "DiagnosticsOutputFailed: diagnostics serialization failed and its diagnostic message was too long";
-    diagnostic_report.print(.{
-        .path = path,
-        .source = "",
-        .severity = .@"error",
-        .message = message,
-        .span = null,
-    });
+    diagnostic_report.printFileFormat(path, .DiagnosticsOutputFailed, .{ path, error_report.formatErrorReason(&reason_buf, err) });
 }
 
-fn outputFailureCode(kind: OutputKind) []const u8 {
+fn outputFailureCode(kind: OutputKind) core.catalog.Code {
     return switch (kind) {
-        .dump_json => "DumpOutputWriteFailed",
-        .schedule_trace => "ScheduleTraceWriteFailed",
-        .layout_trace => "LayoutTraceWriteFailed",
-        .layout_conflict_report => "LayoutConflictReportWriteFailed",
-        .html => "HtmlOutputWriteFailed",
-        .pdf => "PdfOutputWriteFailed",
-        .diagnostics_json => "DiagnosticsOutputWriteFailed",
+        .dump_json => .DumpOutputWriteFailed,
+        .schedule_trace => .ScheduleTraceWriteFailed,
+        .layout_trace => .LayoutTraceWriteFailed,
+        .layout_conflict_report => .LayoutConflictReportWriteFailed,
+        .html => .HtmlOutputWriteFailed,
+        .pdf => .PdfOutputWriteFailed,
+        .diagnostics_json => .DiagnosticsOutputWriteFailed,
     };
 }
 

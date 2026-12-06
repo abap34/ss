@@ -8,8 +8,9 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
     const path = try utils.fs.absolutePath(io, allocator, input);
     defer allocator.free(path);
     const source = utils.fs.readFileAlloc(io, allocator, path) catch |err| {
-        var buffer: [4096]u8 = undefined;
-        return utils.err.failCommand("{s}", .{utils.err.formatPathFailure(&buffer, "InputReadFailed", "read input", path, err)});
+        var reason_buf: [256]u8 = undefined;
+        diagnostic_report.printFileFormat(path, .InputReadFailed, .{ path, utils.err.formatErrorReason(&reason_buf, err) });
+        return error.Reported;
     };
     defer allocator.free(source);
     var failure: syntax.ParseFailure = .{};
@@ -27,8 +28,9 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
     defer allocator.free(text);
     if (output) |target| {
         utils.fs.writeFile(io, target, text) catch |err| {
-            var buffer: [4096]u8 = undefined;
-            return utils.err.failCommand("{s}", .{utils.err.formatPathFailure(&buffer, "OutputWriteFailed", "write output", target, err)});
+            var reason_buf: [256]u8 = undefined;
+            diagnostic_report.printFileFormat(target, .OutputWriteFailed, .{ "expanded source", target, utils.err.formatErrorReason(&reason_buf, err) });
+            return error.Reported;
         };
     } else try utils.io.writeStdoutAll(io, text);
 }

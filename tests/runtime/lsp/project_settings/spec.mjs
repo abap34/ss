@@ -76,7 +76,8 @@ cli.jobs = 0b10
     await assert.rejects(client.request("ss/projectSettings", { projectFile: 12 }), (error) => error.message === "-32602: Invalid params");
     await assert.rejects(client.request("ss/projectSettings", { projectFile: "relative/ss.toml" }), (error) => error.message === "-32602: Invalid params");
     const missing = await client.request("ss/projectSettings", { projectFile: path.join(fixture, "absent.toml") });
-    assert.equal(missing.error?.code, "FileNotFound");
+    assert.equal(missing.error?.code, "ProjectConfigNotFound");
+    assert.ok(!missing.error.message.includes("ProjectConfigNotFound"), "settings error repeated its code in the message");
     await writeFile(projectFile, valid);
     assert.deepEqual(await client.request("ss/projectSettings", { projectFile }), normalized);
   });

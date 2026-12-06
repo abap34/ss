@@ -1,5 +1,6 @@
 const std = @import("std");
 const project_config = @import("project");
+const catalog = @import("model").catalog;
 const utils = @import("utils");
 
 const analysis_snapshot = @import("../snapshot.zig");
@@ -83,10 +84,12 @@ pub fn settingsResult(allocator: std.mem.Allocator, io: std.Io, params: ?protoco
     );
     if (failure) |err| {
         var reason: [256]u8 = undefined;
+        var message_buf: [512]u8 = undefined;
+        const config_failure = catalog.projectFileError(&message_buf, err, project_file.?, utils.err.formatErrorReason(&reason, err));
         try out.appendSlice(allocator, ",\"error\":{\"code\":");
-        try protocol.appendJsonString(allocator, &out, @errorName(err));
+        try protocol.appendJsonString(allocator, &out, @tagName(config_failure.code));
         try out.appendSlice(allocator, ",\"message\":");
-        try protocol.appendJsonString(allocator, &out, project_config.configErrorMessage(err) orelse utils.err.formatErrorReason(&reason, err));
+        try protocol.appendJsonString(allocator, &out, config_failure.message);
         try out.append(allocator, '}');
     }
     try out.append(allocator, '}');

@@ -66,6 +66,25 @@ pub fn print(report: SourceReport) void {
     }
 }
 
+/// Prints a report about a file a command reads or writes. Its severity is
+/// the code's; `path` is empty when the message names the files itself.
+pub fn printFile(path: []const u8, code: model.catalog.Code, message: []const u8) void {
+    print(.{
+        .path = path,
+        .source = "",
+        .severity = model.catalog.severity(code) orelse .@"error",
+        .code = @tagName(code),
+        .message = message,
+    });
+}
+
+/// `printFile` with the message formatted from the code's template.
+pub fn printFileFormat(path: []const u8, comptime code: model.catalog.Code, args: anytype) void {
+    const template = comptime model.catalog.entry(code).template orelse @compileError("diagnostic code " ++ @tagName(code) ++ " has no template");
+    var buffer: [8192]u8 = undefined;
+    printFile(path, code, std.fmt.bufPrint(&buffer, template, args) catch "the file operation failed and its message was too long to print");
+}
+
 fn printCodedMessage(report: SourceReport) void {
     if (report.code) |code| std.debug.print("{s}: ", .{code});
     std.debug.print("{s}", .{report.message});

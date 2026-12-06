@@ -269,7 +269,8 @@ asset_base_dir = "."
       const configDiagnostics = (await configDiagnosticsPromise).params.diagnostics;
       const missingEntry = configDiagnostics.find((diagnostic) => diagnostic.code === "MissingProjectEntry");
       assert(missingEntry, `MissingProjectEntry diagnostic missing: ${JSON.stringify(configDiagnostics)}`);
-      assert(missingEntry.message.startsWith("MissingProjectEntry:"), `project diagnostic omitted its code prefix: ${JSON.stringify(missingEntry)}`);
+      assert(!missingEntry.message.includes("MissingProjectEntry"), `project diagnostic repeated its code in the message: ${JSON.stringify(missingEntry)}`);
+      assert(/^[a-z]/.test(missingEntry.message), `project diagnostic message should start in lower case: ${JSON.stringify(missingEntry)}`);
       assert(missingEntry.message.includes("entry ="), `project diagnostic omitted corrective guidance: ${JSON.stringify(missingEntry)}`);
       assert(missingEntry.range.start.line === 0, `project diagnostic pointed at the wrong line: ${JSON.stringify(missingEntry)}`);
       assert(missingEntry.range.start.character === 0, `project diagnostic pointed at the wrong character: ${JSON.stringify(missingEntry)}`);

@@ -1,8 +1,10 @@
-//! The diagnostic catalog: every code a document diagnostic carries, with
-//! its severity, the label under the source excerpt and, where the wording
-//! is fixed, the message template. Codes without a template are reported by
-//! a judgment whose message names what it checked (the type checker's
-//! `TypeMismatch`, for example); their sites still take the code from here.
+//! The diagnostic catalog: every code a document diagnostic carries, and
+//! the codes of the files a command reads and writes (project configuration,
+//! inputs and outputs), with their severity, the label under the source
+//! excerpt and, where the wording is fixed, the message template. Codes
+//! without a template are reported by a judgment whose message names what
+//! it checked (the type checker's `TypeMismatch`, for example); their sites
+//! still take the code from here.
 //!
 //! Messages start in lower case and do not repeat the code: the CLI prints
 //! `Code: message`, and JSON and the language server carry the code beside
@@ -182,7 +184,77 @@ const entries = .{
     .TreeSitterParseFailed = Entry{},
     .TreeSitterQueryFailed = Entry{},
     .TreeSitterQueryCursorCreateFailed = Entry{},
+
+    // Project configuration (`ss.toml`); see `projectError`.
+    .BuiltinHighlightLanguageReserved = Entry{},
+    .DuplicateHighlightLanguage = Entry{},
+    .InvalidCacheAutomaticPruning = Entry{},
+    .InvalidCacheMaxSize = Entry{},
+    .InvalidCachePruneInterval = Entry{},
+    .InvalidCliJobs = Entry{},
+    .InvalidConfigTable = Entry{},
+    .InvalidDependencyName = Entry{},
+    .InvalidDependencySource = Entry{},
+    .InvalidDiagnosticLevel = Entry{},
+    .InvalidEditorSetting = Entry{},
+    .InvalidPackageEntry = Entry{},
+    .InvalidPackageName = Entry{},
+    .InvalidPasteImagePath = Entry{},
+    .InvalidProjectPath = Entry{},
+    .InvalidToml = Entry{},
+    .MissingHighlightParser = Entry{},
+    .MissingHighlightQuery = Entry{},
+    .MissingPackageName = Entry{},
+    .MissingProjectEntry = Entry{},
+    .UnknownConfigKey = Entry{},
+    .UnknownHighlightLanguageField = Entry{},
+    .UnknownHighlightParser = Entry{},
+    .ProjectConfigInvalid = Entry{ .template = "ss.toml is invalid; fix the reported configuration and save the file to resume watching" },
+    .ProjectConfigIsDirectory = Entry{ .template = "expected an ss.toml file, but found a directory: {s}" },
+    .ProjectConfigNotFound = Entry{ .template = "project configuration file was not found: {s}" },
+    .ProjectConfigReadFailed = Entry{ .template = "could not read project configuration '{s}': {s}" },
+
+    // The command's inputs.
+    .InputAccessFailed = Entry{ .template = "could not inspect input file '{s}': {s}" },
+    .InputIsDirectory = Entry{ .template = "input path is a directory: {s}; use `--project {s}` to load its ss.toml" },
+    .InputNotFound = Entry{ .template = "input file was not found: {s}" },
+    .InputReadFailed = Entry{ .template = "could not read input file '{s}': {s}" },
+    .ProjectEntryAccessFailed = Entry{ .template = "could not inspect project entry file '{s}': {s}" },
+    .ProjectEntryIsDirectory = Entry{ .template = "project entry must be a file, but found a directory: {s}" },
+    .ProjectEntryNotFound = Entry{ .template = "project entry file was not found: {s}" },
+    .ProjectReadFailed = Entry{ .template = "could not read project entry '{s}': {s}" },
+    .WatchInputUnavailable = Entry{ .template = "no input file was given and no ss.toml was found; pass an input file or --project, or create ss.toml to resume watching" },
+
+    // The command's outputs.
+    .DiagnosticsOutputFailed = Entry{ .template = "could not serialize diagnostics for '{s}': {s}" },
+    .DiagnosticsOutputWriteFailed = Entry{ .template = output_write_template },
+    .DumpOutputWriteFailed = Entry{ .template = output_write_template },
+    .HtmlMaterializationFailed = Entry{ .template = "could not {s} for '{s}': {s}; retry the command" },
+    .HtmlOutputWriteFailed = Entry{ .template = output_write_template },
+    .LayoutConflictReportWriteFailed = Entry{ .template = output_write_template },
+    .LayoutTraceGenerationFailed = Entry{ .template = "could not {s} for '{s}': {s}; retry the command" },
+    .LayoutTraceWriteFailed = Entry{ .template = output_write_template },
+    .OutputParentNotDirectory = Entry{ .template = "output parent path is not a directory: {s}" },
+    .OutputParentNotFound = Entry{ .template = "output parent directory does not exist: {s}" },
+    .OutputPathAccessFailed = Entry{ .template = "could not {s} '{s}': {s}" },
+    .OutputPathConflictsWithInput = Entry{ .template = "{s} resolves to the input file '{s}'; choose a different output path" },
+    .OutputPathConflictsWithProject = Entry{ .template = "{s} resolves to project configuration '{s}'; choose a different output path" },
+    .OutputPathConflictsWithSource = Entry{ .template = "{s} '{s}' resolves to source module '{s}'; choose a different output path" },
+    .OutputPathIsDirectory = Entry{ .template = "{s} is a directory: {s}" },
+    .OutputPathsConflict = Entry{ .template = "{s} and {s} resolve to the same file '{s}'; choose different output paths" },
+    .OutputWriteFailed = Entry{ .template = output_write_template },
+    .PdfAssemblyFailed = Entry{ .template = "could not {s} '{s}': {s}; run 'ss cache clear' and retry" },
+    .PdfCacheAccessFailed = Entry{ .template = "could not {s} '{s}': {s}; fix the conflicting path or its permissions, or run 'ss cache clear' if the cache is stale" },
+    .PdfOutputWriteFailed = Entry{ .template = output_write_template },
+    .PdfPageRenderFailed = Entry{ .template = "could not {s} '{s}': {s}" },
+    .PdfPreparationFailed = Entry{ .template = "could not {s} for '{s}': {s}; retry, or run 'ss cache clear' if the failure persists" },
+    .RenderCachePruneFailed = Entry{ .severity = .warning, .template = "could not prune render cache '{s}': {s}; rendered output was written successfully" },
+    .ScheduleTraceWriteFailed = Entry{ .template = output_write_template },
 };
+
+/// The message of a failed output write: what was written, its path and
+/// the reason.
+const output_write_template = "could not write {s} '{s}': {s}";
 
 pub const Code = std.meta.FieldEnum(@TypeOf(entries));
 
@@ -274,4 +346,52 @@ pub fn renderError(err: anyerror) ?Failure {
         error.TreeSitterQueryCursorCreateFailed => .{ .code = .TreeSitterQueryCursorCreateFailed, .message = "could not initialize the syntax highlighter; retry or disable highlighting for this language" },
         else => null,
     };
+}
+
+/// The code and message of an error loading a project configuration. Every
+/// configuration error is its own code.
+pub fn projectError(err: anyerror) ?Failure {
+    return switch (err) {
+        error.InvalidToml => .{ .code = .InvalidToml, .message = "use valid TOML 1.1, including quoted strings and unique keys and tables" },
+        error.UnknownConfigKey => .{ .code = .UnknownConfigKey, .message = "remove or correct the unsupported configuration key" },
+        error.InvalidConfigTable => .{ .code = .InvalidConfigTable, .message = "this configuration section must be a TOML table" },
+        error.MissingPackageName => .{ .code = .MissingPackageName, .message = "add name under [package]" },
+        error.InvalidPackageName => .{ .code = .InvalidPackageName, .message = "package.name must be an identifier" },
+        error.InvalidPackageEntry => .{ .code = .InvalidPackageEntry, .message = "package.entry must be a relative .ss path inside the package" },
+        error.InvalidDependencySource => .{ .code = .InvalidDependencySource, .message = "declare a Git URL and at most one tag, branch or revision" },
+        error.InvalidDependencyName => .{ .code = .InvalidDependencyName, .message = "dependency names must be identifiers" },
+        error.InvalidProjectPath => .{ .code = .InvalidProjectPath, .message = "use a string path without NUL characters and a non-empty project entry" },
+        error.InvalidEditorSetting => .{ .code = .InvalidEditorSetting, .message = "use booleans for editor switches" },
+        error.InvalidPasteImagePath => .{ .code = .InvalidPasteImagePath, .message = "editor.paste_image.path must be a relative file path without quotes or backslashes, using only the {stem}, {datetime} and {ext} placeholders" },
+        error.MissingProjectEntry => .{ .code = .MissingProjectEntry, .message = "add or set 'entry = \"path/to/slides.ss\"' under [project] using a quoted path" },
+        error.UnknownHighlightLanguageField => .{ .code = .UnknownHighlightLanguageField, .message = "remove the unsupported key from the highlight language section" },
+        error.BuiltinHighlightLanguageReserved => .{ .code = .BuiltinHighlightLanguageReserved, .message = "rename the custom language because its name is reserved by a built-in language" },
+        error.MissingHighlightParser => .{ .code = .MissingHighlightParser, .message = "add or set the parser key in the highlight language section using a quoted built-in parser name" },
+        error.MissingHighlightQuery => .{ .code = .MissingHighlightQuery, .message = "add or set the query key in the highlight language section using a quoted path or builtin:name value" },
+        error.UnknownHighlightParser => .{ .code = .UnknownHighlightParser, .message = "use a supported built-in tree-sitter parser name" },
+        error.DuplicateHighlightLanguage => .{ .code = .DuplicateHighlightLanguage, .message = "each highlight language name may be declared only once" },
+        error.InvalidDiagnosticLevel => .{ .code = .InvalidDiagnosticLevel, .message = "use warning, error, or off for cli.diagnostic_level" },
+        error.InvalidCliJobs => .{ .code = .InvalidCliJobs, .message = "cli.jobs must be a positive integer" },
+        error.InvalidCacheAutomaticPruning => .{ .code = .InvalidCacheAutomaticPruning, .message = "cache.automatic_pruning must be true or false" },
+        error.InvalidCacheMaxSize => .{ .code = .InvalidCacheMaxSize, .message = "cache.max_size_mib must be a positive integer whose byte value fits in 64 bits" },
+        error.InvalidCachePruneInterval => .{ .code = .InvalidCachePruneInterval, .message = "cache.prune_interval_seconds must be a non-negative integer" },
+        else => null,
+    };
+}
+
+/// The code and message of a project configuration that could not be
+/// loaded from `path`: a configuration error, or a failure to read the file
+/// for `reason`. Formatted messages are written to `buffer`.
+pub fn projectFileError(buffer: []u8, err: anyerror, path: []const u8, reason: []const u8) Failure {
+    if (projectError(err)) |failure| return failure;
+    return switch (err) {
+        error.IsDir => formatFailure(buffer, .ProjectConfigIsDirectory, .{path}),
+        error.FileNotFound => formatFailure(buffer, .ProjectConfigNotFound, .{path}),
+        else => formatFailure(buffer, .ProjectConfigReadFailed, .{ path, reason }),
+    };
+}
+
+fn formatFailure(buffer: []u8, comptime code: Code, args: anytype) Failure {
+    const template = comptime entry(code).template orelse @compileError("diagnostic code " ++ @tagName(code) ++ " has no template");
+    return .{ .code = code, .message = std.fmt.bufPrint(buffer, template, args) catch "the message was too long to print" };
 }

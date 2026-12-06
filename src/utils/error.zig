@@ -135,9 +135,9 @@ pub fn isFileSystemError(err: anyerror) bool {
     };
 }
 
+/// The message of a failed file operation; the caller reports its code.
 pub fn formatPathFailure(
     buf: []u8,
-    code: []const u8,
     operation: []const u8,
     path: []const u8,
     err: anyerror,
@@ -145,9 +145,9 @@ pub fn formatPathFailure(
     var reason_buf: [256]u8 = undefined;
     return std.fmt.bufPrint(
         buf,
-        "{s}: could not {s} '{s}': {s}",
-        .{ code, operation, path, formatErrorReason(&reason_buf, err) },
-    ) catch "FileAccessFailed: the file operation failed and its diagnostic message was too long";
+        "could not {s} '{s}': {s}",
+        .{ operation, path, formatErrorReason(&reason_buf, err) },
+    ) catch "the file operation failed and its message was too long to print";
 }
 
 pub fn formatBuildFailure(buf: []u8, err: anyerror) []const u8 {

@@ -59,7 +59,7 @@ export function setProjectSettingsProvider(
   cache = provider ? new ProjectSettingsCache(async (projectFile) => {
     const response = await provider(projectFile);
     if (response.schema !== 1) throw new Error("Unsupported project settings response");
-    if (response.error) log(`${projectFile ?? "ss.toml"}: ${response.error.message}`);
+    if (response.error) log(`${projectFile ?? "ss.toml"}: ${response.error.code}: ${response.error.message}`);
     return {
       settings: freezeSettings(response.settings),
       entry: response.entryPath ? vscode.Uri.file(response.entryPath) : undefined,
