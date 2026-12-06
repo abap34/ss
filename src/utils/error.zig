@@ -165,7 +165,7 @@ pub fn failCommand(comptime fmt: []const u8, args: anytype) error{Reported} {
 
 /// Whether a command already wrote the message for this failure.
 pub fn isReported(err: anyerror) bool {
-    return err == error.Reported or err == error.DiagnosticsFailed;
+    return err == error.Reported or err == error.DiagnosticsFailed or err == error.InvalidOutputPath;
 }
 
 pub fn printCommandFailure(err: anyerror) void {

@@ -20,12 +20,96 @@ pub const OutputKind = enum {
     html,
     pdf,
     diagnostics_json,
+    expanded_source,
 };
 
 pub const OutputTarget = struct {
     path: []const u8,
     kind: OutputKind,
+    /// The option that named the path; messages name the kind when null.
+    option: ?[]const u8 = null,
+
+    fn label(self: OutputTarget) []const u8 {
+        return self.option orelse outputKindLabel(self.kind);
+    }
 };
+
+/// The files a command reads before analysis finds its source modules.
+pub const OutputSources = struct {
+    input_path: []const u8,
+    project_file: ?[]const u8 = null,
+};
+
+/// Rejects outputs before a command reads its sources: an output whose
+/// parent is missing or not a directory, an output that is a directory,
+/// the input file, the project configuration, or another output. Source
+/// modules found by analysis are checked by `validateOutputPathAgainstSources`.
+/// Returns `error.InvalidOutputPath` for a rejected path.
+pub fn validateOutputTargets(
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    sources: OutputSources,
+    targets: []const OutputTarget,
+) !void {
+    for (targets) |target| try validateOutputLocation(io, target);
+    for (targets) |target| {
+        if (try project.pathsReferToSameFile(allocator, io, target.path, sources.input_path)) {
+            const absolute = try project.absolutePath(allocator, target.path);
+            defer allocator.free(absolute);
+            diagnostic_report.printFileFormat(absolute, .OutputPathConflictsWithInput, .{ target.label(), absolute });
+            return error.InvalidOutputPath;
+        }
+        const project_file = sources.project_file orelse continue;
+        if (try project.pathsReferToSameFile(allocator, io, target.path, project_file)) {
+            const absolute = try project.absolutePath(allocator, target.path);
+            defer allocator.free(absolute);
+            diagnostic_report.printFileFormat(absolute, .OutputPathConflictsWithProject, .{ target.label(), absolute });
+            return error.InvalidOutputPath;
+        }
+    }
+    for (targets, 0..) |left, left_index| {
+        for (targets[left_index + 1 ..]) |right| {
+            if (!try project.pathsReferToSameFile(allocator, io, left.path, right.path)) continue;
+            const absolute = try project.absolutePath(allocator, left.path);
+            defer allocator.free(absolute);
+            diagnostic_report.printFileFormat(absolute, .OutputPathsConflict, .{ left.label(), right.label(), absolute });
+            return error.InvalidOutputPath;
+        }
+    }
+}
+
+fn validateOutputLocation(io: std.Io, target: OutputTarget) !void {
+    const parent = std.fs.path.dirname(target.path) orelse ".";
+    utils.fs.validateOutputParent(io, target.path) catch |err| switch (err) {
+        error.OutputParentNotFound => {
+            diagnostic_report.printFileFormat(parent, .OutputParentNotFound, .{parent});
+            return error.InvalidOutputPath;
+        },
+        error.OutputParentNotDirectory => {
+            diagnostic_report.printFileFormat(parent, .OutputParentNotDirectory, .{parent});
+            return error.InvalidOutputPath;
+        },
+        else => {
+            if (!error_report.isFileSystemError(err)) return err;
+            var reason_buf: [256]u8 = undefined;
+            diagnostic_report.printFileFormat(parent, .OutputPathAccessFailed, .{ "inspect output parent", parent, error_report.formatErrorReason(&reason_buf, err) });
+            return error.DiagnosticsFailed;
+        },
+    };
+    const stat = utils.fs.statFile(io, target.path) catch |err| switch (err) {
+        error.FileNotFound => return,
+        else => {
+            if (!error_report.isFileSystemError(err)) return err;
+            var reason_buf: [256]u8 = undefined;
+            diagnostic_report.printFileFormat(target.path, .OutputPathAccessFailed, .{ "inspect output path", target.path, error_report.formatErrorReason(&reason_buf, err) });
+            return error.DiagnosticsFailed;
+        },
+    };
+    if (stat.kind == .directory) {
+        diagnostic_report.printFileFormat(target.path, .OutputPathIsDirectory, .{ target.label(), target.path });
+        return error.InvalidOutputPath;
+    }
+}
 
 pub fn acquireRenderCacheLeaseOrPrintDiagnostic(io: std.Io) !utils.render_cache.Lease {
     return utils.render_cache.Lease.acquire(io) catch |err| {
@@ -71,23 +155,7 @@ fn validateSourceOutputPath(io: std.Io, allocator: std.mem.Allocator, path: []co
     const absolute_output = try project.absolutePath(allocator, path);
     defer allocator.free(absolute_output);
     diagnostic_report.printFileFormat(absolute_output, .OutputPathConflictsWithSource, .{ outputKindLabel(kind), absolute_output, source_path });
-    return error.DiagnosticsFailed;
-}
-
-pub fn validateDistinctOutputPaths(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    targets: []const OutputTarget,
-) !void {
-    for (targets, 0..) |left, left_index| {
-        for (targets[left_index + 1 ..]) |right| {
-            if (!try project.pathsReferToSameFile(allocator, io, left.path, right.path)) continue;
-            const absolute_path = try project.absolutePath(allocator, left.path);
-            defer allocator.free(absolute_path);
-            diagnostic_report.printFileFormat(absolute_path, .OutputPathsConflict, .{ outputKindLabel(left.kind), outputKindLabel(right.kind), absolute_path });
-            return error.DiagnosticsFailed;
-        }
-    }
+    return error.InvalidOutputPath;
 }
 
 pub fn outputWriteFailed(kind: OutputKind, path: []const u8, err: anyerror) error{DiagnosticsFailed} {
@@ -208,6 +276,7 @@ fn outputFailureCode(kind: OutputKind) core.catalog.Code {
         .html => .HtmlOutputWriteFailed,
         .pdf => .PdfOutputWriteFailed,
         .diagnostics_json => .DiagnosticsOutputWriteFailed,
+        .expanded_source => .OutputWriteFailed,
     };
 }
 
@@ -220,6 +289,7 @@ fn outputKindLabel(kind: OutputKind) []const u8 {
         .html => "HTML output",
         .pdf => "PDF output",
         .diagnostics_json => "diagnostics JSON",
+        .expanded_source => "expanded source",
     };
 }
 

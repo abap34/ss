@@ -172,7 +172,7 @@ pub fn writePdf(io: std.Io, allocator: std.mem.Allocator, request: types.PdfWrit
         .{ .path = request.options.diagnostics_json_path orelse request.output_path, .kind = .diagnostics_json },
     };
     const output_target_count: usize = if (request.options.diagnostics_json_path == null) 1 else 2;
-    try app_output.validateDistinctOutputPaths(io, allocator, output_targets[0..output_target_count]);
+    try app_output.validateOutputTargets(io, allocator, outputSources(request.source), output_targets[0..output_target_count]);
     var compiled = try compileRendering(io, allocator, request.source, request.options.render, request.options.diagnostics_json_path, progress);
     defer compiled.deinit();
     try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.output_path, .pdf);
@@ -193,7 +193,7 @@ pub fn writeHtml(io: std.Io, allocator: std.mem.Allocator, request: types.HtmlWr
         .{ .path = request.options.diagnostics_json_path orelse request.output_path, .kind = .diagnostics_json },
     };
     const output_target_count: usize = if (request.options.diagnostics_json_path == null) 1 else 2;
-    try app_output.validateDistinctOutputPaths(io, allocator, output_targets[0..output_target_count]);
+    try app_output.validateOutputTargets(io, allocator, outputSources(request.source), output_targets[0..output_target_count]);
     var compiled = try compileRendering(io, allocator, request.source, request.options.render, request.options.diagnostics_json_path, progress);
     defer compiled.deinit();
     try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.output_path, .html);
@@ -226,7 +226,7 @@ pub fn writePdfAndHtml(io: std.Io, allocator: std.mem.Allocator, request: types.
         .{ .path = request.options.diagnostics_json_path orelse request.pdf_output_path, .kind = .diagnostics_json },
     };
     const output_target_count: usize = if (request.options.diagnostics_json_path == null) 2 else 3;
-    try app_output.validateDistinctOutputPaths(io, allocator, output_targets[0..output_target_count]);
+    try app_output.validateOutputTargets(io, allocator, outputSources(request.source), output_targets[0..output_target_count]);
     var compiled = try compileRendering(io, allocator, request.source, request.options.render, request.options.diagnostics_json_path, progress);
     defer compiled.deinit();
     try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.pdf_output_path, .pdf);
@@ -381,3 +381,7 @@ const RenderingSession = struct {
         return ir;
     }
 };
+
+fn outputSources(source: types.SourceRequest) app_output.OutputSources {
+    return .{ .input_path = source.input_path, .project_file = source.project_file };
+}

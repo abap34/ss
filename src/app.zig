@@ -2,6 +2,7 @@ const std = @import("std");
 const utils = @import("utils");
 
 const commands = @import("app/commands.zig");
+const output = @import("app/output.zig");
 const types = @import("app/types.zig");
 
 pub const RenderOptions = types.RenderOptions;
@@ -10,6 +11,11 @@ pub const SourceRequest = types.SourceRequest;
 pub const PdfWriteRequest = types.PdfWriteRequest;
 pub const HtmlWriteRequest = types.HtmlWriteRequest;
 pub const PdfAndHtmlWriteRequest = types.PdfAndHtmlWriteRequest;
+pub const OutputKind = output.OutputKind;
+pub const OutputTarget = output.OutputTarget;
+pub const OutputSources = output.OutputSources;
+pub const validateOutputTargets = output.validateOutputTargets;
+pub const outputWriteFailed = output.outputWriteFailed;
 pub const render_progress_steps = commands.render_progress_steps;
 pub const pdf_and_html_progress_steps = commands.pdf_and_html_progress_steps;
 

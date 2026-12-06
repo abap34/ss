@@ -639,14 +639,12 @@ fn runResolvedWatch(
         resolved.entry_path,
         if (watch_options.format == .pdf) "pdf" else "html",
     );
-    try validateOutputParentOrCliError(io, output_path);
-    if (watch_options.diagnostics_json_path) |path| try validateOutputParentOrCliError(io, path);
-    const output_targets = [_]OutputTarget{
-        .{ .path = output_path, .option = "--output" },
-        .{ .path = watch_options.diagnostics_json_path orelse output_path, .option = "--diagnostics-json" },
+    const output_targets = [_]app.OutputTarget{
+        .{ .path = output_path, .kind = if (watch_options.format == .pdf) .pdf else .html, .option = "--output" },
+        .{ .path = watch_options.diagnostics_json_path orelse output_path, .kind = .diagnostics_json, .option = "--diagnostics-json" },
     };
     const output_target_count: usize = if (watch_options.diagnostics_json_path == null) 1 else 2;
-    try validateOutputPathConflicts(io, allocator, resolved, output_targets[0..output_target_count]);
+    try validateOutputs(io, allocator, resolved, output_targets[0..output_target_count]);
     try watcher.run(io, std.heap.smp_allocator, .{
         .source = app.SourceRequest.forProject(resolved, effectiveJobs(options, resolved)),
         .output_path = output_path,
@@ -662,11 +660,16 @@ fn runResolvedWatch(
 fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_arguments.Command, options: SourceOptions) !void {
     applyDiagnosticOptions(options, null);
     const output_path = options.output_path.?;
-    try validateOutputParentOrCliError(io, output_path);
     var resolved = try resolveProjectOrUsage(allocator, io, options);
     defer resolved.deinit(allocator);
     applyDiagnosticOptions(options, &resolved);
-    try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
+    const kind: app.OutputKind = switch (command) {
+        .debug_schedule => .schedule_trace,
+        .debug_layout_trace => .layout_trace,
+        .debug_layout_conflicts => .layout_conflict_report,
+        else => unreachable,
+    };
+    try validateOutputs(io, allocator, &resolved, &.{.{ .path = output_path, .kind = kind, .option = "--output" }});
     const request = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
     switch (command) {
         .debug_schedule => {
@@ -685,75 +688,10 @@ fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_argume
     }
 }
 
-fn validateOutputParentOrCliError(io: std.Io, output_path: []const u8) !void {
-    utils.fs.validateOutputParent(io, output_path) catch |err| switch (err) {
-        error.OutputParentNotFound => {
-            const parent = std.fs.path.dirname(output_path) orelse ".";
-            return failCli("output parent directory does not exist: {s}", .{parent});
-        },
-        error.OutputParentNotDirectory => {
-            const parent = std.fs.path.dirname(output_path) orelse ".";
-            return failCli("output parent path is not a directory: {s}", .{parent});
-        },
-        else => {
-            if (!error_report.isFileSystemError(err)) return err;
-            var reason_buf: [256]u8 = undefined;
-            const parent = std.fs.path.dirname(output_path) orelse ".";
-            diagnostic_report.printFileFormat(parent, .OutputPathAccessFailed, .{ "inspect output parent", parent, error_report.formatErrorReason(&reason_buf, err) });
-            return error.Reported;
-        },
-    };
-    const output_stat = utils.fs.statFile(io, output_path) catch |err| switch (err) {
-        error.FileNotFound => return,
-        else => {
-            if (!error_report.isFileSystemError(err)) return err;
-            var reason_buf: [256]u8 = undefined;
-            diagnostic_report.printFileFormat(output_path, .OutputPathAccessFailed, .{ "inspect output path", output_path, error_report.formatErrorReason(&reason_buf, err) });
-            return error.Reported;
-        },
-    };
-    if (output_stat.kind == .directory) {
-        return failCli("output path is a directory: {s}", .{output_path});
-    }
-}
-
-const OutputTarget = struct {
-    path: []const u8,
-    option: []const u8,
-};
-
-fn validateOutputPathConflicts(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    resolved: *const project.Resolved,
-    outputs: []const OutputTarget,
-) !void {
-    for (outputs) |output| {
-        if (try project.pathsReferToSameFile(allocator, io, output.path, resolved.entry_path)) {
-            const absolute = try project.absolutePath(allocator, output.path);
-            defer allocator.free(absolute);
-            diagnostic_report.printFileFormat("", .OutputPathConflictsWithInput, .{ output.option, absolute });
-            return error.Reported;
-        }
-        if (resolved.project_file) |project_file| {
-            if (try project.pathsReferToSameFile(allocator, io, output.path, project_file)) {
-                const absolute = try project.absolutePath(allocator, output.path);
-                defer allocator.free(absolute);
-                diagnostic_report.printFileFormat("", .OutputPathConflictsWithProject, .{ output.option, absolute });
-                return error.Reported;
-            }
-        }
-    }
-
-    for (outputs, 0..) |left, left_index| {
-        for (outputs[left_index + 1 ..]) |right| {
-            if (!try project.pathsReferToSameFile(allocator, io, left.path, right.path)) continue;
-            const absolute = try project.absolutePath(allocator, left.path);
-            defer allocator.free(absolute);
-            diagnostic_report.printFileFormat("", .OutputPathsConflict, .{ left.option, right.option, absolute });
-            return error.Reported;
-        }
-    }
+/// Rejects outputs that cannot be written or would replace the input or
+/// the project configuration, before the command reads its sources.
+fn validateOutputs(io: std.Io, allocator: std.mem.Allocator, resolved: *const project.Resolved, targets: []const app.OutputTarget) !void {
+    try app.validateOutputTargets(io, allocator, .{ .input_path = resolved.entry_path, .project_file = resolved.project_file }, targets);
 }
 
 fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_arguments.Parsed) !void {
@@ -918,8 +856,8 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
             defer resolved.deinit(allocator);
             applyDiagnosticOptions(options, &resolved);
             if (options.output_path) |output_path| {
-                try validateOutputParentOrCliError(io, output_path);
-                try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
+                const kind: app.OutputKind = if (parsed.command == .debug_expand) .expanded_source else .dump_json;
+                try validateOutputs(io, allocator, &resolved, &.{.{ .path = output_path, .kind = kind, .option = "--output" }});
             }
             if (parsed.command == .debug_expand) return cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
             var progress = commandProgress(7, options);
@@ -971,14 +909,12 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
             resolved.entry_path,
             if (render_options.format == .pdf) "pdf" else "html",
         );
-    try validateOutputParentOrCliError(io, output_path);
-    if (render_options.diagnostics_json_path) |diagnostics_json_path| try validateOutputParentOrCliError(io, diagnostics_json_path);
-    var output_targets = [_]OutputTarget{
-        .{ .path = output_path, .option = "--output" },
-        .{ .path = render_options.diagnostics_json_path orelse output_path, .option = "--diagnostics-json" },
+    const output_targets = [_]app.OutputTarget{
+        .{ .path = output_path, .kind = if (render_options.format == .pdf) .pdf else .html, .option = "--output" },
+        .{ .path = render_options.diagnostics_json_path orelse output_path, .kind = .diagnostics_json, .option = "--diagnostics-json" },
     };
     const output_target_count: usize = if (render_options.diagnostics_json_path == null) 1 else 2;
-    try validateOutputPathConflicts(io, allocator, &resolved, output_targets[0..output_target_count]);
+    try validateOutputs(io, allocator, &resolved, output_targets[0..output_target_count]);
     var progress = commandProgress(app.render_progress_steps, options);
     const source = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
     const backend_options = app.RenderOptions{

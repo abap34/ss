@@ -3,6 +3,7 @@ const syntax = @import("../syntax.zig");
 const utils = @import("utils");
 const diagnostic_report = @import("diagnostic").report;
 const loader = @import("../modules/loader.zig");
+const app = @import("../app.zig");
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: ?[]const u8) !void {
     const path = try utils.fs.absolutePath(io, allocator, input);
@@ -27,10 +28,6 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
     const text = try syntax.printExpandedAlloc(allocator, module);
     defer allocator.free(text);
     if (output) |target| {
-        utils.fs.writeFile(io, target, text) catch |err| {
-            var reason_buf: [256]u8 = undefined;
-            diagnostic_report.printFileFormat(target, .OutputWriteFailed, .{ "expanded source", target, utils.err.formatErrorReason(&reason_buf, err) });
-            return error.Reported;
-        };
+        utils.fs.writeFile(io, target, text) catch |err| return app.outputWriteFailed(.expanded_source, target, err);
     } else try utils.io.writeStdoutAll(io, text);
 }
