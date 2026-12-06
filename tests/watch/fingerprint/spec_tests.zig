@@ -3,6 +3,8 @@ const builtin = @import("builtin");
 const watch = @import("watch");
 
 const testing = std.testing;
+/// Fingerprinting never renders; the render cache is only a required input.
+const render_cache_dir = ".test-tmp/watch-fingerprint/render-cache";
 
 test "watch spec: fingerprint changes when a missing explicit import appears outside asset base" {
     var tmp = testing.tmpDir(.{});
@@ -28,7 +30,7 @@ test "watch spec: fingerprint changes when a missing explicit import appears out
 
     const options = watch.Options{
         .output_path = "deck.pdf",
-        .source = .{ .input_path = entry_path, .asset_base_dir = project_dir },
+        .source = .{ .input_path = entry_path, .asset_base_dir = project_dir, .render_cache_dir = render_cache_dir },
     };
     const before = try watch.fingerprint(testing.io, allocator, options);
 
@@ -73,6 +75,7 @@ test "watch spec: fingerprint failures retain the exact watched path" {
         .source = .{
             .input_path = blocked_input,
             .asset_base_dir = root,
+            .render_cache_dir = render_cache_dir,
         },
     }, .input_file, blocked_input);
 
@@ -86,6 +89,7 @@ test "watch spec: fingerprint failures retain the exact watched path" {
             .input_path = entry_path,
             .asset_base_dir = root,
             .project_file = blocked_project,
+            .render_cache_dir = render_cache_dir,
         },
     }, .project_configuration, blocked_project);
 
@@ -98,6 +102,7 @@ test "watch spec: fingerprint failures retain the exact watched path" {
         .source = .{
             .input_path = entry_path,
             .asset_base_dir = root,
+            .render_cache_dir = render_cache_dir,
             .highlight_languages = &.{.{
                 .name = @constCast("snippet"),
                 .parser = @constCast("python"),
@@ -122,6 +127,7 @@ test "watch spec: fingerprint failures retain the exact watched path" {
         .source = .{
             .input_path = import_entry,
             .asset_base_dir = root,
+            .render_cache_dir = render_cache_dir,
         },
     }, .imported_source, blocked_import);
 
@@ -134,6 +140,7 @@ test "watch spec: fingerprint failures retain the exact watched path" {
         .source = .{
             .input_path = entry_path,
             .asset_base_dir = blocked_asset_base,
+            .render_cache_dir = render_cache_dir,
         },
     }, .asset_base, blocked_asset_base);
 }
@@ -181,7 +188,7 @@ test "watch spec: unchanged inspections retain only cached import edges" {
     const allocator = accounting.allocator();
     var cache = watch.ImportCache.init(allocator);
     defer cache.deinit();
-    const options = watch.Options{ .output_path = "deck.pdf", .source = .{ .input_path = entry_path, .asset_base_dir = root } };
+    const options = watch.Options{ .output_path = "deck.pdf", .source = .{ .input_path = entry_path, .asset_base_dir = root, .render_cache_dir = render_cache_dir } };
     const first = try inspectWithCache(allocator, options, &cache);
     const retained = accounting.allocated_bytes - accounting.freed_bytes;
     for (0..100) |_| {
@@ -209,7 +216,7 @@ test "watch spec: import replacement evicts obsolete edges and malformed edits p
     try std.Io.Dir.cwd().createDirPath(testing.io, empty_assets);
     var cache = watch.ImportCache.init(allocator);
     defer cache.deinit();
-    const options = watch.Options{ .output_path = "deck.pdf", .source = .{ .input_path = entry_path, .asset_base_dir = empty_assets } };
+    const options = watch.Options{ .output_path = "deck.pdf", .source = .{ .input_path = entry_path, .asset_base_dir = empty_assets, .render_cache_dir = render_cache_dir } };
     for (0..30) |index| {
         const dependency = try std.fmt.allocPrint(allocator, "{s}/dependency_{d}.ss", .{ root, index });
         defer allocator.free(dependency);
@@ -268,7 +275,7 @@ test "watch spec: rebasing observed inputs preserves changes made during compila
     try writeSource(dependency, "first");
     var inputs = @import("utils").FileInputs.init(allocator);
     defer inputs.deinit();
-    const options = watch.Options{ .source = .{ .input_path = source, .asset_base_dir = root }, .file_inputs = &inputs, .output_path = output };
+    const options = watch.Options{ .source = .{ .input_path = source, .asset_base_dir = root, .render_cache_dir = render_cache_dir }, .file_inputs = &inputs, .output_path = output };
     var observer = watch.InputObserver{ .io = testing.io, .allocator = allocator, .options = options };
     inputs.observer = observer.observer();
     var inspection = try watch.inspectFingerprint(testing.io, allocator, options);
@@ -324,7 +331,7 @@ test "watch spec: fingerprint changes when a missing include appears outside ass
 
     const options = watch.Options{
         .output_path = "deck.pdf",
-        .source = .{ .input_path = entry_path, .asset_base_dir = project_dir },
+        .source = .{ .input_path = entry_path, .asset_base_dir = project_dir, .render_cache_dir = render_cache_dir },
     };
     const before = try watch.fingerprint(testing.io, allocator, options);
 
