@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
 const lowering = @import("../lowering.zig");
-const render_layout = @import("../render/layout.zig");
+const app_layout = @import("layout.zig");
 const analysis = @import("../analysis.zig");
 const module_loader = @import("../modules/loader.zig");
 const utils = @import("utils");
@@ -239,7 +239,7 @@ pub fn solveLayouts(
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
     progress: ?*Progress,
-    options: render_layout.Options,
+    options: app_layout.Options,
 ) !core.layout.Document {
     const profile_zone = utils.profile.zone(@src());
     defer profile_zone.end();
@@ -249,7 +249,7 @@ pub fn solveLayouts(
     try preloadLayoutArtifacts(io, state, pages, progress, options.jobs, options.highlight_languages);
     var solve_options = options;
     solve_options.progress = layout_progress;
-    var layouts = render_layout.solvePreparedPages(io, state, pages, solve_options) catch |err| {
+    var layouts = app_layout.solvePreparedPages(io, state, pages, solve_options) catch |err| {
         if (progress) |p| p.abort();
         try reportLayoutFailure(state);
         return err;
@@ -278,7 +278,7 @@ pub fn solveLayoutsWithTracePath(
     if (progress) |p| p.begin("Solve layouts");
     errdefer if (progress) |p| p.abort();
     try preloadLayoutArtifacts(io, state, pages, progress, jobs, highlight_languages);
-    var layouts = render_layout.solvePreparedPages(io, state, pages, .{
+    var layouts = app_layout.solvePreparedPages(io, state, pages, .{
         .trace_path = trace_path,
         .trace_failure = trace_failure,
         .progress = layout_progress,
@@ -321,7 +321,7 @@ fn preloadLayoutArtifacts(
     highlight_languages: []const utils.highlight.Language,
 ) !void {
     const artifact_progress = if (progress) |p| app_progress.render(p) else null;
-    render_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, jobs, highlight_languages) catch |err| {
+    app_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, jobs, highlight_languages) catch |err| {
         if (progress) |p| p.abort();
         error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
         if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;

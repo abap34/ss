@@ -3,7 +3,7 @@ const core = @import("core");
 const utils = @import("utils");
 const analysis = @import("../analysis.zig");
 const analysis_snapshot = @import("../lsp/snapshot.zig");
-const render_layout = @import("../render/layout.zig");
+const app_layout = @import("../app/layout.zig");
 const render_resources = @import("render_resources");
 const render_text = @import("render_text");
 const editor_snapshot = @import("snapshot.zig");
@@ -16,7 +16,7 @@ pub const collectTranslations = translations.collectTranslations;
 pub const translationPatchPreservesRenderedOutput = translations.translationPatchPreservesRenderedOutput;
 pub const inputs = @import("reuse/inputs.zig");
 
-fn matchesFontEnvironment(snapshot: *const analysis_snapshot.AnalysisSnapshot, current: render_layout.FontEnvironmentToken) bool {
+fn matchesFontEnvironment(snapshot: *const analysis_snapshot.AnalysisSnapshot, current: app_layout.FontEnvironmentToken) bool {
     const retained = if (snapshot.retained_layout_state) |*value| value else return false;
     const retained_inputs = if (retained.reuse_inputs) |*value| value else return false;
     return render_text.sameFontEnvironment(retained_inputs.font_environment, current);
@@ -25,7 +25,7 @@ fn matchesFontEnvironment(snapshot: *const analysis_snapshot.AnalysisSnapshot, c
 pub fn translateRebuilt(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
-    prepared: *const render_layout.EvaluatedPreparedPages,
+    prepared: *const app_layout.EvaluatedPreparedPages,
     previous: *analysis_snapshot.AnalysisSnapshot,
     generation: u64,
     conflicts_json: []u8,
@@ -51,7 +51,7 @@ pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     resource_cache: ?*render_resources.SourceCache = null,
-    highlight_cache: ?*render_layout.HighlightCache = null,
+    highlight_cache: ?*app_layout.HighlightCache = null,
     text_cache: ?*render_text.Cache = null,
     cancellation: ?utils.Cancellation = null,
 };
@@ -91,7 +91,7 @@ pub fn apply(ctx: Context, snapshot: *analysis_snapshot.AnalysisSnapshot, path: 
     }
     discard_retained_state = true;
     const solve_start = utils.profile.start();
-    var results = render_layout.solvePreparedPages(ctx.io, state, pages, .{
+    var results = app_layout.solvePreparedPages(ctx.io, state, pages, .{
         .page_id = generated.page_id,
         .font_environment = reuse_inputs.font_environment,
         .retained_measurements = &reuse_inputs.measurements,

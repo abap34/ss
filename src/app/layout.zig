@@ -1,8 +1,11 @@
+//! The layout stage of the pipeline: evaluate the execution graph, prepare
+//! pages and solve their layouts with the renderer's measurements. The
+//! renderer only measures and compiles; it never drives evaluation.
 const std = @import("std");
 const core = @import("core");
 const utils = @import("utils");
 const lowering = @import("../lowering.zig");
-const compiler = @import("compile.zig");
+const compiler = @import("../render/compile.zig");
 const render_resources = @import("render_resources");
 const execution = @import("../analysis/execution.zig");
 const measurements = @import("render_measurements");

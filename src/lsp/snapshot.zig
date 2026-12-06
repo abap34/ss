@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
 const editor_snapshot = @import("../editor/snapshot.zig");
-const ReuseInputs = @import("../render/layout/inputs.zig").Inputs;
+const ReuseInputs = @import("../app/layout/inputs.zig").Inputs;
 const project = @import("project");
 
 const diagnostics = @import("../analysis/diagnostics.zig");

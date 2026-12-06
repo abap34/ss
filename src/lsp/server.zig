@@ -1,7 +1,7 @@
 const std = @import("std");
 const build_options = @import("build_options");
 const core = @import("core");
-const render_layout = @import("../render/layout.zig");
+const app_layout = @import("../app/layout.zig");
 const render_compiler = @import("../render/compile.zig");
 const render_resources = @import("render_resources");
 const render_text = @import("render_text");
@@ -917,7 +917,7 @@ fn runAnalysisLayoutWork(context: *anyopaque, state: *core.DocumentState, graph:
     defer state.file_inputs = null;
     try recordLayoutInputs(hook, state, &external_inputs);
     const layout_start = utils.profile.start();
-    var prepared = try render_layout.evaluateAndSolvePreparedPages(hook.server.io, state, graph, .{
+    var prepared = try app_layout.evaluateAndSolvePreparedPages(hook.server.io, state, graph, .{
         .highlight_languages = hook.highlight_languages,
         .resource_cache = &hook.server.render_resource_cache,
         .highlight_cache = &hook.server.highlight_cache,
@@ -974,7 +974,7 @@ fn recordLayoutInputs(hook: *const AnalysisLayoutContext, state: *const core.Doc
     }
 }
 
-fn reuseLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentState, prepared: *const render_layout.EvaluatedPreparedPages, external_inputs: *utils.FileInputs, conflicts_json: []u8) !?analysis_snapshot_api.LayoutHookOutput {
+fn reuseLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentState, prepared: *const app_layout.EvaluatedPreparedPages, external_inputs: *utils.FileInputs, conflicts_json: []u8) !?analysis_snapshot_api.LayoutHookOutput {
     if (!hook.prefer_translation_patch) return null;
     const previous = if (hook.server.analysis) |*value| value else return null;
     const retained = if (previous.retained_layout_state) |*value| value else return null;
@@ -989,7 +989,7 @@ fn reuseLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentS
     return editor_reuse.translateRebuilt(state.allocator, state, prepared, previous, hook.server.documents.generation, conflicts_json);
 }
 
-fn buildLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentState, prepared: *const render_layout.EvaluatedPreparedPages, external_inputs: *utils.FileInputs, conflicts_json: []u8) !editor_snapshot.Output {
+fn buildLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentState, prepared: *const app_layout.EvaluatedPreparedPages, external_inputs: *utils.FileInputs, conflicts_json: []u8) !editor_snapshot.Output {
     const render_start = utils.profile.start();
     var render_ir = try render_compiler.compile(state.allocator, hook.server.io, state, &prepared.pages, &prepared.layouts, .{
         .jobs = 1,

@@ -2,7 +2,7 @@ const std = @import("std");
 const core = @import("core");
 const render = @import("render");
 const lowering = @import("../lowering.zig");
-const render_layout = @import("../render/layout.zig");
+const app_layout = @import("layout.zig");
 const render_compile = @import("../render/compile.zig");
 const render_html = @import("../render/html.zig");
 const render_text = @import("render_text");
@@ -128,13 +128,13 @@ fn layoutConflictReportJsonWithProtectedOutput(
     const artifact_progress = if (progress) |p| app_progress.render(p) else null;
     if (progress) |p| p.begin("Solve layouts");
     errdefer if (progress) |p| p.abort();
-    render_layout.preloadPreparedPageArtifacts(io, &analyzed.state, &pages, artifact_progress, request.layout_jobs, request.highlight_languages) catch |err| {
+    app_layout.preloadPreparedPageArtifacts(io, &analyzed.state, &pages, artifact_progress, request.layout_jobs, request.highlight_languages) catch |err| {
         if (progress) |p| p.abort();
         error_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
         if (error_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
         return err;
     };
-    var layouts = render_layout.solvePreparedPages(io, &analyzed.state, &pages, .{
+    var layouts = app_layout.solvePreparedPages(io, &analyzed.state, &pages, .{
         .progress = layout_progress,
         .jobs = request.layout_jobs,
         .highlight_languages = request.highlight_languages,
