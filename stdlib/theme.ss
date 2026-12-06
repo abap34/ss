@@ -1,5 +1,5 @@
 import std:internal/kernel
-import std:document/settings as settings
+import std:internal/settings as settings
 import std:theme/types as { ThemeOptions, Theme }
 
 ;; Updates the theme of a page or of the document. A patch such as

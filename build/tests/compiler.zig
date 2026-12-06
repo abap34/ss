@@ -57,6 +57,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
         import("compiler", compiler_mod),
     }, true);
     _ = suite.add(kernel_modules_spec_mod, .{ .name = "test-kernel-modules", .description = "Check the kernel namespace and the public modules that re-export it" });
+    const module_visibility_spec_mod = createModule(ctx, "tests/modules/visibility/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+    }, true);
+    _ = suite.add(module_visibility_spec_mod, .{ .name = "test-module-visibility", .description = "Check that internal modules are importable only from their own package" });
     const module_loader_spec_mod = createModule(ctx, "tests/modules/loader/spec_tests.zig", &.{
         import("compiler", compiler_mod),
         import("utils", modules.utils),

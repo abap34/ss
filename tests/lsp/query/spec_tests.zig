@@ -99,7 +99,7 @@ test "analysis query spec: document and page settings share value fields and the
         const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer testing.allocator.free(definitions);
         try testing.expectEqual(@as(usize, 1), definitions.len);
-        try testing.expectEqualStrings("std:document/settings", definitions[0].module_spec orelse return error.ExpectedDefinitionModule);
+        try testing.expectEqualStrings("std:internal/settings", definitions[0].module_spec orelse return error.ExpectedDefinitionModule);
         var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
         defer completion.deinit(testing.allocator);
         var has_left = false;

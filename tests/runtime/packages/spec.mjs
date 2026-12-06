@@ -34,7 +34,8 @@ try {
   const base = await repository("base library", {
     "ss.toml": '[package]\nname = "base"\nentry = "lib.ss"\n',
     "lib.ss": 'type Label { value: String }\nfn label() -> Label\n  return Label { value = "First" }\nend\n',
-    "extra.ss": 'fn extra() -> String\n  return "Extra"\nend\n',
+    "extra.ss": 'import ./internal/text as helper\nfn extra() -> String\n  return helper::extra()\nend\n',
+    "internal/text.ss": 'fn extra() -> String\n  return "Extra"\nend\n',
   });
   git(base, "tag", "v1");
   const first = git(base, "rev-parse", "HEAD");
@@ -66,6 +67,10 @@ try {
   assert.match(texts(await dump(practical)), /Second[\s\S]*Extra/);
   const changed = 'import pkg:wrapper\npage main\n  text!(wrapper::caption())\nend\n';
   assert.match(texts(await dump(changed)), /Second/);
+  // A package's internal modules are visible only within the package.
+  await writeFile(path.join(deck, "slide.ss"), 'import pkg:base/internal/text as helper\npage main\nend\n');
+  fail(/InternalModuleImport[\s\S]*internal to package 'base'/, "debug", "dump", "--quiet", "--output", "internal.json");
+  await writeFile(path.join(deck, "slide.ss"), changed);
   const beforeConfig = await config();
   const beforeLock = await readFile(path.join(deck, "ss.lock"), "utf8");
   fail(/GitCommandFailed/, "add", "--git", base, "--tag", "missing-tag");

@@ -7,6 +7,9 @@ const semantic_env = @import("../language/env.zig");
 const semantic_types = @import("types.zig");
 const type_defs = @import("../language/type_defs.zig");
 const language_names = @import("../language/names.zig");
+const kernel = @import("../language/kernel.zig");
+const registry = @import("../language/registry.zig");
+const visibility = @import("../modules/visibility.zig");
 
 const SemanticEnv = semantic_env.SemanticEnv;
 const TypeEnv = semantic_types.TypeEnv;
@@ -41,9 +44,15 @@ fn appendConstDeclarations(
 ///   document blocks, which compose the document through `include`.
 pub fn checkImports(state: *core.DocumentState, sema: *const SemanticEnv) !void {
     var invalid = false;
+    const packages = try modulePackages(state);
+    defer state.allocator.free(packages);
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
         for (module.syntax.imports.items, 0..) |import_decl, index| {
+            if (try checkInternalImport(state, module, packages[@intCast(module_id)] orelse .project, import_decl)) {
+                invalid = true;
+                continue;
+            }
             const imported_id = if (index < module.resolved_import_ids.items.len) module.resolved_import_ids.items[index] else null;
             for (import_decl.mode.selected) |item| {
                 if (imported_id) |id| if (sema.hasModuleExport(id, item.name)) continue;
@@ -61,6 +70,69 @@ pub fn checkImports(state: *core.DocumentState, sema: *const SemanticEnv) !void 
         }
     }
     if (invalid) return error.DiagnosticsFailed;
+}
+
+/// The package of each module, indexed by module id. A `std:` or `pkg:`
+/// specification names its package, and a standard-library source file opened
+/// directly belongs to the standard library; a module imported by a relative
+/// path belongs to the package of its importer; the rest belong to the project.
+fn modulePackages(state: *const core.DocumentState) ![]?visibility.Package {
+    const packages = try state.allocator.alloc(?visibility.Package, state.modules.entries.items.len);
+    @memset(packages, null);
+    // The load order lists imports before their importers.
+    var position = state.modules.order.items.len;
+    while (position > 0) {
+        position -= 1;
+        const module_id = state.modules.order.items[position];
+        const module = state.moduleById(module_id) orelse continue;
+        const index: usize = @intCast(module_id);
+        if (index >= packages.len) continue;
+        const standard_source = if (module.path) |path| visibility.isStandardSource(path) else false;
+        const package: visibility.Package = visibility.specPackage(module.spec) orelse
+            if (standard_source) .standard else packages[index] orelse .project;
+        packages[index] = package;
+        for (module.syntax.imports.items, 0..) |import_decl, import_index| {
+            if (visibility.specPackage(import_decl.spec) != null) continue;
+            if (import_index >= module.resolved_import_ids.items.len) continue;
+            const imported: usize = @intCast(module.resolved_import_ids.items[import_index]);
+            if (imported < packages.len and packages[imported] == null) packages[imported] = package;
+        }
+    }
+    return packages;
+}
+
+/// A module with an `internal` path segment is importable only from its own
+/// package; others import the public modules that re-export it.
+fn checkInternalImport(state: *core.DocumentState, module: *const core.SourceModule, importer: visibility.Package, import_decl: ast.ImportDecl) !bool {
+    if (!visibility.isInternal(import_decl.spec)) return false;
+    const owner = visibility.specPackage(import_decl.spec).?;
+    if (owner.eql(importer)) return false;
+    const message = try internalImportMessage(state.allocator, import_decl, owner);
+    errdefer state.allocator.free(message);
+    try state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(module.originPath(), import_decl.spec_span), .{
+        .user_report = .{ .code = "InternalModuleImport", .message = message },
+    });
+    return true;
+}
+
+fn internalImportMessage(allocator: std.mem.Allocator, import_decl: ast.ImportDecl, owner: visibility.Package) ![]u8 {
+    const spec = import_decl.spec;
+    switch (owner) {
+        .package => |name| return std.fmt.allocPrint(allocator, "module '{s}' is internal to package '{s}'; import a public module of the package instead", .{ spec, name }),
+        .project => unreachable,
+        .standard => {},
+    }
+    if (std.mem.eql(u8, spec, kernel.module_spec)) if (import_decl.mode.selected.len != 0) {
+        const name = import_decl.mode.selected[0].name;
+        if (registry.lookupPrimitiveCall(name)) |descriptor| {
+            if (!kernel.isPublic(descriptor.op))
+                return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; place values with place!(value, target = page) from std:layout instead", .{spec});
+            if (kernel.facade(descriptor.op)) |facade|
+                return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; import {s} as {{ {s} }} instead", .{ spec, facade, name });
+            return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; '{s}' is available without an import", .{ spec, name });
+        }
+    };
+    return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; import a public std: module instead", .{spec});
 }
 
 fn checkImportAlias(state: *core.DocumentState, module: *const core.SourceModule, index: usize) !bool {

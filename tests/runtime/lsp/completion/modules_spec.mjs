@@ -76,10 +76,13 @@ try {
       assert(selected, JSON.stringify(result));
       assert.equal(apply(result.text, selected), expected + "\npage main\nend\n");
     }
+    const standard = await complete("import std:|CURSOR|\npage main\nend\n");
+    for (const name of ["std:query", "std:string"]) assert(standard.labels.includes(name), JSON.stringify(standard));
+    for (const name of ["std:internal/kernel", "std:internal/settings"]) assert(!standard.labels.includes(name), JSON.stringify(standard));
     const absent = await complete('import "missing-directory/|CURSOR|\npage main\nend\n');
     assert.deepEqual(absent.items, []);
   });
-  console.log("Module completion: unfinished qualified names, re-exports, import paths, replacement ranges and Unicode passed");
+  console.log("Module completion: unfinished qualified names, re-exports, import paths, internal modules, replacement ranges and Unicode passed");
 } finally {
   await rm(project, { recursive: true, force: true });
 }

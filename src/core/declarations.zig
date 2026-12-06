@@ -148,7 +148,7 @@ pub fn build(allocator: std.mem.Allocator, state: anytype) !DeclarationIndex {
 }
 
 fn indexModule(index: *DeclarationIndex, module: anytype) !void {
-    if (std.mem.eql(u8, module.spec, "std:document/settings")) index.settings_module_id = module.id;
+    if (std.mem.eql(u8, module.spec, "std:internal/settings")) index.settings_module_id = module.id;
     for (module.syntax.functions.items) |*function| {
         if (!function.isDisplay() or function.params.items.len != 1) continue;
         const input = function.params.items[0].ty.placedInput() orelse continue;

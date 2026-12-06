@@ -2,6 +2,7 @@ const std = @import("std");
 const utils = @import("utils");
 const packages = @import("project").packages;
 const loader = @import("../../modules/loader.zig");
+const visibility = @import("../../modules/visibility.zig");
 const types = @import("types.zig");
 const Import = @import("completion_position.zig").Import;
 
@@ -129,6 +130,8 @@ pub fn complete(allocator: std.mem.Allocator, req: types.SourceRequest, path: Im
     defer builder.deinit();
     for (loader.standard_module_specs) |spec| {
         if (builder.exhausted()) break;
+        // Internal standard modules are importable only from the standard library.
+        if (visibility.isInternal(spec)) continue;
         try builder.add(spec, .module);
     }
     if (opts.io) |io| {
