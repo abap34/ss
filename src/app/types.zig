@@ -27,6 +27,21 @@ pub const SourceRequest = struct {
     overlay: ?*const module_loader.SourceOverlay = null,
     embedded_cache: ?*module_loader.EmbeddedSyntaxCache = null,
     file_inputs: ?*utils.FileInputs = null,
+
+    /// The request that analyses a project's entry with its configuration
+    /// file, asset base and highlight languages. Commands, watch and the
+    /// language server build their requests here. `project` is a
+    /// `project.Resolved` or the language server's facts about an analysed
+    /// project, which name these fields alike.
+    pub fn forProject(project: anytype, layout_jobs: ?usize) SourceRequest {
+        return .{
+            .project_file = project.project_file,
+            .input_path = project.entry_path,
+            .asset_base_dir = project.asset_base_dir,
+            .layout_jobs = layout_jobs,
+            .highlight_languages = project.highlight.languages,
+        };
+    }
 };
 
 pub const PdfWriteRequest = struct {

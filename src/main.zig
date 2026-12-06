@@ -707,13 +707,9 @@ fn runResolvedWatch(
     const output_target_count: usize = if (watch_options.diagnostics_json_path == null) 1 else 2;
     try validateOutputPathConflicts(io, allocator, resolved, output_targets[0..output_target_count]);
     try watcher.run(io, std.heap.smp_allocator, .{
-        .input_path = resolved.entry_path,
+        .source = app.SourceRequest.forProject(resolved, effectiveJobs(options, resolved)),
         .output_path = output_path,
-        .asset_base_dir = resolved.asset_base_dir,
-        .project_file = resolved.project_file,
-        .highlight_languages = resolved.highlight.languages,
         .format = watch_options.format,
-        .jobs = effectiveJobs(options, resolved),
         .cache = resolved.cache,
         .interval_ms = watch_options.interval_ms,
         .quiet = options.quiet,
@@ -730,12 +726,7 @@ fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_argume
     defer resolved.deinit(allocator);
     applyDiagnosticOptions(options, &resolved);
     try validateOutputPathConflicts(io, allocator, &resolved, &.{.{ .path = output_path, .option = "--output" }});
-    const request = app.SourceRequest{
-        .input_path = resolved.entry_path,
-        .asset_base_dir = resolved.asset_base_dir,
-        .project_file = resolved.project_file,
-        .layout_jobs = effectiveJobs(options, &resolved),
-    };
+    const request = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
     switch (command) {
         .debug_schedule => {
             var progress = commandProgress(5, options);
@@ -991,13 +982,7 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
             }
             if (parsed.command == .debug_expand) return cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
             var progress = commandProgress(7, options);
-            const request = app.SourceRequest{
-                .input_path = resolved.entry_path,
-                .asset_base_dir = resolved.asset_base_dir,
-                .project_file = resolved.project_file,
-                .layout_jobs = effectiveJobs(options, &resolved),
-                .highlight_languages = resolved.highlight.languages,
-            };
+            const request = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
             if (options.output_path) |output_path| {
                 try app.writeContextJson(io, allocator, request, output_path, &progress);
             } else try app.printContextJson(io, allocator, request, &progress);
@@ -1054,18 +1039,11 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
     const output_target_count: usize = if (render_options.diagnostics_json_path == null) 1 else 2;
     try validateOutputPathConflicts(io, allocator, &resolved, output_targets[0..output_target_count]);
     var progress = commandProgress(app.render_progress_steps, options);
-    const jobs = effectiveJobs(options, &resolved);
+    const source = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
     const backend_options = app.RenderOptions{
-        .jobs = jobs,
+        .jobs = source.layout_jobs,
         .cache = resolved.cache,
-        .highlight_languages = resolved.highlight.languages,
-    };
-    const source = app.SourceRequest{
-        .input_path = resolved.entry_path,
-        .asset_base_dir = resolved.asset_base_dir,
-        .project_file = resolved.project_file,
-        .layout_jobs = jobs,
-        .highlight_languages = resolved.highlight.languages,
+        .highlight_languages = source.highlight_languages,
     };
     switch (render_options.format) {
         .pdf => try app.writePdf(io, allocator, .{

@@ -5,13 +5,10 @@ const utils = @import("utils");
 pub const ImportCache = @import("watch/imports.zig").Cache;
 
 pub const Options = struct {
-    input_path: []const u8,
+    /// The project inputs; watch adds its observed inputs and syntax cache.
+    source: app.SourceRequest,
     output_path: []const u8,
-    asset_base_dir: []const u8,
-    project_file: ?[]const u8 = null,
-    highlight_languages: []const utils.highlight.Language = &.{},
     format: app.RenderFormat = .pdf,
-    jobs: ?usize = null,
     cache: utils.render_cache.Config = .{},
     interval_ms: u64 = 500,
     quiet: bool = false,
@@ -185,7 +182,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, initial_options: Options) !
     var embedded_cache = module_loader.EmbeddedSyntaxCache.init(allocator);
     defer embedded_cache.deinit();
 
-    std.debug.print("watch: render {s} every {d}ms\n", .{ options.input_path, interval_ms });
+    std.debug.print("watch: render {s} every {d}ms\n", .{ options.source.input_path, interval_ms });
     runOnce(io, allocator, options, &embedded_cache, &last_fingerprint);
 
     while (true) {
@@ -287,7 +284,7 @@ fn printUnlocatedFingerprintFailure(options: Options, err: anyerror) void {
     var reason_buf: [256]u8 = undefined;
     std.debug.print(
         "watch: could not inspect inputs for '{s}' with asset base '{s}': {s}\n",
-        .{ options.input_path, options.asset_base_dir, utils.err.formatErrorReason(&reason_buf, err) },
+        .{ options.source.input_path, options.source.asset_base_dir, utils.err.formatErrorReason(&reason_buf, err) },
     );
 }
 
@@ -321,7 +318,7 @@ fn runOnce(io: std.Io, backing_allocator: std.mem.Allocator, options: Options, e
             break :blk false;
         };
     }
-    utils.profile.identifyInput(io, backing_allocator, options.input_path);
+    utils.profile.identifyInput(io, backing_allocator, options.source.input_path);
     var arena = std.heap.ArenaAllocator.init(backing_allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
@@ -341,19 +338,13 @@ fn runOnce(io: std.Io, backing_allocator: std.mem.Allocator, options: Options, e
     else
         utils.progress.Progress.init(app.render_progress_steps);
     const render_options = app.RenderOptions{
-        .jobs = options.jobs,
+        .jobs = options.source.layout_jobs,
         .cache = options.cache,
-        .highlight_languages = options.highlight_languages,
+        .highlight_languages = options.source.highlight_languages,
     };
-    const source = app.SourceRequest{
-        .project_file = options.project_file,
-        .input_path = options.input_path,
-        .asset_base_dir = options.asset_base_dir,
-        .layout_jobs = options.jobs,
-        .highlight_languages = options.highlight_languages,
-        .embedded_cache = embedded_cache,
-        .file_inputs = &inputs,
-    };
+    var source = options.source;
+    source.embedded_cache = embedded_cache;
+    source.file_inputs = &inputs;
     (switch (options.format) {
         .pdf => app.writePdf(io, allocator, .{
             .source = source,
@@ -410,16 +401,16 @@ fn fingerprintImpl(
     imports: *ImportCache,
 ) !Fingerprint {
     var hash: u64 = 14695981039346656037;
-    mixBytes(&hash, options.input_path);
-    if (options.project_file) |project_file| {
+    mixBytes(&hash, options.source.input_path);
+    if (options.source.project_file) |project_file| {
         mixBytes(&hash, project_file);
         _ = try mixStatFile(io, &hash, project_file, .project_configuration, context);
     }
-    try mixHighlightLanguageStats(io, &hash, options.highlight_languages, context);
+    try mixHighlightLanguageStats(io, &hash, options.source.highlight_languages, context);
     try mixModuleDependencyStats(io, allocator, &hash, options, context, imports);
-    var base = utils.fs.openDir(io, options.asset_base_dir, .{}) catch |err| {
+    var base = utils.fs.openDir(io, options.source.asset_base_dir, .{}) catch |err| {
         if (err == error.FileNotFound) return .{ .sources = hash, .complete = hash };
-        try context.record(.asset_base, options.asset_base_dir, err);
+        try context.record(.asset_base, options.source.asset_base_dir, err);
         return err;
     };
     base.close(io);
@@ -524,7 +515,7 @@ fn mixModuleDependencyStats(
         while (key_it.next()) |key| allocator.free(key.*);
         visited.deinit();
     }
-    try mixModuleImportGraph(io, allocator, hash, options.input_path, options.project_file, .input_file, &visited, context, imports);
+    try mixModuleImportGraph(io, allocator, hash, options.source.input_path, options.source.project_file, .input_file, &visited, context, imports);
 }
 
 fn mixModuleImportGraph(
@@ -605,7 +596,7 @@ fn isTexResource(path: []const u8) bool {
 
 fn isOutputPath(allocator: std.mem.Allocator, options: Options, relative_path: []const u8) bool {
     if (std.mem.eql(u8, options.output_path, relative_path)) return true;
-    const joined = std.fs.path.join(allocator, &.{ options.asset_base_dir, relative_path }) catch return false;
+    const joined = std.fs.path.join(allocator, &.{ options.source.asset_base_dir, relative_path }) catch return false;
     defer allocator.free(joined);
     return std.mem.eql(u8, options.output_path, joined);
 }

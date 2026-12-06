@@ -60,11 +60,9 @@ pub fn conflictsJson(
     project: *const ProjectFacts,
     overlay: *module_loader.SourceOverlay,
 ) ![]const u8 {
-    return try app.layoutConflictReportJson(io, allocator, .{
-        .input_path = project.entry_path,
-        .asset_base_dir = project.asset_base_dir,
-        .overlay = overlay,
-    }, null);
+    var request = app.SourceRequest.forProject(project, null);
+    request.overlay = overlay;
+    return try app.layoutConflictReportJson(io, allocator, request, null);
 }
 
 pub fn conflictsJsonFromOutput(allocator: std.mem.Allocator, layout: *const LayoutOutput) ![]const u8 {

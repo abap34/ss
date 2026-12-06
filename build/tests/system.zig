@@ -130,6 +130,12 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
     }, true);
     native_pdf.addHeaders(b, app_output_spec_mod);
     _ = suite.add(app_output_spec_mod, .{ .name = "test-app-output", .working_directory = ".test-tmp/app-output", .description = "Run focused application output safety tests", .link_qpdf = true });
+    const app_request_spec_mod = createModule(ctx, "tests/app/request/spec_tests.zig", &.{
+        import("app", app_output_app_mod),
+        import("project", modules.project),
+    }, true);
+    native_pdf.addHeaders(b, app_request_spec_mod);
+    _ = suite.add(app_request_spec_mod, .{ .name = "test-app-request", .working_directory = ".test-tmp/app-request", .description = "Check the source requests commands, watch and the language server build", .link_qpdf = true });
     const watch_mod = project.createWatchModule(ctx, modules);
     const watch_spec_mod = createModule(ctx, "tests/watch/fingerprint/spec_tests.zig", &.{
         import("watch", watch_mod),

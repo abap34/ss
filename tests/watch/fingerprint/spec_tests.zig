@@ -28,8 +28,7 @@ test "watch spec: fingerprint changes when a missing explicit import appears out
 
     const options = watch.Options{
         .output_path = "deck.pdf",
-        .input_path = entry_path,
-        .asset_base_dir = project_dir,
+        .source = .{ .input_path = entry_path, .asset_base_dir = project_dir },
     };
     const before = try watch.fingerprint(testing.io, allocator, options);
 
@@ -71,8 +70,10 @@ test "watch spec: fingerprint failures retain the exact watched path" {
     defer allocator.free(blocked_input);
     try expectFingerprintFailure(.{
         .output_path = "deck.pdf",
-        .input_path = blocked_input,
-        .asset_base_dir = root,
+        .source = .{
+            .input_path = blocked_input,
+            .asset_base_dir = root,
+        },
     }, .input_file, blocked_input);
 
     const project_blocker = try writeBlocker(allocator, root, "project-blocker");
@@ -81,9 +82,11 @@ test "watch spec: fingerprint failures retain the exact watched path" {
     defer allocator.free(blocked_project);
     try expectFingerprintFailure(.{
         .output_path = "deck.pdf",
-        .input_path = entry_path,
-        .asset_base_dir = root,
-        .project_file = blocked_project,
+        .source = .{
+            .input_path = entry_path,
+            .asset_base_dir = root,
+            .project_file = blocked_project,
+        },
     }, .project_configuration, blocked_project);
 
     const query_blocker = try writeBlocker(allocator, root, "query-blocker");
@@ -92,13 +95,15 @@ test "watch spec: fingerprint failures retain the exact watched path" {
     defer allocator.free(blocked_query);
     try expectFingerprintFailure(.{
         .output_path = "deck.pdf",
-        .input_path = entry_path,
-        .asset_base_dir = root,
-        .highlight_languages = &.{.{
-            .name = @constCast("snippet"),
-            .parser = @constCast("python"),
-            .query = blocked_query,
-        }},
+        .source = .{
+            .input_path = entry_path,
+            .asset_base_dir = root,
+            .highlight_languages = &.{.{
+                .name = @constCast("snippet"),
+                .parser = @constCast("python"),
+                .query = blocked_query,
+            }},
+        },
     }, .highlight_query, blocked_query);
 
     const import_blocker = try writeBlocker(allocator, root, "import-blocker");
@@ -114,8 +119,10 @@ test "watch spec: fingerprint failures retain the exact watched path" {
     defer allocator.free(blocked_import);
     try expectFingerprintFailure(.{
         .output_path = "deck.pdf",
-        .input_path = import_entry,
-        .asset_base_dir = root,
+        .source = .{
+            .input_path = import_entry,
+            .asset_base_dir = root,
+        },
     }, .imported_source, blocked_import);
 
     const asset_blocker = try writeBlocker(allocator, root, "asset-blocker");
@@ -124,8 +131,10 @@ test "watch spec: fingerprint failures retain the exact watched path" {
     defer allocator.free(blocked_asset_base);
     try expectFingerprintFailure(.{
         .output_path = "deck.pdf",
-        .input_path = entry_path,
-        .asset_base_dir = blocked_asset_base,
+        .source = .{
+            .input_path = entry_path,
+            .asset_base_dir = blocked_asset_base,
+        },
     }, .asset_base, blocked_asset_base);
 }
 
@@ -172,7 +181,7 @@ test "watch spec: unchanged inspections retain only cached import edges" {
     const allocator = accounting.allocator();
     var cache = watch.ImportCache.init(allocator);
     defer cache.deinit();
-    const options = watch.Options{ .output_path = "deck.pdf", .input_path = entry_path, .asset_base_dir = root };
+    const options = watch.Options{ .output_path = "deck.pdf", .source = .{ .input_path = entry_path, .asset_base_dir = root } };
     const first = try inspectWithCache(allocator, options, &cache);
     const retained = accounting.allocated_bytes - accounting.freed_bytes;
     for (0..100) |_| {
@@ -200,7 +209,7 @@ test "watch spec: import replacement evicts obsolete edges and malformed edits p
     try std.Io.Dir.cwd().createDirPath(testing.io, empty_assets);
     var cache = watch.ImportCache.init(allocator);
     defer cache.deinit();
-    const options = watch.Options{ .output_path = "deck.pdf", .input_path = entry_path, .asset_base_dir = empty_assets };
+    const options = watch.Options{ .output_path = "deck.pdf", .source = .{ .input_path = entry_path, .asset_base_dir = empty_assets } };
     for (0..30) |index| {
         const dependency = try std.fmt.allocPrint(allocator, "{s}/dependency_{d}.ss", .{ root, index });
         defer allocator.free(dependency);
@@ -259,7 +268,7 @@ test "watch spec: rebasing observed inputs preserves changes made during compila
     try writeSource(dependency, "first");
     var inputs = @import("utils").FileInputs.init(allocator);
     defer inputs.deinit();
-    const options = watch.Options{ .input_path = source, .asset_base_dir = root, .file_inputs = &inputs, .output_path = output };
+    const options = watch.Options{ .source = .{ .input_path = source, .asset_base_dir = root }, .file_inputs = &inputs, .output_path = output };
     var observer = watch.InputObserver{ .io = testing.io, .allocator = allocator, .options = options };
     inputs.observer = observer.observer();
     var inspection = try watch.inspectFingerprint(testing.io, allocator, options);
@@ -315,8 +324,7 @@ test "watch spec: fingerprint changes when a missing include appears outside ass
 
     const options = watch.Options{
         .output_path = "deck.pdf",
-        .input_path = entry_path,
-        .asset_base_dir = project_dir,
+        .source = .{ .input_path = entry_path, .asset_base_dir = project_dir },
     };
     const before = try watch.fingerprint(testing.io, allocator, options);
 
