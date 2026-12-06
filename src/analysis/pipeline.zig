@@ -176,7 +176,7 @@ fn checkDocumentDeclarations(context: *infer.Context, allocator: std.mem.Allocat
         {
             const type_fields_start = utils.profile.start();
             defer utils.profile.recordAnalysis(.semantics_type_fields, type_fields_start);
-            try fields.checkTypeFields(allocator, state, sema);
+            try fields.checkTypeFields(context, allocator, state, sema);
         }
         try checker.checkPageNamesUnique(allocator, state);
     }
