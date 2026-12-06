@@ -537,22 +537,28 @@ fn appendVectorPathItem(
     if (value.stroke) |stroke| {
         try out.appendSlice(allocator, "<path d=\"");
         try appendSvgPathData(allocator, out, value.commands);
-        try out.appendSlice(allocator, "\" fill=\"none\" stroke=\"");
-        try appendColor(allocator, out, stroke.color);
-        try appendFormat(allocator, out, "\" stroke-width=\"{d:.9}\" stroke-linecap=\"{s}\" stroke-linejoin=\"{s}\" stroke-miterlimit=\"{d:.9}\"", .{
-            normalized(stroke.width), @tagName(stroke.cap), @tagName(stroke.join), normalized(stroke.miter_limit),
-        });
-        if (stroke.dash.len != 0) {
-            try out.appendSlice(allocator, " stroke-dasharray=\"");
-            for (stroke.dash, 0..) |dash, index| {
-                if (index != 0) try out.append(allocator, ' ');
-                try appendFormat(allocator, out, "{d:.9}", .{normalized(dash)});
-            }
-            try appendFormat(allocator, out, "\" stroke-dashoffset=\"{d:.9}\"", .{normalized(stroke.dash_offset)});
-        }
+        try out.appendSlice(allocator, "\" fill=\"none\"");
+        try appendSvgStroke(allocator, out, stroke);
         try out.appendSlice(allocator, "/>");
     }
     try out.appendSlice(allocator, "</svg>");
+}
+
+fn appendSvgStroke(allocator: std.mem.Allocator, out: *FragmentOutput, stroke: render.StrokePaint) !void {
+    try out.appendSlice(allocator, " stroke=\"");
+    try appendColor(allocator, out, stroke.color);
+    try appendFormat(allocator, out, "\" stroke-width=\"{d:.9}\" stroke-linecap=\"{s}\" stroke-linejoin=\"{s}\" stroke-miterlimit=\"{d:.9}\"", .{
+        normalized(stroke.width), @tagName(stroke.cap), @tagName(stroke.join), normalized(stroke.miter_limit),
+    });
+    if (stroke.opacity != 1) try appendFormat(allocator, out, " stroke-opacity=\"{d:.6}\"", .{normalized(stroke.opacity)});
+    if (stroke.dash.len != 0) {
+        try out.appendSlice(allocator, " stroke-dasharray=\"");
+        for (stroke.dash, 0..) |dash, index| {
+            if (index != 0) try out.append(allocator, ' ');
+            try appendFormat(allocator, out, "{d:.9}", .{normalized(dash)});
+        }
+        try appendFormat(allocator, out, "\" stroke-dashoffset=\"{d:.9}\"", .{normalized(stroke.dash_offset)});
+    }
 }
 
 fn appendLinearGradient(allocator: std.mem.Allocator, out: *FragmentOutput, item_id: render.ItemId, gradient: render.LinearGradientPaint) !void {
@@ -599,21 +605,7 @@ fn appendTilePattern(allocator: std.mem.Allocator, out: *FragmentOutput, item_id
         try appendColor(allocator, out, color);
         try out.append(allocator, '"');
     } else try out.appendSlice(allocator, " fill=\"none\"");
-    if (pattern.stroke) |stroke| {
-        try out.appendSlice(allocator, " stroke=\"");
-        try appendColor(allocator, out, stroke.color);
-        try appendFormat(allocator, out, "\" stroke-width=\"{d:.9}\" stroke-linecap=\"{s}\" stroke-linejoin=\"{s}\" stroke-miterlimit=\"{d:.9}\"", .{
-            normalized(stroke.width), @tagName(stroke.cap), @tagName(stroke.join), normalized(stroke.miter_limit),
-        });
-        if (stroke.dash.len != 0) {
-            try out.appendSlice(allocator, " stroke-dasharray=\"");
-            for (stroke.dash, 0..) |dash, index| {
-                if (index != 0) try out.append(allocator, ' ');
-                try appendFormat(allocator, out, "{d:.9}", .{normalized(dash)});
-            }
-            try appendFormat(allocator, out, "\" stroke-dashoffset=\"{d:.9}\"", .{normalized(stroke.dash_offset)});
-        }
-    }
+    if (pattern.stroke) |stroke| try appendSvgStroke(allocator, out, stroke);
     try out.appendSlice(allocator, "/></pattern>");
 }
 

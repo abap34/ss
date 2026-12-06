@@ -464,6 +464,29 @@ test "HTML renderer applies page labels transforms clips opacity and blending" {
     try testing.expect(std.mem.indexOf(u8, generated, "border-radius:13.000000pt") != null);
 }
 
+test "HTML renderer writes translucent vector strokes" {
+    const output = ".test-tmp/render-html/stroke-opacity.html";
+    try prepareOutput(output);
+    defer deleteOutput(output);
+
+    var pages = try testing.allocator.alloc(render.Page, 1);
+    pages[0] = .{ .page_id = 9, .index = 0, .width = 320, .height = 180 };
+    var ir = render.Ir{ .pages = pages };
+    defer ir.deinit(testing.allocator);
+    try addDocumentSemantics(&ir);
+    const line = [_]render.PathCommand{
+        .{ .move_to = .{ .x = 20, .y = 40 } },
+        .{ .line_to = .{ .x = 200, .y = 40 } },
+    };
+    try pages[0].appendVectorPath(testing.allocator, 44, &line, .{}, .{ .color = .{ .r = 0, .g = 0, .b = 1 }, .width = 3, .opacity = 0.4 });
+    try pages[0].appendVectorPath(testing.allocator, 45, &line, .{}, .{ .color = .{ .r = 0, .g = 0, .b = 1 }, .width = 3 });
+
+    try html.write(testing.allocator, testing.io, &ir, output);
+    const generated = try std.Io.Dir.cwd().readFileAlloc(testing.io, output, testing.allocator, .unlimited);
+    defer testing.allocator.free(generated);
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, generated, " stroke-opacity=\"0.400000\""));
+}
+
 test "HTML renderer embeds LaTeX PDF with math semantics" {
     const output = ".test-tmp/render-html/latex.html";
     const resource_path = ".test-tmp/render-html/latex-source.pdf";

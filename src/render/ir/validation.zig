@@ -23,7 +23,7 @@ pub const Error = error{
 };
 
 pub fn document(ir: anytype) Error!void {
-    if (ir.schema_version != 8) return error.UnsupportedSchema;
+    if (ir.schema_version != 9) return error.UnsupportedSchema;
     for (ir.resources.entries, 0..) |resource, resource_index| {
         if (resource_index > 0 and
             std.mem.order(u8, &ir.resources.entries[resource_index - 1].id, &resource.id) != .lt)
@@ -414,10 +414,14 @@ fn validStops(stops: anytype) bool {
 }
 
 fn validStroke(stroke: anytype) Error!void {
-    if (!validColor(stroke.color) or !positiveFinite(stroke.width) or !positiveFinite(stroke.miter_limit) or !std.math.isFinite(stroke.dash_offset)) {
+    if (!validColor(stroke.color) or !positiveFinite(stroke.width) or !validOpacity(stroke.opacity) or !positiveFinite(stroke.miter_limit) or !std.math.isFinite(stroke.dash_offset)) {
         return error.InvalidItemGeometry;
     }
     for (stroke.dash) |entry| if (!positiveFinite(entry)) return error.InvalidItemGeometry;
+}
+
+fn validOpacity(value: f64) bool {
+    return std.math.isFinite(value) and value >= 0 and value <= 1;
 }
 
 fn fontCatalog(ir: anytype) Error!void {

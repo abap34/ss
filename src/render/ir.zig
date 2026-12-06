@@ -105,6 +105,7 @@ pub const GradientSpread = core.render_paint.GradientSpread;
 pub const StrokePaint = struct {
     color: core.render_paint.Color,
     width: f64,
+    opacity: f64 = 1,
     cap: LineCap = .butt,
     join: LineJoin = .miter,
     miter_limit: f64 = 10,
@@ -773,7 +774,7 @@ fn fillPaintOwnedByteSize(fill: FillPaint) usize {
 }
 
 pub const Ir = struct {
-    schema_version: u32 = 8,
+    schema_version: u32 = 9,
     resources: ResourceGraph = .{},
     fonts: FontCatalog = .{},
     semantics: SemanticTree = .{},
@@ -804,7 +805,8 @@ pub const Ir = struct {
 fn strokeBoundsInset(stroke: StrokePaint) f64 {
     const half_width = @max(stroke.width / 2, 0);
     const cap_inset = if (stroke.cap == .square) half_width * std.math.sqrt2 else half_width;
-    const join_inset = if (stroke.join == .miter) @max(stroke.width * stroke.miter_limit, half_width) else half_width;
+    // A miter extends at most `miter_limit` half widths from its vertex.
+    const join_inset = if (stroke.join == .miter) @max(half_width * stroke.miter_limit, half_width) else half_width;
     return @max(cap_inset, join_inset);
 }
 

@@ -269,6 +269,53 @@ test "stroke ink bounds follow the line normal without extending butt caps" {
     try testing.expectEqual(render_ir.Rect{ .x = 6, .y = 17, .width = 38, .height = 46 }, diagonal);
 }
 
+test "vector path ink bounds cover the stroke's joins and caps" {
+    var page = render_ir.Page{ .page_id = 1, .index = 0, .width = 1280, .height = 720 };
+    defer page.deinit(testing.allocator);
+    const square = [_]render_ir.PathCommand{
+        .{ .move_to = .{ .x = 100, .y = 100 } },
+        .{ .line_to = .{ .x = 140, .y = 100 } },
+        .{ .line_to = .{ .x = 140, .y = 140 } },
+        .{ .close = {} },
+    };
+    const black = render_ir.StrokePaint{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 4 };
+    var mitered = black;
+    mitered.miter_limit = 4;
+    var rounded = black;
+    rounded.join = .round;
+    var squared = rounded;
+    squared.cap = .square;
+    for ([_]render_ir.StrokePaint{ mitered, rounded, squared }) |stroke| {
+        try page.appendVectorPath(testing.allocator, null, &square, .{}, stroke);
+    }
+    // A miter reaches `miter_limit` half widths from its vertex.
+    try testing.expectEqual(render_ir.Rect{ .x = 92, .y = 92, .width = 56, .height = 56 }, page.items.items[0].header().ink_bounds);
+    try testing.expectEqual(render_ir.Rect{ .x = 98, .y = 98, .width = 44, .height = 44 }, page.items.items[1].header().ink_bounds);
+    const square_inset = 2 * std.math.sqrt2;
+    const squared_bounds = page.items.items[2].header().ink_bounds;
+    try testing.expectApproxEqAbs(100 - square_inset, squared_bounds.x, 1e-9);
+    try testing.expectApproxEqAbs(40 + 2 * square_inset, squared_bounds.width, 1e-9);
+}
+
+test "render IR validates stroke opacity" {
+    var pages = try testing.allocator.alloc(render_ir.Page, 1);
+    pages[0] = .{ .page_id = 1, .index = 0, .width = 320, .height = 180 };
+    var ir = render_ir.Ir{ .pages = pages };
+    defer ir.deinit(testing.allocator);
+    try addDocumentSemantics(&ir);
+    const line = [_]render_ir.PathCommand{
+        .{ .move_to = .{ .x = 10, .y = 20 } },
+        .{ .line_to = .{ .x = 110, .y = 20 } },
+    };
+    try pages[0].appendVectorPath(testing.allocator, 7, &line, .{}, .{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 2, .opacity = 0.4 });
+    try ir.validate();
+    const stroke = &pages[0].items.items[0].vector_path.stroke.?;
+    stroke.opacity = 1.5;
+    try testing.expectError(error.InvalidItemGeometry, ir.validate());
+    stroke.opacity = std.math.nan(f64);
+    try testing.expectError(error.InvalidItemGeometry, ir.validate());
+}
+
 test "render IR validation accepts deterministic page and item order" {
     var pages = try testing.allocator.alloc(render_ir.Page, 1);
     pages[0] = .{ .page_id = 1, .index = 0, .width = 1280, .height = 720 };

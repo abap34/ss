@@ -521,7 +521,7 @@ fn strokePdfPath(pdf: *c.SsPdf, stroke: render_ir.StrokePaint, opacity: f64) voi
         stroke.color.r,
         stroke.color.g,
         stroke.color.b,
-        opacity,
+        stroke.opacity * opacity,
         stroke.width,
         @backingInt(stroke.cap),
         @backingInt(stroke.join),

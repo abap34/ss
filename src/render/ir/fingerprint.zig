@@ -311,6 +311,7 @@ fn hashStops(hash: anytype, stops: anytype) void {
 fn hashStroke(hash: anytype, stroke: anytype) void {
     hashColor(hash, stroke.color);
     hash.float(stroke.width);
+    hash.float(stroke.opacity);
     hash.tag(stroke.cap);
     hash.tag(stroke.join);
     hash.float(stroke.miter_limit);
