@@ -101,10 +101,10 @@ test "syntax grammar: empty updates and coalescing have the documented AST" {
         try testing.expectEqualStrings("add", right.fallback.call.callee.name);
         try testing.expectEqualStrings("b", right.fallback.call.args.items[0].ident.name);
         try testing.expectEqualStrings("c", right.fallback.call.args.items[1].ident.name);
-        const left = statements[2].kind.let_binding.expr.call;
-        try testing.expectEqualStrings("add", left.callee.name);
-        try testing.expectEqualStrings("a", left.args.items[0].ident.name);
-        try testing.expectEqualStrings("b", left.args.items[1].coalesce.target.ident.name);
-        try testing.expectEqualStrings("c", left.args.items[1].coalesce.fallback.ident.name);
+        const left = statements[2].kind.let_binding.expr.coalesce;
+        try testing.expectEqualStrings("add", left.target.call.callee.name);
+        try testing.expectEqualStrings("a", left.target.call.args.items[0].ident.name);
+        try testing.expectEqualStrings("b", left.target.call.args.items[1].ident.name);
+        try testing.expectEqualStrings("c", left.fallback.ident.name);
     }
 }

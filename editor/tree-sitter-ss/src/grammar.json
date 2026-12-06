@@ -2240,10 +2240,6 @@
                     },
                     {
                       "type": "SYMBOL",
-                      "name": "lambda_expression"
-                    },
-                    {
-                      "type": "SYMBOL",
                       "name": "call_expression"
                     }
                   ]
@@ -2670,29 +2666,8 @@
             "type": "FIELD",
             "name": "property",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "identifier"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "qualified_identifier"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "member_expression"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "call_expression"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "parenthesized_expression"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_expression"
             }
           },
           {
@@ -3486,10 +3461,6 @@
       "source_file"
     ],
     [
-      "qualified_identifier",
-      "bare_callable_identifier"
-    ],
-    [
       "bare_callable_identifier",
       "qualified_type_identifier"
     ],
@@ -3510,10 +3481,6 @@
       "_expression",
       "bare_callable_identifier",
       "_type_name"
-    ],
-    [
-      "_expression",
-      "bare_callable_identifier"
     ],
     [
       "stage_range"

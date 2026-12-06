@@ -1482,7 +1482,7 @@ const Parser = struct {
     fn parseComparisonExpr(self: *Parser) anyerror!Expr {
         source.skipInlineSpaces(self.source, &self.pos);
         const left_start = self.pos;
-        var left = try self.parseConcatExpr();
+        var left = try self.parseCoalesceExpr();
         errdefer left.deinit(self.allocator);
         while (true) {
             source.skipInlineSpaces(self.source, &self.pos);
@@ -1499,7 +1499,7 @@ const Parser = struct {
                     var right = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
                         if (!self.recovering) return self.fail(error.ExpectedExpression);
                         break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-                    } else try self.parseConcatExpr();
+                    } else try self.parseCoalesceExpr();
                     errdefer right.deinit(self.allocator);
                     // Operand spans let a constraint statement locate the
                     // sides of its relation, including inside parentheses.
@@ -1513,6 +1513,25 @@ const Parser = struct {
             }
             if (!matched) return left;
         }
+    }
+
+    /// `a ?? b` is right-associative and binds weaker than `++` and stronger
+    /// than comparisons: `a ?? b ++ c` is `a ?? (b ++ c)`, `c + a ?? b` is
+    /// `(c + a) ?? b`, `a ?? b ?? c` is `a ?? (b ?? c)` and `a ?? b == c` is
+    /// `(a ?? b) == c`.
+    fn parseCoalesceExpr(self: *Parser) anyerror!Expr {
+        var left = try self.parseConcatExpr();
+        errdefer left.deinit(self.allocator);
+        source.skipInlineSpaces(self.source, &self.pos);
+        if (!source.startsWithAt(self.source, self.pos, "??")) return left;
+        self.pos += 2;
+        source.skipInlineSpaces(self.source, &self.pos);
+        var fallback = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
+            if (!self.recovering) return self.fail(error.ExpectedExpression);
+            break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
+        } else try self.parseCoalesceExpr();
+        errdefer fallback.deinit(self.allocator);
+        return self.makeCoalesceExpr(left, fallback);
     }
 
     fn parseConcatExpr(self: *Parser) anyerror!Expr {
@@ -1612,13 +1631,7 @@ const Parser = struct {
                 expr.member.optional = true;
                 continue;
             }
-            if (source.startsWithAt(self.source, self.pos, "??")) {
-                self.pos += 2;
-                var fallback = try self.parseConcatExpr();
-                errdefer fallback.deinit(self.allocator);
-                expr = try self.makeCoalesceExpr(expr, fallback);
-                return expr;
-            }
+            if (source.startsWithAt(self.source, self.pos, "??")) return expr;
             switch (self.source[self.pos]) {
                 '(' => expr = try self.parseApplyAfterCallee(expr),
                 '.' => expr = try self.parseMemberExprAfterTarget(expr),

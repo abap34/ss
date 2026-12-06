@@ -25,13 +25,11 @@ module.exports = grammar({
 
   conflicts: $ => [
     [$.source_file],
-    [$.qualified_identifier, $.bare_callable_identifier],
     [$.bare_callable_identifier, $.qualified_type_identifier],
     [$.qualified_identifier, $.bare_callable_identifier, $.qualified_type_identifier],
     [$._bang_bare_callable, $.bare_callable_identifier],
     [$.bare_callable_identifier, $._type_name],
     [$._expression, $.bare_callable_identifier, $._type_name],
-    [$._expression, $.bare_callable_identifier],
     [$.stage_range],
   ],
 
@@ -262,7 +260,9 @@ module.exports = grammar({
     call_expression: $ => prec.left(PREC.call, seq(
       choice(
         seq(field("function", $.callable_identifier), optional($.type_arguments)),
-        field("function", choice($.parenthesized_expression, $.lambda_expression, $.call_expression)),
+        // A lambda body extends as far as possible, so a lambda is called
+        // only through parentheses.
+        field("function", choice($.parenthesized_expression, $.call_expression)),
       ),
       "(",
       repeat($._terminator),
@@ -295,7 +295,7 @@ module.exports = grammar({
       field("member", $.identifier),
     )),
     property_default_expression: $ => prec.right(PREC.coalesce, seq(
-      field("property", choice($.identifier, $.qualified_identifier, $.member_expression, $.call_expression, $.parenthesized_expression)),
+      field("property", $._expression),
       "??",
       field("default", $._expression),
     )),

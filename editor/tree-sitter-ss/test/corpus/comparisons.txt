@@ -46,3 +46,40 @@ end
       value: (binary_expression
         (binary_expression (number) (binary_expression (number) (number)))
         (number)))))
+
+================================================================================
+Coalescing precedence
+================================================================================
+
+page Coalescing
+  let concatenated = a ?? b ++ c
+  let summed = c + a ?? b
+  let chained = a ?? b ?? c
+  let compared = a ?? b == c
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (page_declaration
+    name: (identifier)
+    (let_statement
+      name: (identifier)
+      value: (property_default_expression
+        property: (identifier)
+        default: (binary_expression (identifier) (identifier))))
+    (let_statement
+      name: (identifier)
+      value: (property_default_expression
+        property: (binary_expression (identifier) (identifier))
+        default: (identifier)))
+    (let_statement
+      name: (identifier)
+      value: (property_default_expression
+        property: (identifier)
+        default: (property_default_expression property: (identifier) default: (identifier))))
+    (let_statement
+      name: (identifier)
+      value: (binary_expression
+        (property_default_expression property: (identifier) default: (identifier))
+        (identifier)))))
