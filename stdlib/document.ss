@@ -1,3 +1,4 @@
+import std:internal/kernel as { current_page, current_document, current_scope, new_page, report_error, report_warning }
 import std:document/numbering as { number_of }
 import std:document/content as { PageNumber, format_page_number, Heading }
 import std:document/settings

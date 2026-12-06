@@ -1,3 +1,5 @@
+import std:internal/kernel as { group, enclose!, constraints }
+import std:internal/kernel
 import std:layout/types as { Align, HorizontalFlow, VerticalFlow, WrapMode, FitPolicy, TextLayout, BlockLayout }
 import std:document/settings as settings
 

@@ -375,7 +375,7 @@ end`);
     const cross = await source(`type Marker { label: String }
 fn display(self: Placed<Marker>) -> Text = text(self.value.label, current_page().theme.text)
 page caller
-  place_on!(${destination}, Marker { label = "Moved" })
+  place!(Marker { label = "Moved" }, target = ${destination})
   theme(Theme {} with { text.size = 16 })
 end
 page destination
@@ -386,7 +386,7 @@ end`);
     assert.equal(moved.render.text.font_size, 37);
 
     const routes = await json(["debug", "schedule", cross]);
-    const target = display(routes, parent(routes, "place_on!("));
+    const target = display(routes, parent(routes, "place!("));
     assert(edge(routes, parent(routes, "theme(", 1), target));
     if (exact) assert(!edge(routes, parent(routes, "theme("), target));
   }

@@ -1,3 +1,4 @@
+import std:internal/kernel
 import std:graphics/types as { LineCap, LineJoin, VectorStrokeStyle, VectorStyle, FillStyle, FillKind, GradientSpread, PaintSpace, GradientDirection, PatternStyle }
 
 import std:graphics/path as paths

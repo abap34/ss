@@ -75,7 +75,7 @@ fn resolveHover(allocator: std.mem.Allocator, snapshot: anytype, req: types.Sour
             .local => |variable| return .{ .markdown = try std.fmt.allocPrint(allocator, "```ss\n({s}: {s})\n```", .{ variable.name, variable.type_label }) },
             .constant, .function => |binding| return try bindingHover(allocator, binding, budget),
             .primitive => {
-                if (resolve_query.valueBinding(budget, snapshot, module.id, context.target, null, .function)) |binding| return try bindingHover(allocator, binding, budget);
+                if (resolve_query.valueBinding(budget, snapshot, module.id, context.target, qualifier, .function)) |binding| return try bindingHover(allocator, binding, budget);
             },
             .operator, .unknown => {},
         }

@@ -968,7 +968,7 @@ test "typed placement: display dependencies wait for page creation and retain ca
         \\end
         \\document
         \\  let page = new_page("First")
-        \\  let placed = place_on!(page, Input { value = () |-> to_string(page_count()) })
+        \\  let placed = place!(Input { value = () |-> to_string(page_count()) }, target = page)
         \\  let second = new_page("Second")
         \\end
     );
@@ -1004,12 +1004,12 @@ test "page numbers: standard display waits for all pages and retains custom form
         \\document
         \\  let first = new_page("First")
         \\  let value = document_api::PageNumber {}
-        \\  let first_number = place_on!(first, value)
+        \\  let first_number = place!(value, target = first)
         \\  let second = new_page("Second")
-        \\  let second_number = place_on!(second, value)
+        \\  let second_number = place!(value, target = second)
         \\  let third = new_page("Third")
         \\  let custom = value with { format = body_numbering("Slide ", 1) }
-        \\  let third_number = place_on!(third, custom)
+        \\  let third_number = place!(custom, target = third)
         \\end
     );
     defer state.deinit();
@@ -1059,7 +1059,7 @@ test "typed placement: indirect display writes are rejected with the concrete in
         \\  return native::Text { content = native::TextContent { source = self.value.value() } }
         \\end
         \\page first
-        \\  place_on!(current_page(), Input { value = mutate })
+        \\  place!(Input { value = mutate })
         \\end
     );
     defer state.deinit();
@@ -1102,8 +1102,8 @@ test "typed placement: authored root order survives dependency ordering and grap
         \\end
         \\document
         \\  let page = new_page("First")
-        \\  let first = place_on!(page, Label { title = to_string(page_count()) })
-        \\  let later = place_on!(page, Label { title = "Later" })
+        \\  let first = place!(Label { title = to_string(page_count()) }, target = page)
+        \\  let later = place!(Label { title = "Later" }, target = page)
         \\  let extra = new_page("Second")
         \\end
     );
@@ -1128,7 +1128,7 @@ test "typed placement: generic displays run each concrete stage through the exec
         \\page first
         \\  let text = native::Text { content = native::TextContent { source = "Nested" } }
         \\  let input = Wrapper<Wrapper<native::Text>> { value = Wrapper<native::Text> { value = text } }
-        \\  place_on!(current_page(), input)
+        \\  place!(input)
         \\end
     );
     defer state.deinit();
@@ -1702,14 +1702,14 @@ test "native path display: immutable geometry, paint and markers survive reuse a
         \\type Diagram { shape: g::PathShape }
         \\fn display(self: Placed<Diagram>) -> g::PathShape = self.value.shape
         \\const input: g::PathShape = g::PathShape {
-        \\  path = path(p::move_to(0, 0), p::line_to(1, 1))
+        \\  path = g::path(p::move_to(0, 0), p::line_to(1, 1))
         \\  width = 180 height = 90
         \\  marker_end = g::marker_arrow_open()
         \\}
         \\page first
         \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<g::PathShape>(current_page()))) } })
         \\  place!(input)
-        \\  place!(input with { width = 240 style = g::VectorStyle {} with { stroke.width = 4 } marker_start = g::MarkerStyle { path = path(p::move_to(0, 0), p::line_to(1, 1)) } })
+        \\  place!(input with { width = 240 style = g::VectorStyle {} with { stroke.width = 4 } marker_start = g::MarkerStyle { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) } })
         \\end
         \\page second
         \\  place!(Diagram { shape = input })
@@ -1749,7 +1749,7 @@ test "native path display: nominal contracts and finite positive dimensions are 
         \\import std:graphics/path as p
         \\type PathShape { path: Path }
         \\page first
-        \\  place!(g::PathShape { path = path(p::move_to(0, 0), p::line_to(1, 1)) })
+        \\  place!(g::PathShape { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) })
         \\end
     );
     defer state.deinit();
@@ -2031,8 +2031,8 @@ test "display analysis: plans are prepared after inference and missing displays 
             \\type Note { title: String }
             \\fn display(self: Placed<Note>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
             \\page main
-            \\  let a = place_on!(current_page(), Note { title = "A" })
-            \\  let b = place_on!(current_page(), Note { title = "B" })
+            \\  let a = place!(Note { title = "A" })
+            \\  let b = place!(Note { title = "B" })
             \\end
         );
         defer state.deinit();
@@ -2047,12 +2047,13 @@ test "display analysis: plans are prepared after inference and missing displays 
         var note_calls: usize = 0;
         var targets = state.displays.call_targets.valueIterator();
         while (targets.next()) |plan| note_calls += @intFromBool(plan.* == note_plan.?);
-        try testing.expectEqual(@as(usize, 2), note_calls);
+        // Both placements run the kernel call in the one instance of place!<Note>.
+        try testing.expectEqual(@as(usize, 1), note_calls);
     }
     var state = try documentWithModules(
         \\type Plain { value: Number }
         \\page main
-        \\  let missing = place_on!(current_page(), Plain { value = 1 })
+        \\  let missing = place!(Plain { value = 1 })
         \\  let wrong: String = 1
         \\end
     );

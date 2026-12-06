@@ -1,3 +1,4 @@
+import std:internal/kernel as { read_text, asset_path }
 import std:assets/content as { Image, Pdf, Icon, ImageSource, ImageSourceKind, image_source }
 import std:assets/style as { ImageStyle }
 import std:assets/types as { PdfPageBox }

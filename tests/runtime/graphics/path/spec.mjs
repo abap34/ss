@@ -60,7 +60,7 @@ import std:graphics/path as p
 import std:graphics/paint as paint
 page small
   let item = place!(g::PathShape {
-    path = path(p::move_to(0, 0), p::line_to(1, 0), p::line_to(1, 1), p::close_path())
+    path = g::path(p::move_to(0, 0), p::line_to(1, 0), p::line_to(1, 1), p::close_path())
     width = 0.5 height = 0.4
     style = g::VectorStyle { fill = paint::solid_fill(c"#2563eb") stroke = paint::no_stroke() }
   })

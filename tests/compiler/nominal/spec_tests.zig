@@ -177,6 +177,7 @@ test "nominal values: placed inputs and nested updates preserve the defining mod
 
 test "nominal records: primitive contracts refer to their declared module" {
     try exercise(
+        \\import std:graphics as { path }
         \\import std:graphics/path as paths
         \\type PathCommand {
         \\  verb: PathVerb = PathVerb.move
@@ -188,6 +189,7 @@ test "nominal records: primitive contracts refer to their declared module" {
         \\end
     , "", "", null);
     try exercise(
+        \\import std:graphics as { path }
         \\type PathCommand {
         \\  verb: PathVerb = PathVerb.move
         \\  x: Number = 0

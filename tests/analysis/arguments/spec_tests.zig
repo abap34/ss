@@ -94,8 +94,9 @@ test "named arguments: generic, paired and standard library functions accept nam
 
 test "named arguments: kernel primitives read named arguments by parameter" {
     try expectContents(
+        \\import std:string as string
         \\page first
-        \\  text!(replace(replacement = "b", pattern = "a", text = "aaa"))
+        \\  text!(string::replace(replacement = "b", pattern = "a", text = "aaa"))
         \\  text!(join(separator = "-", format = (p: Page) |-> to_string(page_index(p)), items = pages()))
         \\  text!(to_string(fold(initial = 10, items = pages(), step = (total: Number, p: Page) |-> total + page_index(p))))
         \\  let found = is_empty(items = select<Text>(scope = page))
@@ -112,7 +113,7 @@ test "named arguments: arguments run in source order before defaults" {
         \\end
         \\page main
         \\  pair!(second = text!("written first"), first = text!("written second"))
-        \\  let shown = place_on!(value = text("value"), page = page)
+        \\  let shown = place!(target = page, value = text("value"))
         \\end
     , "written first|written second|default|value");
 }
@@ -128,7 +129,7 @@ test "named arguments: binding failures are reported at the argument" {
     try expectReported(functions ++ "page main\n  text!(label(\"a\", \"b\", \"c\"))\nend\n", "TooManyArguments", "'label' takes at most 2 arguments, got 3", "\"c\"");
     try expectReported("page main\n  text!(to_string(1, 2))\nend\n", "TooManyArguments", "'to_string' takes 1 argument, got 2", "2");
     try expectReported("page main\n  text!(to_string(number = 1))\nend\n", "UnknownArgument", "'to_string' has no parameter named 'number'", null);
-    try expectReported("page main\n  let shape = path(commands = 1)\nend\n", "VariadicArgumentByName", "'path' takes its 'commands' arguments by position only", "commands = 1");
+    try expectReported("import std:graphics as { path }\npage main\n  let shape = path(commands = 1)\nend\n", "VariadicArgumentByName", "'path' takes its 'commands' arguments by position only", "commands = 1");
     try expectReported(
         \\fn apply(f: (Number) -> Number) -> Number = f(value = 1)
         \\page main

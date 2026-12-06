@@ -111,7 +111,7 @@ test "evaluation frames include calls made by default arguments" {
 test "evaluation frames include lambdas and primitive callbacks" {
     const source = leaf ++
         \\page main
-        \\  let item = place_on!(current_page(), Text { content = TextContent { source = "A" } style = TextBlockStyle {} })
+        \\  let item = place!(Text { content = TextContent { source = "A" } style = TextBlockStyle {} })
         \\  foreach(select<Text>(current_page()), (o: Placed<Text>) |-> leaf())
         \\end
     ;

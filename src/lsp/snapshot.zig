@@ -8,6 +8,7 @@ const project = @import("project");
 const diagnostics = @import("../analysis/diagnostics.zig");
 const hole_facts = @import("../analysis/hole_facts.zig");
 const declarations = @import("core").declarations;
+const kernel = @import("../language/kernel.zig");
 const registry = @import("../language/registry.zig");
 const module_loader = @import("../modules/loader.zig");
 const module_index = @import("../analysis/module_index.zig");
@@ -1345,8 +1346,9 @@ fn collectValueBindings(allocator: std.mem.Allocator, type_storage: *TypeStorage
         deinitValueBindingItems(allocator, out.items);
         out.deinit(allocator);
     }
+    // Primitives are the declarations of the kernel module.
+    const kernel_module_id: ?core.SourceModuleId = if (state.moduleByPathOrSpec(kernel.module_spec)) |module| module.id else null;
     for (registry.primitiveDescriptors()) |descriptor| {
-        if (valueNameExists(state, descriptor.name)) continue;
         const retained_type = try type_storage.retain(registry.primitiveResultType(descriptor) orelse ast.Type.any);
         const signature: []u8 = @constCast(try query_signature.formatPrimitiveSignature(allocator, descriptor));
         errdefer allocator.free(signature);
@@ -1364,7 +1366,7 @@ fn collectValueBindings(allocator: std.mem.Allocator, type_storage: *TypeStorage
         try out.append(allocator, .{
             .name = try allocator.dupe(u8, descriptor.name),
             .kind = .function,
-            .module_id = null,
+            .module_id = kernel_module_id,
             .signature = signature,
             .type_label = type_label,
             .documentation = try allocator.dupe(u8, descriptor.summary),
@@ -1448,18 +1450,6 @@ fn deinitValueBindingItems(allocator: std.mem.Allocator, bindings: []ValueBindin
         allocator.free(binding.type_label);
         allocator.free(binding.documentation);
     }
-}
-
-fn valueNameExists(state: *const core.DocumentState, name: []const u8) bool {
-    var function_iterator = state.functions.iterator();
-    while (function_iterator.next()) |entry| {
-        if (std.mem.eql(u8, entry.value_ptr.name, name)) return true;
-    }
-    var constant_iterator = state.constants.declarations.iterator();
-    while (constant_iterator.next()) |entry| {
-        if (std.mem.eql(u8, entry.value_ptr.name, name)) return true;
-    }
-    return false;
 }
 
 fn collectVariableBindings(

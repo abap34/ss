@@ -8,6 +8,7 @@ const import_query = @import("imports.zig");
 const resolve_query = @import("resolve.zig");
 const types = @import("types.zig");
 const fallback = @import("fallback.zig");
+const kernel = @import("../../language/kernel.zig");
 
 pub fn at(
     allocator: std.mem.Allocator,
@@ -60,6 +61,9 @@ fn appendResolvedTarget(
                 return true;
             }
         }
+        if (resolve_query.exportedValueBinding(context.budget, snapshot, selected.module_id, selected.name, .function)) |binding| {
+            if (binding.primitive) return appendPrimitiveTarget(allocator, out, snapshot, binding, req.path);
+        }
         if (resolve_query.exportedTypeDefinition(context.budget, snapshot, selected.module_id, selected.name)) |definition| {
             try out.append(allocator, typeDefinitionTarget(snapshot, definition, req.path));
         }
@@ -87,7 +91,10 @@ fn appendResolvedTarget(
         switch (try resolve_query.selectedValue(context.budget, snapshot, module.id, module.offset(req.offset), callee)) {
             .local => return appendVisibleVariable(context.budget, allocator, out, snapshot, module.id, req, context.target, req.path),
             .constant, .function => |binding| return appendDefinitionOfKind(context.budget, allocator, out, snapshot, module.id, binding.name, qualifier, binding.kind, req.path),
-            .primitive => return true,
+            .primitive => {
+                const binding = resolve_query.valueBinding(context.budget, snapshot, module.id, context.target, qualifier, .function) orelse return true;
+                return appendPrimitiveTarget(allocator, out, snapshot, binding, req.path);
+            },
             .operator, .unknown => {},
         }
     }
@@ -153,6 +160,21 @@ fn appendEnumCaseInModule(
         return appendTargetFromSpan(allocator, out, snapshot, item.module_id, item.name_span, request_path);
     }
     return false;
+}
+
+/// A primitive is declared by its signature in the generated source of the
+/// kernel module.
+fn appendPrimitiveTarget(
+    allocator: std.mem.Allocator,
+    out: *std.ArrayList(types.DefinitionTarget),
+    snapshot: anytype,
+    binding: anytype,
+    request_path: []const u8,
+) !bool {
+    const module_id = binding.module_id orelse return true;
+    const module = snapshot.moduleById(module_id) orelse return true;
+    const span = kernel.declarationSpan(module.source, binding.name) orelse return true;
+    return appendTargetFromSpan(allocator, out, snapshot, module_id, .{ .start = span.start, .end = span.end }, request_path);
 }
 
 fn appendTargetFromSpan(

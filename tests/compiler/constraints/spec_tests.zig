@@ -128,7 +128,7 @@ test "registration infers the page of its placements in document scope" {
     var state = try evaluate(arena.allocator(),
         \\document
         \\  let p = first(pages())
-        \\  let item = place_on!(p, text("Item"))
+        \\  let item = place!(text("Item"), target = p)
         \\  ~ item.left == p.left + 40
         \\end
         \\page main
@@ -148,7 +148,7 @@ test "registration rejects endpoints on different pages" {
         \\document
         \\  let p = new_page("First")
         \\  let q = new_page("Second")
-        \\  let item = place_on!(q, text("Item"))
+        \\  let item = place!(text("Item"), target = q)
         \\  ~ item.left == p.left + 40
         \\end
     );
@@ -160,8 +160,8 @@ test "registration rejects endpoints on different pages" {
         \\document
         \\  let p = new_page("First")
         \\  let q = new_page("Second")
-        \\  let a = place_on!(p, text("A"))
-        \\  let b = place_on!(q, text("B"))
+        \\  let a = place!(text("A"), target = p)
+        \\  let b = place!(text("B"), target = q)
         \\  ~ b.width == a.width
         \\end
     );
@@ -174,7 +174,7 @@ test "a helper called from document scope registers on the page of its placement
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\fn add_page_number!(target: Page) -> Void
-        \\  let number = place_on!(target, text(to_string(page_index(target))))
+        \\  let number = place!(text(to_string(page_index(target))), target = target)
         \\  ~ number.right == target.right - 24
         \\end
         \\document
@@ -257,7 +257,7 @@ test "a parameter named page shadows the current page" {
         \\end
         \\document
         \\  let p = first(pages())
-        \\  pin(place_on!(p, text("Item")), p)
+        \\  pin(place!(text("Item"), target = p), p)
         \\end
         \\page main
         \\end
@@ -399,7 +399,7 @@ test "a relation value registers on a generated page" {
     var state = try evaluate(arena.allocator(),
         \\document
         \\  let p = new_page("Generated")
-        \\  let a = place_on!(p, text("A"))
+        \\  let a = place!(text("A"), target = p)
         \\  let rule = a.left == p.left + 40
         \\  ~ rule
         \\end

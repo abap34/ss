@@ -3,6 +3,8 @@ const core = @import("core");
 const utils = @import("utils");
 const scanner = @import("../../syntax/scanner.zig");
 const type_resolution = @import("../../language/type_resolution.zig");
+const kernel = @import("../../language/kernel.zig");
+const registry = @import("../../language/registry.zig");
 const snapshot_api = @import("../snapshot.zig");
 const types = @import("types.zig");
 
@@ -304,9 +306,15 @@ pub fn complete(allocator: std.mem.Allocator, snapshot: *const snapshot_api.Anal
             while (i > 0 and work.step()) {
                 i -= 1;
                 const binding = snapshot.value_bindings[i];
-                if (binding.module_id) |id| {
+                // Without a current analysis, offer the public primitives
+                // as if the prelude re-exported each of them.
+                if (binding.primitive) {
+                    if (context.qualifier != null) continue;
+                    const descriptor = registry.lookupPrimitiveCall(binding.name) orelse continue;
+                    if (!kernel.isPublic(descriptor.op)) continue;
+                } else if (binding.module_id) |id| {
                     if (!modules.contains(id)) continue;
-                } else if (!binding.primitive or context.qualifier != null) continue;
+                } else continue;
                 out.add(binding.name, if (binding.kind == .function) .function else .variable, null);
             }
             for (snapshot.type_definitions) |decl| {

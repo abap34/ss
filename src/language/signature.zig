@@ -7,13 +7,6 @@ pub fn formatPrimitiveSignature(
     allocator: std.mem.Allocator,
     descriptor: registry.PrimitiveDescriptor,
 ) ![]const u8 {
-    switch (descriptor.op) {
-        .group => return allocator.dupe(u8, "group(children...) -> Group<T1, ...>"),
-        .enclose => return allocator.dupe(u8, "enclose!(placements...) -> Placed<Group<T1, ...>>"),
-        .place_on => return allocator.dupe(u8, "place_on!(page: Page, value: T) -> Placed<T>"),
-        .select => return allocator.dupe(u8, "select<T>(scope) -> Selection<Placed<T>>"),
-        else => {},
-    }
     var params = std.ArrayList(u8).empty;
     defer params.deinit(allocator);
     for (descriptor.arg_names, 0..) |_, index| {
@@ -21,6 +14,9 @@ pub fn formatPrimitiveSignature(
         const label = try formatPrimitiveParam(allocator, descriptor, index);
         defer allocator.free(label);
         try params.appendSlice(allocator, label);
+    }
+    if (genericSignature(descriptor.op)) |generic| {
+        return std.fmt.allocPrint(allocator, "{s}{s}({s}) -> {s}", .{ descriptor.name, generic.type_parameters, params.items, generic.result });
     }
     const result_label = if (registry.primitiveResultType(descriptor)) |result_type|
         try result_type.formatAlloc(allocator)
@@ -30,13 +26,43 @@ pub fn formatPrimitiveSignature(
     return std.fmt.allocPrint(allocator, "{s}({s}) -> {s}", .{ descriptor.name, params.items, result_label });
 }
 
+/// The contract of a primitive whose argument or result types depend on
+/// its arguments, in the notation of user function signatures. The
+/// registry types such parameters only by their kind.
+const GenericSignature = struct {
+    type_parameters: []const u8 = "",
+    parameters: []const []const u8,
+    result: []const u8,
+};
+
+fn genericSignature(op: registry.PrimitiveCall) ?GenericSignature {
+    return switch (op) {
+        .select => .{ .type_parameters = "<T>", .parameters = &.{"scope: Scope | Placed<Any>"}, .result = "Selection<Placed<T>>" },
+        .selection => .{ .type_parameters = "<T>", .parameters = &.{"placement: Placed<T>"}, .result = "Selection<Placed<T>>" },
+        .foreach => .{ .type_parameters = "<T, U>", .parameters = &.{ "items: Selection<T>", "action: T -> U" }, .result = "Selection<T>" },
+        .filter => .{ .type_parameters = "<T>", .parameters = &.{ "items: Selection<T>", "predicate: T -> Bool" }, .result = "Selection<T>" },
+        .foreach_indexed => .{ .type_parameters = "<T, U>", .parameters = &.{ "items: Selection<T>", "action: (T, Number) -> U" }, .result = "Selection<T>" },
+        .fold => .{ .type_parameters = "<T, A>", .parameters = &.{ "items: Selection<T>", "initial: A", "step: (A, T) -> A" }, .result = "A" },
+        .join => .{ .type_parameters = "<T>", .parameters = &.{ "items: Selection<T>", "separator: String", "format: T -> String" }, .result = "String" },
+        .first => .{ .type_parameters = "<T>", .parameters = &.{"items: Selection<T>"}, .result = "T" },
+        .is_empty => .{ .type_parameters = "<T>", .parameters = &.{"items: Selection<T>"}, .result = "Bool" },
+        .count => .{ .type_parameters = "<T>", .parameters = &.{"items: Selection<T>"}, .result = "Number" },
+        .group => .{ .parameters = &.{"children..."}, .result = "Group<T1, ...>" },
+        .enclose => .{ .parameters = &.{"placements..."}, .result = "Placed<Group<T1, ...>>" },
+        .place_on => .{ .type_parameters = "<T>", .parameters = &.{ "page: Page", "value: T" }, .result = "Placed<T>" },
+        .constraints => .{ .parameters = &.{"rules: Constraints..."}, .result = "Constraints" },
+        .path => .{ .parameters = &.{"commands: PathCommand..."}, .result = "Path" },
+        else => null,
+    };
+}
+
 pub fn formatPrimitiveParam(
     allocator: std.mem.Allocator,
     descriptor: registry.PrimitiveDescriptor,
     index: usize,
 ) ![]const u8 {
     const name = descriptor.arg_names[index];
-    if (descriptor.op == .place_on and index == 1) return std.fmt.allocPrint(allocator, "{s}: T", .{name});
+    if (genericSignature(descriptor.op)) |generic| return allocator.dupe(u8, generic.parameters[index]);
     if (registry.primitiveArgType(descriptor, index)) |ty| {
         const label = try ty.formatAlloc(allocator);
         defer allocator.free(label);

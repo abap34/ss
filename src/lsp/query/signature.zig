@@ -25,7 +25,7 @@ pub fn declaration(budget: types.QueryBudget, snapshot: anytype, req: types.Sour
     const offset = module.offset(site.open);
     return switch (try resolve_query.selectedValue(budget, snapshot, module.id, offset, site.callee)) {
         .function => |binding| binding,
-        .primitive => resolve_query.valueBinding(budget, snapshot, module.id, site.callee.name, null, .function),
+        .primitive => resolve_query.valueBinding(budget, snapshot, module.id, site.callee.name, site.callee.qualifier, .function),
         .local, .constant, .operator, .unknown => null,
     };
 }

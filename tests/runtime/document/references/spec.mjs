@@ -82,8 +82,8 @@ try {
   const staged = await texts(stages);
   for (const n of [1, 2]) assert(staged.includes("Stage " + n));
   const cross = await source([title, "document", '  let p = new_page("Page")',
-    '  let a: Placed<Text> = place_on!(p, text(title(&b)))',
-    '  let b: Placed<Text> = place_on!(p, text("Document target"))', "end"].join("\n"));
+    '  let a: Placed<Text> = place!(text(title(&b)), target = p)',
+    '  let b: Placed<Text> = place!(text("Document target"), target = p)', "end"].join("\n"));
   assert.deepEqual(await texts(cross), ["Document target", "Document target"]);
 
   const callbacks = [

@@ -18,6 +18,7 @@ const steps = @import("build/steps.zig");
 const tests = @import("build/tests/root.zig");
 const visual = @import("build/tests/visual.zig");
 const benchmarks = @import("build/benchmarks.zig");
+const kernel_source = @import("build/kernel_source.zig");
 
 pub fn build(b: *std.Build) void {
     const ctx = project.Context{
@@ -78,4 +79,5 @@ pub fn build(b: *std.Build) void {
     tests.register(ctx, modules, build_options, exe, parser_check, checks, bridge, &editor_build.step);
     visual.register(ctx, modules, build_options, exe, checks, bridge, &editor_build.step);
     benchmarks.register(ctx, exe, checks);
+    kernel_source.register(ctx, modules);
 }

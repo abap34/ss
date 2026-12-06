@@ -146,10 +146,10 @@ include "body.ss"`);
   const documentBlocks = await source("document-blocks", `${helpers}
 document
   let p = new_page("Generated")
-  let a = place_on!(p, text("Read " ++ label(&b)))
+  let a = place!(text("Read " ++ label(&b)), target = p)
 end
 document
-  let b = place_on!(p, text("Later block"))
+  let b = place!(text("Later block"), target = p)
 end`);
   assert.deepEqual(texts(await dump(documentBlocks)).map(n => n.content).sort(), ["Later block", "Read Later block"]);
 

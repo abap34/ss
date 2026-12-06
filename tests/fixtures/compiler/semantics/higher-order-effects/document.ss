@@ -12,5 +12,5 @@ document
   let value = callback(current)
   current.layout_h_center_offset = 42
   let output = text(value)
-  place_on!(new_page("main"), output)
+  place!(output, target = new_page("main"))
 end

@@ -817,8 +817,9 @@ test "compiler semantics: implicit prelude does not propagate through bare-name 
     ,
         \\
     ,
+        \\import std:layout as layout
         \\fn place!(obj: Text) -> Placed<Text>
-        \\  return place_on!(current_page(), obj with { style = default_text_style with { size = 41 } })
+        \\  return layout::place!(obj with { style = default_text_style with { size = 41 } })
         \\end
         \\
     );
@@ -915,6 +916,7 @@ test "compiler semantics: branch-local let bindings do not escape their branch" 
 test "compiler semantics: string search primitives evaluate" {
     try expectDumpContains(
         \\import std:themes/default as *
+        \\import std:string as { before, after, contains }
         \\
         \\page strings
         \\  let source = "abc target xyz"
@@ -2917,7 +2919,7 @@ test "compiler semantics: member access distinguishes immutable inputs and resou
     try expectObjectContent(
         \\document
         \\  current_document().layout_h_center_offset = 42
-        \\  foreach(pages(), (p: Page) |-> place_on!(p, text(to_string(current_document().layout_h_center_offset))))
+        \\  foreach(pages(), (p: Page) |-> place!(text(to_string(current_document().layout_h_center_offset)), target = p))
         \\end
         \\page main
         \\end
@@ -3021,7 +3023,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
 test "compiler semantics: page numbers accept default and custom format functions" {
     try expectObjectContent(
         \\document
-        \\  foreach(pages(), (p: Page) |-> place_on!(p, pageno()))
+        \\  foreach(pages(), (p: Page) |-> place!(pageno(), target = p))
         \\end
         \\page one
         \\end
@@ -3031,7 +3033,7 @@ test "compiler semantics: page numbers accept default and custom format function
     try expectObjectContent(
         \\fn label(p: Page, d: Document) -> String = to_string(page_index(p)) ++ " of " ++ to_string(page_count())
         \\document
-        \\  foreach(pages(), (p: Page) |-> place_on!(p, pageno(TextBlockStyle {}, label)))
+        \\  foreach(pages(), (p: Page) |-> place!(pageno(TextBlockStyle {}, label), target = p))
         \\end
         \\page one
         \\end
@@ -3058,7 +3060,7 @@ test "compiler semantics: scheduled document statements share document scope" {
         \\  let label = "from document scope"
         \\  foreach(
         \\    pages(),
-        \\    (page_value: Page) |-> place_on!(page_value, text(label))
+        \\    (page_value: Page) |-> place!(text(label), target = page_value)
         \\  )
         \\end
         \\
@@ -3203,12 +3205,14 @@ test "compiler semantics: imported display helpers use their definition environm
         \\  place!(lib::Label {})
         \\end
     ,
+        \\import std:assets as { read_text }
         \\type Label {}
         \\fn helper() -> String = read_text("missing.txt")
         \\fn display(self: Placed<Label>) -> Text = text(helper())
     , "lib/bad.ss:bytes:", "ImpureDisplayFunction");
     try buildSourceWithOverlay(
         \\import "./lib/types" as lib
+        \\import std:assets as { read_text }
         \\fn helper() -> String = read_text("missing.txt")
         \\page main
         \\  place!(lib::Label {})
@@ -3263,6 +3267,7 @@ test "compiler semantics: displays cannot create pages or read external files" {
         \\end
     , "case.ss:bytes:", "ImpureDisplayFunction");
     try expectDiagnostic(
+        \\import std:assets as { read_text }
         \\type Label {}
         \\fn display(self: Placed<Label>) -> Text = text(read_text("unavailable.txt"))
         \\page main
@@ -3408,7 +3413,7 @@ test "compiler semantics: lambda callbacks can create objs over a document selec
         \\import std:themes/default as *
         \\
         \\document
-        \\  let add_each = (page_value: Page) |-> place_on!(page_value, text("lambda"))
+        \\  let add_each = (page_value: Page) |-> place!(text("lambda"), target = page_value)
         \\  foreach(pages(), add_each)
         \\end
         \\
@@ -3423,7 +3428,7 @@ test "compiler semantics: functions can return captured function values" {
         \\import std:themes/default as *
         \\
         \\fn make_label(text_value: String) -> Page -> Placed<Text>
-        \\  return (page_value: Page) |-> place_on!(page_value, text(text_value))
+        \\  return (page_value: Page) |-> place!(text(text_value), target = page_value)
         \\end
         \\
         \\document
@@ -3550,8 +3555,8 @@ test "compiler semantics: constants are evaluated once as value bindings" {
     try expectObjectContent(
         \\const target: Page = new_page("constant")
         \\document
-        \\  place_on!(target, text("First"))
-        \\  place_on!(target, text("Second"))
+        \\  place!(text("First"), target = target)
+        \\  place!(text("Second"), target = target)
         \\end
         \\page main
         \\  text!("pages=" ++ to_string(page_count()))
@@ -3585,7 +3590,7 @@ test "compiler semantics: page capability follows reachable branches and invoked
         \\document
         \\  let unused = () |-> current_page()
         \\  let target = new_page("Result")
-        \\  place_on!(target, text(to_string(choose(false))))
+        \\  place!(text(to_string(choose(false))), target = target)
         \\end
         \\page ok
         \\  let valid = deferred()
@@ -3601,7 +3606,7 @@ test "compiler semantics: page capability follows reachable branches and invoked
         \\fn flip(flag: Bool) -> Bool = not flag
         \\document
         \\  let target = new_page("Result")
-        \\  place_on!(target, text(to_string(choose(flip(false)))))
+        \\  place!(text(to_string(choose(flip(false)))), target = target)
         \\end
     , "case.ss:bytes:", "NoCurrentPage: 'choose' requires the current page");
 }
@@ -3610,7 +3615,7 @@ test "compiler semantics: document scope rejects the contextual page at its use"
     try expectDiagnostic(
         \\document
         \\  let p = new_page("Generated")
-        \\  let item = place_on!(p, text("Item"))
+        \\  let item = place!(text("Item"), target = p)
         \\  ~ item.left == page.left + 10
         \\end
     , "case.ss:bytes:", "NoCurrentPage: 'page' refers to the current page");
@@ -3766,7 +3771,7 @@ test "compiler semantics: number_of includes explicitly placed inputs" {
     try expectObjectContent(numbered_claim_source ++
         \\page one
         \\  let item = claim("A")
-        \\  place_on!(current_page(), item)
+        \\  place!(item)
         \\end
     , "Claim 1: A");
 }
@@ -3817,7 +3822,7 @@ test "compiler semantics: void lambda callbacks execute their effects" {
         \\import std:themes/default as *
         \\
         \\fn side_effect!(page_value: Page) -> Void
-        \\  place_on!(page_value, text("side"))
+        \\  place!(text("side"), target = page_value)
         \\end
         \\
         \\document
@@ -4697,7 +4702,7 @@ test "compiler semantics: function-returning lambda recursion is rejected" {
 test "compiler semantics: foreach cannot add placements to its selected input type" {
     try expectBuildFails(
         \\fn duplicate(item: Placed<Heading>) -> Placed<Heading>
-        \\  place_on!(item.page, heading("copy"))
+        \\  place!(heading("copy"), target = item.page)
         \\  return item
         \\end
         \\page bad
@@ -4869,7 +4874,7 @@ test "compiler semantics: document callbacks may use explicit pages without curr
         \\import std:themes/default as *
         \\
         \\fn decorate!(page_value: Page) -> Placed<Text>
-        \\  let item = place_on!(page_value, text("explicit"))
+        \\  let item = place!(text("explicit"), target = page_value)
         \\  ~ item.left == page_value.left + 72
         \\  return item
         \\end
@@ -5036,13 +5041,13 @@ test "compiler semantics: page overflow points at generated object call site" {
         \\end
         \\
         \\page overflow
-        \\  let box = place_on!(current_page(), make_box())
+        \\  let box = place!(make_box())
         \\  ~ box.left == page.right + 10
         \\  ~ box.bottom == page.bottom + 20
         \\end
         \\
     ;
-    const marker = "let box = place_on!(current_page(), make_box())";
+    const marker = "let box = place!(make_box())";
     const start = std.mem.indexOf(u8, source, marker) orelse return error.ExpectedMarker;
 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
@@ -5154,9 +5159,9 @@ test "compiler semantics: constructing a function value has no placement effect"
     try buildSource(
         \\import std:text/content as native
         \\fn delayed() -> Page -> Placed<native::Text>
-        \\  return (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })
+        \\  return (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)
         \\end
-        \\type Action { run: Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Default" } }) }
+        \\type Action { run: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Default" } }, target = target) }
         \\fn value() -> Action = Action {}
         \\page main
         \\  let action = delayed()
@@ -5169,7 +5174,7 @@ test "compiler semantics: constructing a function value has no placement effect"
 test "compiler semantics: returning a constant function value has no placement effect" {
     try buildSource(
         \\import std:text/content as native
-        \\const delayed_place: Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })
+        \\const delayed_place: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)
         \\fn delayed() -> Page -> Placed<native::Text> = delayed_place
         \\page main
         \\  delayed()(current_page())
@@ -5180,7 +5185,7 @@ test "compiler semantics: returning a constant function value has no placement e
 test "compiler semantics: placing function references retain effects through aliases and fields" {
     try expectObjectContent(
         \\type Action { run: Page -> Placed<Text> }
-        \\fn paint!(target: Page) -> Placed<Text> = place_on!(target, text("painted"))
+        \\fn paint!(target: Page) -> Placed<Text> = place!(text("painted"), target = target)
         \\fn delayed() -> Page -> Placed<Text> = paint!
         \\page main
         \\  let callback = delayed()
@@ -5193,7 +5198,7 @@ test "compiler semantics: placing function references retain effects through ali
 test "compiler semantics: placement effect follows named primitive callbacks" {
     try expectDiagnostic(
         \\fn place_each!(target: Page) -> Placed<Text>
-        \\  return place_on!(target, text("bad"))
+        \\  return place!(text("bad"), target = target)
         \\end
         \\fn bad() -> Void
         \\  foreach(pages(), place_each!)
@@ -5617,7 +5622,7 @@ test "compiler semantics: scheduled local object wins over same-named constructo
     try expectObjectContent(
         \\page main
         \\  let figure = text(to_string(current_document().layout_h_center_offset))
-        \\  place_on!(current_page(), figure)
+        \\  place!(figure)
         \\end
         \\document
         \\  current_document().layout_h_center_offset = 22
@@ -5800,7 +5805,7 @@ test "compiler semantics: property target returns join page identities across br
         \\document
         \\  let a = new_page("first")
         \\  let b = new_page("second")
-        \\  place_on!(a, text("picked=" ++ to_string(pick(page_index(a) == 1, a, b).layout_h_center_offset)))
+        \\  place!(text("picked=" ++ to_string(pick(page_index(a) == 1, a, b).layout_h_center_offset)), target = a)
         \\  a.layout_h_center_offset = 42
         \\  b.layout_h_center_offset = 17
         \\end
@@ -5968,7 +5973,7 @@ test "compiler semantics: default reads use preceding parameters and distinguish
         \\document
         \\  let first = new_page("first")
         \\  let second = new_page("second")
-        \\  place_on!(first, text(to_string(read(first)) ++ ":" ++ to_string(read(second))))
+        \\  place!(text(to_string(read(first)) ++ ":" ++ to_string(read(second))), target = first)
         \\  first.layout_h_center_offset = 17
         \\  second.layout_h_center_offset = 42
         \\end
@@ -6078,7 +6083,7 @@ test "compiler semantics: function aliases retain effects across document blocks
         \\  let value = callback(item)
         \\  item.layout_h_center_offset = 42
         \\  let output = text(value)
-        \\  place_on!(new_page("main"), output)
+        \\  place!(output, target = new_page("main"))
         \\end
     , "42");
 }
@@ -6450,7 +6455,7 @@ test "compiler semantics: void calls share direct indirect apply record and call
         \\  invoke(mark, e, 5)
         \\  let lambda = (target: Page, value: Number) |-> mark(target, value)
         \\  lambda(f, 6)
-        \\  place_on!(a, text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset) ++ ":" ++ to_string(c.layout_h_center_offset) ++ ":" ++ to_string(d.layout_h_center_offset) ++ ":" ++ to_string(e.layout_h_center_offset) ++ ":" ++ to_string(f.layout_h_center_offset)))
+        \\  place!(text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset) ++ ":" ++ to_string(c.layout_h_center_offset) ++ ":" ++ to_string(d.layout_h_center_offset) ++ ":" ++ to_string(e.layout_h_center_offset) ++ ":" ++ to_string(f.layout_h_center_offset)), target = a)
         \\end
     , "1:2:3:4:5:6");
 }
@@ -6532,7 +6537,7 @@ test "compiler semantics: imported void function values keep definition module d
         \\  lib::mark(a)
         \\  let f = lib::action()
         \\  f(b, 9)
-        \\  place_on!(a, text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset)))
+        \\  place!(text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset)), target = a)
         \\end
     ,
         \\const offset: Number = 7
@@ -6552,7 +6557,7 @@ test "compiler semantics: constraint registration rejects page anchor mismatches
         \\document
         \\  let p = new_page("First")
         \\  let q = new_page("Second")
-        \\  let item = place_on!(p, text("Item"))
+        \\  let item = place!(text("Item"), target = p)
         \\  ~ (item.left == q.left + 40)
         \\end
     , "ConstraintAcrossPages");
@@ -6565,7 +6570,7 @@ test "compiler semantics: functions with constraint statements require a current
         \\end
         \\document
         \\  let target = new_page("Generated")
-        \\  let item = place_on!(target, text("Item"))
+        \\  let item = place!(text("Item"), target = target)
         \\  pin(item)
         \\end
     , "NoCurrentPage: 'pin' requires the current page");
@@ -7015,7 +7020,7 @@ test "compiler semantics: numbering queries wait for nested typed group descenda
         \\  let a = claim("First")
         \\  let b = claim("Second")
         \\  text!("items=" ++ join(select<Claim>(current_document()), ",", (item: Placed<Claim>) |-> item.value.title))
-        \\  place_on!(current_page(), group(a, group(b)))
+        \\  place!(group(a, group(b)))
         \\end
     ;
     try expectObjectContent(source, "Claim 1: First");
@@ -7078,7 +7083,7 @@ test "compiler semantics: placed references cannot be placed again" {
     try expectDiagnostic(
         \\page main
         \\  let item = text!("A")
-        \\  place_on!(current_page(), item)
+        \\  place!(item)
         \\end
     , "case.ss:bytes:", "InvalidPlacementInput");
 }
@@ -7126,14 +7131,14 @@ test "compiler semantics: dynamic pages retain authored positions among static p
     try expectDumpContains(
         \\document
         \\  let first = new_page(to_string(current_document().layout_h_center_offset))
-        \\  place_on!(first, heading("Dynamic first"))
+        \\  place!(heading("Dynamic first"), target = first)
         \\end
         \\page middle
         \\  text!("middle=" ++ to_string(page_index(current_page())))
         \\end
         \\document
         \\  let last = new_page("last")
-        \\  place_on!(last, heading("Dynamic last"))
+        \\  place!(heading("Dynamic last"), target = last)
         \\  current_document().layout_h_center_offset = 42
         \\end
         \\page report
@@ -8065,23 +8070,23 @@ test "compiler semantics: qualified values cannot bypass display purity" {
 test "compiler semantics: placement effects follow invoked function values and defaults" {
     for ([_][]const u8{
         \\fn bad(target: Page) -> Placed<native::Text>
-        \\  return ((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }))(target)
+        \\  return ((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target))(target)
         \\end
         ,
-        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })
+        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)
         \\fn bad(target: Page) -> Placed<native::Text> = action(target)
         ,
         \\type Action { run: Page -> Placed<native::Text> }
         \\fn bad(target: Page) -> Placed<native::Text>
-        \\  let action = Action { run = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }) }
+        \\  let action = Action { run = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target) }
         \\  return action.run(target)
         \\end
         ,
-        \\fn emit!(target: Page) -> Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })
+        \\fn emit!(target: Page) -> Placed<native::Text> = place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)
         \\fn bad(target: Page) -> Placed<native::Text> = emit!(target)
         ,
         \\fn apply<T>(action: Page -> T, target: Page) -> T = action(target)
-        \\fn bad(target: Page) -> Placed<native::Text> = apply((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }), target)
+        \\fn bad(target: Page) -> Placed<native::Text> = apply((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target), target)
         ,
     }) |declarations| {
         const source = try std.fmt.allocPrint(testing.allocator, "import std:text/content as native\n{s}\npage main\nbad(current_page())\nend\n", .{declarations});
@@ -8090,7 +8095,7 @@ test "compiler semantics: placement effects follow invoked function values and d
     }
     try expectDiagnostic(
         \\import std:text/content as native
-        \\fn bad(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })) -> Placed<native::Text> = value
+        \\fn bad(target: Page, value: Placed<native::Text> = place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)) -> Placed<native::Text> = value
         \\page main
         \\  bad(current_page())
         \\end
@@ -8102,7 +8107,7 @@ test "compiler semantics: higher order functions forward placement effects from 
         \\import std:text/content as native
         \\fn execute(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
-        \\  execute((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), current_page())
+        \\  execute((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target), current_page())
         \\end
     );
     // Applying a callback it receives is not a function's own placement.
@@ -8110,7 +8115,7 @@ test "compiler semantics: higher order functions forward placement effects from 
         \\import std:text/content as native
         \\fn execute!(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
-        \\  execute!((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), current_page())
+        \\  execute!((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target), current_page())
         \\end
     , "case.ss:bytes:", "UnusedPlacementMarker: function 'execute!' never places objects itself");
 }
@@ -8119,13 +8124,13 @@ test "compiler semantics: display may construct an unused placing callback" {
     try buildSource(
         \\import std:text/content as native
         \\type Badge {}
-        \\fn delayed() -> Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Unused" } })
+        \\fn delayed() -> Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Unused" } }, target = target)
         \\fn display(self: Placed<Badge>) -> native::Text
         \\  let action = delayed()
         \\  return native::Text { content = native::TextContent { source = "Visible" } }
         \\end
         \\page main
-        \\  place_on!(current_page(), Badge {})
+        \\  place!(Badge {})
         \\end
     );
 }
@@ -8150,7 +8155,7 @@ test "compiler semantics: placement effects follow callback fields and returned 
         \\fn forward(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text>
         \\  return execute(Action { run = (target: Page) |-> action(target) }, target)
         \\end
-        \\fn factory() -> Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })
+        \\fn factory() -> Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)
         \\fn create(make: () -> Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = make()(target)
         \\page main
         \\  forward(factory(), current_page())
@@ -8162,7 +8167,7 @@ test "compiler semantics: placement effects follow callback fields and returned 
         \\type Action { run: Page -> Placed<native::Text> }
         \\fn execute(action: Action, target: Page) -> Placed<native::Text> = action.run(target)
         \\fn bad(target: Page) -> Placed<native::Text>
-        \\  return execute(Action { run = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }) }, target)
+        \\  return execute(Action { run = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target) }, target)
         \\end
         \\page main
         \\  bad(current_page())
@@ -8173,7 +8178,7 @@ test "compiler semantics: placement effects follow callback fields and returned 
 test "compiler semantics: forwarded effects remain visible to callers and displays" {
     const declarations =
         \\import std:text/content as native
-        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })
+        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)
         \\fn execute(run: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = run(target)
         \\fn warmup!(target: Page) -> Placed<native::Text> = execute(action, target)
         \\
@@ -8197,7 +8202,7 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
         \\end
         \\page main
         \\  warmup!(current_page())
-        \\  place_on!(current_page(), Badge {})
+        \\  place!(Badge {})
         \\end
     });
     defer testing.allocator.free(display_source);
@@ -8207,7 +8212,7 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
 test "compiler semantics: function defaults cannot place and recursive defaults are rejected" {
     try expectDiagnostic(
         \\import std:text/content as native
-        \\fn value!(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })) -> Placed<native::Text> = value
+        \\fn value!(target: Page, value: Placed<native::Text> = place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)) -> Placed<native::Text> = value
         \\page main
         \\  value!(current_page())
         \\end

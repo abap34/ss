@@ -613,7 +613,7 @@ end
   assert.equal(copies.length, 2);
   assert.notEqual(copies[0].id, copies[1].id);
   assertClose(copies[0].width, copies[1].width, "reused values received unequal cells");
-  await expectFailure("group-page-selection", "document\nplace_on!(new_page(\"main\"), group(pages()))\nend\n", "InvalidGroupInput");
+  await expectFailure("group-page-selection", "document\nplace!(group(pages()), target = new_page(\"main\"))\nend\n", "InvalidGroupInput");
 }
 
 async function testEqualEvaluation() {
@@ -873,8 +873,8 @@ end
   await expectFailure("cross-page-constraint", `document
 let first_page = new_page("first")
 let second_page = new_page("second")
-let a = place_on!(first_page, text("A"))
-let b = place_on!(second_page, text("B"))
+let a = place!(text("A"), target = first_page)
+let b = place!(text("B"), target = second_page)
 ~ b.left == a.right + 32
 end
 `, "ConstraintAcrossPages");
@@ -974,7 +974,7 @@ async function testPolicyAfterPagePlacement() {
   const { dump } = await dumpSource("policy-after-placement", `${prelude}
 document
 let destination = new_page("generated")
-place_on!(destination, box("A", 120, 80) || box("B", 180, 60))
+place!(box("A", 120, 80) || box("B", 180, 60), target = destination)
 destination.layout_v = VerticalFlow.center
 end
 `);

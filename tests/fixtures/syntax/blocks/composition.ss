@@ -11,5 +11,5 @@ B
     text << ;; Caption
 C
 >>)
-  place_on!(current_page(), g)
+  place!(g)
 end

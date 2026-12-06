@@ -5,6 +5,7 @@ const declarations = @import("core").declarations;
 const language_names = @import("../language/names.zig");
 const semantic_env = @import("../language/env.zig");
 const registry = @import("../language/registry.zig");
+const kernel = @import("../language/kernel.zig");
 const arguments_api = @import("../language/arguments.zig");
 const contracts = @import("contracts.zig");
 const semantic_types = @import("types.zig");
@@ -1141,9 +1142,16 @@ fn instantiateBoundFunction(
         const checker = @import("check.zig");
         const path = body_sema.originPath();
         try @import("semantics.zig").checkFunctionTypeAnnotations(allocator, state, &body_sema, definition.module_id, path, entry.declaration);
+        const diagnostics_start = state.diagnostics.entries.items.len;
         checker.checkFunction(context, allocator, state, &body_sema, path, entry.declaration) catch |err| {
             if (err == error.OutOfMemory or err == error.Canceled) return err;
-            try addUserReport(state, origin, "InvalidInstantiation", "instantiation of '{s}' failed; see the function body diagnostic", .{func.name});
+            if (isStandardModule(state, definition.module_id)) {
+                // A standard-library body fails only for the type arguments
+                // its caller chose, so its diagnostics belong to the call.
+                try relocateDiagnostics(state, diagnostics_start, origin);
+            } else {
+                try addUserReport(state, origin, "InvalidInstantiation", "instantiation of '{s}' failed; see the function body diagnostic", .{func.name});
+            }
             return err;
         };
         entry.status = .checked;
@@ -1152,6 +1160,19 @@ fn instantiateBoundFunction(
     if (instance.status == .failed) return error.AlreadyDiagnosed;
     const key = core.functionDeclarationKey(definition.module_id, instance.declaration);
     return .{ .key = key, .module_id = definition.module_id, .decl = instance.declaration };
+}
+
+fn isStandardModule(state: *const core.DocumentState, module_id: core.SourceModuleId) bool {
+    const module = state.moduleById(module_id) orelse return false;
+    return module.kind == .library and std.mem.startsWith(u8, module.spec, "std:");
+}
+
+fn relocateDiagnostics(state: *core.DocumentState, start: usize, origin: core.SourceOrigin) !void {
+    for (state.diagnostics.entries.items[start..]) |*diagnostic| {
+        const previous = diagnostic.origin orelse continue;
+        diagnostic.origin = try origin.clone(state.allocator);
+        previous.deinit(state.allocator);
+    }
 }
 
 /// Prepares a display call from a concrete placement input, without synthesizing
@@ -1250,7 +1271,16 @@ fn reportCallResolutionFailure(
         else => {
             const name = try callee.displayAlloc(allocator);
             defer allocator.free(name);
-            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(callee.name_span, callee.span), "UnknownFunction", "unknown function: {s}", .{name});
+            const span = preferredDiagnosticSpan(callee.name_span, callee.span);
+            // A primitive outside the prelude needs an import of the module
+            // that exports it.
+            if (!callee.isQualified()) if (registry.lookupPrimitiveCall(callee.name)) |descriptor| {
+                if (!kernel.isPublic(descriptor.op))
+                    return addUserReportAtSpan(state, origin, span, "UnknownFunction", "unknown function: {s}; use place!(value, target = page) to place a value on a page", .{name});
+                if (kernel.facade(descriptor.op)) |spec|
+                    return addUserReportAtSpan(state, origin, span, "UnknownFunction", "unknown function: {s}; import it with 'import {s} as {{ {s} }}'", .{ name, spec, name });
+            };
+            try addUserReportAtSpan(state, origin, span, "UnknownFunction", "unknown function: {s}", .{name});
         },
     }
 }

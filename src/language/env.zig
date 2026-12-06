@@ -4,6 +4,7 @@ const core = @import("core");
 
 const declarations = @import("core").declarations;
 const name_resolution = @import("name_resolution.zig");
+const kernel = @import("kernel.zig");
 const registry = @import("registry.zig");
 const type_defs = @import("type_defs.zig");
 const type_resolution = @import("type_resolution.zig");
@@ -26,7 +27,15 @@ pub const ResolvedConst = struct {
     decl: ast.ConstDecl,
 };
 
+/// A primitive selected by name resolution: a declaration of the kernel
+/// module.
+pub const ResolvedPrimitive = struct {
+    descriptor: registry.PrimitiveDescriptor,
+    module_id: core.SourceModuleId,
+};
+
 pub const FunctionResolution = name_resolution.Resolution(ResolvedFunction);
+pub const PrimitiveResolution = name_resolution.Resolution(ResolvedPrimitive);
 
 /// Values (functions and constants) and types are separate namespaces.
 pub const Namespace = enum { value, type };
@@ -128,6 +137,22 @@ pub const SemanticEnv = struct {
         });
     }
 
+    pub fn resolvePrimitive(self: *const SemanticEnv, callee: ast.CallableName) PrimitiveResolution {
+        if (callee.resolution != .lexical) return .unknown;
+        if (callee.name_hole != null) return .unknown;
+        return name_resolution.resolve(ResolvedPrimitive, PrimitiveResolver{ .env = self }, self.module_id, .{
+            .qualifier = callee.qualifier,
+            .name = callee.name,
+        });
+    }
+
+    pub fn resolvedPrimitive(self: *const SemanticEnv, callee: ast.CallableName) ?registry.PrimitiveDescriptor {
+        return switch (self.resolvePrimitive(callee)) {
+            .found => |resolved| resolved.descriptor,
+            else => null,
+        };
+    }
+
     pub fn resolveValue(self: *const SemanticEnv, comptime Local: type, callee: ast.CallableName, local: ?Local) !name_resolution.ValueResolution(Local, ResolvedConst, ResolvedFunction) {
         return name_resolution.resolveValue(Local, ResolvedConst, ResolvedFunction, ValueResolver{ .env = self }, callee, local);
     }
@@ -140,7 +165,11 @@ pub const SemanticEnv = struct {
                     .found => |resolved| return resolved.module_id,
                     else => {},
                 }
-                return switch (name_resolution.resolveExport(ResolvedConst, ConstResolver{ .env = self }, module_id, name)) {
+                switch (name_resolution.resolveExport(ResolvedConst, ConstResolver{ .env = self }, module_id, name)) {
+                    .found => |resolved| return resolved.module_id,
+                    else => {},
+                }
+                return switch (name_resolution.resolveExport(ResolvedPrimitive, PrimitiveResolver{ .env = self }, module_id, name)) {
                     .found => |resolved| resolved.module_id,
                     else => null,
                 };
@@ -164,6 +193,7 @@ pub const SemanticEnv = struct {
     pub fn hasModuleExport(self: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) bool {
         if (name_resolution.resolveExport(ResolvedFunction, FunctionResolver{ .env = self }, module_id, name) == .found) return true;
         if (name_resolution.resolveExport(ResolvedConst, ConstResolver{ .env = self }, module_id, name) == .found) return true;
+        if (name_resolution.resolveExport(ResolvedPrimitive, PrimitiveResolver{ .env = self }, module_id, name) == .found) return true;
         return name_resolution.resolveExport(type_resolution.Binding(void), TypeResolver{ .env = self }, module_id, name) == .found;
     }
 
@@ -175,9 +205,9 @@ pub const SemanticEnv = struct {
         return self.constant(name) != null;
     }
 
+    /// The primitive an unqualified name denotes in the current module.
     pub fn primitive(self: *const SemanticEnv, name: []const u8) ?registry.PrimitiveDescriptor {
-        _ = self;
-        return registry.lookupPrimitiveCall(name);
+        return self.resolvedPrimitive(ast.CallableName.bare(name));
     }
 
     pub fn callCallee(self: *const SemanticEnv, callee: ast.CallableName) ?CallDescriptor {
@@ -295,6 +325,14 @@ pub const SemanticEnv = struct {
         return .{ .key = key, .module_id = module_id, .decl = decl };
     }
 
+    /// The kernel module declares the primitives; no other module does.
+    fn findPrimitiveInModule(self: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) ?ResolvedPrimitive {
+        const state = self.state orelse return null;
+        const module = state.moduleById(module_id) orelse return null;
+        if (!kernel.isKernelModule(module.kind, module.spec)) return null;
+        return .{ .descriptor = registry.lookupPrimitiveCall(name) orelse return null, .module_id = module_id };
+    }
+
     fn findConstInModule(self: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) ?ResolvedConst {
         const state = self.state orelse return null;
         const key = core.constKey(module_id, name);
@@ -378,6 +416,7 @@ fn ModuleResolver(
 
 const FunctionResolver = ModuleResolver(ResolvedFunction, SemanticEnv.findFunctionInModule, .value);
 const ConstResolver = ModuleResolver(ResolvedConst, SemanticEnv.findConstInModule, .value);
+const PrimitiveResolver = ModuleResolver(ResolvedPrimitive, SemanticEnv.findPrimitiveInModule, .value);
 const TypeResolver = ModuleResolver(type_resolution.Binding(void), findTypeInModule, .type);
 
 fn findTypeInModule(env: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(void) {
@@ -406,5 +445,9 @@ const ValueResolver = struct {
 
     pub fn function(self: ValueResolver, callee: ast.CallableName) !?ResolvedFunction {
         return self.env.resolvedFunction(callee);
+    }
+
+    pub fn primitive(self: ValueResolver, callee: ast.CallableName) !?registry.PrimitiveDescriptor {
+        return self.env.resolvedPrimitive(callee);
     }
 };

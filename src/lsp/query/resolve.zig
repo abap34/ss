@@ -197,7 +197,7 @@ pub fn typeForExpr(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot:
                 .constant => |value| if (value.value_type.fn_result) |result| result.* else null,
                 // Template bodies of generic functions are checked only as instances.
                 .function => |value| try typeForCall(allocator, budget, snapshot, module_id, offset, value, call),
-                .primitive => if (primitiveBinding(budget, snapshot, call.callee.name)) |value| value.value_type else null,
+                .primitive => if (valueBinding(budget, snapshot, module_id, call.callee.name, call.callee.qualifier, .function)) |value| value.value_type else null,
                 .operator => |operator| try typeForOperatorCall(allocator, budget, snapshot, module_id, offset, operator, call),
                 .unknown => null,
             };
@@ -452,6 +452,12 @@ pub fn selectedValue(budget: ?QueryBudget, snapshot: anytype, module_id: core.So
             const binding = valueBinding(self.budget, self.snapshot, self.module_id, name.name, name.qualifier, .function) orelse return null;
             return if (binding.primitive) null else binding;
         }
+
+        pub fn primitive(self: @This(), name: ast.CallableName) !?registry.PrimitiveDescriptor {
+            if (name.resolution != .lexical) return null;
+            const binding = valueBinding(self.budget, self.snapshot, self.module_id, name.name, name.qualifier, .function) orelse return null;
+            return if (binding.primitive) registry.lookupPrimitiveCall(binding.name) else null;
+        }
     };
     return name_resolution.resolveValue(VariableBinding, ValueBinding, ValueBinding, Resolver{ .snapshot = snapshot, .budget = budget, .module_id = module_id }, callee, visibleVariableBinding(budget, snapshot, module_id, offset, callee.name));
 }
@@ -515,8 +521,7 @@ pub fn valueBinding(
     });
     return switch (resolved) {
         .found => |item| item,
-        .unknown, .unknown_alias => if (kind == .function and qualifier == null) primitiveBinding(budget, snapshot, name) else null,
-        .ambiguous => null,
+        .unknown, .unknown_alias, .ambiguous => null,
     };
 }
 
@@ -537,17 +542,6 @@ pub fn typeDefinition(
         .found => |binding| binding.target orelse null,
         else => null,
     };
-}
-
-fn primitiveBinding(budget: ?QueryBudget, snapshot: anytype, name: []const u8) ?ValueBinding {
-    if (expired(budget)) return null;
-    for (snapshot.value_bindings) |binding| {
-        if (expired(budget)) return null;
-        if (!binding.primitive) continue;
-        if (!std.mem.eql(u8, binding.name, name)) continue;
-        return valueBindingFromSnapshot(binding);
-    }
-    return null;
 }
 
 pub fn aliasTarget(budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {

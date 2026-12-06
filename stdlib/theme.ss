@@ -1,3 +1,4 @@
+import std:internal/kernel
 import std:document/settings as settings
 import std:theme/types as { ThemeOptions, Theme }
 

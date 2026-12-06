@@ -136,7 +136,7 @@ end
       for (const position of ["before", "after"]) {
         const generation = `
 fn add_number!(p: Page) -> Void
-  let number = place_on!(p, pageno(default_theme().text))
+  let number = place!(pageno(default_theme().text), target = p)
   ~ number.right == p.right - 24
   ~ number.bottom == p.bottom + 20
 end

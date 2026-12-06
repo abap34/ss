@@ -140,6 +140,7 @@ test "document evaluation propagates read cancellation without a read_text diagn
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var evaluation = try prepare(arena.allocator(),
+        \\import std:assets as { read_text }
         \\page cancellation
         \\let contents = read_text(".test-tmp/evaluation-file-cancellation/input.txt")
         \\end
@@ -167,6 +168,7 @@ test "read_text accepts exactly one MiB and diagnoses larger input" {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
         var evaluation = try prepare(arena.allocator(),
+            \\import std:assets as { read_text }
             \\page limits
             \\let contents = read_text(".test-tmp/evaluation-file-limit/input.txt")
             \\end

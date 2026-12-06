@@ -37,6 +37,41 @@ test "analysis query spec: placement references navigate to a forward binding an
     }
 }
 
+test "analysis query spec: primitives are declarations of the kernel module" {
+    const path = "kernel-query.ss";
+    const source =
+        \\import std:string as { replace }
+        \\page main
+        \\  text!(to_string(count(pages())) ++ replace("a", "a", "b"))
+        \\end
+    ;
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
+    defer sources.deinit();
+    try sources.put(path, source);
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
+    defer snapshot.deinit();
+    try testing.expect(!snapshot.diagnostics.hasErrors());
+    var kernel_source = std.ArrayList(u8).empty;
+    defer kernel_source.deinit(testing.allocator);
+    try compiler.language.kernel.writeSource(testing.allocator, &kernel_source);
+    // The selected import and the call both lead to the kernel declaration.
+    for ([_][]const u8{ "count(pages", "replace(\"a\"", "{ replace }" }, [_][]const u8{ "count", "replace", "replace" }, [_]usize{ 0, 0, 2 }) |needle, name, within| {
+        const offset = std.mem.indexOf(u8, source, needle).? + within + 1;
+        const req = lsp_query.types.SourceRequest{ .source = source, .path = path, .offset = offset };
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, req, .{ .budget_ms = 1000 });
+        defer testing.allocator.free(definitions);
+        try testing.expectEqual(@as(usize, 1), definitions.len);
+        try testing.expectEqualStrings("std:internal/kernel", definitions[0].module_spec orelse return error.ExpectedDefinitionModule);
+        const span = compiler.language.kernel.declarationSpan(kernel_source.items, name).?;
+        try testing.expectEqual(std.mem.count(u8, kernel_source.items[0..span.start], "\n"), definitions[0].line);
+        if (within != 0) continue;
+        var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, req, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+        defer hover.deinit(testing.allocator);
+        const signature = if (std.mem.eql(u8, name, "count")) "count<T>(items: Selection<T>) -> Number" else "replace(text: String, pattern: String, replacement: String) -> String";
+        try testing.expect(std.mem.indexOf(u8, hover.markdown, signature) != null);
+    }
+}
+
 test "analysis query spec: document and page settings share value fields and their definitions" {
     const path = "stdlib/internal/settings-query-test.ss";
     const source =
@@ -631,6 +666,8 @@ test "analysis query spec: generic type parameters retain their lexical scope an
     var first_id: ?@TypeOf(snapshot.value_bindings[0].value_type.parameter_id.?) = null;
     for (snapshot.value_bindings) |binding| {
         if (!std.mem.eql(u8, binding.name, "first") and !std.mem.eql(u8, binding.name, "second")) continue;
+        // The kernel's `first` is a declaration of its own module.
+        if (binding.primitive) continue;
         try testing.expect(std.mem.indexOf(u8, binding.signature, "<T>(value: T) -> T") != null);
         try testing.expectEqual(.parameter, binding.value_type.kind);
         const id = binding.value_type.parameter_id.?;
@@ -742,7 +779,7 @@ test "analysis query spec: typed selections retain input fields through first an
     };
     var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
     defer hover.deinit(testing.allocator);
-    try testing.expect(std.mem.indexOf(u8, hover.markdown, "select<T>(scope) -> Selection<Placed<T>>") != null);
+    try testing.expect(std.mem.indexOf(u8, hover.markdown, "select<T>(scope: Scope | Placed<Any>) -> Selection<Placed<T>>") != null);
 }
 
 test "analysis query spec: selection operators retain concrete fields through direct expressions" {
@@ -986,7 +1023,7 @@ test "analysis query spec: member receivers use the types the checker synthesize
         \\fn display(self: Placed<Heading>) -> text_api::Text = text_api::Text { content = text_api::TextContent { source = self.value.title } }
         \\fn note(value: String) -> Note = Note { label = value }
         \\page main
-        \\  let direct = place_on!(page, Heading { title = "Direct" }).value.title
+        \\  let direct = place!(Heading { title = "Direct" }, target = page).value.title
         \\  let offset = note(to_string(2 * 3 + 1) ++ "pt").label
         \\end
     ;
@@ -996,8 +1033,8 @@ test "analysis query spec: member receivers use the types the checker synthesize
     var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
-    // The kernel placement result has no declared type; the checker's does.
-    try expectAppliedField(&snapshot, path, source, "\"Direct\" }).value.title", "title", "String", 1);
+    // The placement result type is the instantiated one the checker synthesized.
+    try expectAppliedField(&snapshot, path, source, "target = page).value.title", "title", "String", 1);
     try expectAppliedField(&snapshot, path, source, "\"pt\").label", "label", "String", 2);
 }
 

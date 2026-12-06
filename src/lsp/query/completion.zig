@@ -251,13 +251,6 @@ fn appendVisibleDeclarations(builder: *CandidateBuilder, snapshot: anytype, path
         }
         for (module.implicit_import_ids) |module_id| try appendExports(builder, snapshot, module_id, &visiting, namespace);
     }
-    if (namespace == .value) {
-        for (snapshot.value_bindings) |binding| {
-            try builder.checkBudget();
-            if (!binding.primitive) continue;
-            try appendValueBinding(builder, binding);
-        }
-    }
 }
 
 fn appendExports(

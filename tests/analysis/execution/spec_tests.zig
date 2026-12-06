@@ -444,6 +444,7 @@ fn expectOwnedDiagnostic(source: []const u8, expected_code: []const u8, expected
 
 test "validation diagnostics own messages independently of analysis storage" {
     try expectOwnedDiagnostic(
+        \\import std:assets as { read_text }
         \\type Label {}
         \\fn display(self: Placed<Label>) -> Text = Text { content = TextContent { source = read_text("missing.txt") } }
         \\page main
@@ -633,7 +634,7 @@ test "a closure applied on another page reads the variables of the page that mad
         \\fn display(self: Placed<Action>) -> Text = Text { content = TextContent { source = "Action" } }
         \\page first
         \\  let title = "A"
-        \\  place_on!(current_page(), Action { run = () |-> title })
+        \\  place!(Action { run = () |-> title })
         \\end
         \\page second
         \\  let label = first(select<Action>(current_document())).value.run()

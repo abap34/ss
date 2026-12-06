@@ -1,3 +1,4 @@
+import std:internal/kernel
 import std:components/toc/style as { TocStyle }
 import std:document/content as { Heading, format_page_number, heading_text }
 import std:math/types as { LatexConfig }

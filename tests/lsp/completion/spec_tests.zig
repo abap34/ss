@@ -277,6 +277,30 @@ test "analysis completion: normal position follows import visibility" {
     try expectMissing(result, "link");
 }
 
+test "analysis completion: primitives come from the modules that export them" {
+    var case = try CompletionCase.init(
+        \\import std:string as strings
+        \\page title
+        \\
+        \\  let joined = strings::contains("a", "b")
+        \\end
+        \\
+    );
+    defer case.deinit();
+
+    var result = try case.completeAfter("page title\n");
+    defer result.deinit(case.allocator);
+    try expectUnique(result);
+    for ([_][]const u8{ "count", "filter", "first", "to_string", "current_page", "place!", "enclose!", "min" }) |label| try expectHas(result, label);
+    for ([_][]const u8{ "place_on!", "contains", "replace", "read_text", "path" }) |label| try expectMissing(result, label);
+
+    var qualified = try case.completeAfter("strings::");
+    defer qualified.deinit(case.allocator);
+    try expectUnique(qualified);
+    for ([_][]const u8{ "contains", "replace", "before", "after", "to_string" }) |label| try expectHas(qualified, label);
+    try expectMissing(qualified, "count");
+}
+
 test "analysis completion: settings setters write the current scope" {
     var case = try CompletionCase.init(
         \\document
@@ -1649,6 +1673,7 @@ test "package completion retains explicit project configuration and releases eve
 
 test "analysis queries: unfilled parameters complete as named arguments" {
     var case = try CompletionCase.init(
+        \\import std:graphics as { path }
         \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
         \\page main
         \\  text!(label("p", suffix = "x", b))
@@ -1678,6 +1703,7 @@ test "analysis queries: unfilled parameters complete as named arguments" {
 
 test "analysis queries: signature help follows positional and named arguments" {
     var case = try CompletionCase.init(
+        \\import std:string as { replace }
         \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
         \\page main
         \\  text!(label("p", suffix = "x"))

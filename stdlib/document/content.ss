@@ -1,3 +1,4 @@
+import std:internal/kernel
 import std:text/content as { Text, TextContent, text_content }
 import std:text/types as { TextParseMode, SemanticRole, TextSemantics }
 import std:text/style as { TextBlockStyle }

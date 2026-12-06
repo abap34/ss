@@ -69,6 +69,7 @@ async function testMarkdownMathUsesPreambleFallback() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:themes/default as *
+import std:assets as { read_text }
 
 page formula
 text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = read_text("preamble.tex") })
@@ -157,6 +158,7 @@ async function testAlgorithm2eRemainsSelectable() {
       path.join(project, "slide.ss"),
       `import std:themes/default as *
 import std:math as formulas
+import std:assets as { read_text }
 
 page algorithm
 let source = <<
@@ -278,6 +280,7 @@ async function testLatexArtifactCacheIsReusedAndInvalidated() {
       path.join(project, "slide.ss"),
       `import std:themes/default as *
 import std:math as formulas
+import std:assets as { read_text }
 
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 

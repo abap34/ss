@@ -127,7 +127,7 @@ async function prepare(directory) {
 }
 
 function deck() {
-  return 'import std:themes/default as *\npage main\ntext!(read_text("content.data"))\nend\n';
+  return 'import std:themes/default as *\nimport std:assets as { read_text }\npage main\ntext!(read_text("content.data"))\nend\n';
 }
 
 async function writeConfiguration(directory, entry, assets, extra = "") {

@@ -35,7 +35,7 @@ fn page_heading!(title: String) -> Void
 end
 
 fn page_number!(p: Page) -> Void
-  let number = place_on!(p, pageno(theme.text))
+  let number = place!(pageno(theme.text), target = p)
   ~ number.bottom == p.bottom + 20
   ~ number.right == p.right - 24
 end

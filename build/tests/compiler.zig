@@ -53,6 +53,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
         import("compiler", compiler_mod),
     }, true);
     _ = suite.add(module_exports_spec_mod, .{ .name = "test-module-exports", .description = "Run focused selected import and re-export tests" });
+    const kernel_modules_spec_mod = createModule(ctx, "tests/modules/kernel/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+    }, true);
+    _ = suite.add(kernel_modules_spec_mod, .{ .name = "test-kernel-modules", .description = "Check the kernel namespace and the public modules that re-export it" });
     const module_loader_spec_mod = createModule(ctx, "tests/modules/loader/spec_tests.zig", &.{
         import("compiler", compiler_mod),
         import("utils", modules.utils),

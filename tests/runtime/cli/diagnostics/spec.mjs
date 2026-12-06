@@ -518,7 +518,8 @@ async function testReadTextSymlinkLoopReportsReason() {
     await symlink(loopPath, loopPath);
     await writeFile(
       path.join(project, "slide.ss"),
-      `page main
+      `import std:assets as { read_text }
+page main
 let contents = read_text("loop.txt")
 end
 `,

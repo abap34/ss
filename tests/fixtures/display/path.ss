@@ -1,4 +1,5 @@
 import std:graphics as graphics
+import std:graphics as { path }
 import std:graphics/path as paths
 import std:graphics/paint as paint
 import std:text as text_api

@@ -11,13 +11,13 @@ fn block!(label: String) -> Placed<Text>
 end
 
 fn decoration!() -> Void
-  let badge = place_on!(current_page(), text("DRAFT", default_theme().text))
+  let badge = place!(text("DRAFT", default_theme().text))
   ~ badge.width == 140
   ~ badge.height == 32
   ~ badge.right == page.right - 24
   ~ badge.top == page.top - 24
 
-  let note = place_on!(current_page(), text("Fixed note", default_theme().text))
+  let note = place!(text("Fixed note", default_theme().text))
   ~ note.width == 200
   ~ note.height == 32
   ~ note.right == badge.right
@@ -50,13 +50,13 @@ foreach(pages(), (p: Page) |-> add_footer!(p))
 end
 
 fn add_footer!(p: Page) -> Void
-  let footer = place_on!(p, text("Page anchors and automatic placement", TextBlockStyle {} with { size = 12 }))
+  let footer = place!(text("Page anchors and automatic placement", TextBlockStyle {} with { size = 12 }), target = p)
   ~ footer.left == p.left + 72
   ~ footer.bottom == p.bottom + 20
 end
 
 fn add_number!(p: Page) -> Void
-  let number = place_on!(p, pageno(default_theme().text))
+  let number = place!(pageno(default_theme().text), target = p)
   ~ number.right == p.right - 24
   ~ number.bottom == p.bottom + 20
 end

@@ -91,7 +91,7 @@ test "placement marker: unknown function values may place" {
 }
 
 test "placement marker: constants and defaults may not place" {
-    try expectReported("const placed: Placed<Text> = place_on!(first(pages()), text(\"x\"))\n", "PlacementInConstant", "placed");
+    try expectReported("const placed: Placed<Text> = place!(text(\"x\"), target = first(pages()))\n", "PlacementInConstant", "placed");
     try expectReported("fn f(x: Placed<Text> = text!(\"x\")) -> Number = 1\n", "PlacementInDefault", "x");
 }
 

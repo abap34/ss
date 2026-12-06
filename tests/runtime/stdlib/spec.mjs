@@ -135,7 +135,7 @@ pageno!()
 end
 `);
   const documentPageNumbers = await dump(`document
-foreach(pages(), (p: Page) |-> place_on!(p, pageno()))
+foreach(pages(), (p: Page) |-> place!(pageno(), target = p))
 end
 page first
 text!("First")

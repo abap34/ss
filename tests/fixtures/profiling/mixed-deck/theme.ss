@@ -2,6 +2,7 @@ import std:themes/default as { default_theme }
 import std:text as native_text
 import std:text/style as { TextBlockStyle }
 import std:math/types as { LatexConfig }
+import std:assets as { read_text }
 
 const accent: Color = c"#4682b4"
 const theme: Theme = item061()
@@ -111,7 +112,7 @@ fn item074!(content: String) -> Placed<Text>
 end
 
 fn item076!(target: Page) -> Void
-  let item075 = place_on!(target, pageno(theme.text))
+  let item075 = place!(pageno(theme.text), target = target)
   ~ item075.right == target.right - 24
   ~ item075.bottom == target.bottom + 20
 end

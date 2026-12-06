@@ -28,6 +28,7 @@ const previousPath = process.env.PATH;
 let watch;
 const source = String.raw`import std:themes/default as *
 import std:math as formulas
+import std:assets as { read_text }
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 page dependencies
 let formula = latex!("$\ProbeText$", formulas::ImageStyle {}, config)

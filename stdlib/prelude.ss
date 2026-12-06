@@ -14,10 +14,36 @@ import std:text/style as { TextBlockStyle }
 import std:text/types as { BoldAppearance, FontFace, FontOverride, FontStretch, FontStyle, HeadingLevels, InlineCodeAppearance, ItalicAppearance, LinkAppearance, ListAppearance, MarkdownAppearance, MarkdownUnderlineStyle, QuoteAppearance, QuoteBar, TableAppearance, TextMathStyle, TextParseMode, TypographyOverride }
 import std:theme/types as { PageAppearance, Theme, ThemeOptions }
 import std:theme as { theme }
+import std:internal/kernel as {
+  min,
+  max,
+}
 import std:layout as {
   place!,
+  group,
+  enclose!,
+  constraints,
   hflow,
   vflow,
+}
+import std:query as {
+  select,
+  selection,
+  filter,
+  foreach,
+  foreach_indexed,
+  fold,
+  join,
+  first,
+  count,
+  is_empty,
+  pages,
+  previous_page,
+  page_index,
+  page_count,
+}
+import std:string as {
+  to_string,
 }
 import std:text as {
   Text,
@@ -66,6 +92,12 @@ import std:components/toc as {
   Toc,
 }
 import std:document as {
+  current_page,
+  current_document,
+  current_scope,
+  new_page,
+  report_error,
+  report_warning,
   Heading,
   PageNumber,
   speaker_notes,

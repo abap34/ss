@@ -15,7 +15,7 @@ fn footnote!(content: String) -> Placed<Text>
 end
 
 fn add_page_number!(target: Page) -> Void
-  let item = place_on!(target, pageno())
+  let item = place!(pageno(), target = target)
   ~ item.right == target.right - 32
   ~ item.bottom == target.bottom + 32
 end

@@ -1,5 +1,6 @@
 import std:themes/default as *
 import std:math as formulas
+import std:assets as { read_text }
 
 page algorithm
 current_page().background_fill = c"0.88,0.94,1"

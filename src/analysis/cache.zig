@@ -3,6 +3,7 @@ const ast = @import("ast");
 const core = @import("core");
 
 const semantic_env = @import("../language/env.zig");
+const registry = @import("../language/registry.zig");
 
 const SemanticEnv = semantic_env.SemanticEnv;
 
@@ -36,19 +37,23 @@ const NameResolutionKeyContext = struct {
 
 const FunctionResolutionMap = std.HashMap(NameResolutionKey, ?semantic_env.ResolvedFunction, NameResolutionKeyContext, std.hash_map.default_max_load_percentage);
 const ConstResolutionMap = std.HashMap(NameResolutionKey, ?semantic_env.ResolvedConst, NameResolutionKeyContext, std.hash_map.default_max_load_percentage);
+const PrimitiveResolutionMap = std.HashMap(NameResolutionKey, ?registry.PrimitiveDescriptor, NameResolutionKeyContext, std.hash_map.default_max_load_percentage);
 
 pub const NameResolutionCache = struct {
     functions: FunctionResolutionMap,
     constants: ConstResolutionMap,
+    primitives: PrimitiveResolutionMap,
 
     pub fn init(allocator: std.mem.Allocator) NameResolutionCache {
         return .{
             .functions = FunctionResolutionMap.init(allocator),
             .constants = ConstResolutionMap.init(allocator),
+            .primitives = PrimitiveResolutionMap.init(allocator),
         };
     }
 
     pub fn deinit(self: *NameResolutionCache) void {
+        self.primitives.deinit();
         self.constants.deinit();
         self.functions.deinit();
     }
@@ -73,6 +78,10 @@ pub const NameResolutionCache = struct {
         pub fn function(self: ValueResolver, callee: ast.CallableName) !?semantic_env.ResolvedFunction {
             return self.cache.resolvedFunction(self.sema, callee);
         }
+
+        pub fn primitive(self: ValueResolver, callee: ast.CallableName) !?registry.PrimitiveDescriptor {
+            return self.cache.resolvedPrimitive(self.sema, callee);
+        }
     };
 
     pub fn resolvedFunction(self: *NameResolutionCache, sema: *const SemanticEnv, callee: ast.CallableName) !?semantic_env.ResolvedFunction {
@@ -82,6 +91,15 @@ pub const NameResolutionCache = struct {
         if (self.functions.get(key)) |cached| return cached;
         const resolved = sema.resolvedFunction(callee);
         try self.functions.put(key, resolved);
+        return resolved;
+    }
+
+    pub fn resolvedPrimitive(self: *NameResolutionCache, sema: *const SemanticEnv, callee: ast.CallableName) !?registry.PrimitiveDescriptor {
+        if (callee.resolution != .lexical) return null;
+        const key = resolutionKey(sema, callee);
+        if (self.primitives.get(key)) |cached| return cached;
+        const resolved = sema.resolvedPrimitive(callee);
+        try self.primitives.put(key, resolved);
         return resolved;
     }
 

@@ -172,7 +172,7 @@ try {
       foreach(pages, (target: Page) |-> add_number!(target))
     end
     fn add_number!(target: Page) -> Void
-      place_on!(target, pageno())
+      place!(pageno(), target = target)
     end
     document
       add_pageno_all!(document)

@@ -21,7 +21,9 @@ pub fn ValueResolution(comptime Local: type, comptime Constant: type, comptime F
 }
 
 /// Select the binding before checking its type or invoking it. Qualified names
-/// cannot resolve to lexical bindings or unqualified kernel primitives.
+/// cannot resolve to lexical bindings. A primitive is a declaration of the
+/// kernel module `std:internal/kernel`, visible only where a module exports
+/// it; elaborated syntax reaches primitives intrinsically instead.
 pub fn resolveValue(
     comptime Local: type,
     comptime Constant: type,
@@ -45,9 +47,7 @@ pub fn resolveValue(
     }
     if (try resolver.constant(callee)) |binding| return .{ .constant = binding };
     if (try resolver.function(callee)) |binding| return .{ .function = binding };
-    if (!callee.isQualified()) {
-        if (@import("registry.zig").lookupPrimitiveCall(callee.name)) |primitive| return .{ .primitive = primitive };
-    }
+    if (try resolver.primitive(callee)) |primitive| return .{ .primitive = primitive };
     return .unknown;
 }
 
@@ -193,7 +193,8 @@ fn provides(resolver: anytype, module_id: core.SourceModuleId, name: []const u8)
 }
 
 /// The module defining the declaration a module exports under `name`, in
-/// the resolver's namespace: values (functions and constants) or types.
+/// the resolver's namespace: values (functions, constants and primitives)
+/// or types.
 fn exportOrigin(resolver: anytype, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
     return resolver.exportOrigin(module_id, name);
 }

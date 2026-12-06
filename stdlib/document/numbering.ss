@@ -1,3 +1,5 @@
+import std:internal/kernel
+
 type NumberingState {
   count: Number = 0
   result: Number? = none

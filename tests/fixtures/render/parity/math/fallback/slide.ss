@@ -1,4 +1,5 @@
 import std:themes/default as *
+import std:assets as { read_text }
 
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 

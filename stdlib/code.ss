@@ -1,3 +1,4 @@
+import std:internal/kernel
 import std:code/content as { Code }
 import std:text/style as { TextBlockStyle }
 import std:code/style as { CodeAppearance }
