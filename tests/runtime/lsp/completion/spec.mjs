@@ -408,6 +408,7 @@ async function testDefinitionNameResolution() {
     const secondSource = `const answer: String = "second"\n`;
     const localSource = `import "./first" as *
 import "./second" as *
+import "./second" as { answer }
 
 page title
   let chosen = answer

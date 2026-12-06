@@ -70,6 +70,8 @@ pub fn Resolution(comptime Resolved: type) type {
         found: Resolved,
         unknown,
         unknown_alias: []const u8,
+        /// Two open imports provide different declarations of the name.
+        ambiguous,
     };
 }
 
@@ -90,6 +92,40 @@ const ModuleVisitStack = struct {
     }
 };
 
+/// The candidates an unqualified name has among the open imports of a
+/// module, when they disagree.
+pub const Ambiguity = struct {
+    /// The modules that define the competing declarations, in import order.
+    modules: [max_candidates]core.SourceModuleId = undefined,
+    len: usize = 0,
+
+    pub const max_candidates = 8;
+
+    pub fn slice(self: *const Ambiguity) []const core.SourceModuleId {
+        return self.modules[0..self.len];
+    }
+
+    fn add(self: *Ambiguity, module_id: core.SourceModuleId) void {
+        for (self.slice()) |existing| if (existing == module_id) return;
+        if (self.len == max_candidates) return;
+        self.modules[self.len] = module_id;
+        self.len += 1;
+    }
+};
+
+/// Resolve a name written in `current_module_id`.
+///
+/// A qualified name `m::x` denotes `x` in the exports of the module imported
+/// as `m`. An unqualified name is looked up, by name and regardless of
+/// declaration kind, in this order; the first that provides it decides:
+///
+/// 1. the module's own declarations and the names its imports select;
+/// 2. the exports of its open imports (`import m` and `import m as *`),
+///    which must agree on one declaration;
+/// 3. the exports of the implicit prelude.
+///
+/// Open imports do not re-export: a module's exports are its declarations
+/// and the names it selects from its imports.
 pub fn resolve(comptime Resolved: type, resolver: anytype, current_module_id: core.SourceModuleId, name: Name) Resolution(Resolved) {
     if (!shouldContinue(resolver)) return .unknown;
     if (name.qualifier) |alias| {
@@ -97,46 +133,90 @@ pub fn resolve(comptime Resolved: type, resolver: anytype, current_module_id: co
         return resolveExport(Resolved, resolver, module_id, name.name);
     }
 
-    var stack = ModuleVisitStack{};
-    switch (resolveInModule(Resolved, resolver, current_module_id, name.name, .open, &stack)) {
-        .found => |resolved| return .{ .found = resolved },
-        else => {},
+    if (provides(resolver, current_module_id, name.name)) return resolveExport(Resolved, resolver, current_module_id, name.name);
+    switch (openProvider(resolver, current_module_id, name.name, null)) {
+        .none => {},
+        .ambiguous => return .ambiguous,
+        .module => |module_id| return resolveExport(Resolved, resolver, module_id, name.name),
     }
     var index = resolver.implicitImportCount(current_module_id);
     while (index > 0) {
         if (!shouldContinue(resolver)) return .unknown;
         index -= 1;
         const imported_id = resolver.implicitImport(current_module_id, index) orelse continue;
-        switch (resolveInModule(Resolved, resolver, imported_id, name.name, .open, &stack)) {
-            .found => |resolved| return .{ .found = resolved },
-            else => {},
-        }
+        if (provides(resolver, imported_id, name.name)) return resolveExport(Resolved, resolver, imported_id, name.name);
     }
     return .unknown;
+}
+
+/// The modules defining the competing declarations when the open imports of
+/// `current_module_id` disagree on an unqualified name it does not declare
+/// or select itself.
+pub fn ambiguity(resolver: anytype, current_module_id: core.SourceModuleId, name: []const u8) ?Ambiguity {
+    if (provides(resolver, current_module_id, name)) return null;
+    var result = Ambiguity{};
+    return switch (openProvider(resolver, current_module_id, name, &result)) {
+        .ambiguous => result,
+        else => null,
+    };
+}
+
+const Provider = union(enum) { none, ambiguous, module: core.SourceModuleId };
+
+fn openProvider(resolver: anytype, module_id: core.SourceModuleId, name: []const u8, candidates: ?*Ambiguity) Provider {
+    var provider: ?core.SourceModuleId = null;
+    var origin: ?core.SourceModuleId = null;
+    var ambiguous = false;
+    const count = resolver.explicitImportCount(module_id);
+    for (0..count) |index| {
+        if (!shouldContinue(resolver)) return .none;
+        const import_info = resolver.explicitImport(module_id, index) orelse continue;
+        if (!import_info.unqualified) continue;
+        const imported_id = import_info.module_id orelse continue;
+        const defined_in = exportOrigin(resolver, imported_id, name) orelse continue;
+        if (candidates) |list| list.add(defined_in);
+        if (origin) |existing| {
+            if (existing != defined_in) ambiguous = true;
+        } else {
+            origin = defined_in;
+            provider = imported_id;
+        }
+    }
+    if (ambiguous) return .ambiguous;
+    return if (provider) |id| .{ .module = id } else .none;
+}
+
+/// Whether the exports of a module contain the name in the resolver's
+/// namespace, whatever kind of declaration it denotes.
+fn provides(resolver: anytype, module_id: core.SourceModuleId, name: []const u8) bool {
+    return exportOrigin(resolver, module_id, name) != null;
+}
+
+/// The module defining the declaration a module exports under `name`, in
+/// the resolver's namespace: values (functions and constants) or types.
+fn exportOrigin(resolver: anytype, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
+    return resolver.exportOrigin(module_id, name);
 }
 
 /// A module exports its declarations and explicitly selected imported names.
 /// Resolution returns the original declaration, including its defining module.
 pub fn resolveExport(comptime Resolved: type, resolver: anytype, module_id: core.SourceModuleId, name: []const u8) Resolution(Resolved) {
     var stack = ModuleVisitStack{};
-    return resolveInModule(Resolved, resolver, module_id, name, .exports, &stack);
+    return resolveInModule(Resolved, resolver, module_id, name, &stack);
 }
-
-const Visibility = enum { exports, open };
 
 fn resolveInModule(
     comptime Resolved: type,
     resolver: anytype,
     module_id: core.SourceModuleId,
     name: []const u8,
-    visibility: Visibility,
     stack: *ModuleVisitStack,
 ) Resolution(Resolved) {
     if (!shouldContinue(resolver) or !stack.push(module_id)) return .unknown;
     defer stack.pop();
     if (resolver.findInModule(module_id, name)) |resolved| return .{ .found = resolved };
 
-    // Selected imports create local bindings, ahead of names from open imports.
+    // Selected imports create local bindings; the last selection wins.
     var index = resolver.explicitImportCount(module_id);
     while (index > 0) {
         if (!shouldContinue(resolver)) return .unknown;
@@ -144,21 +224,7 @@ fn resolveInModule(
         const import_info = resolver.explicitImport(module_id, index) orelse continue;
         if (!import_info.selects(name, resolver)) continue;
         const imported_id = import_info.module_id orelse continue;
-        switch (resolveInModule(Resolved, resolver, imported_id, name, .exports, stack)) {
-            .found => |resolved| return .{ .found = resolved },
-            else => {},
-        }
-    }
-    if (visibility == .exports) return .unknown;
-
-    index = resolver.explicitImportCount(module_id);
-    while (index > 0) {
-        if (!shouldContinue(resolver)) return .unknown;
-        index -= 1;
-        const import_info = resolver.explicitImport(module_id, index) orelse continue;
-        if (!import_info.unqualified) continue;
-        const imported_id = import_info.module_id orelse continue;
-        switch (resolveInModule(Resolved, resolver, imported_id, name, .open, stack)) {
+        switch (resolveInModule(Resolved, resolver, imported_id, name, stack)) {
             .found => |resolved| return .{ .found = resolved },
             else => {},
         }

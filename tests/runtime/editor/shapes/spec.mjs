@@ -660,7 +660,7 @@ end
   const importedPage = path.join(project, "imported-page.ss");
   const importedUri = pathToFileURL(importedSlide).toString();
   const importedPageUri = pathToFileURL(importedPage).toString();
-  const importedSource = `import ./imported-page as *
+  const importedSource = `include "imported-page.ss"
 `;
   await writeFile(importedSlide, importedSource, "utf8");
   await writeFile(importedPage, `page imported_shapes

@@ -27,6 +27,9 @@ pub const ResolvedConst = struct {
 };
 
 pub const FunctionResolution = name_resolution.Resolution(ResolvedFunction);
+
+/// Values (functions and constants) and types are separate namespaces.
+pub const Namespace = enum { value, type };
 pub const ConstResolution = name_resolution.Resolution(ResolvedConst);
 
 pub const SemanticEnv = struct {
@@ -127,6 +130,35 @@ pub const SemanticEnv = struct {
 
     pub fn resolveValue(self: *const SemanticEnv, comptime Local: type, callee: ast.CallableName, local: ?Local) !name_resolution.ValueResolution(Local, ResolvedConst, ResolvedFunction) {
         return name_resolution.resolveValue(Local, ResolvedConst, ResolvedFunction, ValueResolver{ .env = self }, callee, local);
+    }
+
+    /// The module defining what `module_id` exports as `name` in a namespace.
+    pub fn exportOrigin(self: *const SemanticEnv, namespace: Namespace, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
+        switch (namespace) {
+            .value => {
+                switch (name_resolution.resolveExport(ResolvedFunction, FunctionResolver{ .env = self }, module_id, name)) {
+                    .found => |resolved| return resolved.module_id,
+                    else => {},
+                }
+                return switch (name_resolution.resolveExport(ResolvedConst, ConstResolver{ .env = self }, module_id, name)) {
+                    .found => |resolved| resolved.module_id,
+                    else => null,
+                };
+            },
+            .type => return switch (name_resolution.resolveExport(type_resolution.Binding(void), TypeResolver{ .env = self }, module_id, name)) {
+                .found => |binding| binding.ty.nominal_module_id,
+                else => null,
+            },
+        }
+    }
+
+    /// The modules that define competing declarations of an unqualified
+    /// name among the open imports of the current module.
+    pub fn ambiguity(self: *const SemanticEnv, namespace: Namespace, name: []const u8) ?name_resolution.Ambiguity {
+        return switch (namespace) {
+            .value => name_resolution.ambiguity(FunctionResolver{ .env = self }, self.module_id, name),
+            .type => name_resolution.ambiguity(TypeResolver{ .env = self }, self.module_id, name),
+        };
     }
 
     pub fn hasModuleExport(self: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) bool {
@@ -307,11 +339,16 @@ pub const SemanticEnv = struct {
 fn ModuleResolver(
     comptime Target: type,
     comptime find: fn (*const SemanticEnv, core.SourceModuleId, []const u8) ?Target,
+    comptime namespace: Namespace,
 ) type {
     return struct {
         env: *const SemanticEnv,
 
         const Self = @This();
+
+        pub fn exportOrigin(self: Self, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
+            return self.env.exportOrigin(namespace, module_id, name);
+        }
 
         pub fn resolveAlias(self: Self, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
             return self.env.resolveAliasInModule(module_id, alias);
@@ -339,9 +376,9 @@ fn ModuleResolver(
     };
 }
 
-const FunctionResolver = ModuleResolver(ResolvedFunction, SemanticEnv.findFunctionInModule);
-const ConstResolver = ModuleResolver(ResolvedConst, SemanticEnv.findConstInModule);
-const TypeResolver = ModuleResolver(type_resolution.Binding(void), findTypeInModule);
+const FunctionResolver = ModuleResolver(ResolvedFunction, SemanticEnv.findFunctionInModule, .value);
+const ConstResolver = ModuleResolver(ResolvedConst, SemanticEnv.findConstInModule, .value);
+const TypeResolver = ModuleResolver(type_resolution.Binding(void), findTypeInModule, .type);
 
 fn findTypeInModule(env: *const SemanticEnv, module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(void) {
     const index = env.declarationIndex() orelse return null;

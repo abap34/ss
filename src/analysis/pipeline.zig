@@ -163,7 +163,7 @@ fn checkDocumentDeclarations(context: *infer.Context, allocator: std.mem.Allocat
     {
         const measure_start = utils.profile.start();
         defer utils.profile.recordAnalysis(.semantics_types, measure_start);
-        try semantics.checkSelectedImports(state, sema);
+        try semantics.checkImports(state, sema);
         try semantics.checkTypeDeclarations(allocator, state);
     }
     {

@@ -235,18 +235,21 @@ fn completeRecordConstructionAt(builder: *CandidateBuilder, snapshot: anytype, r
 
 const DeclarationNamespace = enum { value, type };
 
+/// The names an unqualified reference can denote: the module's exports,
+/// the exports of its open imports and those of the prelude. Open imports
+/// do not re-export what they import openly themselves.
 fn appendVisibleDeclarations(builder: *CandidateBuilder, snapshot: anytype, path: []const u8, namespace: DeclarationNamespace) !void {
     try builder.checkBudget();
     if (snapshot.moduleForPath(path)) |module| {
         var visiting = std.AutoHashMap(core.SourceModuleId, void).init(builder.allocator);
         defer visiting.deinit();
-        try appendOpenDeclarations(builder, snapshot, module.id, &visiting, namespace);
-        var implicit_index = module.implicit_import_ids.len;
-        while (implicit_index > 0) {
+        try appendExports(builder, snapshot, module.id, &visiting, namespace);
+        for (module.imports) |import_info| {
             try builder.checkBudget();
-            implicit_index -= 1;
-            try appendOpenDeclarations(builder, snapshot, module.implicit_import_ids[implicit_index], &visiting, namespace);
+            if (!import_info.unqualified) continue;
+            try appendExports(builder, snapshot, import_info.module_id orelse continue, &visiting, namespace);
         }
+        for (module.implicit_import_ids) |module_id| try appendExports(builder, snapshot, module_id, &visiting, namespace);
     }
     if (namespace == .value) {
         for (snapshot.value_bindings) |binding| {
@@ -257,7 +260,7 @@ fn appendVisibleDeclarations(builder: *CandidateBuilder, snapshot: anytype, path
     }
 }
 
-fn appendOpenDeclarations(
+fn appendExports(
     builder: *CandidateBuilder,
     snapshot: anytype,
     module_id: core.SourceModuleId,
@@ -268,16 +271,6 @@ fn appendOpenDeclarations(
     if (visiting.contains(module_id)) return;
     try visiting.put(module_id, {});
     try appendModuleDeclarations(builder, snapshot, module_id, namespace);
-    const module = snapshot.moduleById(module_id) orelse return;
-    var index = module.imports.len;
-    while (index > 0) {
-        try builder.checkBudget();
-        index -= 1;
-        const import_info = module.imports[index];
-        if (!import_info.unqualified) continue;
-        const imported_id = import_info.module_id orelse continue;
-        try appendOpenDeclarations(builder, snapshot, imported_id, visiting, namespace);
-    }
 }
 
 fn appendModuleDeclarations(builder: *CandidateBuilder, snapshot: anytype, module_id: core.SourceModuleId, namespace: DeclarationNamespace) !void {

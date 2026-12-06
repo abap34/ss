@@ -30,6 +30,23 @@ const InferenceOptions = struct {
 };
 
 const addUserReport = @import("diagnostics.zig").addUserReport;
+const reportAmbiguousName = @import("diagnostics.zig").reportAmbiguousName;
+
+/// Whether a qualifier names a page of the module: `::` qualifies import
+/// aliases everywhere and page names only in placement references.
+fn isPageQualifier(sema: *const SemanticEnv, qualifier: []const u8) bool {
+    const state = sema.state orelse return false;
+    const module = state.moduleById(sema.module_id) orelse return false;
+    for (module.syntax.pages.items) |page| {
+        if (std.mem.eql(u8, page.source_name orelse page.name, qualifier)) return true;
+    }
+    return false;
+}
+
+fn spanOrigin(origin: core.SourceOrigin, span: ?ast.Span) core.SourceOrigin {
+    const value = span orelse return origin;
+    return if (origin.span != null) origin.withSpan(value) else origin;
+}
 
 fn preferredDiagnosticSpan(primary: ?ast.Span, fallback: ?ast.Span) ?ast.Span {
     return if (primary) |span| span else fallback;
@@ -180,6 +197,11 @@ fn synthesize(
                 },
                 .primitive, .operator, .unknown => {},
             }
+            if (!ident.reference().isQualified() and try reportAmbiguousName(state, sema, spanOrigin(origin, ident.name_span), .value, name)) return error.UnknownIdentifier;
+            if (ident.reference().qualifier) |qualifier| if (isPageQualifier(sema, qualifier)) {
+                try addUserReportAtSpan(state, origin, ident.name_span, "UnknownIdentifier", "'{s}' qualifies a page; a page qualifies only placement references, as in '&{s}'", .{ qualifier, name });
+                return error.UnknownIdentifier;
+            };
             try addUserReportAtSpan(state, origin, ident.name_span, "UnknownIdentifier", "unknown identifier: {s}", .{name});
             return error.UnknownIdentifier;
         },
@@ -271,6 +293,7 @@ fn inferRecordInfo(
             try addUserReportAtSpan(state, origin, record.type_name_span, "InvalidTypeConstruction", "{s} is an enum type; use {s}.<case>", .{ record.type_name, record.type_name });
             return error.InvalidType;
         }
+        if (record.module_id == null and try reportAmbiguousName(state, sema, spanOrigin(origin, record.type_name_span), .type, record.type_name)) return error.InvalidType;
         try addUserReportAtSpan(state, origin, record.type_name_span, "UnknownType", "unknown type: {s}", .{record.type_name});
         return error.InvalidType;
     };
@@ -1004,7 +1027,11 @@ fn reportCallResolutionFailure(
     origin: core.SourceOrigin,
 ) !void {
     switch (sema.resolveFunction(callee)) {
-        .unknown_alias => |alias| try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), "UnknownModuleAlias", "unknown import alias: {s}", .{alias}),
+        .unknown_alias => |alias| if (isPageQualifier(sema, alias))
+            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), "UnknownModuleAlias", "'{s}' names a page, not an import alias; a page qualifies only placement references such as '&{s}::name'", .{ alias, alias })
+        else
+            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), "UnknownModuleAlias", "unknown import alias: {s}", .{alias}),
+        .ambiguous => _ = try reportAmbiguousName(state, sema, spanOrigin(origin, preferredDiagnosticSpan(callee.name_span, callee.span)), .value, callee.name),
         else => {
             const name = try callee.displayAlloc(allocator);
             defer allocator.free(name);

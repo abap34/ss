@@ -238,10 +238,10 @@ pub fn loadGraphWithOptions(
     };
     errdefer graph.deinit();
 
-    if (shouldProjectImplicitlyImportPrelude(project_dir)) {
-        const prelude_id = try builder.loadImport(project_dir, implicit_prelude_spec);
-        try graph.project_implicit_import_ids.append(allocator, prelude_id);
-    }
+    // The prelude is selected by module specification alone: project and
+    // `pkg:` modules import it, `std:` modules never do.
+    const prelude_id = try builder.loadImport(project_dir, implicit_prelude_spec);
+    try graph.project_implicit_import_ids.append(allocator, prelude_id);
 
     for (project_module.imports.items) |import_decl| {
         const module_id = try builder.loadImport(import_decl.base_dir orelse project_dir, import_decl.spec);
@@ -733,16 +733,6 @@ fn embeddedModuleIndex(spec: []const u8) ?usize {
         if (std.mem.eql(u8, module.spec, spec)) return index;
     }
     return null;
-}
-
-fn shouldProjectImplicitlyImportPrelude(project_dir: []const u8) bool {
-    for (embedded_modules) |module| {
-        const directory = std.fs.path.dirname(module.path) orelse continue;
-        if (std.mem.eql(u8, project_dir, directory)) return false;
-        if (project_dir.len > directory.len and std.mem.endsWith(u8, project_dir, directory) and
-            std.fs.path.isSep(project_dir[project_dir.len - directory.len - 1])) return false;
-    }
-    return true;
 }
 
 fn resolveImport(

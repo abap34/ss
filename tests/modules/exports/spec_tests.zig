@@ -169,3 +169,87 @@ test "prelude exports use the canonical parameters without forwarding functions"
         }
     }.verify });
 }
+
+test "open imports do not re-export what their module imports openly" {
+    const first = "const value: String = \"first\"\n";
+    try exercise("import b as *\npage main\n  let s: String = value\nend\n", first, "import a as *\n", .{ .diagnostic = "UnknownIdentifier:" });
+    try exercise("import b as b\npage main\n  let s: String = b::value\nend\n", first, "import a as *\n", .{ .diagnostic = "UnknownIdentifier:" });
+    // A selection re-exports the declaration through either access.
+    try exercise("import b as *\nimport b as b\npage main\n  let s: String = value ++ b::value\nend\n", first, "import a as { value }\n", .{});
+}
+
+test "open imports that provide different declarations of a name are ambiguous at the use" {
+    const first = "const value: String = \"first\"\n";
+    try exercise("import a as *\nimport b as *\npage main\n  let s: String = value\nend\n", first, "const value: String = \"second\"\n", .{ .diagnostic = "AmbiguousName:" });
+    try exercise("import a as *\nimport b as *\npage main\n  let s: String = value\nend\n", first, "fn value() -> String = \"second\"\n", .{ .diagnostic = "AmbiguousName:" });
+    try exercise("import a as *\nimport b as *\nimport a as a\npage main\n  let s: a::Item = Item {}\nend\n", "type Item { value: String = \"a\" }\n", "type Item { value: String = \"b\" }\n", .{ .diagnostic = "AmbiguousName:" });
+    // Unused conflicts are not errors, and qualification or selection resolves them.
+    try exercise("import a as *\nimport b as *\npage main\nend\n", first, "const value: String = \"second\"\n", .{});
+    try exercise("import a as *\nimport b as *\nimport b as { value }\npage main\n  let s: String = value\nend\n", first, "const value: String = \"second\"\n", .{});
+    // The same declaration reached through two open imports is not ambiguous.
+    try exercise("import a as *\nimport b as *\npage main\n  let s: String = value\nend\n", first, "import a as { value }\n", .{});
+}
+
+test "the prelude is the weakest open import and shadowing it is silent" {
+    try exercise(
+        \\import a as *
+        \\page main
+        \\  let n: Number = text(2)
+        \\end
+    , "fn text(value: Number) -> Number = value + 1\n", "", .{});
+    try exercise(
+        \\fn text(value: Number) -> Number = value + 1
+        \\page main
+        \\  let n: Number = text(2)
+        \\end
+    , "", "", .{});
+}
+
+test "import aliases are distinct and share the qualifier namespace with page names" {
+    try exercise("import a as m\nimport b as m\n", "", "", .{ .diagnostic = "DuplicateImportAlias:" });
+    try exercise("import a as intro\npage intro\nend\n", "", "", .{ .diagnostic = "QualifierConflict:" });
+    try exercise("import a as intro\npage other\nend\n", "", "", .{});
+}
+
+test "imported modules may not contain page or document blocks" {
+    try exercise("import a as *\n", "page extra\n  text!(\"extra\")\nend\n", "", .{ .diagnostic = "PageBlockInImportedModule:" });
+    try exercise("import a as a\n", "document\n  hflow(HorizontalFlow.center)\nend\n", "", .{ .diagnostic = "PageBlockInImportedModule:" });
+}
+
+test "the prelude is selected by module specification, not by the project path" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    // A project directory shaped like an embedded module directory.
+    const root = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}/stdlib/text", .{tmp.sub_path});
+    const path = try std.fs.path.join(allocator, &.{ root, "main.ss" });
+    var overlay = compiler.module_loader.SourceOverlay.init(allocator);
+    defer overlay.deinit();
+    try overlay.put(try std.fs.path.join(allocator, &.{ root, "a.ss" }), "fn label() -> String = \"a\"\n");
+    var source_buf = try allocator.dupe(u8, "import a as *\npage main\n  text!(label())\nend\n");
+    var syntax = try compiler.syntax.parseWithSourceName(allocator, source_buf, path);
+    var modules = try compiler.analysis.loadModuleIndex(allocator, testing.io, root, syntax, .{ .overlay = &overlay });
+    defer modules.deinit();
+    var state = try compiler.analysis.buildDocumentStateWithOptions(allocator, path, root, &source_buf, &syntax, &modules, .{});
+    defer state.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation)).?;
+    defer graph.deinit();
+    const prelude = state.moduleByPathOrSpec("std:prelude") orelse return error.MissingPrelude;
+    try testing.expectEqualSlices(core.SourceModuleId, &.{prelude.id}, state.projectModule().implicit_import_ids.items);
+    for (state.modules.entries.items) |module| {
+        const standard = std.mem.startsWith(u8, module.spec, "std:");
+        try testing.expectEqual(@as(usize, if (standard) 0 else 1), module.implicit_import_ids.items.len);
+    }
+}
+
+test "ambiguous type annotations are reported at the annotation" {
+    try exercise("import a as *\nimport b as *\nfn f(item: Item) -> Number = 1\n", "type Item { value: String = \"a\" }\n", "type Item { value: String = \"b\" }\n", .{ .diagnostic = "AmbiguousName:" });
+}
+
+test "page names qualify placement references only" {
+    try exercise("page intro\n  let a = text!(\"A\")\nend\npage other\n  let b = &intro::a\nend\n", "", "", .{});
+    try exercise("page intro\n  let a = text!(\"A\")\nend\npage other\n  let b = intro::a\nend\n", "", "", .{ .diagnostic = "UnknownIdentifier:" });
+    try exercise("page intro\n  let a = text!(\"A\")\nend\npage other\n  intro::a()\nend\n", "", "", .{ .diagnostic = "UnknownModuleAlias:" });
+}

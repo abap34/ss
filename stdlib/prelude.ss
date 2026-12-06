@@ -1,17 +1,19 @@
-;; Common authoring functions. Implementation callbacks stay in their modules.
-import std:graphics/types
-import std:math/types
-import std:assets/types
-import std:layout/types
-import std:code/style
-import std:assets/style
-import std:text/style
-import std:components/toc/style
-import std:code/types
-import std:text/types
-import std:graphics/paint/types
+;; The names every project and package module sees without an import.
+;; The prelude re-exports them by selection only: open imports do not
+;; re-export, so each name below is chosen explicitly.
+import std:assets/style as { ImageStyle }
+import std:assets/types as { PdfPageBox }
+import std:code/style as { CodeAppearance }
+import std:code/types as { CodeColors, CodeHighlightTheme }
+import std:components/toc/style as { TocStyle }
+import std:graphics/paint/types as { BottomRule, BoxStyle }
+import std:graphics/types as { FillKind, FillRule, FillStyle, GradientDirection, GradientSpread, LineCap, LineJoin, LineStyle, MarkerStyle, PaintSpace, PathCommand, PathVerb, PatternStyle, VectorStrokeStyle, VectorStyle }
+import std:layout/types as { Align, BlockLayout, FitPolicy, HorizontalFlow, TextLayout, VerticalFlow, WrapMode }
+import std:math/types as { LatexConfig, LatexEngine, MathFit }
+import std:text/style as { TextBlockStyle }
+import std:text/types as { BoldAppearance, FontFace, FontOverride, FontStretch, FontStyle, HeadingLevels, InlineCodeAppearance, ItalicAppearance, LinkAppearance, ListAppearance, MarkdownAppearance, MarkdownUnderlineStyle, QuoteAppearance, QuoteBar, TableAppearance, TextMathStyle, TextParseMode, TypographyOverride }
+import std:theme/types as { PageAppearance, Theme, ThemeOptions }
 import std:theme as { theme!, document_theme, theme_for }
-import std:theme/types
 import std:layout as {
   place!,
   hflow,

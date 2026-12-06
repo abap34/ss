@@ -106,8 +106,8 @@ end
         `automatic object omitted fallback constraints: ${JSON.stringify(automaticRelations)}`,
       );
       assert(
-        initialTarget.page_index === 2,
-        `editing target used page ${initialTarget.page_index} instead of page 2`,
+        initialTarget.page_index === 1,
+        `editing target used page ${initialTarget.page_index} instead of page 1`,
       );
       assert(
         !initial.editing.some((item) => item.binding === "local"),
@@ -523,9 +523,6 @@ end
 
 function dependencySource(offset) {
   return `const left_offset: Number = ${offset}
-
-page dependency
-end
 `;
 }
 

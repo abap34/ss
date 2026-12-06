@@ -6,6 +6,7 @@ const checker = @import("check.zig");
 const semantic_env = @import("../language/env.zig");
 const semantic_types = @import("types.zig");
 const type_defs = @import("../language/type_defs.zig");
+const language_names = @import("../language/names.zig");
 
 const SemanticEnv = semantic_env.SemanticEnv;
 const TypeEnv = semantic_types.TypeEnv;
@@ -31,7 +32,14 @@ fn appendConstDeclarations(
     }
 }
 
-pub fn checkSelectedImports(state: *core.DocumentState, sema: *const SemanticEnv) !void {
+/// Static rules of imports in each module:
+///
+/// - a selected name must be exported by the imported module;
+/// - aliases are distinct, and they share the qualifier namespace `q::x`
+///   with the module's page names (`&page::binding`);
+/// - an imported module binds names only: it may not contain page or
+///   document blocks, which compose the document through `include`.
+pub fn checkImports(state: *core.DocumentState, sema: *const SemanticEnv) !void {
     var invalid = false;
     for (state.modules.order.items) |module_id| {
         const module = state.moduleById(module_id) orelse continue;
@@ -46,9 +54,45 @@ pub fn checkSelectedImports(state: *core.DocumentState, sema: *const SemanticEnv
                 });
                 invalid = true;
             }
+            if (try checkImportAlias(state, module, index)) invalid = true;
+            if (imported_id) |id| if (state.moduleById(id)) |imported| {
+                if (try checkImportedBlocks(state, module, import_decl, imported)) invalid = true;
+            };
         }
     }
     if (invalid) return error.DiagnosticsFailed;
+}
+
+fn checkImportAlias(state: *core.DocumentState, module: *const core.SourceModule, index: usize) !bool {
+    const import_decl = module.syntax.imports.items[index];
+    const alias = import_decl.mode.alias orelse return false;
+    const origin = core.SourceOrigin.at(module.originPath(), import_decl.alias_span orelse import_decl.span);
+    for (module.syntax.imports.items[0..index]) |previous| {
+        const other = previous.mode.alias orelse continue;
+        if (!std.mem.eql(u8, alias, other)) continue;
+        try state.addValidationDiagnostic(.@"error", null, null, origin, .{
+            .user_report = .{ .code = "DuplicateImportAlias", .message = try std.fmt.allocPrint(state.allocator, "import alias '{s}' is already used by 'import {s}'; choose another alias", .{ alias, previous.spec }) },
+        });
+        return true;
+    }
+    for (module.syntax.pages.items) |page| {
+        const name = page.source_name orelse page.name;
+        if (language_names.isAnonymousPageName(name) or !std.mem.eql(u8, alias, name)) continue;
+        try state.addValidationDiagnostic(.@"error", null, null, origin, .{
+            .user_report = .{ .code = "QualifierConflict", .message = try std.fmt.allocPrint(state.allocator, "import alias '{s}' conflicts with page '{s}'; aliases and page names share the qualifier namespace of '::'", .{ alias, name }) },
+        });
+        return true;
+    }
+    return false;
+}
+
+fn checkImportedBlocks(state: *core.DocumentState, module: *const core.SourceModule, import_decl: ast.ImportDecl, imported: *const core.SourceModule) !bool {
+    if (imported.syntax.pages.items.len == 0 and imported.syntax.document_blocks.items.len == 0 and imported.syntax.document_statements.items.len == 0) return false;
+    const origin = core.SourceOrigin.at(module.originPath(), import_decl.spec_span);
+    try state.addValidationDiagnostic(.@"error", null, null, origin, .{
+        .user_report = .{ .code = "PageBlockInImportedModule", .message = try std.fmt.allocPrint(state.allocator, "module '{s}' contains page or document blocks; an import binds names only, so use 'include \"{s}\"' to compose its pages", .{ import_decl.spec, import_decl.spec }) },
+    });
+    return true;
 }
 
 pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.DocumentState) !void {
@@ -678,7 +722,11 @@ fn checkTypeAnnotation(
         });
         return error.InvalidType;
     }
-    if (ty.kind == .unresolved) return reportUnknownType(state, origin, ty.type_name orelse "");
+    if (ty.kind == .unresolved) {
+        const name = ty.type_name orelse "";
+        if (std.mem.indexOf(u8, name, "::") == null and try @import("diagnostics.zig").reportAmbiguousName(state, &sema.forModule(module_id), origin, .type, name)) return error.UnknownType;
+        return reportUnknownType(state, origin, name);
+    }
     for (ty.arguments) |argument| try checkTypeAnnotation(state, sema, module_id, argument, origin);
     if (ty.kind == .selection or ty.kind == .reference or ty.kind == .placed) try semantic_types.ensureTypeArgumentCount(state, 1, ty.arguments.len, origin);
     if (ty.kind != .selection and ty.kind != .reference and ty.kind != .placed and ty.kind != .group and ty.kind != .record) try semantic_types.ensureTypeArgumentCount(state, 0, ty.arguments.len, origin);

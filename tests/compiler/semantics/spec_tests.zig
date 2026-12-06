@@ -824,10 +824,11 @@ test "compiler semantics: implicit prelude does not propagate through bare-name 
     );
 }
 
-test "compiler semantics: later bare-name import overrides earlier imports" {
+test "compiler semantics: a selected import decides a name two open imports provide" {
     try expectObjectContentWithTwoOverlays(
         \\import "lib/a" as *
         \\import "lib/b" as *
+        \\import "lib/b" as { label }
         \\page ok
         \\  text!(label())
         \\end
@@ -838,9 +839,9 @@ test "compiler semantics: later bare-name import overrides earlier imports" {
     , "second");
 }
 
-test "compiler semantics: later alias import overrides earlier aliases" {
+test "compiler semantics: each alias qualifies the names of its own import" {
     try expectObjectContentWithTwoOverlays(
-        \\import "lib/a" as theme
+        \\import "lib/a" as first
         \\import "lib/b" as theme
         \\page ok
         \\  text!(theme::label())
@@ -854,7 +855,7 @@ test "compiler semantics: later alias import overrides earlier aliases" {
 
 test "compiler semantics: imported local definitions override their imports" {
     try expectObjectContentWithTwoOverlays(
-        \\import "lib/a" as *
+        \\import "lib/a" as a
         \\import "lib/b" as *
         \\
         \\page ok

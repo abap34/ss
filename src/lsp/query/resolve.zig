@@ -510,6 +510,7 @@ pub fn valueBinding(
     return switch (resolved) {
         .found => |item| item,
         .unknown, .unknown_alias => if (kind == .function and qualifier == null) primitiveBinding(budget, snapshot, name) else null,
+        .ambiguous => null,
     };
 }
 
@@ -671,6 +672,18 @@ const SnapshotImports = struct {
         if (index >= module.implicit_import_ids.len) return null;
         return module.implicit_import_ids[index];
     }
+
+    /// The module defining the function or constant a module exports as `name`.
+    pub fn valueOrigin(resolver: anytype, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
+        const Resolver = ValueBindingResolver(@TypeOf(resolver.snapshot));
+        inline for (.{ core.DefinitionKind.function, core.DefinitionKind.constant }) |kind| {
+            switch (name_resolution.resolveExport(ValueBinding, Resolver{ .budget = resolver.budget, .snapshot = resolver.snapshot, .kind = kind }, module_id, name)) {
+                .found => |binding| return binding.module_id orelse module_id,
+                else => {},
+            }
+        }
+        return null;
+    }
 };
 
 fn DefinitionResolver(comptime SnapshotPtr: type) type {
@@ -685,6 +698,8 @@ fn DefinitionResolver(comptime SnapshotPtr: type) type {
         pub const explicitImport = SnapshotImports.explicitImport;
         pub const implicitImportCount = SnapshotImports.implicitImportCount;
         pub const implicitImport = SnapshotImports.implicitImport;
+
+        pub const exportOrigin = SnapshotImports.valueOrigin;
 
         pub fn findInModule(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?core.Definition {
             return definitionInModule(self.budget, self.snapshot, module_id, name, self.kind);
@@ -705,6 +720,8 @@ fn ValueBindingResolver(comptime SnapshotPtr: type) type {
         pub const implicitImportCount = SnapshotImports.implicitImportCount;
         pub const implicitImport = SnapshotImports.implicitImport;
 
+        pub const exportOrigin = SnapshotImports.valueOrigin;
+
         pub fn findInModule(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?ValueBinding {
             return valueBindingInModule(self.budget, self.snapshot, module_id, name, self.kind);
         }
@@ -722,6 +739,13 @@ fn TypeResolver(comptime SnapshotPtr: type) type {
         pub const explicitImport = SnapshotImports.explicitImport;
         pub const implicitImportCount = SnapshotImports.implicitImportCount;
         pub const implicitImport = SnapshotImports.implicitImport;
+
+        pub fn exportOrigin(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
+            return switch (name_resolution.resolveExport(type_resolution.Binding(TypeDefinition), self, module_id, name)) {
+                .found => |binding| binding.ty.nominal_module_id,
+                else => null,
+            };
+        }
 
         pub fn findInModule(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(TypeDefinition) {
             if (typeDefinitionInModule(self.budget, self.snapshot, module_id, .record, name)) |target| return .{

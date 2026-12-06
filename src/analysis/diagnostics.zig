@@ -19,6 +19,29 @@ pub fn addUserReport(state: ?*core.DocumentState, origin: core.SourceOrigin, cod
     });
 }
 
+/// Report an unqualified name that open imports provide with different
+/// declarations, listing the modules that define them. Returns whether the
+/// name is ambiguous.
+pub fn reportAmbiguousName(
+    state: ?*core.DocumentState,
+    sema: *const @import("../language/env.zig").SemanticEnv,
+    origin: core.SourceOrigin,
+    namespace: @import("../language/env.zig").Namespace,
+    name: []const u8,
+) !bool {
+    const ambiguity = sema.ambiguity(namespace, name) orelse return false;
+    const sink = state orelse return true;
+    var modules = std.ArrayList(u8).empty;
+    defer modules.deinit(sink.allocator);
+    for (ambiguity.slice(), 0..) |module_id, index| {
+        if (index != 0) try modules.appendSlice(sink.allocator, ", ");
+        const module = sink.moduleById(module_id);
+        try modules.print(sink.allocator, "'{s}'", .{if (module) |value| value.spec else "?"});
+    }
+    try addUserReport(state, origin, "AmbiguousName", "'{s}' is provided by more than one open import ({s}); select one with 'import m as {{ {s} }}' or qualify it as 'm::{s}'", .{ name, modules.items, name, name });
+    return true;
+}
+
 pub fn addSyntaxHoles(bag: *DiagnosticBag, path: []const u8, text: []const u8, files: []const ast.SourceFile, holes: syntax.HoleTable) !void {
     if (holes.diagnostics.len == 0) return;
     for (holes.diagnostics) |diagnostic| {

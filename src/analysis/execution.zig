@@ -96,13 +96,10 @@ pub const ExecutionGraph = struct {
         };
         errdefer graph.deinit();
 
-        var collected_modules = std.AutoHashMap(core.SourceModuleId, void).init(allocator);
-        defer collected_modules.deinit();
         var builder = GraphBuilder{
             .allocator = allocator,
             .state = state,
             .graph = &graph,
-            .collected_modules = &collected_modules,
             .source_order = 0,
         };
         defer builder.blocks.deinit(allocator);
@@ -271,7 +268,6 @@ const GraphBuilder = struct {
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     graph: *ExecutionGraph,
-    collected_modules: *std.AutoHashMap(core.SourceModuleId, void),
     source_order: usize,
 
     // Identify all pages before interpreting any initializer: a reference
@@ -284,12 +280,9 @@ const GraphBuilder = struct {
         stage_label: ?[]const u8 = null,
     };
 
+    /// Imported modules bind names only; checking rejects page and
+    /// document blocks in them, so only the project's blocks run.
     fn collectBlocks(self: *GraphBuilder, module: *const core.SourceModule) !void {
-        if (module.kind == .library) {
-            if (self.collected_modules.contains(module.id)) return;
-            try self.collected_modules.put(module.id, {});
-        }
-
         if (module.syntax.top_level_items.items.len == 0) {
             try self.queueDocument(module, 0, module.syntax.document_statements.items.len);
             for (0..module.syntax.pages.items.len) |index| try self.queuePage(module, index);
@@ -298,12 +291,7 @@ const GraphBuilder = struct {
 
         for (module.syntax.top_level_items.items) |item| {
             switch (item) {
-                .import => |import_index| {
-                    if (import_index >= module.resolved_import_ids.items.len) continue;
-                    const import_id = module.resolved_import_ids.items[import_index];
-                    const imported = self.state.moduleById(import_id) orelse continue;
-                    try self.collectBlocks(imported);
-                },
+                .import => {},
                 .document => |document_index| {
                     if (document_index >= module.syntax.document_blocks.items.len) continue;
                     const block = module.syntax.document_blocks.items[document_index];

@@ -30,6 +30,7 @@ pub fn Resolution(comptime Target: type) type {
         found: Binding(Target),
         unknown,
         unknown_alias: []const u8,
+        ambiguous,
     };
 }
 
@@ -58,6 +59,7 @@ pub fn resolve(
         .found => |binding| .{ .found = binding },
         .unknown => .unknown,
         .unknown_alias => |alias| .{ .unknown_alias = alias },
+        .ambiguous => .ambiguous,
     };
 }
 

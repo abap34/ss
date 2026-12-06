@@ -299,7 +299,7 @@ try {
   const project = path.join(cwd, "project");
   await cp(path.join(root, "tests/fixtures/runtime/document/bindings/practical"), project, { recursive: true });
   const slide = path.join(project, "slide.ss");
-  const deck = await dump("practical", `import "./project/slide" as *`);
+  const deck = await dump("practical", `include "project/slide.ss"`);
   assert.equal(deck.page_order.length, 6);
   for (const content of ["Read Method", "Claim 1: Setup", "Claim 2: Result", "Setup, Result", "1/6", "6/6"])
     assert(texts(deck).includes(content), content);
