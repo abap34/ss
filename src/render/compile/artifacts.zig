@@ -16,7 +16,6 @@ const LatexEngine = core.latex_config.LatexEngine;
 const LatexFragmentKind = latex_document.FragmentKind;
 const NativePdfError = error{ ImageDecodeFailed, AssetConversionFailed, InvalidPdfCache, InvalidFontAwesomeIcon };
 const command_failure_output_limit: usize = 1600;
-var temp_cache_counter: usize = 0;
 
 pub const FailureSink = struct {
     context: *anyopaque,
@@ -199,7 +198,7 @@ fn latexBatchPdfPath(ctx: Context, entries: []const BatchEntry, inputs: []const 
 
 fn publishGeneratedPdf(ctx: Context, generated_path: []const u8, output: []const u8) !void {
     if (try cachedPdfAvailable(ctx, output)) return;
-    const tmp = try tempCachePath(ctx, output, "pdf");
+    const tmp = try utils.fs.temporaryPath(ctx.allocator, output, "pdf");
     defer ctx.allocator.free(tmp);
     errdefer deleteFileIfExists(ctx, tmp);
     const cwd = std.Io.Dir.cwd();
@@ -240,7 +239,7 @@ fn compileLatexDocument(
     engine: LatexEngine,
     source: []const u8,
 ) !GeneratedLatexDocument {
-    const temporary = try tempCachePath(ctx, output_anchor, "latex-dir");
+    const temporary = try utils.fs.temporaryPath(ctx.allocator, output_anchor, "latex-dir");
     defer ctx.allocator.free(temporary);
     const dir = try utils.fs.absolutePath(ctx.io, ctx.allocator, temporary);
     errdefer ctx.allocator.free(dir);
@@ -435,7 +434,7 @@ pub fn renderIconToSvg(ctx: Context, source: []const u8) !SvgAsset {
         else => return NativePdfError.InvalidFontAwesomeIcon,
     };
     defer ctx.allocator.free(icon_svg);
-    const tmp = try tempCachePath(ctx, out, "svg");
+    const tmp = try utils.fs.temporaryPath(ctx.allocator, out, "svg");
     defer ctx.allocator.free(tmp);
     errdefer deleteFileIfExists(ctx, tmp);
     try std.Io.Dir.cwd().writeFile(ctx.io, .{ .sub_path = tmp, .data = icon_svg, .flags = .{ .truncate = true } });
@@ -490,15 +489,6 @@ pub fn cachedIconPath(ctx: Context, source: []const u8, extension: []const u8) !
     hashString(&hasher, core.fontawesome.cache_namespace);
     hashString(&hasher, source);
     return std.fmt.allocPrint(ctx.allocator, "{s}/fontawesome-{x}.{s}", .{ ctx.cache_dir, hasher.final(), extension });
-}
-
-fn tempCachePath(ctx: Context, final_path: []const u8, extension: []const u8) ![]u8 {
-    const serial = @atomicRmw(usize, &temp_cache_counter, .Add, 1, .monotonic);
-    return std.fmt.allocPrint(
-        ctx.allocator,
-        "{s}.tmp-{d}-{d}.{s}",
-        .{ final_path, std.c.getpid(), serial, extension },
-    );
 }
 
 fn publishCacheFile(ctx: Context, tmp_path: []const u8, final_path: []const u8) !void {

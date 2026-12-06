@@ -6,7 +6,6 @@ const page_backend = @import("pdf_backend");
 const utils = @import("utils");
 
 const Allocator = std.mem.Allocator;
-var temporary_counter: usize = 0;
 
 pub const cache_version = "ss-pdf-render-ir-v2";
 const output_manifest_version = utils.render_cache.PdfReference.version;
@@ -369,7 +368,7 @@ fn renderRequiredPages(allocator: Allocator, io: std.Io, ir: *const render.Ir, m
 }
 
 fn assembleDocument(allocator: Allocator, io: std.Io, ir: *const render.Ir, cache: *const CachePaths, paths: *const DocumentPaths, manifest: *OutputManifest, pages: *PageFiles, replacement_plan: ?*const ReplacementPlan, options: Options, progress: ?Progress) ![]u8 {
-    const temporary_document = temporaryPath(allocator, paths.document, "pdf") catch |err| {
+    const temporary_document = utils.fs.temporaryPath(allocator, paths.document, "pdf") catch |err| {
         recordWriteFailure(allocator, options, .preparation, "prepare temporary PDF document path", paths.document, err);
         return err;
     };
@@ -617,7 +616,7 @@ fn renderPageToCache(
         return err;
     };
     if (cached) return;
-    const temporary = temporaryPath(allocator, destination, "pdf") catch |err| {
+    const temporary = utils.fs.temporaryPath(allocator, destination, "pdf") catch |err| {
         failure.* = .{ .kind = .preparation, .operation = "prepare temporary PDF page path" };
         return err;
     };
@@ -932,12 +931,7 @@ fn writeOutputManifest(
             },
         );
     }
-    const temporary = try temporaryPath(allocator, path, "manifest");
-    defer allocator.free(temporary);
-    errdefer deleteFile(io, temporary);
-    const cwd = std.Io.Dir.cwd();
-    try cwd.writeFile(io, .{ .sub_path = temporary, .data = text.items, .flags = .{ .truncate = true } });
-    try cwd.rename(temporary, cwd, path, io);
+    try utils.fs.writeFile(io, path, text.items);
 }
 
 fn persistOutputManifest(
@@ -1031,11 +1025,6 @@ fn digestPath(allocator: Allocator, directory: []const u8, digest: render.Finger
     return std.fmt.allocPrint(allocator, "{s}/{s}.pdf", .{ directory, &hex });
 }
 
-fn temporaryPath(allocator: Allocator, path: []const u8, extension: []const u8) ![]u8 {
-    const serial = @atomicRmw(usize, &temporary_counter, .Add, 1, .monotonic);
-    return std.fmt.allocPrint(allocator, "{s}.tmp-{d}-{d}.{s}", .{ path, std.c.getpid(), serial, extension });
-}
-
 fn publishCache(
     allocator: Allocator,
     io: std.Io,
@@ -1084,7 +1073,7 @@ fn publishOutput(
         };
     }
     failure.* = .{ .kind = .preparation, .operation = "prepare temporary PDF output path", .path = output };
-    const temporary = try temporaryPath(allocator, output, "pdf");
+    const temporary = try utils.fs.temporaryPath(allocator, output, "pdf");
     defer allocator.free(temporary);
     errdefer deleteFile(io, temporary);
     failure.* = .{ .operation = "copy cached PDF document to output", .path = output };
@@ -1221,16 +1210,7 @@ fn writeCacheSeal(
 ) !void {
     const seal_path = try cacheSealPath(allocator, path);
     defer allocator.free(seal_path);
-    const temporary = try temporaryPath(allocator, seal_path, "sha256");
-    defer allocator.free(temporary);
-    errdefer deleteFile(io, temporary);
-    const cwd = std.Io.Dir.cwd();
-    try cwd.writeFile(io, .{
-        .sub_path = temporary,
-        .data = &seal,
-        .flags = .{ .truncate = true },
-    });
-    try cwd.rename(temporary, cwd, seal_path, io);
+    try utils.fs.writeFile(io, seal_path, &seal);
 }
 
 fn validatePdf(allocator: Allocator, io: std.Io, path: []const u8) !void {

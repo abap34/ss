@@ -145,6 +145,7 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         import("core", core_mod),
         import("pdf_ffi", pdf_ffi_mod),
         import("render", render_mod),
+        import("utils", utils_mod),
     }, true);
 
     return .{

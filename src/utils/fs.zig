@@ -115,8 +115,24 @@ fn normalizePathError(io: std.Io, path: []const u8, err: anyerror) anyerror {
     return err;
 }
 
+/// The one atomic write: replaces `path` with `bytes` so that readers see
+/// either the old file or the whole new one. The bytes go to a uniquely
+/// named file in the same directory, which is then renamed onto `path`.
 pub fn writeFile(io: std.Io, path: []const u8, bytes: []const u8) !void {
     return writeFileWithPermissions(io, path, bytes, null);
+}
+
+var temporary_serial: std.atomic.Value(u64) = .init(0);
+
+/// A path beside `path` for a file or directory that another tool produces
+/// and the caller renames onto `path` once it is complete. The process id
+/// and a process-wide counter keep it apart from every other writer in this
+/// and other processes. `extension` ends the name for tools that read it.
+pub fn temporaryPath(allocator: std.mem.Allocator, path: []const u8, extension: ?[]const u8) ![]u8 {
+    const serial = temporary_serial.fetchAdd(1, .monotonic);
+    const pid = std.c.getpid();
+    if (extension) |value| return std.fmt.allocPrint(allocator, "{s}.tmp-{d}-{d}.{s}", .{ path, pid, serial, value });
+    return std.fmt.allocPrint(allocator, "{s}.tmp-{d}-{d}", .{ path, pid, serial });
 }
 
 pub fn writeFileWithPermissions(io: std.Io, path: []const u8, bytes: []const u8, permissions: ?std.Io.File.Permissions) !void {

@@ -3,7 +3,6 @@ const render = @import("render");
 const render_html = @import("../render/html.zig");
 const utils = @import("utils");
 
-var temporary_counter: usize = 0;
 
 const CachedFile = struct {
     inode: std.Io.File.INode,
@@ -151,7 +150,7 @@ pub fn publish(
         const storage_path = try std.fs.path.join(allocator, &.{ storage_directory, source.relative_path });
         defer allocator.free(storage_path);
         if (std.fs.path.dirname(storage_path)) |parent| try std.Io.Dir.cwd().createDirPath(io, parent);
-        try publishResource(allocator, io, storage_path, source.bytes, source.digest, cache);
+        try publishResource(io, storage_path, source.bytes, source.digest, cache);
         const absolute_path = try std.fs.path.resolve(allocator, &.{ cwd_buffer[0..cwd_length], storage_path });
         errdefer allocator.free(absolute_path);
         const relative_path = try allocator.dupe(u8, source.relative_path);
@@ -169,7 +168,6 @@ pub fn publish(
 }
 
 fn publishResource(
-    allocator: std.mem.Allocator,
     io: std.Io,
     path: []const u8,
     bytes: []const u8,
@@ -181,15 +179,9 @@ fn publishResource(
         if (cache) |file_cache| try file_cache.remember(path);
         return;
     }
-    const serial = @atomicRmw(usize, &temporary_counter, .Add, 1, .monotonic);
-    const temporary = try std.fmt.allocPrint(allocator, "{s}.tmp-{d}-{d}", .{ path, std.c.getpid(), serial });
-    defer allocator.free(temporary);
-    const cwd = std.Io.Dir.cwd();
-    errdefer cwd.deleteFile(io, temporary) catch {};
-    try cwd.writeFile(io, .{ .sub_path = temporary, .data = bytes, .flags = .{ .truncate = true } });
-    cwd.rename(temporary, cwd, path, io) catch |err| {
+    utils.fs.writeFile(io, path, bytes) catch |err| {
+        // Another writer may have published the same bytes first.
         if (try fileMatches(io, path, bytes.len, digest)) {
-            cwd.deleteFile(io, temporary) catch {};
             if (cache) |file_cache| try file_cache.remember(path);
             return;
         }

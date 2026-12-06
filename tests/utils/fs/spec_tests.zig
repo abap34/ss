@@ -258,3 +258,36 @@ test "filesystem: absolute paths resolve relative to the process directory" {
     try testing.expectEqualStrings(expected, actual);
     try testing.expect(std.fs.path.isAbsolute(actual));
 }
+
+const TemporaryPathWorker = struct {
+    paths: [64][]u8 = undefined,
+
+    fn run(self: *TemporaryPathWorker) void {
+        for (&self.paths) |*path| {
+            path.* = utils.fs.temporaryPath(std.heap.smp_allocator, "cache/shapes.bin", "pdf") catch @panic("out of memory");
+        }
+    }
+};
+
+test "utils fs spec: temporary paths are unique across threads and name the process" {
+    var workers: [4]TemporaryPathWorker = @splat(.{});
+    var threads: [workers.len]std.Thread = undefined;
+    for (&threads, &workers) |*thread, *worker| thread.* = try std.Thread.spawn(.{}, TemporaryPathWorker.run, .{worker});
+    for (threads) |thread| thread.join();
+    defer for (&workers) |*worker| {
+        for (worker.paths) |path| std.heap.smp_allocator.free(path);
+    };
+
+    var seen = std.StringHashMap(void).init(testing.allocator);
+    defer seen.deinit();
+    const prefix = try std.fmt.allocPrint(testing.allocator, "cache/shapes.bin.tmp-{d}-", .{std.c.getpid()});
+    defer testing.allocator.free(prefix);
+    for (&workers) |*worker| {
+        for (worker.paths) |path| {
+            try testing.expect(std.mem.startsWith(u8, path, prefix));
+            try testing.expect(std.mem.endsWith(u8, path, ".pdf"));
+            const entry = try seen.getOrPut(path);
+            try testing.expect(!entry.found_existing);
+        }
+    }
+}

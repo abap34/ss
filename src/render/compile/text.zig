@@ -372,14 +372,6 @@ pub const Cache = struct {
         try std.Io.Dir.cwd().createDirPath(self.io, directory);
         const path = try std.fs.path.join(self.allocator, &.{ directory, persistent_cache_filename });
         defer self.allocator.free(path);
-        const temporary = try std.fmt.allocPrint(
-            self.allocator,
-            "{s}.tmp-{d}",
-            .{ path, std.c.getpid() },
-        );
-        defer self.allocator.free(temporary);
-        errdefer std.Io.Dir.cwd().deleteFile(self.io, temporary) catch {};
-
         var writer = CacheWriter{ .allocator = self.allocator };
         defer writer.bytes.deinit(self.allocator);
         try writer.append(persistent_cache_version);
@@ -391,12 +383,7 @@ pub const Cache = struct {
         var checksum: [persistent_cache_checksum_size]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(writer.bytes.items, &checksum, .{});
         try writer.append(&checksum);
-        try std.Io.Dir.cwd().writeFile(self.io, .{
-            .sub_path = temporary,
-            .data = writer.bytes.items,
-            .flags = .{ .truncate = true },
-        });
-        try std.Io.Dir.cwd().rename(temporary, std.Io.Dir.cwd(), path, self.io);
+        try utils.fs.writeFile(self.io, path, writer.bytes.items);
         self.dirty = false;
     }
 

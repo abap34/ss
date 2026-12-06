@@ -55,10 +55,7 @@ pub const Client = struct {
             try self.command(&.{ "--git-dir", repository, "fetch", "--no-tags", "--", url, commit });
         }
         try self.retain(repository, commit);
-        var random: [8]u8 = undefined;
-        std.Io.random(self.io, &random);
-        const suffix = std.fmt.bytesToHex(random, .lower);
-        const staging = try std.fmt.allocPrint(self.allocator, "{s}.tmp-{s}", .{ destination, suffix });
+        const staging = try utils.fs.temporaryPath(self.allocator, destination, null);
         defer self.allocator.free(staging);
         defer std.Io.Dir.cwd().deleteTree(self.io, staging) catch {};
         try std.Io.Dir.cwd().createDirPath(self.io, std.fs.path.dirname(destination).?);

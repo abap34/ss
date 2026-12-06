@@ -2,9 +2,9 @@ const std = @import("std");
 const core = @import("core");
 const c = @import("pdf_ffi").c;
 const render_ir = @import("render");
+const utils = @import("utils");
 
 const Allocator = std.mem.Allocator;
-var materialization_counter: usize = 0;
 
 pub fn render(
     allocator: Allocator,
@@ -707,8 +707,7 @@ pub const ResourceFiles = struct {
         graph: *const render_ir.ResourceGraph,
         output: []const u8,
     ) !ResourceFiles {
-        const serial = @atomicRmw(usize, &materialization_counter, .Add, 1, .monotonic);
-        const directory = try std.fmt.allocPrint(allocator, "{s}.resources-{d}-{d}", .{ output, std.c.getpid(), serial });
+        const directory = try utils.fs.temporaryPath(allocator, output, "resources");
         errdefer allocator.free(directory);
         std.Io.Dir.cwd().deleteTree(io, directory) catch {};
         try std.Io.Dir.cwd().createDirPath(io, directory);
@@ -757,7 +756,7 @@ pub const ResourceFiles = struct {
             const hex = std.fmt.bytesToHex(resource.id, .lower);
             const path = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}.{s}", .{ directory, hex, resource.extension() }, 0);
             errdefer allocator.free(path);
-            try materializeCachedResource(allocator, io, path, resource.bytes);
+            try materializeCachedResource(io, path, resource.bytes);
             entries[index] = .{ .id = resource.id, .kind = resource.kind, .path = path };
             initialized += 1;
         }
@@ -786,23 +785,14 @@ pub const ResourceFiles = struct {
 };
 
 fn materializeCachedResource(
-    allocator: Allocator,
     io: std.Io,
     path: []const u8,
     bytes: []const u8,
 ) !void {
     if (cachedResourceFileAvailable(io, path, bytes)) return;
-    const serial = @atomicRmw(usize, &materialization_counter, .Add, 1, .monotonic);
-    const temporary = try std.fmt.allocPrint(allocator, "{s}.tmp-{d}-{d}", .{ path, std.c.getpid(), serial });
-    defer allocator.free(temporary);
-    errdefer deleteFileIfExists(io, temporary);
-    const cwd = std.Io.Dir.cwd();
-    try cwd.writeFile(io, .{ .sub_path = temporary, .data = bytes, .flags = .{ .truncate = true } });
-    cwd.rename(temporary, cwd, path, io) catch |err| {
-        if (cachedResourceFileAvailable(io, path, bytes)) {
-            deleteFileIfExists(io, temporary);
-            return;
-        }
+    utils.fs.writeFile(io, path, bytes) catch |err| {
+        // Another renderer may have published the same bytes first.
+        if (cachedResourceFileAvailable(io, path, bytes)) return;
         return err;
     };
 }
