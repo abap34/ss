@@ -120,6 +120,7 @@ pub fn solvePreparedPages(
         .page_inputs = pages.layout.pages,
         .progress = options.progress,
         .jobs = options.jobs,
+        .io = io,
         .cancellation = options.cancellation,
         .trace_failure = options.trace_failure,
     };

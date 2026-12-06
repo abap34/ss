@@ -12,6 +12,17 @@ fn preloadAssets(
     first: []core.prepared.AssetDependency,
     second: []core.prepared.AssetDependency,
 ) !void {
+    return preloadAssetsWithJobs(allocator, io, state, first, second, 1);
+}
+
+fn preloadAssetsWithJobs(
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    state: *core.DocumentState,
+    first: []core.prepared.AssetDependency,
+    second: []core.prepared.AssetDependency,
+    jobs: usize,
+) !void {
     var objects: [2]core.prepared.PreparedObject = @splat(.{
         .node_id = 1,
         .content = "",
@@ -31,7 +42,7 @@ fn preloadAssets(
     const pages = core.prepared.PreparedPages{ .pages = &prepared };
     try render_compile.preload(allocator, io, state, &pages, .{
         .cache_dir = ".test-tmp/preload-ownership",
-        .jobs = 1,
+        .jobs = jobs,
     }, null);
 }
 
@@ -102,5 +113,36 @@ test "LaTeX preloads release cloned text on cancellation and every allocation fa
     defer state.deinit();
     for ([_]core.prepared.AssetDependency.Kind{ .inline_math, .display_math, .latex_body }) |kind| {
         try allocation_testing.checkAllAllocationFailures(testing.allocator, preloadCanceledLatex, .{ &state, kind });
+    }
+}
+
+test "failing preloads report every broken artifact and return the first error" {
+    const root = ".test-tmp/preload-failure";
+    std.Io.Dir.cwd().deleteTree(testing.io, root) catch {};
+    defer std.Io.Dir.cwd().deleteTree(testing.io, root) catch {};
+    try std.Io.Dir.cwd().createDirPath(testing.io, root);
+    try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = root ++ "/first.pdf", .data = "not a PDF" });
+    try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = root ++ "/second.pdf", .data = "not a PDF either" });
+
+    for ([_]usize{ 1, 4 }) |jobs| {
+        var state = try documentState();
+        defer state.deinit();
+        var first = [_]core.prepared.AssetDependency{.{ .kind = .vector_pdf, .source = root ++ "/first.pdf" }};
+        var second = [_]core.prepared.AssetDependency{
+            .{ .kind = .icon, .source = "fa-solid:star" },
+            .{ .kind = .vector_pdf, .source = root ++ "/second.pdf" },
+        };
+        try testing.expectError(
+            error.InvalidPdfResource,
+            preloadAssetsWithJobs(testing.allocator, testing.io, &state, &first, &second, jobs),
+        );
+        // One diagnostic per broken asset, attached to the object that uses it.
+        var reported_nodes: [2]bool = @splat(false);
+        for (state.diagnostics.entries.items) |diagnostic| {
+            try testing.expect(diagnostic.data == .render_failed);
+            reported_nodes[diagnostic.node_id.? - 1] = true;
+        }
+        try testing.expectEqual(@as(usize, 2), state.diagnostics.entries.items.len);
+        try testing.expect(reported_nodes[0] and reported_nodes[1]);
     }
 }

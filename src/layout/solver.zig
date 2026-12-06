@@ -125,24 +125,6 @@ pub fn solvePage(state: *DocumentState, inputs: partition.Page, page_index: usiz
     return result;
 }
 
-const PageLayoutJobOutput = struct {
-    result: ?document.Page = null,
-    err: ?anyerror = null,
-};
-
-fn PageWork(comptime ContextPtr: type) type {
-    return struct {
-        state: ContextPtr,
-        jobs: []const PageJob,
-        options: SolveOptions,
-        outputs: []PageLayoutJobOutput,
-        next_job: std.atomic.Value(usize) = .init(0),
-        completed: usize = 0,
-        failed: std.atomic.Value(bool) = .init(false),
-        progress_lock: std.atomic.Value(bool) = .init(false),
-    };
-}
-
 fn runPageJobs(
     state: *DocumentState,
     jobs: []const PageJob,
@@ -154,7 +136,7 @@ fn runPageJobs(
     const worker_count = layoutWorkerCount(jobs.len, options, parallel_allowed);
     utils.profile.counter("workers.layout", worker_count);
     if (worker_count <= 1) return try runPageJobsSequential(state, jobs, trace_session, options, out);
-    return try runPageJobsParallel(state, jobs, options, worker_count, out);
+    return try runPageJobsParallel(state, options.io.?, jobs, options, worker_count, out);
 }
 
 fn runPageJobsSequential(state: *DocumentState, jobs: []const PageJob, trace_session: *layout_trace.Session, options: SolveOptions, out: *std.ArrayList(document.Page)) !void {
@@ -169,57 +151,40 @@ fn runPageJobsSequential(state: *DocumentState, jobs: []const PageJob, trace_ses
     }
 }
 
-fn runPageJobsParallel(state: *DocumentState, jobs: []const PageJob, options: SolveOptions, worker_count: usize, out: *std.ArrayList(document.Page)) !void {
-    try graph.checkCancellation(options);
-    const ContextPtr = @TypeOf(state);
-    const outputs = try state.allocator.alloc(PageLayoutJobOutput, jobs.len);
-    defer state.allocator.free(outputs);
-    for (outputs) |*output| output.* = .{};
-    defer {
-        for (outputs) |*output| {
-            if (output.result) |*result| result.deinit(std.heap.smp_allocator);
-        }
-    }
+/// Solves each page into its own result with the thread-safe allocator; the
+/// caller clones the results into the document allocator in page order.
+const ParallelPageJobs = struct {
+    state: *DocumentState,
+    jobs: []const PageJob,
+    options: SolveOptions,
+    results: []?document.Page,
 
-    var work = PageWork(ContextPtr){
-        .state = state,
-        .jobs = jobs,
-        .options = options,
-        .outputs = outputs,
+    pub fn runTask(self: *ParallelPageJobs, index: usize) anyerror!void {
+        try graph.checkCancellation(self.options);
+        self.results[index] = try self.jobs[index].runIsolated(self.state, std.heap.smp_allocator, self.options);
+    }
+};
+
+fn runPageJobsParallel(state: *DocumentState, io: std.Io, jobs: []const PageJob, options: SolveOptions, worker_count: usize, out: *std.ArrayList(document.Page)) !void {
+    try graph.checkCancellation(options);
+    const results = try state.allocator.alloc(?document.Page, jobs.len);
+    defer state.allocator.free(results);
+    @memset(results, null);
+    defer for (results) |*result| {
+        if (result.*) |*page| page.deinit(std.heap.smp_allocator);
     };
 
-    var threads = try state.allocator.alloc(std.Thread, worker_count);
-    defer state.allocator.free(threads);
-
-    var started: usize = 0;
-    var joined = false;
-    errdefer {
-        if (!joined) {
-            work.failed.store(true, .seq_cst);
-            for (threads[0..started]) |thread| thread.join();
-        }
-    }
-
-    while (started < worker_count) : (started += 1) {
-        threads[started] = try utils.profile.spawn(.{}, layoutJobWorker, .{ ContextPtr, &work });
-    }
-
-    for (threads[0..started]) |thread| thread.join();
-    joined = true;
-
+    var tasks = ParallelPageJobs{ .state = state, .jobs = jobs, .options = options, .results = results };
+    try utils.work_pool.run(state.allocator, io, jobs.len, &tasks, .{
+        .worker_count = worker_count,
+        .progress = if (options.progress) |progress| .{ .context = progress.context, .completed = progress.pageCompleted } else null,
+    });
     try graph.checkCancellation(options);
 
-    if (work.failed.load(.seq_cst)) {
-        for (outputs) |output| {
-            if (output.err) |err| return err;
-        }
-        return error.LayoutJobFailed;
-    }
-
-    for (outputs) |*output| {
+    for (results) |*result| {
         try graph.checkCancellation(options);
-        const result = if (output.result) |*value| value else return error.LayoutJobFailed;
-        var cloned = try clonePage(state.allocator, result);
+        const page = if (result.*) |*value| value else return error.LayoutJobFailed;
+        var cloned = try clonePage(state.allocator, page);
         var cloned_transferred = false;
         errdefer if (!cloned_transferred) cloned.deinit(state.allocator);
         try out.append(state.allocator, cloned);
@@ -227,49 +192,11 @@ fn runPageJobsParallel(state: *DocumentState, jobs: []const PageJob, options: So
     }
 }
 
-fn layoutJobWorker(comptime ContextPtr: type, work: *PageWork(ContextPtr)) void {
-    while (!work.failed.load(.monotonic)) {
-        const index = work.next_job.fetchAdd(1, .monotonic);
-        if (index >= work.jobs.len) break;
-        graph.checkCancellation(work.options) catch |err| {
-            work.outputs[index].err = err;
-            work.failed.store(true, .seq_cst);
-            break;
-        };
-        const result = work.jobs[index].runIsolated(work.state, std.heap.smp_allocator, work.options) catch |err| {
-            work.outputs[index].err = err;
-            work.failed.store(true, .seq_cst);
-            break;
-        };
-        work.outputs[index].result = result;
-        notifyLayoutProgress(ContextPtr, work);
-    }
-}
-
-fn notifyLayoutProgress(comptime ContextPtr: type, work: *PageWork(ContextPtr)) void {
-    const progress = work.options.progress orelse return;
-    lockProgress(&work.progress_lock);
-    defer unlockProgress(&work.progress_lock);
-    work.completed += 1;
-    progress.pageCompleted(progress.context, work.completed, work.jobs.len);
-}
-
-fn lockProgress(lock: *std.atomic.Value(bool)) void {
-    while (lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) {
-        std.atomic.spinLoopHint();
-    }
-}
-
-fn unlockProgress(lock: *std.atomic.Value(bool)) void {
-    lock.store(false, .release);
-}
-
+/// Pages are solved in parallel only when the caller supplies an `Io` for
+/// the pool's synchronisation.
 fn layoutWorkerCount(job_count: usize, options: SolveOptions, parallel_allowed: bool) usize {
-    const automatic_job_cap = 8;
-    if (!parallel_allowed or job_count <= 1) return 1;
-    const requested = options.jobs orelse @min(std.Thread.getCpuCount() catch 1, automatic_job_cap);
-    if (requested <= 1) return 1;
-    return @min(requested, job_count);
+    if (!parallel_allowed or options.io == null) return 1;
+    return utils.work_pool.workerCount(job_count, options.jobs);
 }
 
 fn clonePage(allocator: std.mem.Allocator, result: *const document.Page) !document.Page {

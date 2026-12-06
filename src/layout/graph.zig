@@ -156,6 +156,8 @@ pub const SolveOptions = struct {
     measurement_provider: ?@import("workspace.zig").MeasurementProvider = null,
     progress: ?LayoutProgress = null,
     jobs: ?usize = null,
+    /// Synchronises the page workers; pages are solved one at a time without it.
+    io: ?std.Io = null,
     cancellation: ?utils.Cancellation = null,
     trace_failure: ?*TraceFailure = null,
     page_inputs: ?[]const partition.Page = null,

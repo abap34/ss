@@ -12,6 +12,7 @@ pub const cancellation = @import("cancellation.zig");
 pub const Cancellation = cancellation.Cancellation;
 pub const progress = @import("progress.zig");
 pub const profile = @import("profile.zig");
+pub const work_pool = @import("work_pool.zig");
 pub const render_cache = @import("render_cache.zig");
 pub const tree_sitter_cache = @import("tree_sitter_cache.zig");
 pub const io = @import("io.zig");

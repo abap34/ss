@@ -187,7 +187,7 @@ fn preparedDocument(
         page_cache.beginDocument(prepared_pages.pages.len);
         return try sequentialDocument(allocator, state, prepared_pages, layouts, compiler, resource_cache);
     }
-    const worker_count = renderWorkerCount(prepared_pages.pages.len, compiler.options.jobs);
+    const worker_count = utils.work_pool.workerCount(prepared_pages.pages.len, compiler.options.jobs);
     if (worker_count <= 1) return try sequentialDocument(allocator, state, prepared_pages, layouts, compiler, resource_cache);
     return try parallelPreparedDocument(allocator, state, prepared_pages, layouts, compiler, resource_cache, worker_count);
 }
@@ -222,17 +222,7 @@ fn sequentialDocument(
     return try finishDocument(allocator, state, prepared_pages, &resources, &fonts, &pages);
 }
 
-const PageCompilation = struct {
-    page: ?render.Page = null,
-    err: ?anyerror = null,
-
-    fn deinit(self: *PageCompilation, allocator: std.mem.Allocator) void {
-        if (self.page) |*page| page.deinit(allocator);
-        self.* = .{};
-    }
-};
-
-const PageCompilationWork = struct {
+const PageCompilationTasks = struct {
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     prepared_pages: *const core.prepared.PreparedPages,
@@ -240,9 +230,19 @@ const PageCompilationWork = struct {
     compiler: *items.Compiler,
     resources: *resource_compile.Builder,
     fonts: *render.FontBuilder,
-    outputs: []PageCompilation,
-    next: std.atomic.Value(usize) = .init(0),
-    failed: std.atomic.Value(bool) = .init(false),
+    outputs: []?render.Page,
+
+    pub fn runTask(self: *PageCompilationTasks, index: usize) anyerror!void {
+        const prepared_page = &self.prepared_pages.pages[index];
+        self.outputs[index] = try self.compiler.compilePage(
+            self.allocator,
+            self.state,
+            prepared_page,
+            self.layouts.pageById(prepared_page.page_id) orelse return error.MissingPageLayout,
+            self.resources,
+            self.fonts,
+        );
+    }
 };
 
 fn parallelPreparedDocument(
@@ -259,17 +259,19 @@ fn parallelPreparedDocument(
         allocator
     else
         locked_allocator.allocator();
-    const outputs = try allocator.alloc(PageCompilation, prepared_pages.pages.len);
+    const outputs = try allocator.alloc(?render.Page, prepared_pages.pages.len);
     defer allocator.free(outputs);
-    for (outputs) |*output| output.* = .{};
-    defer for (outputs) |*output| output.deinit(allocator);
+    @memset(outputs, null);
+    defer for (outputs) |*output| {
+        if (output.*) |*page| page.deinit(allocator);
+    };
 
     var resources = resource_compile.Builder{ .cache = resource_cache };
     defer resources.deinit(allocator);
     var fonts = render.FontBuilder{};
     defer fonts.deinit(allocator);
 
-    var work = PageCompilationWork{
+    var tasks = PageCompilationTasks{
         .allocator = worker_allocator,
         .state = state,
         .prepared_pages = prepared_pages,
@@ -279,63 +281,21 @@ fn parallelPreparedDocument(
         .fonts = &fonts,
         .outputs = outputs,
     };
-    const threads = try allocator.alloc(std.Thread, worker_count);
-    defer allocator.free(threads);
-    var started: usize = 0;
-    var joined = false;
-    errdefer if (!joined) {
-        work.failed.store(true, .seq_cst);
-        for (threads[0..started]) |thread| thread.join();
-    };
     utils.profile.counter("workers.render_compile", worker_count);
     const workers_start = utils.profile.start();
-    while (started < worker_count) : (started += 1) {
-        threads[started] = try utils.profile.spawn(.{}, pageCompilationWorker, .{&work});
-    }
-    for (threads[0..started]) |thread| thread.join();
+    try utils.work_pool.run(allocator, compiler.io, outputs.len, &tasks, .{ .worker_count = worker_count });
     utils.profile.recordRenderCompile(.workers, workers_start);
-    joined = true;
-    if (work.failed.load(.seq_cst)) {
-        for (outputs) |output| if (output.err) |err| return err;
-        return error.RenderPageCompilationFailed;
-    }
 
     const merge_start = utils.profile.start();
     var pages = std.ArrayList(render.Page).empty;
     errdefer deinitPages(allocator, &pages);
     try pages.ensureTotalCapacity(allocator, outputs.len);
     for (outputs) |*output| {
-        const page = if (output.page) |*value| value else return error.RenderPageCompilationFailed;
-        pages.appendAssumeCapacity(page.*);
-        output.page = null;
+        pages.appendAssumeCapacity(output.* orelse return error.RenderPageCompilationFailed);
+        output.* = null;
     }
     utils.profile.recordRenderCompile(.merge_pages, merge_start);
     return try finishDocument(allocator, state, prepared_pages, &resources, &fonts, &pages);
-}
-
-fn pageCompilationWorker(work: *PageCompilationWork) void {
-    while (!work.failed.load(.monotonic)) {
-        const index = work.next.fetchAdd(1, .monotonic);
-        if (index >= work.prepared_pages.pages.len) return;
-        const prepared_page = &work.prepared_pages.pages[index];
-        const output = &work.outputs[index];
-        output.page = work.compiler.compilePage(
-            work.allocator,
-            work.state,
-            prepared_page,
-            work.layouts.pageById(prepared_page.page_id) orelse {
-                output.err = error.MissingPageLayout;
-                work.failed.store(true, .seq_cst);
-                return;
-            },
-            work.resources,
-            work.fonts,
-        ) catch |err| {
-            output.err = err;
-            work.failed.store(true, .seq_cst);
-            return;
-        };
-    }
 }
 
 fn finishDocument(
@@ -391,13 +351,6 @@ fn finishDocument(
 fn deinitPages(allocator: std.mem.Allocator, pages: *std.ArrayList(render.Page)) void {
     for (pages.items) |*page| page.deinit(allocator);
     pages.deinit(allocator);
-}
-
-fn renderWorkerCount(page_count: usize, requested_jobs: ?usize) usize {
-    const automatic_job_cap = 8;
-    if (page_count == 0) return 0;
-    if (requested_jobs) |jobs| return @min(@max(@as(usize, 1), jobs), page_count);
-    return @min(@max(@as(usize, 1), std.Thread.getCpuCount() catch 1), @min(page_count, automatic_job_cap));
 }
 
 const LockedAllocator = struct {

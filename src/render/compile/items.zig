@@ -68,9 +68,6 @@ const NativePdfError = error{
 pub const native_artifact_cache_version = cache_versions.native_artifacts;
 const render_page_cache_version = cache_versions.render_page;
 const layout_measurement_cache_version = measurement_store.version ++ ":table-v1:width-allocation-v1";
-const warm_render_job_cap: usize = 4;
-const cold_render_job_cap: usize = 16;
-const artifact_job_slack: usize = 2;
 
 const DrawContext = struct {
     allocator: Allocator,
@@ -263,18 +260,6 @@ fn commandUsesLatex(command: ObjectCommand) bool {
     };
     return false;
 }
-
-const PreloadWork = struct {
-    plan: []const PreloadTask,
-    cached: []const bool,
-    next: std.atomic.Value(usize) = .init(0),
-    completed: std.atomic.Value(usize),
-    failed: std.atomic.Value(bool) = .init(false),
-    io: std.Io,
-    asset_base_dir: []const u8,
-    cache_dir: []const u8,
-    highlight_languages: []const utils.highlight.Language,
-};
 
 const LatexBatchEntry = struct {
     task_index: usize,
@@ -633,11 +618,7 @@ pub fn preloadPreparedPageArtifacts(
 
     const profile_build_wall = utils.profile.start();
     defer utils.profile.recordArtifactBuildWall(miss_count, profile_build_wall);
-    executePreloadTaskList(&ctx, tasks, cached, miss_count, options, progress) catch |err| {
-        if (err == error.Canceled) return error.Canceled;
-        try collectPreloadTaskDiagnostics(&ctx, state, tasks, cached);
-        return err;
-    };
+    try executePreloadTaskList(&ctx, state, tasks, cached, miss_count, options, progress);
 }
 
 fn createRenderCacheDirectory(io: std.Io, state: *core.DocumentState, path: []const u8) !void {
@@ -1303,14 +1284,6 @@ fn profilePreloadKind(task: PreloadTask) utils.profile.ArtifactKind {
     };
 }
 
-fn countCachedPreloadTasks(cached: []const bool) usize {
-    var count: usize = 0;
-    for (cached) |value| {
-        if (value) count += 1;
-    }
-    return count;
-}
-
 fn preloadLatexTaskBatches(
     ctx: *DrawContext,
     tasks: []const PreloadTask,
@@ -1413,6 +1386,7 @@ fn preloadLatexBatchGroup(
 
 fn executePreloadTaskList(
     ctx: *DrawContext,
+    state: *core.DocumentState,
     tasks: []const PreloadTask,
     cached: []bool,
     miss_count: usize,
@@ -1421,111 +1395,99 @@ fn executePreloadTaskList(
 ) !void {
     if (tasks.len == 0 or miss_count == 0) return;
     var completed = tasks.len - miss_count;
-    try preloadLatexTaskBatches(ctx, tasks, cached, progress, &completed);
-
-    const remaining_miss_count = tasks.len - countCachedPreloadTasks(cached);
-    if (remaining_miss_count == 0) return;
-
-    const initial_done = tasks.len - remaining_miss_count;
-    const worker_count = preloadWorkerCount(tasks.len, remaining_miss_count, options);
-    if (worker_count <= 1) return executePreloadTaskListSequential(ctx, tasks, cached, initial_done, progress);
-
-    var work = PreloadWork{
-        .plan = tasks,
-        .cached = cached,
-        .completed = .init(initial_done),
-        .io = ctx.io,
-        .asset_base_dir = ctx.asset_base_dir,
-        .cache_dir = ctx.cache_dir,
-        .highlight_languages = ctx.highlight_languages,
+    preloadLatexTaskBatches(ctx, tasks, cached, progress, &completed) catch |err| {
+        if (err == error.Canceled) return err;
+        // A failed batch does not name the fragment that broke it; building
+        // each remaining artifact alone does.
+        try collectPreloadTaskDiagnostics(ctx, state, tasks, cached);
+        return err;
     };
 
-    var threads = try ctx.allocator.alloc(std.Thread, worker_count);
-    defer ctx.allocator.free(threads);
-
-    var started: usize = 0;
-    var joined = false;
-    errdefer {
-        if (!joined) {
-            work.failed.store(true, .seq_cst);
-            for (threads[0..started]) |thread| thread.join();
-        }
+    var missing = std.ArrayList(usize).empty;
+    defer missing.deinit(ctx.allocator);
+    for (cached, 0..) |is_cached, index| {
+        if (!is_cached) try missing.append(ctx.allocator, index);
     }
+    if (missing.items.len == 0) return;
 
-    while (started < worker_count) : (started += 1) {
-        threads[started] = try utils.profile.spawn(.{}, preloadTaskWorker, .{&work});
+    const failures = try ctx.allocator.alloc(?PreloadFailure, missing.items.len);
+    defer ctx.allocator.free(failures);
+    @memset(failures, null);
+    defer for (failures) |*failure| {
+        if (failure.*) |*value| value.detail.deinit();
+    };
+
+    const worker_count = utils.work_pool.workerCount(missing.items.len, options.jobs);
+    var preload_tasks = PreloadTasks{
+        .plan = tasks,
+        .missing = missing.items,
+        .failures = failures,
+        .parent = ctx,
+        .shared_context = worker_count <= 1,
+    };
+    try utils.work_pool.run(ctx.allocator, ctx.io, missing.items.len, &preload_tasks, .{
+        .worker_count = worker_count,
+        .progress = if (progress) |p| .{
+            .context = p.context,
+            .completed = p.artifactCompleted,
+            .already_completed = tasks.len - missing.items.len,
+            .total = tasks.len,
+        } else null,
+    });
+
+    var first_error: ?anyerror = null;
+    for (failures, missing.items) |*failure, task_index| {
+        const value = if (failure.*) |*recorded| recorded else continue;
+        try addPreloadRenderDiagnostic(state, tasks[task_index], value.err, &value.detail);
+        if (first_error == null) first_error = value.err;
     }
-
-    var last_done: usize = initial_done;
-    while (!work.failed.load(.seq_cst) and work.completed.load(.acquire) < tasks.len) {
-        const done = work.completed.load(.acquire);
-        if (progress) |p| {
-            if (done != last_done) {
-                p.artifactCompleted(p.context, done, tasks.len);
-                last_done = done;
-            }
-        }
-        std.Io.sleep(ctx.io, std.Io.Duration.fromMilliseconds(50), .awake) catch {};
-    }
-
-    for (threads[0..started]) |thread| thread.join();
-    joined = true;
-
-    if (progress) |p| {
-        const done = work.completed.load(.acquire);
-        if (done != last_done) p.artifactCompleted(p.context, done, tasks.len);
-    }
-
-    if (work.failed.load(.seq_cst)) return NativePdfError.AssetConversionFailed;
+    if (first_error) |err| return err;
 }
 
-fn executePreloadTaskListSequential(
-    ctx: *DrawContext,
-    tasks: []const PreloadTask,
-    cached: []const bool,
-    initial_done: usize,
-    progress: ?Progress,
-) !void {
-    var done = initial_done;
-    for (tasks, 0..) |task, index| {
-        if (cached[index]) continue;
-        const profile_build = utils.profile.start();
-        preloadOne(ctx, task) catch |err| {
-            utils.profile.recordArtifactBuild(profilePreloadKind(task), profile_build);
-            return err;
-        };
-        utils.profile.recordArtifactBuild(profilePreloadKind(task), profile_build);
-        done += 1;
-        if (progress) |p| p.artifactCompleted(p.context, done, tasks.len);
-    }
-}
+const PreloadFailure = struct {
+    err: anyerror,
+    detail: CommandFailure,
+};
 
-fn preloadTaskWorker(work: *PreloadWork) void {
-    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-    defer arena.deinit();
+/// Builds the artifacts the scan found missing. A failed artifact is recorded
+/// for its diagnostic and the other artifacts still build; only cancellation
+/// and allocation failure stop the pool.
+const PreloadTasks = struct {
+    plan: []const PreloadTask,
+    missing: []const usize,
+    failures: []?PreloadFailure,
+    parent: *DrawContext,
+    /// With one worker, tasks run in the caller's context and allocator;
+    /// parallel tasks each get an isolated context over the thread-safe
+    /// allocator.
+    shared_context: bool,
 
-    while (!work.failed.load(.monotonic)) {
-        const index = work.next.fetchAdd(1, .monotonic);
-        if (index >= work.plan.len) break;
-        if (work.cached[index]) continue;
-        var ctx = DrawContext{
+    pub fn runTask(self: *PreloadTasks, index: usize) anyerror!void {
+        const task = self.plan[self.missing[index]];
+        var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+        defer arena.deinit();
+        var failure = CommandFailure{ .allocator = if (self.shared_context) self.parent.allocator else std.heap.smp_allocator };
+        var failure_owned = true;
+        defer if (failure_owned) failure.deinit();
+        var ctx = if (self.shared_context) self.parent.* else DrawContext{
             .allocator = arena.allocator(),
-            .io = work.io,
-            .asset_base_dir = work.asset_base_dir,
-            .cache_dir = work.cache_dir,
-            .highlight_languages = work.highlight_languages,
+            .io = self.parent.io,
+            .asset_base_dir = self.parent.asset_base_dir,
+            .cache_dir = self.parent.cache_dir,
+            .highlight_languages = self.parent.highlight_languages,
         };
+        ctx.command_failure = &failure;
         const profile_build = utils.profile.start();
-        preloadOne(&ctx, work.plan[index]) catch {
-            utils.profile.recordArtifactBuild(profilePreloadKind(work.plan[index]), profile_build);
-            work.failed.store(true, .seq_cst);
-            break;
+        defer utils.profile.recordArtifactBuild(profilePreloadKind(task), profile_build);
+        preloadOne(&ctx, task) catch |err| switch (err) {
+            error.Canceled, error.OutOfMemory => return err,
+            else => {
+                self.failures[index] = .{ .err = err, .detail = failure };
+                failure_owned = false;
+            },
         };
-        utils.profile.recordArtifactBuild(profilePreloadKind(work.plan[index]), profile_build);
-        _ = work.completed.fetchAdd(1, .release);
-        _ = arena.reset(.retain_capacity);
     }
-}
+};
 
 fn collectPreloadTaskDiagnostics(
     ctx: *DrawContext,
@@ -2198,27 +2160,6 @@ fn preloadOne(ctx: *DrawContext, task: PreloadTask) !void {
         .vector_pdf => |asset| _ = try artifacts.pdfAssetSize(artifactContext(ctx), asset.source, null, .pdf),
         .raster => |raster| _ = try artifacts.rasterAssetSize(artifactContext(ctx), raster.source),
     }
-}
-
-fn preloadWorkerCount(task_count: usize, missing_artifacts: usize, options: Options) usize {
-    if (options.jobs) |jobs| return clampWorkerCount(jobs, task_count);
-    const cpu = autoCpuCount();
-    const desired = if (missing_artifacts == 0)
-        @min(cpu, warm_render_job_cap)
-    else if (missing_artifacts < cpu)
-        @min(cpu, @max(warm_render_job_cap, missing_artifacts + artifact_job_slack))
-    else
-        @min(cpu * 2, cold_render_job_cap);
-    return clampWorkerCount(desired, task_count);
-}
-
-fn autoCpuCount() usize {
-    return @max(@as(usize, 1), std.Thread.getCpuCount() catch 1);
-}
-
-fn clampWorkerCount(value: usize, task_count: usize) usize {
-    if (task_count == 0) return 0;
-    return @min(@max(@as(usize, 1), value), task_count);
 }
 
 fn addDestination(ctx: *DrawContext, maybe_link_id: ?[]const u8, frame: Frame) !void {

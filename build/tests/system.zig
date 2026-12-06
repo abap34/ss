@@ -72,6 +72,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
     tree_build_tests.addFileArg(.zig_exe);
     test_step.dependOn(&tree_build_tests.step);
     addFocusedTestStep(b, "test-tree-sitter-build", "Run isolated and concurrent tree-sitter preparation tests", &tree_build_tests.step);
+    const work_pool_spec_mod = createModule(ctx, "tests/utils/work_pool/spec_tests.zig", &.{
+        import("utils", modules.utils),
+    }, true);
+    _ = suite.add(work_pool_spec_mod, .{ .name = "test-work-pool", .description = "Check the shared worker pool's scheduling, errors and progress" });
     const json_spec_mod = createModule(ctx, "tests/utils/json/spec_tests.zig", &.{
         import("utils", modules.utils),
     }, true);

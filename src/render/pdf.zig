@@ -150,7 +150,7 @@ pub fn writeValidated(
     defer profile_zone.end();
     var cache = try CachePaths.init(allocator, io, options);
     defer cache.deinit(allocator);
-    var manifest = buildOutputManifest(allocator, ir, options.jobs) catch |err| {
+    var manifest = buildOutputManifest(allocator, io, ir, options.jobs) catch |err| {
         recordWriteFailure(allocator, options, .preparation, "fingerprint PDF document", output, err);
         return err;
     };
@@ -491,94 +491,49 @@ fn renderMissingPages(
     resources: *const page_backend.ResourceFiles,
     options: Options,
 ) !void {
-    const worker_count = configuredWorkerCount(requested_jobs, countMissing(missing));
-    if (worker_count <= 1) {
-        var completed = ir.pages.len - countMissing(missing);
-        for (missing, 0..) |is_missing, index| {
-            if (!is_missing) continue;
-            var failure = PageFailure{};
-            renderPageToCache(
-                allocator,
-                io,
-                ir,
-                index,
-                page_paths[index],
-                pageCacheIdentity(manifest_pages[index]),
-                resources,
-                &failure,
-            ) catch |err| {
-                recordWriteFailureWithDetail(
-                    allocator,
-                    options,
-                    failure.kind,
-                    failure.operation,
-                    page_paths[index],
-                    err,
-                    failure.detail,
-                );
-                return err;
-            };
-            completed += 1;
-            if (progress) |value| value.pageCompleted(value.context, completed, ir.pages.len);
-        }
-        return;
+    var missing_indices = std.ArrayList(usize).empty;
+    defer missing_indices.deinit(allocator);
+    for (missing, 0..) |is_missing, index| {
+        if (is_missing) missing_indices.append(allocator, index) catch |err| {
+            recordWriteFailure(allocator, options, .preparation, "prepare PDF page rendering", options.cache_dir, err);
+            return err;
+        };
     }
-
-    var work = PageWork{
+    const worker_count = utils.work_pool.workerCount(missing_indices.items.len, requested_jobs);
+    var tasks = PageRenderTasks{
         .io = io,
         .ir = ir,
         .manifest_pages = manifest_pages,
         .page_paths = page_paths,
-        .missing = missing,
+        .missing = missing_indices.items,
         .resources = resources,
-        .completed = .init(ir.pages.len - countMissing(missing)),
+        .task_allocator = if (worker_count <= 1) allocator else std.heap.smp_allocator,
     };
-    const threads = allocator.alloc(std.Thread, worker_count) catch |err| {
-        recordWriteFailure(allocator, options, .preparation, "prepare parallel PDF page rendering", options.cache_dir, err);
-        return err;
-    };
-    defer allocator.free(threads);
-    var started: usize = 0;
-    var joined = false;
-    errdefer if (!joined) {
-        work.failure_state.store(2, .release);
-        for (threads[0..started]) |thread| thread.join();
-    };
-    while (started < worker_count) : (started += 1) {
-        threads[started] = utils.profile.spawn(.{}, pageWorker, .{&work}) catch |err| {
+    utils.work_pool.run(allocator, io, missing_indices.items.len, &tasks, .{
+        .worker_count = worker_count,
+        .progress = if (progress) |value| .{
+            .context = value.context,
+            .completed = value.pageCompleted,
+            .already_completed = ir.pages.len - missing_indices.items.len,
+            .total = ir.pages.len,
+        } else null,
+    }) catch |err| {
+        const failure = tasks.failure;
+        if (failure.page_index == null) {
             recordWriteFailure(allocator, options, .preparation, "start parallel PDF page renderer", options.cache_dir, err);
-            return err;
-        };
-    }
-
-    var last_completed = work.completed.load(.acquire);
-    while (work.failure_state.load(.acquire) == 0 and last_completed < ir.pages.len) {
-        std.Io.sleep(io, std.Io.Duration.fromMilliseconds(20), .awake) catch {};
-        const completed = work.completed.load(.acquire);
-        if (completed != last_completed) {
-            if (progress) |value| value.pageCompleted(value.context, completed, ir.pages.len);
-            last_completed = completed;
+        } else {
+            recordWriteFailureWithDetail(
+                allocator,
+                options,
+                failure.kind,
+                failure.operation,
+                page_paths[failure.page_index.?],
+                err,
+                if (failure.detail_len == 0) null else failure.detail[0..failure.detail_len],
+            );
         }
-    }
-    for (threads[0..started]) |thread| thread.join();
-    joined = true;
-    const completed = work.completed.load(.acquire);
-    if (completed != last_completed) if (progress) |value| value.pageCompleted(value.context, completed, ir.pages.len);
-    if (work.failure_state.load(.acquire) != 0) {
-        const failed_index = work.failed_index;
-        const err = if (work.error_code != 0) @errorFromInt(work.error_code) else error.PdfPageRenderFailed;
-        const path = if (failed_index < page_paths.len) page_paths[failed_index] else options.cache_dir;
-        recordWriteFailureWithDetail(
-            allocator,
-            options,
-            work.failure_kind,
-            work.failure_operation,
-            path,
-            err,
-            if (work.failure_detail_len == 0) null else work.failure_detail[0..work.failure_detail_len],
-        );
         return err;
-    }
+    };
 }
 
 const PageFailure = struct {
@@ -589,62 +544,60 @@ const PageFailure = struct {
 
 const max_page_failure_detail_bytes = 2048;
 
-const PageWork = struct {
+/// The failure of the lowest failed page, with its detail copied out of the
+/// worker's thread-local error buffer.
+const RecordedPageFailure = struct {
+    page_index: ?usize = null,
+    kind: WriteFailureKind = .page_render,
+    operation: []const u8 = "render PDF page",
+    detail: [max_page_failure_detail_bytes]u8 = undefined,
+    detail_len: usize = 0,
+};
+
+const PageRenderTasks = struct {
     io: std.Io,
     ir: *const render.Ir,
     manifest_pages: []const ManifestPage,
     page_paths: []const []const u8,
-    missing: []const bool,
+    missing: []const usize,
     resources: *const page_backend.ResourceFiles,
-    next: std.atomic.Value(usize) = .init(0),
-    completed: std.atomic.Value(usize),
-    failure_state: std.atomic.Value(u8) = .init(0),
-    failed_index: usize = std.math.maxInt(usize),
-    error_code: u16 = 0,
-    failure_kind: WriteFailureKind = .page_render,
-    failure_operation: []const u8 = "render PDF page",
-    failure_detail: [max_page_failure_detail_bytes]u8 = undefined,
-    failure_detail_len: usize = 0,
+    /// The caller's allocator with one worker, else the thread-safe one.
+    task_allocator: Allocator,
+    lock: std.Io.Mutex = .init,
+    failure: RecordedPageFailure = .{},
 
-    fn recordFailure(self: *PageWork, index: usize, err: anyerror, failure: PageFailure) void {
-        if (self.failure_state.cmpxchgStrong(0, 1, .acq_rel, .acquire) != null) return;
-        self.failed_index = index;
-        self.error_code = @intFromError(err);
-        self.failure_kind = failure.kind;
-        self.failure_operation = failure.operation;
-        if (failure.detail) |detail| {
-            self.failure_detail_len = @min(detail.len, self.failure_detail.len);
-            @memcpy(self.failure_detail[0..self.failure_detail_len], detail[0..self.failure_detail_len]);
-        }
-        self.failure_state.store(2, .release);
-    }
-};
-
-fn pageWorker(work: *PageWork) void {
-    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-    defer arena.deinit();
-    while (work.failure_state.load(.acquire) == 0) {
-        const index = work.next.fetchAdd(1, .monotonic);
-        if (index >= work.ir.pages.len) return;
-        if (!work.missing[index]) continue;
+    pub fn runTask(self: *PageRenderTasks, index: usize) anyerror!void {
+        const page_index = self.missing[index];
+        var arena = std.heap.ArenaAllocator.init(self.task_allocator);
+        defer arena.deinit();
         var failure = PageFailure{};
         renderPageToCache(
             arena.allocator(),
-            work.io,
-            work.ir,
-            index,
-            work.page_paths[index],
-            pageCacheIdentity(work.manifest_pages[index]),
-            work.resources,
+            self.io,
+            self.ir,
+            page_index,
+            self.page_paths[page_index],
+            pageCacheIdentity(self.manifest_pages[page_index]),
+            self.resources,
             &failure,
         ) catch |err| {
-            work.recordFailure(index, err, failure);
-            return;
+            self.recordFailure(page_index, failure);
+            return err;
         };
-        _ = work.completed.fetchAdd(1, .release);
-        _ = arena.reset(.retain_capacity);
     }
-}
+
+    fn recordFailure(self: *PageRenderTasks, page_index: usize, failure: PageFailure) void {
+        self.lock.lockUncancelable(self.io);
+        defer self.lock.unlock(self.io);
+        if (self.failure.page_index) |recorded| if (recorded < page_index) return;
+        self.failure.page_index = page_index;
+        self.failure.kind = failure.kind;
+        self.failure.operation = failure.operation;
+        const detail = failure.detail orelse &.{};
+        self.failure.detail_len = @min(detail.len, self.failure.detail.len);
+        @memcpy(self.failure.detail[0..self.failure.detail_len], detail[0..self.failure.detail_len]);
+    }
+};
 
 fn renderPageToCache(
     allocator: Allocator,
@@ -861,36 +814,17 @@ fn replaceCachedDocument(
 
 fn buildOutputManifest(
     allocator: Allocator,
+    io: std.Io,
     ir: *const render.Ir,
     requested_jobs: ?usize,
 ) !OutputManifest {
     const environment_digest = backendEnvironmentDigest();
     const pages = try allocator.alloc(ManifestPage, ir.pages.len);
     errdefer allocator.free(pages);
-    const worker_count = configuredWorkerCount(requested_jobs, ir.pages.len);
-    if (worker_count <= 1) {
-        for (ir.pages, pages) |*page, *manifest_page| {
-            manifest_page.* = manifestPage(page, environment_digest);
-        }
-    } else {
-        var work = ManifestWork{
-            .ir = ir,
-            .pages = pages,
-            .environment_digest = environment_digest,
-        };
-        const threads = try allocator.alloc(std.Thread, worker_count);
-        defer allocator.free(threads);
-        var started: usize = 0;
-        var joined = false;
-        errdefer if (!joined) {
-            for (threads[0..started]) |thread| thread.join();
-        };
-        while (started < worker_count) : (started += 1) {
-            threads[started] = try utils.profile.spawn(.{}, manifestWorker, .{&work});
-        }
-        for (threads[0..started]) |thread| thread.join();
-        joined = true;
-    }
+    var tasks = ManifestTasks{ .ir = ir, .pages = pages, .environment_digest = environment_digest };
+    try utils.work_pool.run(allocator, io, pages.len, &tasks, .{
+        .worker_count = utils.work_pool.workerCount(pages.len, requested_jobs),
+    });
     return .{
         .document_digest = documentDigest(pages, environment_digest),
         .assembly = .full,
@@ -898,20 +832,15 @@ fn buildOutputManifest(
     };
 }
 
-const ManifestWork = struct {
+const ManifestTasks = struct {
     ir: *const render.Ir,
     pages: []ManifestPage,
     environment_digest: render.Fingerprint,
-    next: std.atomic.Value(usize) = .init(0),
-};
 
-fn manifestWorker(work: *ManifestWork) void {
-    while (true) {
-        const index = work.next.fetchAdd(1, .monotonic);
-        if (index >= work.pages.len) return;
-        work.pages[index] = manifestPage(&work.ir.pages[index], work.environment_digest);
+    pub fn runTask(self: *ManifestTasks, index: usize) anyerror!void {
+        self.pages[index] = manifestPage(&self.ir.pages[index], self.environment_digest);
     }
-}
+};
 
 fn manifestPage(page: *const render.Page, environment_digest: render.Fingerprint) ManifestPage {
     return .{
@@ -1320,12 +1249,6 @@ fn validatePdf(allocator: Allocator, io: std.Io, path: []const u8) !void {
     var tail_vectors = [_][]u8{tail};
     const read = try file.readPositional(io, &tail_vectors, stat.size - tail_length);
     if (std.mem.indexOf(u8, tail[0..read], "%%EOF") == null) return error.InvalidPdfCache;
-}
-
-fn configuredWorkerCount(requested: ?usize, task_count: usize) usize {
-    if (task_count == 0) return 0;
-    if (requested) |jobs| return @min(@max(jobs, 1), task_count);
-    return @min(@max(std.Thread.getCpuCount() catch 1, 1), @min(task_count, 4));
 }
 
 fn countMissing(missing: []const bool) usize {

@@ -635,7 +635,7 @@ test "layout exhaustion survives isolated jobs and cannot be applied" {
                 try state.constraints.addAnchor(state.allocator, child, .right, .{ .node = .{ .node_id = child, .anchor = .left } }, 10, .{ .label = "child-width" });
                 try state.constraints.addAnchor(state.allocator, group, .left, .{ .node = .{ .node_id = child, .anchor = .right } }, 10, .{ .label = "group-after-child" });
             }
-            const options = graph.SolveOptions{ .jobs = jobs, .record_diagnostics = record_diagnostics };
+            const options = graph.SolveOptions{ .jobs = jobs, .io = testing.io, .record_diagnostics = record_diagnostics };
             var result = try solver.solveDocument(&state, null, options);
             defer result.deinit(testing.allocator);
             for (result.pages) |*page| {
@@ -2163,6 +2163,7 @@ test "layout solver runs page jobs with configured job count" {
     var counter = LayoutProgressCounter{};
     var results = try solver.solveDocument(&state, null, .{
         .jobs = 2,
+        .io = testing.io,
         .progress = .{
             .context = &counter,
             .pageStarted = recordLayoutPageStarted,
@@ -2208,6 +2209,7 @@ test "layout solver cooperatively cancels parallel page jobs" {
     var counter = LayoutCancellationCounter{ .cancel_after = 30 };
     try testing.expectError(error.Canceled, solver.solveDocument(&state, null, .{
         .jobs = 2,
+        .io = testing.io,
         .cancellation = .{
             .context = &counter,
             .is_canceled = cancelLayoutAfterCheck,
@@ -3042,7 +3044,7 @@ test "layout results preserve source and prior generations across sequential and
     const node_count = state.graph.nodes.items.len;
     var sequential = try solver.solveDocument(&state, null, .{ .jobs = 1 });
     defer sequential.deinit(testing.allocator);
-    var parallel = try solver.solveDocument(&state, null, .{ .jobs = 3 });
+    var parallel = try solver.solveDocument(&state, null, .{ .jobs = 3, .io = testing.io });
     defer parallel.deinit(testing.allocator);
     try testing.expectEqualDeep(sequential.pages, parallel.pages);
     try testing.expectEqual(node_count, state.graph.nodes.items.len);
