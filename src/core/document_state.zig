@@ -633,6 +633,35 @@ pub const DocumentState = struct {
         return null;
     }
 
+    /// The written relation of the constraint statement at `origin`, as
+    /// plain spans for source edits. Null when the origin is not a
+    /// constraint statement with a relation the parser could split.
+    pub fn constraintSyntaxAt(self: *const DocumentState, origin: ?model.SourceOrigin) ?model.ConstraintSyntax {
+        const located = (origin orelse return null).location() orelse return null;
+        const module = if (located.path) |origin_path|
+            self.moduleByPathOrSpec(origin_path) orelse return null
+        else
+            self.projectModule();
+        const statement = findStatement(&module.syntax, .{
+            .start = located.span.start,
+            .end = located.span.end,
+        }) orelse return null;
+        const constraint = switch (statement.kind) {
+            .constrain => |value| value,
+            else => return null,
+        };
+        const syntax = constraint.syntax orelse return null;
+        return .{
+            .action = switch (constraint.action) {
+                .add => .add,
+                .update => .update,
+            },
+            .target = module.location(syntax.target).span,
+            .source = if (syntax.source) |span| module.location(span).span else null,
+            .offset = if (syntax.offset) |span| module.location(span).span else null,
+        };
+    }
+
     pub fn projectModuleMutable(self: *DocumentState) *SourceModule {
         return self.moduleByIdMutable(self.modules.project_id).?;
     }
@@ -1488,3 +1517,23 @@ pub const DocumentState = struct {
         }
     }
 };
+
+fn findStatement(module: *const ast.Module, span: ast.Span) ?*const ast.Statement {
+    if (findStatementInList(module.document_statements.items, span)) |statement| return statement;
+    for (module.functions.items) |*function| {
+        if (findStatementInList(function.statements.items, span)) |statement| return statement;
+    }
+    for (module.pages.items) |*page| {
+        if (findStatementInList(page.statements.items, span)) |statement| return statement;
+    }
+    return null;
+}
+
+fn findStatementInList(statements: []const ast.Statement, span: ast.Span) ?*const ast.Statement {
+    for (statements) |*statement| {
+        if (statement.span.start == span.start and statement.span.end == span.end) return statement;
+        var blocks = statement.blocks();
+        while (blocks.next()) |block| if (findStatementInList(block, span)) |nested| return nested;
+    }
+    return null;
+}

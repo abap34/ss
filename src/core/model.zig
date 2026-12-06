@@ -131,6 +131,21 @@ pub const Axis = enum {
     vertical,
 };
 
+/// Where a constraint statement writes its relation: the statement's action
+/// and the byte spans of the target, source and offset in its module. Source
+/// edits read it; layout only carries it, so layout needs no syntax tree.
+pub const ConstraintSyntax = struct {
+    pub const Action = enum {
+        add,
+        update,
+    };
+
+    action: Action,
+    target: SourceSpan,
+    source: ?SourceSpan,
+    offset: ?SourceSpan,
+};
+
 pub const ConstraintSource = union(enum) {
     page: Anchor,
     node: struct {

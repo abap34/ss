@@ -11,6 +11,7 @@ pub const PayloadKind = model.PayloadKind;
 pub const ImageSourceKind = model.ImageSourceKind;
 pub const Anchor = model.Anchor;
 pub const ConstraintSource = model.ConstraintSource;
+pub const ConstraintSyntax = model.ConstraintSyntax;
 pub const ConstraintRole = model.ConstraintRole;
 pub const Constraint = model.Constraint;
 pub const ConstraintUpdate = model.ConstraintUpdate;

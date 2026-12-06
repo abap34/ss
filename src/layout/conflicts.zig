@@ -1,6 +1,5 @@
 const Document = @import("document.zig").Document;
 const std = @import("std");
-const ast = @import("ast");
 const model = @import("model");
 const utils = @import("utils");
 const graph = @import("graph.zig");
@@ -24,12 +23,7 @@ pub const Location = struct {
     end: usize,
 };
 
-pub const ConstraintSyntax = struct {
-    action: ast.ConstraintDecl.Action,
-    target: utils.source.ByteSpan,
-    source: ?utils.source.ByteSpan,
-    offset: ?utils.source.ByteSpan,
-};
+pub const ConstraintSyntax = model.ConstraintSyntax;
 
 pub const Page = struct {
     id: NodeId,
@@ -220,7 +214,7 @@ fn initRelation(
         .from_update = constraint.from_update,
         .origin = origin,
         .location = located,
-        .syntax = constraintSourceSyntax(state, constraint.origin),
+        .syntax = state.constraintSyntaxAt(constraint.origin),
     };
 }
 
@@ -250,49 +244,6 @@ fn cloneLocation(allocator: std.mem.Allocator, state: anytype, origin: ?model.So
         .start = located.span.start,
         .end = located.span.end,
     };
-}
-
-fn constraintSourceSyntax(state: anytype, origin: ?model.SourceOrigin) ?ConstraintSyntax {
-    const located = (origin orelse return null).location() orelse return null;
-    const module = if (located.path) |origin_path|
-        state.moduleByPathOrSpec(origin_path) orelse return null
-    else
-        state.projectModule();
-    const statement = findStatement(&module.syntax, .{
-        .start = located.span.start,
-        .end = located.span.end,
-    }) orelse return null;
-    const constraint = switch (statement.kind) {
-        .constrain => |value| value,
-        else => return null,
-    };
-    const syntax = constraint.syntax orelse return null;
-    return .{
-        .action = constraint.action,
-        .target = module.location(syntax.target).span,
-        .source = if (syntax.source) |span| module.location(span).span else null,
-        .offset = if (syntax.offset) |span| module.location(span).span else null,
-    };
-}
-
-fn findStatement(module: *const ast.Module, span: ast.Span) ?*const ast.Statement {
-    if (findStatementInList(module.document_statements.items, span)) |statement| return statement;
-    for (module.functions.items) |*function| {
-        if (findStatementInList(function.statements.items, span)) |statement| return statement;
-    }
-    for (module.pages.items) |*page| {
-        if (findStatementInList(page.statements.items, span)) |statement| return statement;
-    }
-    return null;
-}
-
-fn findStatementInList(statements: []const ast.Statement, span: ast.Span) ?*const ast.Statement {
-    for (statements) |*statement| {
-        if (statement.span.start == span.start and statement.span.end == span.end) return statement;
-        var blocks = statement.blocks();
-        while (blocks.next()) |block| if (findStatementInList(block, span)) |nested| return nested;
-    }
-    return null;
 }
 
 /// Version 2 added `message` to failures and writes numbers with

@@ -410,3 +410,48 @@ test "a relation value registers on a generated page" {
     try testing.expectEqual(state.graph.page_order.items[0], rules[0].page_id.?);
     try testing.expect(!hasDiagnostic(&state, "ConstraintAcrossPages"));
 }
+
+fn expectSpanText(source: []const u8, span: ?@FieldType(core.ConstraintSyntax, "target"), expected: []const u8) !void {
+    const value = span orelse return error.MissingSpan;
+    try testing.expectEqualStrings(expected, source[value.start..value.end]);
+}
+
+test "constraint statements expose their written relation as plain source spans" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var state = try evaluate(arena.allocator(),
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  ~ a.left == b.right + 24
+        \\  ~!~ a.top == page.top + 8
+        \\end
+    );
+    defer state.deinit();
+    const source = state.projectSource();
+    var added = false;
+    var updated = false;
+    for (state.constraints.active.items) |rule| {
+        if (rule.default_alignment) continue;
+        const syntax = state.constraintSyntaxAt(rule.origin) orelse return error.MissingConstraintSyntax;
+        switch (rule.target_anchor) {
+            .left => {
+                try testing.expectEqual(core.ConstraintSyntax.Action.add, syntax.action);
+                try expectSpanText(source, syntax.target, "a.left");
+                try expectSpanText(source, syntax.source, "b.right");
+                try expectSpanText(source, syntax.offset, "+ 24");
+                added = true;
+            },
+            .top => {
+                try testing.expectEqual(core.ConstraintSyntax.Action.update, syntax.action);
+                try expectSpanText(source, syntax.target, "a.top");
+                try expectSpanText(source, syntax.source, "page.top");
+                try expectSpanText(source, syntax.offset, "+ 8");
+                updated = true;
+            },
+            else => {},
+        }
+    }
+    try testing.expect(added and updated);
+    try testing.expect(state.constraintSyntaxAt(null) == null);
+}
