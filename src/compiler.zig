@@ -10,6 +10,7 @@ pub const analysis = @import("analysis.zig");
 pub const analysis_semantics = @import("analysis/semantics.zig");
 pub const analysis_env = @import("analysis/env.zig");
 pub const module_loader = @import("modules/loader.zig");
+pub const stdlib_source = @import("modules/stdlib_source.zig");
 pub const core = @import("core");
 pub const declarations = core.declarations;
 pub const semantic_env = @import("language/env.zig");

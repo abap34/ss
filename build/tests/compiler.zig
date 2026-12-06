@@ -61,6 +61,13 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
         import("compiler", compiler_mod),
     }, true);
     _ = suite.add(module_visibility_spec_mod, .{ .name = "test-module-visibility", .description = "Check that internal modules are importable only from their own package" });
+    const stdlib_source_spec_mod = createModule(ctx, "tests/modules/stdlib_source/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+        import("stdlib_assets", modules.stdlib_assets),
+        import("stdlib_build", modules.stdlib_build),
+        import("utils", modules.utils),
+    }, true);
+    _ = suite.add(stdlib_source_spec_mod, .{ .name = "test-stdlib-source", .description = "Check standard-library source files for definitions and their std: specifications", .working_directory = ".test-tmp/stdlib-source" });
     const module_loader_spec_mod = createModule(ctx, "tests/modules/loader/spec_tests.zig", &.{
         import("compiler", compiler_mod),
         import("utils", modules.utils),

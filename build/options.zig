@@ -3,7 +3,16 @@ const inputs = @import("inputs.zig");
 
 pub const installed_stdlib_subdir = "share/ss/stdlib";
 
-pub fn create(b: *std.Build) *std.Build.Step.Options {
+pub const Created = struct {
+    /// Version, commit and tool details reported by the CLI.
+    build: *std.Build.Step.Options,
+    /// The version and the standard library's source locations, imported as
+    /// `stdlib_build` by every module that maps standard-library files to
+    /// their `std:` modules.
+    stdlib: *std.Build.Step.Options,
+};
+
+pub fn create(b: *std.Build) Created {
     // Git metadata is an external configure input that cannot be tracked as one file.
     b.graph.poisonCache();
     const release_version = readReleaseVersion(b) catch @panic("release/VERSION must contain the release version.");
@@ -16,9 +25,11 @@ pub fn create(b: *std.Build) *std.Build.Step.Options {
     build_options.addOption([]const u8, "version", version);
     build_options.addOption([]const u8, "commit", commit);
     build_options.addOption([]const u8, "uncommitted_changes", uncommitted_changes);
-    build_options.addOption([]const u8, "source_stdlib_dir", source_stdlib_dir);
-    build_options.addOption([]const u8, "installed_stdlib_subdir", installed_stdlib_subdir);
-    return build_options;
+    const stdlib_options = b.addOptions();
+    stdlib_options.addOption([]const u8, "version", version);
+    stdlib_options.addOption([]const u8, "source_dir", source_stdlib_dir);
+    stdlib_options.addOption([]const u8, "installed_subdir", installed_stdlib_subdir);
+    return .{ .build = build_options, .stdlib = stdlib_options };
 }
 
 fn detectGitCommit(b: *std.Build) ?[]const u8 {

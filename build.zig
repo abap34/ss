@@ -32,7 +32,8 @@ pub fn build(b: *std.Build) void {
         .optimize = ctx.optimize,
         .ubsan = b.option(bool, "tree-sitter-ubsan", "Compile upstream tree-sitter C sources with UBSan instrumentation") orelse false,
     };
-    const build_options = options.create(b);
+    const created_options = options.create(b);
+    const build_options = created_options.build;
     native_pdf.configurePkgConfig(b);
     const qpdf_config = qpdf.config(b);
     const checks = dependencies.create(b, .{
@@ -47,7 +48,7 @@ pub fn build(b: *std.Build) void {
     const parsers = tree_sitter.create(b);
     b.step("tree-sitter-prepare", "Prepare the pinned tree-sitter runtime and parser sources").dependOn(parsers.step);
     tree_sitter.addOptions(b, build_options, parsers);
-    const modules = project.create(ctx, build_options, parsers, tree_options);
+    const modules = project.create(ctx, build_options, created_options.stdlib, parsers, tree_options);
     const parser_check = tree_sitter.addAbiCheck(tree_options, parsers);
     b.step("tree-sitter-check", "Check bundled tree-sitter runtime and parsers").dependOn(parser_check);
 

@@ -20,6 +20,7 @@ pub const ProjectModules = struct {
     language_type: *Module,
     ast: *Module,
     stdlib_assets: *Module,
+    stdlib_build: *Module,
     fontawesome_assets: *Module,
     pdfjs_assets: *Module,
     html_embeds: *Module,
@@ -35,7 +36,7 @@ pub const ProjectModules = struct {
     pdf_backend: *Module,
 };
 
-pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitter_build.Bundle, tree_options: tree_sitter_build.CompileOptions) ProjectModules {
+pub fn create(ctx: Context, build_options: *Step.Options, stdlib_options: *Step.Options, tree_sitter: tree_sitter_build.Bundle, tree_options: tree_sitter_build.CompileOptions) ProjectModules {
     const md4c_src = "third_party/md4c/src";
     const md4c_include = ctx.b.path(md4c_src);
     for ([_][]const u8{ md4c_src ++ "/md4c.c", md4c_src ++ "/md4c.h" }) |path| {
@@ -167,6 +168,7 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         .language_type = language_type_mod,
         .ast = ast_mod,
         .stdlib_assets = stdlib_assets_mod,
+        .stdlib_build = stdlib_options.createModule(),
         .fontawesome_assets = fontawesome_assets_mod,
         .pdfjs_assets = pdfjs_assets_mod,
         .html_embeds = html_embeds_mod,
@@ -202,7 +204,7 @@ pub fn import(name: []const u8, module: *Module) Import {
     return .{ .name = name, .module = module };
 }
 
-fn compilerImports(modules: ProjectModules) [13]Import {
+fn compilerImports(modules: ProjectModules) [14]Import {
     return .{
         import("ast", modules.ast),
         import("core", modules.core),
@@ -216,11 +218,12 @@ fn compilerImports(modules: ProjectModules) [13]Import {
         import("render_measurements", modules.render_measurements),
         import("render_text", modules.render_text),
         import("stdlib_assets", modules.stdlib_assets),
+        import("stdlib_build", modules.stdlib_build),
         import("utils", modules.utils),
     };
 }
 
-fn applicationImports(modules: ProjectModules) [17]Import {
+fn applicationImports(modules: ProjectModules) [18]Import {
     return compilerImports(modules) ++ [_]Import{
         import("pdf_backend", modules.pdf_backend),
         import("pdf_ffi", modules.pdf_ffi),
