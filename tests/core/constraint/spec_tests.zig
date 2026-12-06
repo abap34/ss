@@ -111,6 +111,39 @@ test "constraint expressions name nodes and print lengths to the reported precis
     try expectExpression("page.left = logo.right + 12", page_target);
 }
 
+/// Nodes whose placements carry page-level bindings, as `DocumentState`
+/// records them.
+const BoundNodes = struct {
+    pub fn getNode(_: *const BoundNodes, id: model.NodeId) ?model.Node {
+        return (Nodes{}).getNode(id);
+    }
+
+    pub fn placementBinding(_: *const BoundNodes, id: model.NodeId) ?[]const u8 {
+        return switch (id) {
+            1 => "slide",
+            2 => "heading",
+            4 => "card.row",
+            else => null,
+        };
+    }
+};
+
+test "constraint expressions name placements by their page-level binding" {
+    const nodes = BoundNodes{};
+    var split = base();
+    split.source_extent_factor = 0.5;
+    split.extent_node = 4;
+    const text = try split.formatExpression(testing.allocator, &nodes);
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings("heading.left = logo.right + 0.5 * card.row.width + 12", text);
+
+    var page_target = base();
+    page_target.target_node = 1;
+    const page_text = try page_target.formatExpression(testing.allocator, &nodes);
+    defer testing.allocator.free(page_text);
+    try testing.expectEqualStrings("page.left = logo.right + 12", page_text);
+}
+
 test "constraint expressions keep the extent factor of split groups" {
     var split = base();
     split.group_split = true;

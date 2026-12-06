@@ -204,7 +204,7 @@ pub const Constraint = struct {
     }
 
     /// Writes the relation as `target.anchor = source.anchor + factor *
-    /// extent.dimension + offset`, naming nodes by `Node.label`. Messages,
+    /// extent.dimension + offset`, naming nodes by `nodeLabel`. Messages,
     /// the propagation trace and the conflict report print constraints
     /// with it. `nodes` provides `getNode(id)`.
     pub fn formatExpression(self: Constraint, allocator: Allocator, nodes: anytype) ![]u8 {
@@ -636,9 +636,20 @@ pub const Node = struct {
 };
 
 /// How messages and reports name a node: `page` for a page, else its name.
+/// How diagnostics name a node: `page` for a page, the page-level binding
+/// that holds a placement when `nodes` provides `placementBinding(id)`, else
+/// the node's name.
 pub fn nodeLabel(nodes: anytype, id: NodeId) []const u8 {
     const node = nodes.getNode(id) orelse return "unknown";
-    return if (node.kind == .page) "page" else node.name;
+    if (node.kind == .page) return "page";
+    const Nodes = switch (@typeInfo(@TypeOf(nodes))) {
+        .pointer => |pointer| pointer.child,
+        else => @TypeOf(nodes),
+    };
+    if (comptime @hasDecl(Nodes, "placementBinding")) {
+        if (nodes.placementBinding(id)) |binding| return binding;
+    }
+    return node.name;
 }
 
 pub const LayoutMeasurementMode = enum {

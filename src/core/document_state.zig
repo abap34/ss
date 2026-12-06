@@ -1057,6 +1057,16 @@ pub const DocumentState = struct {
         return nodeField(node, key);
     }
 
+    /// The page-level binding that first held `node_id`: `item` for
+    /// `let item = text!("A")`, `card.title` for a placement in a record
+    /// field. Placements bound only inside functions have none.
+    pub fn placementBinding(self: *const DocumentState, node_id: NodeId) ?[]const u8 {
+        for (self.source_map.objects.items) |source| {
+            if (source.node_id == node_id and source.binding_base == null and source.path.len > 0) return source.path;
+        }
+        return null;
+    }
+
     pub fn addObjectSource(
         self: *DocumentState,
         node_id: NodeId,

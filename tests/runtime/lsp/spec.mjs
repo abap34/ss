@@ -756,7 +756,7 @@ end
       const conflict = conflicts.find((diagnostic) => diagnostic.range.start.line === 5);
       assert(conflict, `constraint diagnostic pointed at the wrong line: ${JSON.stringify(conflicts)}`);
       assert(
-        conflict.message.includes("`placement.left = page.left + 20` conflicts with an earlier constraint"),
+        conflict.message.includes("`a.left = page.left + 20` conflicts with an earlier constraint"),
         `constraint conflict message did not name the constraint: ${JSON.stringify(conflict)}`,
       );
       assert(conflict.message.includes("incoming value"), `incoming propagation missing from LSP diagnostic: ${JSON.stringify(conflict)}`);
