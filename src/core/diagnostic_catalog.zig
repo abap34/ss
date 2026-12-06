@@ -135,6 +135,7 @@ const entries = .{
     .PlacementInConstant = Entry{},
     .PlacementInDefault = Entry{},
     .QualifierConflict = Entry{},
+    .ReadTextFailed = Entry{ .template = "could not read {s} (resolved to {s}): {s}" },
     .RecursiveConst = Entry{},
     .RecursiveFunction = Entry{ .template = "recursive function cycle involving {s}" },
     .RecursiveInstantiation = Entry{},

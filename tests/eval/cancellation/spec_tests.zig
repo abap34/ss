@@ -179,7 +179,11 @@ test "read_text accepts exactly one MiB and diagnoses larger input" {
         if (length == maximum) {
             try testing.expectEqual(diagnostic_count, evaluation.state.diagnostics.entries.items.len);
         } else {
-            try testing.expect(evaluation.state.diagnostics.entries.items.len > diagnostic_count);
+            const entries = evaluation.state.diagnostics.entries.items;
+            try testing.expect(entries.len > diagnostic_count);
+            const diagnostic = entries[entries.len - 1];
+            try testing.expectEqualStrings("ReadTextFailed", diagnostic.code());
+            try testing.expect(std.mem.startsWith(u8, diagnostic.data.report.message, "could not read .test-tmp/evaluation-file-limit/input.txt"));
         }
     }
 }

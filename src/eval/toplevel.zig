@@ -1208,13 +1208,10 @@ const BuiltinContext = struct {
                 ) catch "the file exceeds the read_text size limit",
                 else => utils.err.formatErrorReason(&reason_buf, err),
             };
-            const message = try std.fmt.allocPrint(
-                self.state.allocator,
-                "ReadTextFailed: could not read {s} (resolved to {s}): {s}",
-                .{ requested, resolved, reason },
-            );
-            defer self.state.allocator.free(message);
-            try self.emitDiagnosticReport(.@"error", message);
+            try self.state.addValidationDiagnostic(.@"error", self.page_id, null, self.current_origin, .{ .report = .{
+                .code = .ReadTextFailed,
+                .message = try core.catalog.format(self.state.allocator, .ReadTextFailed, .{ requested, resolved, reason }),
+            } });
             return try self.state.copyString("");
         };
         return try self.state.ownString(bytes);
