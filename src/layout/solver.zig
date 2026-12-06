@@ -895,7 +895,7 @@ fn applyAxisConstraint(
                 return true;
             }
         }
-        if (!is_soft and err == error.ConstraintConflict and canReplaceDuplicateDefaultAnchor(workspace, target_index, constraint.target_anchor)) {
+        if (!is_soft and err == error.ConstraintConflict and try canReplaceDuplicateDefaultAnchor(state, workspace, target_index, constraint.target_anchor)) {
             if (try graph.moveDefaultSizedAnchor(&workspace.states[target_index], constraint.target_anchor, target_value, constraint)) {
                 try reconcileAppliedAxisState(state, workspace, target_index);
                 try recordAnchorConstraintPropagation(state, workspace, target_index, constraint, target_value);
@@ -965,12 +965,23 @@ fn canMoveDefaultSizedAnchor(workspace: *const graph.AxisWorkspace, target_index
     return true;
 }
 
-fn canReplaceDuplicateDefaultAnchor(workspace: *const graph.AxisWorkspace, target_index: usize, target_anchor: model.Anchor) bool {
+/// Whether a hard constraint may replace the value another hard constraint
+/// gave a default-sized anchor. A value inferred from a constraint on another
+/// node, or one whose own constraint no longer holds because its source moved,
+/// is replaceable. Two hard constraints that each still hold their own value on
+/// one anchor conflict: replacing either would make them trade the anchor back
+/// and forth until the pass limit.
+fn canReplaceDuplicateDefaultAnchor(state: *Workspace, workspace: *const graph.AxisWorkspace, target_index: usize, target_anchor: model.Anchor) !bool {
     const axis_state = workspace.states[target_index];
     if (!axis_state.size_is_default or axis_state.size == null) return false;
-    if (workspace.graph.hardTargetAnchorCount(workspace.nodeAt(target_index), workspace.axis) != 1) return false;
+    const node_id = workspace.nodeAt(target_index);
+    if (workspace.graph.hardTargetAnchorCount(node_id, workspace.axis) != 1) return false;
     const existing = graph.axisAnchorSource(axis_state, target_anchor) orelse return false;
-    return !constraintInSlice(workspace.soft_constraints, existing);
+    if (constraintInSlice(workspace.soft_constraints, existing)) return false;
+    if (existing.target_node != node_id or existing.target_anchor != target_anchor) return true;
+    const current = graph.axisAnchorValue(axis_state, target_anchor) orelse return true;
+    const source_value = (try graph.constraintAffineSourceValue(state, workspace, existing)) orelse return true;
+    return @abs(source_value + existing.offset - current) > ConstraintTolerance;
 }
 
 fn shouldReplaceDefaultGeometry(workspace: *const graph.AxisWorkspace, target_index: usize, target_anchor: model.Anchor) bool {

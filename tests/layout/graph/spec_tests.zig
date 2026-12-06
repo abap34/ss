@@ -709,6 +709,42 @@ test "layout solver: final validation rejects unsatisfied hard constraints" {
     try testing.expectError(error.ConstraintConflict, finalizeDocumentState(&cycle_layout));
 }
 
+test "layout solver: conflicting hard constraints on one anchor report only the conflict" {
+    const Case = struct { anchor: model.Anchor, page_anchor: model.Anchor };
+    const cases = [_]Case{
+        .{ .anchor = .left, .page_anchor = .left },
+        .{ .anchor = .top, .page_anchor = .top },
+    };
+    for (cases) |case| {
+        for ([_]bool{ false, true }) |record_diagnostics| {
+            var state = try initEmptyDocumentState();
+            defer state.deinit();
+
+            const page = try state.addPage("Page");
+            const object = try document_testing.native(&state, page, "body", .text, "A");
+            const peer = try document_testing.native(&state, page, "peer", .text, "B");
+            try state.constraints.addAnchor(state.allocator, object, case.anchor, .{ .page = case.page_anchor }, 10, .{ .label = "first" });
+            try state.constraints.addAnchor(state.allocator, object, case.anchor, .{ .node = .{ .node_id = peer, .anchor = case.anchor } }, 0, .{ .label = "peer" });
+            try state.constraints.addAnchor(state.allocator, peer, case.anchor, .{ .page = case.page_anchor }, 50, .{ .label = "peer-anchor" });
+            try state.constraints.addAnchor(state.allocator, object, case.anchor, .{ .page = case.page_anchor }, 90, .{ .label = "second" });
+
+            const options = graph.SolveOptions{ .io = testing.io, .record_diagnostics = record_diagnostics };
+            var result = try solver.solveDocument(&state, null, options);
+            defer result.deinit(testing.allocator);
+            const solved = &result.pages[0];
+            try testing.expect(solved.converged);
+            try testing.expect(solved.failure == null);
+            for (solved.diagnostics) |diagnostic| {
+                try testing.expect(diagnostic.data != .layout_nonconvergence);
+            }
+            var failures = solved.constraintFailures();
+            const failure = failures.next() orelse return error.ExpectedConstraintConflict;
+            try testing.expectEqual(model.ConstraintFailureKind.conflict, failure.kind);
+            try testing.expectError(error.ConstraintConflict, solved.validate());
+        }
+    }
+}
+
 test "layout solver: consistent constraint cycles are fixed by fallback placement" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
