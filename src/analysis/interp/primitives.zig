@@ -228,7 +228,7 @@ pub fn operatorValue(self: *Interpreter, expr: ast.CallExpr, args: []const Value
     const implementation = self.state.operator_overloads.get(id) orelse return Value.unknownValue(allocator);
     switch (implementation) {
         .boolean_not => return Value.boolean(allocator, args[0].truth.negate()),
-        .number_eq, .number_ne, .number_lt, .number_le, .number_gt, .number_ge => return Value.boolean(allocator, .either),
+        .equal, .not_equal, .color_equal, .color_not_equal, .number_lt, .number_le, .number_gt, .number_ge => return Value.boolean(allocator, .either),
         .selection_union, .selection_intersection, .selection_difference => {
             if (self.discovering() and (args[0].path.items == .bottom or args[1].path.items == .bottom)) return Value.init(allocator);
             var combined = args[0];

@@ -21,7 +21,7 @@ test "operator overloads: geometry, relations and selections resolve by operand 
     try testing.expectEqual(operators.Implementation.number_mul_dimension, implementation(.mul, &.{ Type.number, Type.dimension }).?);
     try testing.expectEqual(operators.Implementation.dimension_div_number, implementation(.div, &.{ Type.dimension, Type.number }).?);
     try testing.expect(implementation(.div, &.{ Type.number, Type.dimension }) == null);
-    try testing.expectEqual(operators.Implementation.number_eq, implementation(.eq, &.{ Type.number, Type.number }).?);
+    try testing.expectEqual(operators.Implementation.equal, implementation(.eq, &.{ Type.number, Type.number }).?);
     try testing.expectEqual(operators.Implementation.position_relation, implementation(.eq, &.{ Type.anchor, Type.anchor }).?);
     try testing.expectEqual(operators.Implementation.extent_relation, implementation(.eq, &.{ Type.dimension, Type.number }).?);
     try testing.expectEqual(operators.Implementation.string_concat, implementation(.concat, &.{ Type.string, Type.string }).?);
@@ -207,4 +207,97 @@ test "logical operators: operands must be Bool" {
     try testing.expectEqual(operators.Implementation.boolean_or, implementation(.@"or", &.{ Type.boolean, Type.boolean }).?);
     try testing.expect(operators.shortCircuits(.boolean_or));
     try testing.expect(!operators.shortCircuits(.boolean_not));
+}
+
+test "equality: comparable types resolve by their common present type" {
+    const enum_a = Type.enumType("Tone").inModule(1);
+    const enum_b = Type.enumType("Mood").inModule(1);
+    const text = Type{ .kind = .placed, .arguments = &.{Type.recordType("Text").inModule(1)} };
+    const image = Type{ .kind = .placed, .arguments = &.{Type.recordType("Image").inModule(1)} };
+    const optional_number = Type{ .kind = .optional, .optional_child = @constCast(&Type.number) };
+    const optional_color = Type{ .kind = .optional, .optional_child = @constCast(&Type.color) };
+    for ([_][2]Type{
+        .{ Type.number, Type.number },
+        .{ Type.string, Type.string },
+        .{ Type.boolean, Type.boolean },
+        .{ enum_a, enum_a },
+        .{ Type.page, Type.page },
+        .{ Type.document, Type.document },
+        .{ text, text },
+        .{ optional_number, Type.number },
+        .{ Type.none, optional_number },
+        .{ Type.none, Type.none },
+    }) |pair| {
+        try testing.expectEqual(operators.Implementation.equal, implementation(.eq, &pair).?);
+        try testing.expectEqual(operators.Implementation.not_equal, implementation(.ne, &pair).?);
+    }
+    try testing.expectEqual(operators.Implementation.color_equal, implementation(.eq, &.{ Type.color, Type.color }).?);
+    try testing.expectEqual(operators.Implementation.color_not_equal, implementation(.ne, &.{ optional_color, Type.none }).?);
+    for ([_][2]Type{
+        .{ Type.number, Type.string },
+        .{ enum_a, enum_b },
+        .{ text, image },
+        .{ Type.recordType("Box").inModule(1), Type.recordType("Box").inModule(1) },
+        .{ Type.selection(.page), Type.selection(.page) },
+        .{ Type.path, Type.path },
+        .{ Type.color, Type.string },
+    }) |pair| {
+        try testing.expect(operators.resolve(.eq, &pair) == .none);
+        try testing.expect(operators.resolve(.ne, &pair) == .none);
+    }
+    try testing.expectEqual(operators.Implementation.position_relation, implementation(.eq, &.{ Type.anchor, Type.anchor }).?);
+    try testing.expect(operators.resolve(.ne, &.{ Type.anchor, Type.anchor }) == .rejected);
+    try testing.expect(operators.resolve(.ne, &.{ Type.dimension, Type.number }) == .rejected);
+}
+
+test "equality: values compare by value, spelling-independent color and identity" {
+    try expectEvaluates(
+        \\enum Tone { soft strong }
+        \\fn check(ok: Bool, message: String) -> Void
+        \\  if not ok
+        \\    report_error(message)
+        \\  end
+        \\end
+        \\fn maybe(value: Number) -> Number? = if_positive(value)
+        \\fn if_positive(value: Number) -> Number?
+        \\  if value > 0
+        \\    return value
+        \\  end
+        \\  return none
+        \\end
+        \\page first
+        \\  let a = text!("A")
+        \\  let b = text!("A")
+        \\  check(a == a and a != b, "placements compare by identity")
+        \\  check(page == a.page and a.page == b.page, "pages compare by identity")
+        \\  check(a.document == docctx(), "documents compare by identity")
+        \\  check("x" ++ "y" == "xy" and "x" != "y", "strings compare by value")
+        \\  check(true == (1 < 2) and false != true, "booleans compare by value")
+        \\  check(c"#ff0000" == c"red" and c"red" != c"blue", "colors compare by color")
+        \\  check(Tone.soft == Tone.soft and Tone.soft != Tone.strong, "enum cases compare by case")
+        \\  check(maybe(2) == 2 and maybe(-1) == none and maybe(-1) != 0, "optionals compare by presence and value")
+        \\  check(none == none, "none equals none")
+        \\end
+        \\page second
+        \\  check(page_index(page) == 2 and page != previous_page(page), "pages are distinct")
+        \\end
+    );
+}
+
+test "equality: incomparable operands and '!=' between anchors are rejected" {
+    try expectReported(
+        \\type Box { width: Number = 1 }
+        \\page main
+        \\  let same = Box {} == Box {}
+        \\end
+    , "TypeMismatch", "records are not comparable");
+    try expectReported("page main\n  let same = 1 == \"1\"\nend\n", "TypeMismatch", "'==' cannot compare Number and String");
+    try expectReported("page main\n  let same = pages() != pages()\nend\n", "TypeMismatch", "selections are not comparable");
+    try expectReported(
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  let apart = a.left != b.left
+        \\end
+    , "InvalidConstraint", "'!=' does not form a constraint");
 }

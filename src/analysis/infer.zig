@@ -1247,6 +1247,15 @@ fn inferOperatorCallInfo(
             return error.InvalidType;
         },
         .none => {
+            if (operator == .eq or operator == .ne) {
+                const left_label = try typeLabelAlloc(allocator, types[0]);
+                defer allocator.free(left_label);
+                const right_label = try typeLabelAlloc(allocator, types[1]);
+                defer allocator.free(right_label);
+                const at = if (call.callee.span) |span| origin.withSpan(span) else origin;
+                try addUserReport(state, at, "TypeMismatch", "'{s}' cannot compare {s} and {s}: {s}", .{ operator.symbol(), left_label, right_label, operators.incomparableReason(types[0], types[1]) });
+                return error.InvalidType;
+            }
             // Explain the operands against the operator's primary overload.
             const primary = operators.primary(operator);
             for (infos[0..count], primary.operands) |info, operand| try ensureType(state, allocator, info, operand.expected(), origin);

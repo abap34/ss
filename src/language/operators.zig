@@ -62,8 +62,14 @@ pub const Implementation = enum {
     number_mul,
     number_div,
     number_neg,
-    number_eq,
-    number_ne,
+    /// `==` and `!=` on equatable values: numbers, strings, booleans, cases
+    /// of one enum, and the identities of pages, documents and placements.
+    /// `none` equals only `none`.
+    equal,
+    not_equal,
+    /// Colors are equal when they denote the same color, whatever their spelling.
+    color_equal,
+    color_not_equal,
     number_lt,
     number_le,
     number_gt,
@@ -103,6 +109,11 @@ pub const Operand = enum {
     /// A Selection of pages or placements; both operands of a selection
     /// overload must select the same element type.
     selection,
+    /// A color, an optional color or `none`. Both operands of an equality
+    /// overload must be compared at one type; see `comparedType`.
+    color,
+    /// Any other equatable value, an optional of one or `none`.
+    equatable,
 
     fn matches(self: Operand, ty: Type) bool {
         return switch (self) {
@@ -112,6 +123,7 @@ pub const Operand = enum {
             .anchor => ty.kind == .anchor,
             .dimension => ty.kind == .dimension,
             .selection => ty.kind == .selection,
+            .color, .equatable => if (presentType(ty)) |present| equatable(present) else true,
         };
     }
 
@@ -124,9 +136,59 @@ pub const Operand = enum {
             .anchor => Type.anchor,
             .dimension => Type.dimension,
             .selection => Type.selection(.any),
+            .color => Type.color,
+            .equatable => Type.any,
         };
     }
 };
+
+/// The type a value of `ty` has when it is present: the child of an
+/// optional, or null for `none`.
+fn presentType(ty: Type) ?Type {
+    return switch (ty.kind) {
+        .none => null,
+        .optional => if (ty.optional_child) |child| child.* else null,
+        else => ty,
+    };
+}
+
+/// Types whose values `==` and `!=` compare. Records, groups, selections,
+/// functions, paths and constraints are not comparable.
+fn equatable(ty: Type) bool {
+    return switch (ty.kind) {
+        .number, .string, .color, .boolean, .enum_type, .page, .document, .placed => true,
+        else => false,
+    };
+}
+
+/// The type two operands of `==` or `!=` are compared at: their common
+/// type once optionality is removed. `none` compares with every equatable
+/// type, and with itself at the type None.
+pub fn comparedType(left: Type, right: Type) ?Type {
+    const left_present = presentType(left);
+    const right_present = presentType(right);
+    const present = left_present orelse right_present orelse return Type.none;
+    if (!equatable(present)) return null;
+    if (left_present != null and right_present != null and !Type.eql(left_present.?, right_present.?)) return null;
+    return present;
+}
+
+/// Why two operand types cannot be compared with `==` or `!=`.
+pub fn incomparableReason(left: Type, right: Type) []const u8 {
+    for ([_]Type{ left, right }) |ty| {
+        const present = presentType(ty) orelse continue;
+        if (equatable(present)) continue;
+        return switch (present.kind) {
+            .record, .group => "records are not comparable; compare their fields instead",
+            .selection => "selections are not comparable; compare their members or counts instead",
+            .function => "functions are not comparable",
+            .path => "paths are not comparable",
+            .anchor, .dimension => "an optional anchor or dimension does not form a constraint; relate present anchors and dimensions with '=='",
+            else => "values of this type are not comparable",
+        };
+    }
+    return "both operands must have the same type, apart from optionality";
+}
 
 pub const Result = union(enum) {
     type: Type,
@@ -156,6 +218,10 @@ fn compare(operator: Operator, implementation: Implementation) Overload {
     return arith(operator, .number, .number, Type.boolean, implementation);
 }
 
+fn equality(operator: Operator, operand: Operand, implementation: Implementation) Overload {
+    return arith(operator, operand, operand, Type.boolean, implementation);
+}
+
 fn selectionOp(operator: Operator, implementation: Implementation) Overload {
     return .{ .operator = operator, .operands = &.{ .selection, .selection }, .result = .left_operand, .implementation = implementation };
 }
@@ -179,11 +245,13 @@ const overloads = [_]Overload{
     arith(.div, .dimension, .number, Type.dimension, .dimension_div_number),
     .{ .operator = .neg, .operands = &.{.number}, .result = .{ .type = Type.number }, .implementation = .number_neg },
     arith(.concat, .string, .string, Type.string, .string_concat),
-    compare(.eq, .number_eq),
+    equality(.eq, .equatable, .equal),
+    equality(.eq, .color, .color_equal),
     arith(.eq, .anchor, .anchor, Type.constraints, .position_relation),
     arith(.eq, .dimension, .dimension, Type.constraints, .extent_relation),
     arith(.eq, .dimension, .number, Type.constraints, .extent_relation),
-    compare(.ne, .number_ne),
+    equality(.ne, .equatable, .not_equal),
+    equality(.ne, .color, .color_not_equal),
     compare(.lt, .number_lt),
     compare(.le, .number_le),
     compare(.gt, .number_gt),
@@ -198,7 +266,12 @@ const overloads = [_]Overload{
 const position_dimension = "a position cannot equal a dimension; relate anchors to anchors and dimensions to dimensions or numbers";
 const constrained_left = "the constrained anchor or dimension must be the left operand of '=='";
 
+const not_a_constraint = "'!=' does not form a constraint; relate positions and extents with '=='";
+
 const rejections = [_]Rejection{
+    .{ .operator = .ne, .operands = &.{ .anchor, .anchor }, .message = not_a_constraint },
+    .{ .operator = .ne, .operands = &.{ .dimension, .dimension }, .message = not_a_constraint },
+    .{ .operator = .ne, .operands = &.{ .dimension, .number }, .message = not_a_constraint },
     .{ .operator = .eq, .operands = &.{ .anchor, .dimension }, .message = position_dimension },
     .{ .operator = .eq, .operands = &.{ .dimension, .anchor }, .message = "a dimension cannot equal a position; relate anchors to anchors and dimensions to dimensions or numbers" },
     .{ .operator = .eq, .operands = &.{ .anchor, .number }, .message = "an anchor is a position, not a number; relate it to another anchor, for example 'b.left + 10'" },
@@ -275,6 +348,10 @@ pub fn resolve(operator: Operator, operands: []const Type) Resolution {
     for (overloads) |overload| {
         if (overload.operator != operator or !matchesAll(overload.operands, operands)) continue;
         if (overload.operands[0] == .selection and selectionElement(operands[0], operands[1]) == null) return .mismatched_elements;
+        if (overload.operands[0] == .color or overload.operands[0] == .equatable) {
+            const compared = comparedType(operands[0], operands[1]) orelse continue;
+            if ((compared.kind == .color) != (overload.operands[0] == .color)) continue;
+        }
         return .{ .overload = overload };
     }
     return .none;

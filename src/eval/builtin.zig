@@ -4,6 +4,7 @@ const ast = @import("ast");
 const registry = @import("../language/registry.zig");
 const eval_value = @import("value.zig");
 const path_eval = @import("path.zig");
+const utils_color = @import("utils").color;
 
 pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.PrimitiveDescriptor) anyerror!core.Value {
     return switch (descriptor.op) {
@@ -369,8 +370,10 @@ pub fn evalOperator(ctx: anytype, call: ast.CallExpr, implementation: operators.
         .number_sub => .{ .number = try ctx.finite(call, left.number - right.number) },
         .number_mul => .{ .number = try ctx.finite(call, left.number * right.number) },
         .number_div => .{ .number = try ctx.finite(call, left.number / try nonzeroDivisor(ctx, call, right.number)) },
-        .number_eq => .{ .boolean = left.number == right.number },
-        .number_ne => .{ .boolean = left.number != right.number },
+        .equal => .{ .boolean = sameValue(left, right) },
+        .not_equal => .{ .boolean = !sameValue(left, right) },
+        .color_equal => .{ .boolean = sameColor(left, right) },
+        .color_not_equal => .{ .boolean = !sameColor(left, right) },
         .number_lt => .{ .boolean = left.number < right.number },
         .number_le => .{ .boolean = left.number <= right.number },
         .number_gt => .{ .boolean = left.number > right.number },
@@ -397,6 +400,34 @@ pub fn evalOperator(ctx: anytype, call: ast.CallExpr, implementation: operators.
         .position_relation, .extent_relation => .{ .constraints = try ctx.relationConstraintSet(left, right) },
         .selection_union, .selection_intersection, .selection_difference => try selectionAlgebra(ctx, implementation, left.selection, right.selection),
     };
+}
+
+/// Equality of equatable values. Checking guarantees that both operands
+/// are compared at one type, so only the representation is inspected:
+/// scalars compare by value, enum cases by name, and pages, documents and
+/// placements by identity. `none` equals only `none`.
+fn sameValue(left: core.Value, right: core.Value) bool {
+    if (left == .none or right == .none) return left == .none and right == .none;
+    return switch (left) {
+        .number => |value| right == .number and value == right.number,
+        .string => |value| right == .string and std.mem.eql(u8, value, right.string),
+        .boolean => |value| right == .boolean and value == right.boolean,
+        .enum_case => |case| right == .enum_case and std.mem.eql(u8, case.case_name, right.enum_case.case_name),
+        .page => |id| right == .page and id == right.page,
+        .document => |id| right == .document and id == right.document,
+        .object => |id| right == .object and id == right.object,
+        else => false,
+    };
+}
+
+/// Colors are strings of their source spelling; equal colors may be
+/// spelled differently, as in `c"#ff0000"` and `c"red"`.
+fn sameColor(left: core.Value, right: core.Value) bool {
+    if (left == .none or right == .none) return left == .none and right == .none;
+    if (left != .string or right != .string) return false;
+    const a = utils_color.parse(left.string) orelse return std.mem.eql(u8, left.string, right.string);
+    const b = utils_color.parse(right.string) orelse return false;
+    return a.r == b.r and a.g == b.g and a.b == b.b;
 }
 
 fn nonzeroDivisor(ctx: anytype, call: ast.CallExpr, divisor: f32) !f32 {
