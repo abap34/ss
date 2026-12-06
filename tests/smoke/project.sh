@@ -8,6 +8,9 @@ CACHE="$ROOT/.test-tmp/project-smoke"
 
 rm -rf "$CACHE"
 mkdir -p "$CACHE"
+# Keep ss's user cache inside the smoke directory.
+XDG_CACHE_HOME="$CACHE/xdg-cache"
+export XDG_CACHE_HOME
 FIXTURE="$CACHE/project"
 mkdir -p "$FIXTURE"
 cp "$SOURCE_FIXTURE"/*.ss "$SOURCE_FIXTURE/ss.toml" "$FIXTURE/"
