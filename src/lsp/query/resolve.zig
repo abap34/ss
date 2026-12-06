@@ -406,8 +406,8 @@ pub fn typeAfterPath(allocator: std.mem.Allocator, budget: ?QueryBudget, snapsho
 
 pub fn resolvedTypeName(budget: ?QueryBudget, snapshot: anytype, current_module_id: core.SourceModuleId, name: []const u8) ?ast.Type {
     if (expired(budget)) return null;
-    const Resolver = TypeResolver(@TypeOf(snapshot));
-    return switch (type_resolution.resolveText(TypeDefinition, Resolver{ .budget = budget, .snapshot = snapshot }, current_module_id, name)) {
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .type);
+    return switch (type_resolution.resolveText(TypeDefinition, Resolver{ .budget = budget, .snapshot = snapshot, .kind = {} }, current_module_id, name)) {
         .found => |binding| binding.ty,
         else => null,
     };
@@ -494,7 +494,7 @@ pub fn valueDefinition(
     kind: core.DefinitionKind,
 ) ?core.Definition {
     if (expired(budget)) return null;
-    const Resolver = DefinitionResolver(@TypeOf(snapshot));
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .definition);
     const resolved = name_resolution.resolve(core.Definition, Resolver{ .budget = budget, .snapshot = snapshot, .kind = kind }, current_module_id, .{
         .qualifier = qualifier,
         .name = name,
@@ -514,7 +514,7 @@ pub fn valueBinding(
     kind: core.DefinitionKind,
 ) ?ValueBinding {
     if (expired(budget)) return null;
-    const Resolver = ValueBindingResolver(@TypeOf(snapshot));
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .value_binding);
     const resolved = name_resolution.resolve(ValueBinding, Resolver{ .budget = budget, .snapshot = snapshot, .kind = kind }, current_module_id, .{
         .qualifier = qualifier,
         .name = name,
@@ -533,8 +533,8 @@ pub fn typeDefinition(
     qualifier: ?[]const u8,
 ) ?TypeDefinition {
     if (expired(budget)) return null;
-    const Resolver = TypeResolver(@TypeOf(snapshot));
-    const resolved = type_resolution.resolve(TypeDefinition, Resolver{ .budget = budget, .snapshot = snapshot }, current_module_id, .{
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .type);
+    const resolved = type_resolution.resolve(TypeDefinition, Resolver{ .budget = budget, .snapshot = snapshot, .kind = {} }, current_module_id, .{
         .qualifier = qualifier,
         .name = name,
     });
@@ -618,7 +618,7 @@ fn resolvedTypeDefinition(item: anytype) TypeDefinition {
 }
 
 pub fn exportedDefinition(budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, name: []const u8, kind: core.DefinitionKind) ?core.Definition {
-    const Resolver = DefinitionResolver(@TypeOf(snapshot));
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .definition);
     return switch (name_resolution.resolveExport(core.Definition, Resolver{ .budget = budget, .snapshot = snapshot, .kind = kind }, module_id, name)) {
         .found => |item| item,
         else => null,
@@ -626,141 +626,114 @@ pub fn exportedDefinition(budget: ?QueryBudget, snapshot: anytype, module_id: co
 }
 
 pub fn exportedTypeDefinition(budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, name: []const u8) ?TypeDefinition {
-    const Resolver = TypeResolver(@TypeOf(snapshot));
-    return switch (name_resolution.resolveExport(type_resolution.Binding(TypeDefinition), Resolver{ .budget = budget, .snapshot = snapshot }, module_id, name)) {
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .type);
+    return switch (name_resolution.resolveExport(type_resolution.Binding(TypeDefinition), Resolver{ .budget = budget, .snapshot = snapshot, .kind = {} }, module_id, name)) {
         .found => |item| item.target,
         else => null,
     };
 }
 
 pub fn exportedValueBinding(budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, name: []const u8, kind: core.DefinitionKind) ?ValueBinding {
-    const Resolver = ValueBindingResolver(@TypeOf(snapshot));
+    const Resolver = SnapshotResolver(@TypeOf(snapshot), .value_binding);
     return switch (name_resolution.resolveExport(ValueBinding, Resolver{ .budget = budget, .snapshot = snapshot, .kind = kind }, module_id, name)) {
         .found => |item| item,
         else => null,
     };
 }
 
-const SnapshotImports = struct {
-    pub fn shouldContinue(resolver: anytype) bool {
-        return !expired(resolver.budget);
-    }
+/// What a snapshot resolver finds for a module's own declaration.
+const Lookup = enum { definition, value_binding, type };
 
-    pub fn resolveAlias(resolver: anytype, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
-        return aliasTarget(resolver.budget, resolver.snapshot, module_id, alias);
-    }
+/// Name resolution over the analysis snapshot. The lookups read imports and
+/// aliases the same way and differ only in what a module's own declaration
+/// of a name yields: value lookups select declarations of one `kind`.
+fn SnapshotResolver(comptime SnapshotPtr: type, comptime lookup: Lookup) type {
+    return struct {
+        budget: ?QueryBudget,
+        snapshot: SnapshotPtr,
+        kind: if (lookup == .type) void else core.DefinitionKind,
 
-    pub fn explicitImportCount(resolver: anytype, module_id: core.SourceModuleId) usize {
-        const module = resolver.snapshot.moduleById(module_id) orelse return 0;
-        return module.imports.len;
-    }
+        const Self = @This();
+        const Target = switch (lookup) {
+            .definition => core.Definition,
+            .value_binding => ValueBinding,
+            .type => type_resolution.Binding(TypeDefinition),
+        };
 
-    pub fn explicitImport(resolver: anytype, module_id: core.SourceModuleId, index: usize) ?name_resolution.OpenImport {
-        const module = resolver.snapshot.moduleById(module_id) orelse return null;
-        if (index >= module.imports.len) return null;
-        const import_info = module.imports[index];
-        return .{ .unqualified = import_info.unqualified, .selected = import_info.selected, .module_id = import_info.module_id };
-    }
+        pub fn shouldContinue(self: Self) bool {
+            return !expired(self.budget);
+        }
 
-    pub fn implicitImportCount(resolver: anytype, module_id: core.SourceModuleId) usize {
-        const module = resolver.snapshot.moduleById(module_id) orelse return 0;
-        return module.implicit_import_ids.len;
-    }
+        pub fn resolveAlias(self: Self, module_id: core.SourceModuleId, alias: []const u8) ?core.SourceModuleId {
+            return aliasTarget(self.budget, self.snapshot, module_id, alias);
+        }
 
-    pub fn implicitImport(resolver: anytype, module_id: core.SourceModuleId, index: usize) ?core.SourceModuleId {
-        const module = resolver.snapshot.moduleById(module_id) orelse return null;
-        if (index >= module.implicit_import_ids.len) return null;
-        return module.implicit_import_ids[index];
-    }
+        pub fn explicitImportCount(self: Self, module_id: core.SourceModuleId) usize {
+            const module = self.snapshot.moduleById(module_id) orelse return 0;
+            return module.imports.len;
+        }
 
-    /// The module defining the function or constant a module exports as `name`.
-    pub fn valueOrigin(resolver: anytype, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
-        const Resolver = ValueBindingResolver(@TypeOf(resolver.snapshot));
-        inline for (.{ core.DefinitionKind.function, core.DefinitionKind.constant }) |kind| {
-            switch (name_resolution.resolveExport(ValueBinding, Resolver{ .budget = resolver.budget, .snapshot = resolver.snapshot, .kind = kind }, module_id, name)) {
-                .found => |binding| return binding.module_id orelse module_id,
-                else => {},
+        pub fn explicitImport(self: Self, module_id: core.SourceModuleId, index: usize) ?name_resolution.OpenImport {
+            const module = self.snapshot.moduleById(module_id) orelse return null;
+            if (index >= module.imports.len) return null;
+            const import_info = module.imports[index];
+            return .{ .unqualified = import_info.unqualified, .selected = import_info.selected, .module_id = import_info.module_id };
+        }
+
+        pub fn implicitImportCount(self: Self, module_id: core.SourceModuleId) usize {
+            const module = self.snapshot.moduleById(module_id) orelse return 0;
+            return module.implicit_import_ids.len;
+        }
+
+        pub fn implicitImport(self: Self, module_id: core.SourceModuleId, index: usize) ?core.SourceModuleId {
+            const module = self.snapshot.moduleById(module_id) orelse return null;
+            if (index >= module.implicit_import_ids.len) return null;
+            return module.implicit_import_ids[index];
+        }
+
+        /// The module defining the declaration a module exports as `name`:
+        /// for values, the function or constant of that name.
+        pub fn exportOrigin(self: Self, module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
+            switch (lookup) {
+                .type => return switch (name_resolution.resolveExport(Target, self, module_id, name)) {
+                    .found => |binding| binding.ty.nominal_module_id,
+                    else => null,
+                },
+                .definition, .value_binding => {
+                    const Values = SnapshotResolver(SnapshotPtr, .value_binding);
+                    inline for (.{ core.DefinitionKind.function, core.DefinitionKind.constant }) |kind| {
+                        switch (name_resolution.resolveExport(ValueBinding, Values{ .budget = self.budget, .snapshot = self.snapshot, .kind = kind }, module_id, name)) {
+                            .found => |binding| return binding.module_id orelse module_id,
+                            else => {},
+                        }
+                    }
+                    return null;
+                },
             }
         }
-        return null;
-    }
-};
 
-fn DefinitionResolver(comptime SnapshotPtr: type) type {
-    return struct {
-        budget: ?QueryBudget,
-        snapshot: SnapshotPtr,
-        kind: core.DefinitionKind,
-
-        pub const shouldContinue = SnapshotImports.shouldContinue;
-        pub const resolveAlias = SnapshotImports.resolveAlias;
-        pub const explicitImportCount = SnapshotImports.explicitImportCount;
-        pub const explicitImport = SnapshotImports.explicitImport;
-        pub const implicitImportCount = SnapshotImports.implicitImportCount;
-        pub const implicitImport = SnapshotImports.implicitImport;
-
-        pub const exportOrigin = SnapshotImports.valueOrigin;
-
-        pub fn findInModule(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?core.Definition {
-            return definitionInModule(self.budget, self.snapshot, module_id, name, self.kind);
+        pub fn findInModule(self: Self, module_id: core.SourceModuleId, name: []const u8) ?Target {
+            return switch (lookup) {
+                .definition => definitionInModule(self.budget, self.snapshot, module_id, name, self.kind),
+                .value_binding => valueBindingInModule(self.budget, self.snapshot, module_id, name, self.kind),
+                .type => typeBindingInModule(self.budget, self.snapshot, module_id, name),
+            };
         }
     };
 }
 
-fn ValueBindingResolver(comptime SnapshotPtr: type) type {
-    return struct {
-        budget: ?QueryBudget,
-        snapshot: SnapshotPtr,
-        kind: core.DefinitionKind,
-
-        pub const shouldContinue = SnapshotImports.shouldContinue;
-        pub const resolveAlias = SnapshotImports.resolveAlias;
-        pub const explicitImportCount = SnapshotImports.explicitImportCount;
-        pub const explicitImport = SnapshotImports.explicitImport;
-        pub const implicitImportCount = SnapshotImports.implicitImportCount;
-        pub const implicitImport = SnapshotImports.implicitImport;
-
-        pub const exportOrigin = SnapshotImports.valueOrigin;
-
-        pub fn findInModule(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?ValueBinding {
-            return valueBindingInModule(self.budget, self.snapshot, module_id, name, self.kind);
-        }
+fn typeBindingInModule(budget: ?QueryBudget, snapshot: anytype, module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(TypeDefinition) {
+    if (typeDefinitionInModule(budget, snapshot, module_id, .record, name)) |target| return .{
+        .kind = .record,
+        .ty = ast.Type.recordType(target.name).inModule(module_id),
+        .target = target,
     };
-}
-
-fn TypeResolver(comptime SnapshotPtr: type) type {
-    return struct {
-        budget: ?QueryBudget,
-        snapshot: SnapshotPtr,
-
-        pub const shouldContinue = SnapshotImports.shouldContinue;
-        pub const resolveAlias = SnapshotImports.resolveAlias;
-        pub const explicitImportCount = SnapshotImports.explicitImportCount;
-        pub const explicitImport = SnapshotImports.explicitImport;
-        pub const implicitImportCount = SnapshotImports.implicitImportCount;
-        pub const implicitImport = SnapshotImports.implicitImport;
-
-        pub fn exportOrigin(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?core.SourceModuleId {
-            return switch (name_resolution.resolveExport(type_resolution.Binding(TypeDefinition), self, module_id, name)) {
-                .found => |binding| binding.ty.nominal_module_id,
-                else => null,
-            };
-        }
-
-        pub fn findInModule(self: @This(), module_id: core.SourceModuleId, name: []const u8) ?type_resolution.Binding(TypeDefinition) {
-            if (typeDefinitionInModule(self.budget, self.snapshot, module_id, .record, name)) |target| return .{
-                .kind = .record,
-                .ty = ast.Type.recordType(target.name).inModule(module_id),
-                .target = target,
-            };
-            if (typeDefinitionInModule(self.budget, self.snapshot, module_id, .enum_type, name)) |target| return .{
-                .kind = .enum_type,
-                .ty = ast.Type.enumType(target.name).inModule(module_id),
-                .target = target,
-            };
-            return null;
-        }
+    if (typeDefinitionInModule(budget, snapshot, module_id, .enum_type, name)) |target| return .{
+        .kind = .enum_type,
+        .ty = ast.Type.enumType(target.name).inModule(module_id),
+        .target = target,
     };
+    return null;
 }
 
 fn expired(budget: ?QueryBudget) bool {
