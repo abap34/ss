@@ -46,6 +46,7 @@ pub fn register(suite: Suite, exe: std.Build.LazyPath) void {
         .{ .path = "tests/runtime/cli/completion/spec.mjs", .name = "test-shell-completion", .description = "Check shell completion commands, options, argument values and installation" },
         .{ .path = "tests/runtime/cli/debug/spec.mjs", .name = "test-cli-debug", .description = "Check debug schedule, layout trace, and conflict output" },
         .{ .path = "tests/runtime/cli/doctor/spec.mjs", .name = "test-cli-doctor", .description = "Check doctor output and strict project validation" },
+        .{ .path = "tests/runtime/cli/exit/spec.mjs", .name = "test-cli-exit", .description = "Check CLI exit statuses, output streams and failure prefixes" },
         .{ .path = "tests/runtime/editor/diagnostics/spec.mjs" },
         .{ .path = "tests/runtime/editor/deletion/spec.mjs" },
         .{ .path = "tests/runtime/editor/empty/spec.mjs" },

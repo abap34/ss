@@ -156,21 +156,49 @@ pub fn formatBuildFailure(buf: []u8, err: anyerror) []const u8 {
         "the document could not be built";
 }
 
+/// Prints the `ERROR:` prefix that starts every failure a command reports
+/// on stderr, diagnostics included.
+pub fn printErrorPrefix() void {
+    if (useColorFor(.stderr)) std.debug.print("\x1b[1;31mERROR:\x1b[0m ", .{}) else std.debug.print("ERROR: ", .{});
+}
+
+/// Prints the `WARNING:` prefix of a warning a command reports on stderr.
+pub fn printWarningPrefix() void {
+    if (useColorFor(.stderr)) std.debug.print("\x1b[1;38;5;208mWARNING:\x1b[0m ", .{}) else std.debug.print("WARNING: ", .{});
+}
+
 /// Prints a command failure and returns the error that tells the CLI entry
 /// point the failure has already been described.
 pub fn failCommand(comptime fmt: []const u8, args: anytype) error{Reported} {
+    printErrorPrefix();
     std.debug.print(fmt ++ "\n", args);
     return error.Reported;
 }
 
-/// Whether a command already wrote the message for this failure.
-pub fn isReported(err: anyerror) bool {
-    return err == error.Reported or err == error.DiagnosticsFailed or err == error.InvalidOutputPath;
+/// Prints a misuse of the command line, such as an invalid argument value,
+/// and returns the error that ends the command with exit status 2.
+pub fn failUsage(comptime fmt: []const u8, args: anytype) error{CliUsage} {
+    printErrorPrefix();
+    std.debug.print(fmt ++ "\n", args);
+    return error.CliUsage;
 }
 
-pub fn printCommandFailure(err: anyerror) void {
-    var reason_buf: [256]u8 = undefined;
-    std.debug.print("CommandFailed: {s}\n", .{formatErrorReason(&reason_buf, err)});
+/// Prints a warning that does not stop the command.
+pub fn printWarning(comptime fmt: []const u8, args: anytype) void {
+    printWarningPrefix();
+    std.debug.print(fmt ++ "\n", args);
+}
+
+/// Whether a command already wrote the message for this failure.
+pub fn isReported(err: anyerror) bool {
+    return err == error.Reported or err == error.DiagnosticsFailed or err == error.InvalidOutputPath or err == error.CliUsage;
+}
+
+/// The exit status of a failed command: 2 for a misuse of the command line
+/// (an invalid argument, or an output path the command must not write),
+/// 1 for any other failure.
+pub fn exitStatus(err: anyerror) u8 {
+    return if (err == error.CliUsage or err == error.InvalidOutputPath) 2 else 1;
 }
 
 pub fn useColorFor(output: @import("io.zig").Output) bool {

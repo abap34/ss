@@ -99,7 +99,7 @@ exec ${quote(realPdflatex)} "$@"
   watch = new WatchProcess(project, ["render", "--quiet", "slide.ss", watchedPdf]);
   await watch.waitForOutput(watchedPdf, bytes => bytes.subarray(0, 5).equals(Buffer.from("%PDF-")), "warm watch PDF");
   await settle();
-  const changes = () => watch.occurrences("watch: change detected");
+  const changes = () => watch.occurrences("change detected");
   assert.equal(changes(), 0, watch.log);
   assert.equal(await calls(), beforeWatch, "Warm watch initialization executed TeX");
   await writeFile(path.join(project, "unused.tex"), "Still unused");

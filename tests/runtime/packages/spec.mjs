@@ -60,7 +60,7 @@ try {
   ss("fetch");
   assert.equal((await lock()).packages.find(p => p.git === base).commit, first, "fetch must preserve moved tags");
   assert.match(texts(await dump(practical)), /First/);
-  assert.match(ss("update", "base").stderr, /base@[0-9a-f]{12}[\s\S]*used by project, wrapper/);
+  assert.match(ss("update", "base").stdout, /base@[0-9a-f]{12}[\s\S]*used by project, wrapper/);
   fixed = await lock();
   assert.equal(fixed.packages.find(p => p.git === wrapper).id, wrapperId);
   assert.equal(fixed.packages.filter(p => p.git === base).length, 1, "a shared source specification must update everywhere");

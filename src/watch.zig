@@ -182,7 +182,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, initial_options: Options) !
     var embedded_cache = module_loader.EmbeddedSyntaxCache.init(allocator);
     defer embedded_cache.deinit();
 
-    std.debug.print("watch: render {s} every {d}ms\n", .{ options.source.input_path, interval_ms });
+    std.debug.print("render {s} every {d}ms\n", .{ options.source.input_path, interval_ms });
     runOnce(io, allocator, options, &embedded_cache, &last_fingerprint);
 
     while (true) {
@@ -190,14 +190,14 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, initial_options: Options) !
         try sleep(io, interval_ms);
         if (options.configuration) |configuration| {
             if (configuration.changed(io)) {
-                std.debug.print("watch: project configuration changed\n", .{});
+                std.debug.print("project configuration changed\n", .{});
                 return;
             }
         }
         const next_fingerprint = try inspection_diagnostics.inspect(io, allocator, scratch, options, &imports) orelse continue;
         if (next_fingerprint.complete == last_fingerprint.complete) continue;
         last_fingerprint = next_fingerprint;
-        std.debug.print("watch: change detected\n", .{});
+        std.debug.print("change detected\n", .{});
         runOnce(io, allocator, options, &embedded_cache, &last_fingerprint);
     }
 }
@@ -224,7 +224,7 @@ const InspectionDiagnostics = struct {
             .value => |value| blk: {
                 if (self.last_failure) |failure| printFingerprintRecovery(failure);
                 if (self.last_unlocated_error != null) {
-                    std.debug.print("watch: input inspection recovered\n", .{});
+                    std.debug.print("input inspection recovered\n", .{});
                 }
                 clearFingerprintFailure(allocator, &self.last_failure);
                 self.last_unlocated_error = null;
@@ -275,23 +275,25 @@ fn clearFingerprintFailure(allocator: std.mem.Allocator, failure: *?FingerprintF
 
 fn printFingerprintRecovery(failure: FingerprintFailure) void {
     std.debug.print(
-        "watch: recovered access to {s} '{s}'\n",
+        "recovered access to {s} '{s}'\n",
         .{ fingerprintTargetLabel(failure.target), failure.path },
     );
 }
 
 fn printUnlocatedFingerprintFailure(options: Options, err: anyerror) void {
     var reason_buf: [256]u8 = undefined;
+    utils.err.printErrorPrefix();
     std.debug.print(
-        "watch: could not inspect inputs for '{s}' with asset base '{s}': {s}\n",
+        "could not inspect inputs for '{s}' with asset base '{s}': {s}\n",
         .{ options.source.input_path, options.source.asset_base_dir, utils.err.formatErrorReason(&reason_buf, err) },
     );
 }
 
 fn printFingerprintFailure(failure: FingerprintFailure) void {
     var reason_buf: [256]u8 = undefined;
+    utils.err.printErrorPrefix();
     std.debug.print(
-        "watch: could not inspect {s} '{s}': {s}\n",
+        "could not inspect {s} '{s}': {s}\n",
         .{ fingerprintTargetLabel(failure.target), failure.path, utils.err.formatErrorReason(&reason_buf, failure.cause) },
     );
 }
@@ -359,7 +361,8 @@ fn runOnce(io: std.Io, backing_allocator: std.mem.Allocator, options: Options, e
     }) catch |err| {
         if (!utils.err.isReported(err)) {
             var reason_buf: [256]u8 = undefined;
-            std.debug.print("watch: render failed: {s}\n", .{utils.err.formatErrorReason(&reason_buf, err)});
+            utils.err.printErrorPrefix();
+            std.debug.print("render failed: {s}\n", .{utils.err.formatErrorReason(&reason_buf, err)});
         }
         return;
     };

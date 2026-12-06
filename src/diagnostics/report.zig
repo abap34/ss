@@ -1121,8 +1121,8 @@ fn printDim() void {
 
 fn printSeverityPrefix(severity: Severity) void {
     switch (severity) {
-        .@"error" => if (utils.err.useColorFor(.stderr)) std.debug.print("\x1b[1;31mERROR:\x1b[0m ", .{}) else std.debug.print("ERROR: ", .{}),
-        .warning => if (utils.err.useColorFor(.stderr)) std.debug.print("\x1b[1;38;5;208mWARNING:\x1b[0m ", .{}) else std.debug.print("WARNING: ", .{}),
+        .@"error" => utils.err.printErrorPrefix(),
+        .warning => utils.err.printWarningPrefix(),
     }
 }
 

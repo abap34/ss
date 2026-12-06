@@ -46,7 +46,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
         try packages.fetch.restore(client, previous);
         const current = try utils.fs.readFileAlloc(io, temporary, config_path);
         if (!std.mem.eql(u8, current, original)) return error.PackageManifestChanged;
-        std.debug.print("{d} locked package(s) ready\n", .{previous.packages.len});
+        try utils.io.print(io, .stdout, "{d} locked package(s) ready\n", .{previous.packages.len});
         return;
     }
     var fetcher = try packages.fetch.Fetcher.init(temporary, client, previous);
@@ -82,21 +82,21 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
     }
     for (resolved.packages) |package| {
         if (fetcher.previous_index.packages.contains(package.id)) continue;
-        std.debug.print("  {s}@{s} ({s})\n    used by ", .{ package.name, package.commit[0..12], package.git });
+        try utils.io.print(io, .stdout, "  {s}@{s} ({s})\n    used by ", .{ package.name, package.commit[0..12], package.git });
         var first = true;
         if (usesPackage(resolved.dependencies, package.id)) {
-            std.debug.print("project", .{});
+            try utils.io.writeStdoutAll(io, "project");
             first = false;
         }
         for (resolved.packages) |parent| {
             if (usesPackage(parent.dependencies, package.id)) {
-                std.debug.print("{s}{s}", .{ if (first) "" else ", ", parent.name });
+                try utils.io.print(io, .stdout, "{s}{s}", .{ if (first) "" else ", ", parent.name });
                 first = false;
             }
         }
-        std.debug.print("\n", .{});
+        try utils.io.writeStdoutAll(io, "\n");
     }
-    std.debug.print("{d} package(s) ready\n", .{resolved.packages.len});
+    try utils.io.print(io, .stdout, "{d} package(s) ready\n", .{resolved.packages.len});
 }
 
 fn usesPackage(edges: []const packages.lock.Edge, id: []const u8) bool {

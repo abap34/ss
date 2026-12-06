@@ -295,16 +295,16 @@ async function testWatchMissingProjectConfigReportsPath() {
             await rename(temporaryConfig, configPath);
           },
         },
-        { text: "watch: project configuration is valid" },
-        { text: `watch: render ${entryPath} every 50ms` },
+        { text: "project configuration is valid" },
+        { text: `render ${entryPath} every 50ms` },
       ],
     );
     const output = combinedOutput(result);
     assert(output.includes("ProjectConfigNotFound:"), `watch missing-project diagnostic omitted its operation:\n${output}`);
     assert(output.includes(configPath), `watch missing-project diagnostic omitted the resolved ss.toml path:\n${output}`);
     assert(output.toLowerCase().includes("not found"), `watch missing-project diagnostic omitted the cause:\n${output}`);
-    assert(output.includes("watch: project configuration is valid"), `watch did not resume after the configuration was created:\n${output}`);
-    assert(output.includes(`watch: render ${entryPath} every 50ms`), `watch did not start rendering the repaired project:\n${output}`);
+    assert(output.includes("project configuration is valid"), `watch did not resume after the configuration was created:\n${output}`);
+    assert(output.includes(`render ${entryPath} every 50ms`), `watch did not start rendering the repaired project:\n${output}`);
     assert(!output.includes("CommandFailed:"), `watch missing-project diagnostic escaped to the command boundary:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -336,16 +336,16 @@ async function testWatchProjectPathComponentRecovers() {
             await rename(temporaryConfig, configPath);
           },
         },
-        { text: "watch: project configuration is valid" },
-        { text: `watch: render ${entryPath} every 50ms` },
+        { text: "project configuration is valid" },
+        { text: `render ${entryPath} every 50ms` },
       ],
     );
     const output = combinedOutput(result);
     assert(output.includes("ProjectConfigReadFailed:"), `watch path-component diagnostic omitted its operation:\n${output}`);
     assert(output.includes(configPath), `watch path-component diagnostic omitted the configuration path:\n${output}`);
     assert(output.includes("not a directory"), `watch path-component diagnostic omitted the actual cause:\n${output}`);
-    assert(output.includes("watch: project configuration is valid"), `watch did not resume after the path was repaired:\n${output}`);
-    assert(output.includes(`watch: render ${entryPath} every 50ms`), `watch did not start rendering the repaired project:\n${output}`);
+    assert(output.includes("project configuration is valid"), `watch did not resume after the path was repaired:\n${output}`);
+    assert(output.includes(`render ${entryPath} every 50ms`), `watch did not start rendering the repaired project:\n${output}`);
     assert(!output.includes("CommandFailed:"), `watch path-component diagnostic escaped to the command boundary:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -777,7 +777,7 @@ async function testWatchFingerprintFailureIsDeduplicatedAndRecovers() {
       project,
       [
         {
-          text: `watch: render ${entry} every 50ms`,
+          text: `render ${entry} every 50ms`,
           action: async () => {
             await rm(assetBase, { recursive: true, force: true });
             await writeFile(assetBase, "not a directory\n", "utf8");

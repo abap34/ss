@@ -134,7 +134,7 @@ async function testWatchPublishesHtmlGenerations() {
     await waitForFile(path.join(project, "watched.html"), (value) => value.includes("Watch generation two"));
     await new Promise((resolve) => setTimeout(resolve, 250));
     const log = output.text();
-    const changes = [...log.matchAll(/watch: change detected/g)].length;
+    const changes = [...log.matchAll(/change detected/g)].length;
     assert(changes === 1, `watch should publish one generation for one source edit, got ${changes}:\n${log}`);
   } finally {
     if (child && child.exitCode === null) {

@@ -214,6 +214,9 @@ const entries = .{
     .ProjectConfigNotFound = Entry{ .template = "project configuration file was not found: {s}" },
     .ProjectConfigReadFailed = Entry{ .template = "could not read project configuration '{s}': {s}" },
 
+    // The command itself.
+    .CommandFailed = Entry{},
+
     // The command's inputs.
     .InputAccessFailed = Entry{ .template = "could not inspect input file '{s}': {s}" },
     .InputIsDirectory = Entry{ .template = "input path is a directory: {s}; use `--project {s}` to load its ss.toml" },

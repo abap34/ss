@@ -26,7 +26,7 @@ try {
   await writeFile(source, deck("first"));
   const output = path.join(project, "preview.html");
   watch = new WatchProcess(project, ["render", "--format", "html", "--quiet", "slide.ss", output]);
-  const changes = () => watch.occurrences("watch: change detected");
+  const changes = () => watch.occurrences("change detected");
   const waitForText = text => watch.waitForOutput(output, bytes => bytes.includes(text), text);
   await waitForText("First input");
   await settle();

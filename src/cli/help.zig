@@ -53,7 +53,7 @@ pub fn show(io: std.Io, output: Output, id: arguments.Command) !void {
     }
     try utils.io.writeAll(io, output, "\nOptions accept --name VALUE or --name=VALUE. Use -- before literal filenames.\n");
     try utils.io.writeAll(io, output, description(id));
-    try utils.io.writeAll(io, output, "\nExit status: 0 success, 1 processing failure, 2 invalid command arguments.\n");
+    try utils.io.writeAll(io, output, "\nExit status: 0 success, 1 processing failure, 2 invalid command arguments or output paths.\nResults are written to stdout; diagnostics, failures and progress to stderr.\n");
 }
 
 fn description(id: arguments.Command) []const u8 {

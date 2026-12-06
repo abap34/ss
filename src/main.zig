@@ -18,11 +18,7 @@ const error_report = utils.err;
 const diagnostic_report = @import("diagnostic").report;
 const catalog = @import("model").catalog;
 
-fn failUsage(comptime fmt: []const u8, args: anytype) error{CliUsage} {
-    std.debug.print(fmt ++ "\n", args);
-    return error.CliUsage;
-}
-
+const failUsage = error_report.failUsage;
 const failCli = error_report.failCommand;
 
 fn version(io: std.Io) !void {
@@ -488,7 +484,8 @@ fn validateResolvedEntryPath(
     };
     if (stat.kind != .directory) return;
     try printEntryPathDiagnostic(allocator, io, options, resolved, .is_directory);
-    return error.DiagnosticsFailed;
+    // A directory given as the input is a misuse of the command line.
+    return if (options.input_path != null) error.CliUsage else error.DiagnosticsFailed;
 }
 
 fn printEntryPathDiagnostic(
@@ -575,7 +572,7 @@ fn runWatchCommand(
             if (watchRecoverableProjectError(options, err)) {
                 if (last_error == null or last_error.? != err) {
                     try printWatchProjectError(io, generation_allocator, failure.config_path, err);
-                    std.debug.print("watch: project configuration is unavailable; waiting every {d}ms\n", .{
+                    std.debug.print("project configuration is unavailable; waiting every {d}ms\n", .{
                         @max(watch_options.interval_ms, 50),
                     });
                 }
@@ -591,7 +588,7 @@ fn runWatchCommand(
             return err;
         };
         defer resolved.deinit(generation_allocator);
-        if (last_error != null) std.debug.print("watch: project configuration is valid\n", .{});
+        if (last_error != null) std.debug.print("project configuration is valid\n", .{});
         last_error = null;
         applyDiagnosticOptions(options, &resolved);
         try runResolvedWatch(io, generation_allocator, watch_options, &resolved, configuration);
@@ -785,6 +782,7 @@ fn run(init: std.process.Init) !void {
     var failure = cli_arguments.Failure{};
     const parsed = cli_arguments.parse(if (args.len == 0) &.{} else args[1..], &failure) catch |err| {
         var buffer: [4096]u8 = undefined;
+        error_report.printErrorPrefix();
         std.debug.print("{s}\n\n", .{failure.message(&buffer)});
         cli_help.brief(init.io, .stderr, failure.command) catch {};
         return err;
@@ -808,7 +806,7 @@ fn run(init: std.process.Init) !void {
     runCommand(init.io, allocator, init.minimal.environ, parsed) catch |err| {
         operation.outcome = .failed;
         operation.finish();
-        session.write(true) catch |write_err| std.debug.print("profile export failed: {s}\n", .{@errorName(write_err)});
+        session.write(true) catch |write_err| error_report.printWarning("could not export the profile: {s}", .{@errorName(write_err)});
         return err;
     };
     operation.finish();
@@ -954,9 +952,14 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
 
 pub fn main(init: std.process.Init) void {
     const status = @import("cli/interrupt.zig").run(init, run) catch |err| {
-        if (err != error.CliUsage and !error_report.isReported(err)) error_report.printCommandFailure(err);
+        if (!error_report.isReported(err)) {
+            // Printed whatever the diagnostic level, like every other failure.
+            var reason_buf: [256]u8 = undefined;
+            error_report.printErrorPrefix();
+            std.debug.print("{s}: {s}\n", .{ @tagName(catalog.Code.CommandFailed), error_report.formatErrorReason(&reason_buf, err) });
+        }
         utils.profile.printIfEnabled();
-        std.process.exit(if (err == error.CliUsage) 2 else 1);
+        std.process.exit(error_report.exitStatus(err));
     };
     utils.profile.printIfEnabled();
     if (status != 0) std.process.exit(status);

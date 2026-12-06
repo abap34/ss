@@ -68,8 +68,9 @@ async function testGeneratedDeckAndCustomization() {
   const cwd = await project("default");
   const initialized = succeed(cwd, "init");
   assert.deepEqual((await readdir(cwd)).sort(), generated);
-  for (const file of generated) assert(initialized.stderr.includes(file));
-  const next = initialized.stderr.split("\nnext:\n")[1]?.trim();
+  for (const file of generated) assert(initialized.stdout.includes(file));
+  assert.equal(initialized.stderr, "", "init printed its result on stderr");
+  const next = initialized.stdout.split("\nnext:\n")[1]?.trim();
   assert.equal(next, "ss render --project . --output deck.pdf");
   succeed(cwd, ...next.split(" ").slice(1));
   assert.equal((await readFile(path.join(cwd, "deck.pdf"))).subarray(0, 5).toString(), "%PDF-");
@@ -161,7 +162,7 @@ async function testPackages() {
   }
   const unusual = "parent's space/quoted/";
   const initialized = succeed(cwd, "init", "--package", "--no-git", unusual, "--entry", "src/label.ss");
-  const next = initialized.stderr.split("\nnext:\n")[1]?.trim();
+  const next = initialized.stdout.split("\nnext:\n")[1]?.trim();
   assert(next?.startsWith("ss render "));
   const rendered = spawnSync("sh", ["-c", next], {
     cwd, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL",

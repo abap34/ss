@@ -20,7 +20,7 @@ async function testReloadAndRecovery() {
     await watch.waitFor(() => watch.log.includes("ProjectConfigNotFound:"), "missing initial configuration");
     await writeConfiguration(directory, "first.ss", "assets-first");
     await waitForHtml(watch, directory, "first.html", "First input");
-    assert(watch.log.includes("watch: project configuration is valid"), watch.log);
+    assert(watch.log.includes("project configuration is valid"), watch.log);
 
     await writeConfiguration(directory, "second.ss", "assets-second");
     await waitForHtml(watch, directory, "second.html", "Second input");
@@ -30,11 +30,11 @@ async function testReloadAndRecovery() {
     await writeFile(path.join(directory, "second.ss"), deck());
     await waitForHtml(watch, directory, "second.html", "Recreated entry input");
     await settle();
-    const changes = watch.occurrences("watch: change detected");
+    const changes = watch.occurrences("change detected");
     await writeFile(path.join(directory, "first.ss"), "invalid obsolete source");
     await writeFile(path.join(directory, "assets-first", "content.data"), "Unused input");
     await settle();
-    assert.equal(watch.occurrences("watch: change detected"), changes, watch.log);
+    assert.equal(watch.occurrences("change detected"), changes, watch.log);
 
     await rename(path.join(directory, "assets-second"), path.join(directory, "saved-assets"));
     await writeFile(path.join(directory, "assets-second"), "not a directory");
@@ -101,10 +101,10 @@ async function testConfigurationDiscovery() {
     await writeConfiguration(inner, "slide.ss", "../assets-second");
     await waitForHtml(watch, inner, "observed.html", "Second input");
     await settle();
-    const changes = watch.occurrences("watch: project configuration changed");
+    const changes = watch.occurrences("project configuration changed");
     await writeConfiguration(directory, "second.ss", "assets-first");
     await settle();
-    assert.equal(watch.occurrences("watch: project configuration changed"), changes, watch.log);
+    assert.equal(watch.occurrences("project configuration changed"), changes, watch.log);
     await rm(path.join(inner, "ss.toml"));
     await waitForHtml(watch, inner, "observed.html", "First input");
     await mkdir(path.join(inner, "ss.toml"));

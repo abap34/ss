@@ -22,7 +22,7 @@ pub const Git = struct {
     pub fn prepare(self: Git, directory: []const u8, name: []const u8, options: Options) !?Setup {
         if (options.disabled) return null;
         const host = options.host orelse "github.com";
-        validateHost(host) catch return utils.err.failCommand("init: --host must be a host name with an optional port, such as git.example.com:8443: {s}", .{host});
+        validateHost(host) catch return utils.err.failUsage("--host must be a host name with an optional port, such as git.example.com:8443: {s}", .{host});
         if (options.user) |user| validateUser(user) catch return invalidUser("--user", user);
         const dot_git = try std.fs.path.join(self.allocator, &.{ directory, ".git" });
         const existing = try utils.fs.fileExists(self.allocator, dot_git);
@@ -39,7 +39,7 @@ pub const Git = struct {
         const url = try std.fmt.allocPrint(self.allocator, "https://{s}/{s}/{s}.ss", .{ host, user, name });
         if (origin) |current| {
             if (!std.mem.eql(u8, current, url))
-                return utils.err.failCommand("init: origin already exists: {s}; leaving it unchanged", .{current});
+                return utils.err.failCommand("origin already exists: {s}; leaving it unchanged", .{current});
         } else {
             _ = try self.command(&.{"--version"});
         }
@@ -48,7 +48,7 @@ pub const Git = struct {
 
     fn promptUser(self: Git, host: []const u8) ![]const u8 {
         if (std.c.isatty(0) != 1)
-            return utils.err.failCommand("init: repository owner is not configured; use --user NAME or --no-git in non-interactive mode", .{});
+            return utils.err.failUsage("repository owner is not configured; use --user NAME or --no-git in non-interactive mode", .{});
         var buffer: [512]u8 = undefined;
         while (true) {
             std.debug.print("Repository owner on {s} (empty to cancel): ", .{host});
@@ -94,7 +94,7 @@ pub const Git = struct {
         try argv.appendSlice(self.allocator, &.{ "git", "-c", "core.hooksPath=/dev/null" });
         try argv.appendSlice(self.allocator, args);
         return utils.process.runWithEnvironment(self.allocator, self.io, argv.items, .inherit, self.environment) catch |err| switch (err) {
-            error.FileNotFound => return utils.err.failCommand("init: git was not found; install Git or pass --no-git", .{}),
+            error.FileNotFound => return utils.err.failCommand("git was not found; install Git or pass --no-git", .{}),
             else => return err,
         };
     }
@@ -102,12 +102,15 @@ pub const Git = struct {
     fn check(result: std.process.RunResult) !void {
         if (result.term == .exited and result.term.exited == 0) return;
         if (result.stderr.len != 0) std.debug.print("git: {s}\n", .{std.mem.trimEnd(u8, result.stderr, "\r\n")});
-        return utils.err.failCommand("init: git failed; fix the problem above or pass --no-git", .{});
+        return utils.err.failCommand("git failed; fix the problem above or pass --no-git", .{});
     }
 };
 
-fn invalidUser(source: []const u8, user: []const u8) error{Reported} {
-    return utils.err.failCommand("init: {s} must be a user or organization name, using letters, digits, '.', '_' or '-' (with '/' between groups): {s}", .{ source, user });
+fn invalidUser(source: []const u8, user: []const u8) error{ Reported, CliUsage } {
+    const format = "{s} must be a user or organization name, using letters, digits, '.', '_' or '-' (with '/' between groups): {s}";
+    // Only --user is an argument; a configured owner is the environment's.
+    if (std.mem.startsWith(u8, source, "--")) return utils.err.failUsage(format, .{ source, user });
+    return utils.err.failCommand(format, .{ source, user });
 }
 
 fn validateUser(user: []const u8) !void {

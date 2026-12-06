@@ -118,7 +118,7 @@ fn printAction(state: ExistingState, path: []const u8) void {
 fn install(io: std.Io, allocator: std.mem.Allocator, plan: *const InstallPlan, script_text: []const u8) !void {
     try writeFileWithParents(io, allocator, plan.script_path, script_text);
     if (plan.zshrc_path) |path| try ensureZshInitBlock(io, allocator, path);
-    std.debug.print("completion installed for {s}\n", .{plan.shell.label()});
+    try utils.io.print(io, .stdout, "completion installed for {s}\n", .{plan.shell.label()});
 }
 
 fn confirm(io: std.Io) !bool {
@@ -243,7 +243,7 @@ fn configHome(allocator: std.mem.Allocator) ![]const u8 {
 
 fn homeDir(allocator: std.mem.Allocator) ![]const u8 {
     return (try envOwned(allocator, "HOME")) orelse
-        utils.err.failCommand("completion: HOME is not set; set HOME, or print the script with --print and install it yourself", .{});
+        utils.err.failCommand("HOME is not set; set HOME, or print the script with --print and install it yourself", .{});
 }
 
 fn envOwned(allocator: std.mem.Allocator, name: [:0]const u8) !?[]const u8 {

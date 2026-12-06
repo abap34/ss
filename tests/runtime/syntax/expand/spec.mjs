@@ -45,7 +45,7 @@ end
 
   await writeFile(path.join(directory, "ss.toml"), '[project]\nentry = "example.ss"\n');
   assert.equal(run(["debug", "expand", "--project", "."]).stdout, output);
-  const conflict = run(["debug", "expand", "example.ss", "example.ss"], 1);
+  const conflict = run(["debug", "expand", "example.ss", "example.ss"], 2);
   assert.match(conflict.stderr, /OutputPathConflictsWithInput/);
   assert.equal(await readFile(path.join(directory, "example.ss"), "utf8"), source);
 
