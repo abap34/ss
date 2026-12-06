@@ -28,7 +28,7 @@ fn preloadAssets(
     });
     objects[1].node_id = 2;
     objects[1].asset_deps = second;
-    var prepared = [_]core.prepared.PreparedPage{.{ .page_id = 1, .index = 0, .background = null, .objects = &objects }};
+    var prepared = [_]core.prepared.PreparedPage{.{ .page_id = 1, .index = 0, .background = .{}, .objects = &objects }};
     const pages = core.prepared.PreparedPages{ .pages = &prepared };
     try render_compile.preload(allocator, io, state, &pages, .{
         .cache_dir = ".test-tmp/preload-ownership",
