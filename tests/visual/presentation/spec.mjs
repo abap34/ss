@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { withBrowser } from "../render/capture.mjs";
 import { pdfAsset } from "../render/assets.mjs";
 import { editorSnapshot, testDocument } from "../editor/fixture.mjs";
-import { withLspClient } from "../../runtime/harness.mjs";
+import { projectCacheDir, withLspClient } from "../../runtime/harness.mjs";
 import { editorSnapshot as requestEditorSnapshot } from "../../runtime/editor/support.mjs";
 
 const exec = promisify(execFile);
@@ -52,7 +52,7 @@ const { stdout } = await run(["present", "--no-open", "--quiet", "--project", ".
 const url = new URL(stdout.trim());
 assert.equal(url.protocol, "file:");
 assert.equal(url.search, "", "present must not require a query to survive the desktop file opener");
-assert(fileURLToPath(url).startsWith(path.join(output, ".ss-cache/present/")));
+assert(fileURLToPath(url).startsWith(path.join(projectCacheDir(output), "present") + path.sep));
 assert.match(await readFile(fileURLToPath(url), "utf8"), /<html[^>]* data-ss-present[ >]/);
 await run(["render", "slide.ss", "normal.html", "--format", "html", "--quiet"]);
 const previewSource = await readFile(path.join(repository, "tests/fixtures/presentation/notes/slide.ss"), "utf8");

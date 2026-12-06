@@ -18,10 +18,7 @@ import {
 } from "../../harness.mjs";
 
 const fixtureDirectory = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-completion-"));
-await cp(path.join(root, "tests", "fixtures", "project-basic"), fixtureDirectory, {
-  recursive: true,
-  filter: (file) => path.basename(file) !== ".ss-cache",
-});
+await cp(path.join(root, "tests", "fixtures", "project-basic"), fixtureDirectory, { recursive: true });
 const fixture = path.join(fixtureDirectory, "slide.ss");
 const partsFixture = path.join(fixtureDirectory, "parts.ss");
 const themeTempFixture = path.join(fixtureDirectory, "theme-temp.ss");

@@ -383,7 +383,7 @@ test "render PDF spec: writer classifies invalid input as preparation failure" {
     defer failure.deinit(allocator);
     try testing.expectError(
         error.InvalidPageIndex,
-        pdf_document.write(allocator, testing.io, &ir, output, .{ .failure = &failure }, null),
+        pdf_document.write(allocator, testing.io, &ir, output, .{ .cache_dir = ".test-tmp/render-pdf/invalid-input.cache", .failure = &failure }, null),
     );
     try testing.expectEqual(pdf_document.WriteFailureKind.preparation, failure.kind);
     try testing.expectEqualStrings("validate PDF render input", failure.operation);

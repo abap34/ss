@@ -61,9 +61,17 @@ fn printBuildDetails(io: std.Io) !void {
     try utils.io.writeStdoutAll(io, if (utils.profile.available) "profiling: Perfetto\n" else "profiling: disabled\n");
 }
 
-fn printCacheStats(io: std.Io, stats: utils.render_cache.Stats) !void {
-    try utils.io.print(io, .stdout, "render cache: {s}\n", .{utils.render_cache.path});
-    try printCacheTotals(io, stats.files, stats.directories, stats.bytes);
+fn printCacheStats(io: std.Io, allocator: std.mem.Allocator, cache: CacheProject) !void {
+    try utils.io.print(io, .stdout, "project cache: {s}\n", .{cache.partition});
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "render cache", cache.render },
+        .{ "present pages", cache.present },
+        .{ "packages", cache.packages },
+    }) |section| {
+        const stats = try utils.fs.directoryStats(io, allocator, section[1]);
+        try utils.io.print(io, .stdout, "{s}: {s}\n", .{ section[0], section[1] });
+        try printCacheTotals(io, stats.files, stats.directories, stats.bytes);
+    }
 }
 
 fn printCacheTotals(io: std.Io, files: usize, directories: usize, bytes: u64) !void {
@@ -689,39 +697,63 @@ fn validateOutputs(io: std.Io, allocator: std.mem.Allocator, resolved: *const pr
     try app.validateOutputTargets(io, allocator, .{ .input_path = resolved.entry_path, .project_file = resolved.project_file }, targets);
 }
 
+/// The caches of the project `ss cache` manages: the one `--project`
+/// selects, else the nearest ss.toml above the current directory, else the
+/// current directory itself.
+const CacheProject = struct {
+    config_path: ?[]const u8,
+    partition: []const u8,
+    render: []const u8,
+    present: []const u8,
+    packages: []const u8,
+};
+
+fn cacheProject(io: std.Io, allocator: std.mem.Allocator, project_arg: ?[]const u8) !CacheProject {
+    const config_path = if (project_arg) |arg| try project.projectArgumentPath(allocator, arg) else try project.discoverPathWithInputs(allocator, ".", null);
+    if (project_arg != null and !try utils.fs.fileExists(allocator, config_path.?)) {
+        diagnostic_report.printFileFormat(config_path.?, .ProjectConfigNotFound, .{config_path.?});
+        return error.DiagnosticsFailed;
+    }
+    const partition = try utils.user_cache.projectDir(allocator, io, if (config_path) |path| std.fs.path.dirname(path).? else ".");
+    return .{
+        .config_path = config_path,
+        .partition = partition,
+        .render = try utils.render_cache.dirIn(allocator, partition),
+        .present = try std.fs.path.join(allocator, &.{ partition, cli_present.directory }),
+        .packages = try std.fs.path.join(allocator, &.{ partition, project.packages.cache_directory }),
+    };
+}
+
 fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_arguments.Parsed) !void {
     if (std.mem.eql(u8, parsed.value(.scope) orelse "project", "project")) {
+        const cache = try cacheProject(io, allocator, parsed.value(.project));
         switch (parsed.command) {
-            .cache_stats => try printCacheStats(io, try utils.render_cache.stats(io, allocator)),
+            .cache_stats => try printCacheStats(io, allocator, cache),
             .cache_clear => {
-                utils.render_cache.clear(io, allocator, .{ .force = parsed.flag(.force) }) catch |err| switch (err) {
+                utils.render_cache.clear(io, allocator, cache.render, .{ .force = parsed.flag(.force) }) catch |err| switch (err) {
                     error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
                     else => return err,
                 };
-                try utils.io.print(io, .stdout, "cleared project render cache: {s}\n", .{utils.render_cache.path});
+                try std.Io.Dir.cwd().deleteTree(io, cache.present);
+                try utils.io.print(io, .stdout, "cleared project render cache: {s}\ncleared present pages: {s}\n", .{ cache.render, cache.present });
             },
             .cache_prune => {
                 var config = utils.render_cache.Config{};
-                var failure = project.Failure{};
-                defer failure.deinit(allocator);
-                if (project.resolve(allocator, io, .{}, &failure)) |resolved| {
-                    var owned = resolved;
-                    defer owned.deinit(allocator);
-                    config = owned.cache;
-                } else |err| switch (err) {
-                    error.MissingInputPath => {},
-                    else => {
-                        if (failure.config_path) |config_path| if (try printProjectConfigFailure(allocator, io, config_path, err)) return error.DiagnosticsFailed;
+                if (cache.config_path) |config_path| {
+                    var loaded = project.loadFile(allocator, io, config_path) catch |err| {
+                        if (try printProjectConfigFailure(allocator, io, config_path, err)) return error.DiagnosticsFailed;
                         return err;
-                    },
+                    };
+                    defer loaded.deinit(allocator);
+                    config = loaded.cache;
                 }
-                const before = try utils.render_cache.stats(io, allocator);
-                utils.render_cache.pruneNow(io, allocator, config) catch |err| switch (err) {
+                const before = try utils.render_cache.stats(io, allocator, cache.render);
+                utils.render_cache.pruneNow(io, allocator, cache.render, config) catch |err| switch (err) {
                     error.ActiveRenderCacheLease => return failCli("project render cache is currently in use", .{}),
                     else => return err,
                 };
-                const after = try utils.render_cache.stats(io, allocator);
-                try utils.io.print(io, .stdout, "pruned project render cache: {s}\nfreed: ", .{utils.render_cache.path});
+                const after = try utils.render_cache.stats(io, allocator, cache.render);
+                try utils.io.print(io, .stdout, "pruned project render cache: {s}\nfreed: ", .{cache.render});
                 try printByteSize(io, before.bytes -| after.bytes);
                 try utils.io.writeStdoutAll(io, "\n");
             },
@@ -906,7 +938,7 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
     defer resolved.deinit(allocator);
     applyDiagnosticOptions(options, &resolved);
     const output_path = options.output_path orelse if (presenting)
-        try cli_present.defaultOutputPath(allocator, io, resolved.entry_path)
+        try cli_present.defaultOutputPath(allocator, io, resolved.cache_dir, resolved.entry_path)
     else
         try utils.fs.siblingPathWithExtension(
             allocator,
@@ -958,7 +990,9 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
 
 pub fn main(init: std.process.Init) void {
     const status = @import("cli/interrupt.zig").run(init, run) catch |err| {
-        if (!error_report.isReported(err)) {
+        if (err == error.UserCacheUnavailable) {
+            diagnostic_report.printFileFormat("", .UserCacheUnavailable, .{});
+        } else if (!error_report.isReported(err)) {
             // Printed whatever the diagnostic level, like every other failure.
             var reason_buf: [256]u8 = undefined;
             error_report.printErrorPrefix();

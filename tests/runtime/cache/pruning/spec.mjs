@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { root, ssBin, withLspClient } from "../../harness.mjs";
+import { renderCacheDir, root, ssBin, withLspClient } from "../../harness.mjs";
 
 const scratch = path.join(root, ".test-tmp", "cache-pruning");
 await mkdir(scratch, { recursive: true });
@@ -26,7 +26,7 @@ async function createProject() {
 }
 
 function artifacts(project) {
-  return path.join(project, ".ss-cache", "render", "artifacts");
+  return path.join(renderCacheDir(project), "artifacts");
 }
 
 async function render(project, name = "slide.ss", extra = {}) {
@@ -35,7 +35,7 @@ async function render(project, name = "slide.ss", extra = {}) {
 
 async function testClearArguments() {
   const project = await createProject();
-  const cache = path.join(project, ".ss-cache", "render");
+  const cache = renderCacheDir(project);
   try {
     for (const args of [
       ["clear", "--unknown"],
@@ -91,7 +91,7 @@ async function testActiveLease(force = false) {
     const clear = await run(["cache", "clear"], project, { allowFailure: true });
     assert.notEqual(clear.code, 0);
     assert.match(clear.stderr, /project render cache is currently in use/);
-    const guard = path.join(project, ".ss-cache", "render.lock");
+    const guard = `${renderCacheDir(project)}.lock`;
     const guardBefore = await stat(guard);
     if (force) {
       forcedClear = run(["cache", "clear", "--force"], project);
@@ -108,7 +108,7 @@ async function testActiveLease(force = false) {
     active = null;
     if (force) {
       await forcedClear;
-      await missing(path.join(project, ".ss-cache", "render"));
+      await missing(renderCacheDir(project));
       assert.equal((await stat(guard)).ino, guardBefore.ino, "clearing must preserve the shared lock file");
     }
     await render(project);
@@ -158,7 +158,7 @@ async function testReferenceGroups() {
 async function testPdfAndEditorNamespaces() {
   const project = await createProject();
   try {
-    const cache = path.join(project, ".ss-cache", "render");
+    const cache = renderCacheDir(project);
     const pdf = path.join(cache, "ss-pdf-render-ir-v2");
     for (const directory of ["documents", "pages", "output-manifests", "resources"]) {
       await mkdir(path.join(pdf, directory), { recursive: true });
@@ -281,7 +281,7 @@ async function testPublishedEditorResources() {
       assert.notEqual(blockedAgain.code, 0);
       assert.match(blockedAgain.stderr, /project render cache is currently in use/);
       await run(["cache", "clear", "--force"], project);
-      await missing(path.join(project, ".ss-cache", "render"));
+      await missing(renderCacheDir(project));
       // The LSP stays alive; reopening publishes the resources again from retained state.
       client.notify("ss/editorClose", { textDocument: { uri } });
       await client.request("ss/projectInfo", { textDocument: { uri } });

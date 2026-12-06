@@ -85,6 +85,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
     }, true);
     const run_cache_reference_tests = suite.add(cache_reference_mod, .{ .working_directory = ".test-tmp/render-cache-references" });
     const cache_pruning_spec = steps.node(b, &suite.checks.node.step, "tests/runtime/cache/pruning/spec.mjs", exe);
+    const user_cache_mod = createModule(ctx, "tests/utils/user_cache/spec_tests.zig", &.{
+        import("utils", modules.utils),
+    }, true);
+    _ = suite.add(user_cache_mod, .{ .name = "test-user-cache", .description = "Check the user cache root and per-project partitions", .working_directory = ".test-tmp/user-cache" });
     const cache_test_step = b.step("test-render-cache", "Run focused render cache reference and pruning tests");
     cache_test_step.dependOn(&run_cache_reference_tests.step);
     cache_test_step.dependOn(&cache_pruning_spec.step);

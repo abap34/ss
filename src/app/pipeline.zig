@@ -48,7 +48,7 @@ pub const BuiltDocument = struct {
 };
 
 pub fn buildFile(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, progress: ?*Progress) !BuiltDocument {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.render_cache_dir);
     defer render_cache_lease.deinit();
     var analyzed = try analyzeFile(io, allocator, request, progress, .evaluation);
     errdefer analyzed.deinit();
@@ -57,6 +57,7 @@ pub fn buildFile(io: std.Io, allocator: std.mem.Allocator, request: types.Source
     const state_allocator = analyzed.state.allocator;
     defer pages.deinit(state_allocator);
     var layouts = try solveLayouts(io, &analyzed.state, &pages, progress, .{
+        .cache_dir = request.render_cache_dir,
         .jobs = request.layout_jobs,
         .highlight_languages = request.highlight_languages,
     });
@@ -241,7 +242,7 @@ pub fn solveLayouts(
     const layout_progress = if (progress) |p| app_progress.layout(p) else null;
     if (progress) |p| p.begin("Solve layouts");
     errdefer if (progress) |p| p.abort();
-    try preloadLayoutArtifacts(io, state, pages, progress, options.jobs, options.highlight_languages);
+    try preloadLayoutArtifacts(io, state, pages, progress, options.cache_dir, options.jobs, options.highlight_languages);
     var solve_options = options;
     solve_options.progress = layout_progress;
     var layouts = app_layout.solvePreparedPages(io, state, pages, solve_options) catch |err| {
@@ -264,6 +265,7 @@ pub fn solveLayoutsWithTracePath(
     trace_path: []const u8,
     trace_failure: *core.layout.graph.TraceFailure,
     progress: ?*Progress,
+    cache_dir: []const u8,
     jobs: ?usize,
     highlight_languages: []const utils.highlight.Language,
 ) !core.layout.Document {
@@ -272,8 +274,9 @@ pub fn solveLayoutsWithTracePath(
     const layout_progress = if (progress) |p| app_progress.layout(p) else null;
     if (progress) |p| p.begin("Solve layouts");
     errdefer if (progress) |p| p.abort();
-    try preloadLayoutArtifacts(io, state, pages, progress, jobs, highlight_languages);
+    try preloadLayoutArtifacts(io, state, pages, progress, cache_dir, jobs, highlight_languages);
     var layouts = app_layout.solvePreparedPages(io, state, pages, .{
+        .cache_dir = cache_dir,
         .trace_path = trace_path,
         .trace_failure = trace_failure,
         .progress = layout_progress,
@@ -312,11 +315,12 @@ fn preloadLayoutArtifacts(
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
     progress: ?*Progress,
+    cache_dir: []const u8,
     jobs: ?usize,
     highlight_languages: []const utils.highlight.Language,
 ) !void {
     const artifact_progress = if (progress) |p| app_progress.render(p) else null;
-    app_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, jobs, highlight_languages) catch |err| {
+    app_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, cache_dir, jobs, highlight_languages) catch |err| {
         if (progress) |p| p.abort();
         diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
         if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;

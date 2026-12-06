@@ -41,6 +41,7 @@ pub const Suite = struct {
             run.enableTestRunnerMode();
             break :blk run;
         } else b.addRunArtifact(artifact);
+        steps.isolateUserCache(b, run, module.root_source_file.?.getDisplayName());
         if (options.working_directory) |directory| {
             const prepare = b.addSystemCommand(&.{ "mkdir", "-p" });
             prepare.addArg(inputs.pathFromRoot(b, directory));

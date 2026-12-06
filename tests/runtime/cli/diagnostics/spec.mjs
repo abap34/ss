@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { access, link, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assert, ssBin } from "../../harness.mjs";
+import { assert, projectCacheDir, renderCacheDir, ssBin } from "../../harness.mjs";
 import { terminateProcessTree } from "../../process.mjs";
 
 await testColoredDiagnosticsHighlightProgramBody();
@@ -806,7 +806,9 @@ async function testWatchFingerprintFailureIsDeduplicatedAndRecovers() {
 async function testRenderCachePathConflictReportsReason() {
   const project = await mkdtempProject("ss-cli-render-cache-conflict-");
   try {
-    const cachePath = path.join(project, ".ss-cache");
+    // The project's cache partition is a file, so its render cache cannot be created.
+    const cachePath = projectCacheDir(project);
+    await mkdir(path.dirname(cachePath), { recursive: true });
     await writeFile(cachePath, "not a directory\n", "utf8");
     await writeFile(path.join(project, "slide.ss"), "page main\nend\n", "utf8");
 
@@ -816,9 +818,9 @@ async function testRenderCachePathConflictReportsReason() {
     ]) {
       const result = await runSs(testCase.args, project);
       const output = combinedOutput(result);
-      assert(result.code !== 0, `${testCase.label} should fail when .ss-cache is a file`);
+      assert(result.code !== 0, `${testCase.label} should fail when the cache partition is a file`);
       assert(output.includes("RenderCacheAccessFailed:"), `${testCase.label} cache failure omitted its operation:\n${output}`);
-      assert(output.includes(path.join(".ss-cache", "render")), `${testCase.label} cache failure omitted the cache path:\n${output}`);
+      assert(output.includes(renderCacheDir(project)), `${testCase.label} cache failure omitted the cache path:\n${output}`);
       assert(output.includes("not a directory"), `${testCase.label} cache failure omitted the path conflict:\n${output}`);
       assert(!/^error: NotDir\s*$/m.test(output), `${testCase.label} cache failure leaked a bare internal error:\n${output}`);
     }

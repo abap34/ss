@@ -295,11 +295,12 @@ pub fn build(
     generation: u64,
     layout_json: []const u8,
     cache: *Cache,
+    render_cache_dir: []const u8,
 ) !Output {
     const display_key = render_ir.displayFingerprint();
     var fragment = try render_html.prepareFragment(allocator, render_ir, display_key, &cache.html);
     defer fragment.deinit(allocator);
-    var published_assets = try assets.publish(allocator, io, &fragment, utils.render_cache.path, &cache.assets);
+    var published_assets = try assets.publish(allocator, io, &fragment, render_cache_dir, &cache.assets);
     defer published_assets.deinit(allocator);
     var uncached_display: ?[]u8 = null;
     defer if (uncached_display) |value| allocator.free(value);
@@ -311,7 +312,7 @@ pub fn build(
     };
     var output = try buildFromDisplayJson(allocator, state, generation, display_json, null, display_key, layout_json);
     errdefer output.deinit();
-    output.resources = try published_assets.retainResources(cache.allocator, io);
+    output.resources = try published_assets.retainResources(cache.allocator, io, render_cache_dir);
     try cache.rememberDisplay(output.model.snapshot_id, display_key);
     return output;
 }

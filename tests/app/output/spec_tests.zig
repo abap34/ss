@@ -29,6 +29,7 @@ test "app output spec: render APIs reject colliding output paths before writing"
     const source = app.SourceRequest{
         .input_path = input,
         .asset_base_dir = root,
+        .render_cache_dir = cache,
     };
 
     try writeSentinel(output);
@@ -36,10 +37,7 @@ test "app output spec: render APIs reject colliding output paths before writing"
     try testing.expectError(error.InvalidOutputPath, app.writePdf(testing.io, allocator, .{
         .source = source,
         .output_path = output,
-        .options = .{
-            .render = .{ .cache_dir = cache },
-            .diagnostics_json_path = output,
-        },
+        .options = .{ .diagnostics_json_path = output },
     }, &pdf_progress));
     try expectSentinel(output);
 
@@ -48,10 +46,7 @@ test "app output spec: render APIs reject colliding output paths before writing"
     try testing.expectError(error.InvalidOutputPath, app.writeHtml(testing.io, allocator, .{
         .source = source,
         .output_path = output,
-        .options = .{
-            .render = .{ .cache_dir = cache },
-            .diagnostics_json_path = output,
-        },
+        .options = .{ .diagnostics_json_path = output },
     }, &html_progress));
     try expectSentinel(output);
 
@@ -61,7 +56,6 @@ test "app output spec: render APIs reject colliding output paths before writing"
         .source = source,
         .pdf_output_path = output,
         .html_output_path = output,
-        .options = .{ .render = .{ .cache_dir = cache } },
     }, &combined_progress));
     try expectSentinel(output);
 }

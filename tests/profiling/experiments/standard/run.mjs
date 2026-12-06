@@ -13,7 +13,7 @@ export async function run(profile) {
   await profile.measure("pdf_warm", () => profile.render());
   result.boundaries = {
     pdf: "CLI process creation through exit; project cache preparation is excluded",
-    cache: "cold clears project .ss-cache; warm primes it with one untimed render; OS/font/tool caches are unchanged",
+    cache: "cold clears the project's cache partition; warm primes it with one untimed render; OS/font/tool caches are unchanged",
   };
   if (settings.record) {
     await profile.clearProjectCache();

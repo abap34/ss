@@ -192,8 +192,10 @@ fn hexId(value: []const u8, size: usize) bool {
     return true;
 }
 
-pub fn sourcePath(a: std.mem.Allocator, root: []const u8, id: []const u8) ![]u8 {
-    return std.fs.path.join(a, &.{ root, ".ss-cache", "packages", "sources", id });
+/// The snapshot of package `id` in the package cache `cache`
+/// (`packages.cacheDir`).
+pub fn sourcePath(a: std.mem.Allocator, cache: []const u8, id: []const u8) ![]u8 {
+    return std.fs.path.join(a, &.{ cache, "sources", id });
 }
 
 pub fn write(a: std.mem.Allocator, io: std.Io, root: []const u8, data: Data) !void {

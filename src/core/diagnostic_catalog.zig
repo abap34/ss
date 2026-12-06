@@ -235,6 +235,7 @@ const entries = .{
 
     // The command itself.
     .CommandFailed = Entry{},
+    .UserCacheUnavailable = Entry{ .template = "set XDG_CACHE_HOME or HOME to an absolute directory so ss can locate its cache directory" },
 
     // The command's inputs.
     .InputAccessFailed = Entry{ .template = "could not inspect input file '{s}': {s}" },

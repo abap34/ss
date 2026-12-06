@@ -4,6 +4,7 @@ const manifest = @import("manifest.zig");
 const lock = @import("lock.zig");
 const git = @import("git.zig");
 const project = @import("../../project.zig");
+const packages = @import("../packages.zig");
 
 // Resolution is read-only. Compiler, editor and watcher share these rules.
 pub const Resolver = struct {
@@ -12,6 +13,8 @@ pub const Resolver = struct {
     start_dir: []const u8,
     inputs: ?*utils.FileInputs,
     root: ?[]const u8 = null,
+    /// The package cache of `root` (`packages.cacheDir`).
+    cache: ?[]const u8 = null,
     config_path: ?[]const u8 = null,
     data: lock.Data = .{},
     lock_file: ?lock.File = null,
@@ -48,7 +51,7 @@ pub const Resolver = struct {
     pub fn dependencyNames(self: *Resolver, importer_dir: []const u8) ![]const []const u8 {
         try self.loadConfig();
         const a = self.arena.allocator();
-        const snapshot_root = try sourceProjectRoot(a, importer_dir);
+        const snapshot_root = try sourceProjectRoot(a, self.io, importer_dir);
         if (snapshot_root != null) {
             const edges = try self.dependencies(importer_dir);
             const names = try a.alloc([]const u8, edges.len);
@@ -69,7 +72,7 @@ pub const Resolver = struct {
         const edge = lock.findEdge(edges, name) orelse return error.UnknownPackage;
         const package = lock.findPackage(self.data, edge.package) orelse return error.InvalidPackageLock;
         const a = self.arena.allocator();
-        const directory = try lock.sourcePath(a, self.root.?, package.id);
+        const directory = try lock.sourcePath(a, self.cache.?, package.id);
         if (!try git.ready(a, self.io, directory, package.commit, self.inputs)) return error.PackageNotFetched;
         return .{ .directory = directory, .entry = package.entry };
     }
@@ -77,7 +80,7 @@ pub const Resolver = struct {
     fn dependencies(self: *Resolver, importer_dir: []const u8) ![]const lock.Edge {
         try self.load();
         for (self.data.packages) |package| {
-            const directory = try lock.sourcePath(self.arena.allocator(), self.root.?, package.id);
+            const directory = try lock.sourcePath(self.arena.allocator(), self.cache.?, package.id);
             if (within(directory, importer_dir)) return package.dependencies;
         }
         return self.data.dependencies;
@@ -96,13 +99,14 @@ pub const Resolver = struct {
     fn loadConfig(self: *Resolver) !void {
         if (self.config != null) return;
         const a = self.arena.allocator();
-        const snapshot_root = if (self.config_path) |path| try sourceProjectRoot(a, path) else null;
+        const snapshot_root = if (self.config_path) |path| try sourceProjectRoot(a, self.io, path) else null;
         const root = snapshot_root orelse if (self.config_path) |path| std.fs.path.dirname(path).? else try findRoot(a, self.io, self.start_dir, self.inputs);
         const config_path = if (snapshot_root != null) try std.fs.path.join(a, &.{ root, "ss.toml" }) else self.config_path orelse try std.fs.path.join(a, &.{ root, "ss.toml" });
         if (self.inputs) |inputs| try inputs.record(".", config_path, .file);
         const text = try utils.fs.readFileAlloc(self.io, a, config_path);
         if (self.inputs) |inputs| try inputs.recordContents(config_path, text);
         self.config = try manifest.Manifest.parse(a, text);
+        self.cache = try packages.cacheDir(a, self.io, root);
         self.root = root;
     }
 };
@@ -115,7 +119,7 @@ pub fn findRoot(a: std.mem.Allocator, io: std.Io, start: []const u8, inputs: ?*u
     defer a.free(absolute);
     // A snapshot's manifest describes its dependencies; its lock belongs to
     // the importing project, outside the managed source tree.
-    const snapshot_root = try sourceProjectRoot(a, absolute);
+    const snapshot_root = try sourceProjectRoot(a, io, absolute);
     defer if (snapshot_root) |root| a.free(root);
     const config_path = try project.discoverPathWithInputs(a, snapshot_root orelse absolute, inputs) orelse return error.PackageProjectNotFound;
     defer a.free(config_path);
@@ -126,11 +130,21 @@ pub fn within(root: []const u8, path: []const u8) bool {
     return std.mem.eql(u8, root, path) or (std.mem.startsWith(u8, path, root) and path.len > root.len and std.fs.path.isSep(path[root.len]));
 }
 
-fn sourceProjectRoot(a: std.mem.Allocator, path: []const u8) !?[]const u8 {
-    const sources = try std.fs.path.join(a, &.{ ".ss-cache", "packages", "sources" });
+/// The project that fetched the package snapshot containing `path`: the
+/// project its cache partition records. Null outside package snapshots.
+fn sourceProjectRoot(a: std.mem.Allocator, io: std.Io, path: []const u8) !?[]const u8 {
+    const cache_root = utils.user_cache.root(a) catch |err| switch (err) {
+        error.UserCacheUnavailable => return null,
+        else => return err,
+    };
+    defer a.free(cache_root);
+    const owner = try utils.user_cache.owningProject(a, io, cache_root, path) orelse return null;
+    defer a.free(owner.partition);
+    const sources = try std.fs.path.join(a, &.{ owner.partition, packages.cache_directory, "sources" });
     defer a.free(sources);
-    const boundary = try std.fmt.allocPrint(a, "{c}{s}{c}", .{ std.fs.path.sep, sources, std.fs.path.sep });
-    defer a.free(boundary);
-    const index = std.mem.indexOf(u8, path, boundary) orelse return null;
-    return try a.dupe(u8, path[0..index]);
+    if (!within(sources, path) or std.mem.eql(u8, sources, path)) {
+        a.free(owner.project_root);
+        return null;
+    }
+    return owner.project_root;
 }

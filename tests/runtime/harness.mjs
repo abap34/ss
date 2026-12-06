@@ -2,6 +2,10 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isolateUserCache } from "./process.mjs";
+
+export { projectCacheDir, renderCacheDir } from "./process.mjs";
+isolateUserCache();
 
 export const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const requestedSsBin = process.argv[2] ?? process.env.SS_BIN ?? path.join(root, "zig-out", "bin", "ss");

@@ -15,6 +15,8 @@ pub const HighlightCache = compiler.HighlightCache;
 pub const TextCache = @import("render_text").Cache;
 
 pub const Options = struct {
+    /// The project's render cache, which holds measurement artifacts.
+    cache_dir: []const u8,
     page_id: ?core.NodeId = null,
     trace_path: ?[]const u8 = null,
     progress: ?core.layout.graph.LayoutProgress = null,
@@ -79,11 +81,13 @@ pub fn preloadPreparedPageArtifacts(
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
     progress: ?compiler.Progress,
+    cache_dir: []const u8,
     jobs: ?usize,
     highlight_languages: []const utils.highlight.Language,
 ) !void {
     try compiler.preload(state.allocator, io, state, pages, .{
         .jobs = jobs,
+        .cache_dir = cache_dir,
         .highlight_languages = highlight_languages,
     }, progress);
 }
@@ -106,6 +110,7 @@ pub fn solvePreparedPages(
         state,
         pages,
         .{
+            .cache_dir = options.cache_dir,
             .resource_cache = options.resource_cache,
             .highlight_languages = options.highlight_languages,
             .highlight_cache = options.highlight_cache,

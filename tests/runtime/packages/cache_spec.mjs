@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { positionAt, root, ssBin, withLspClient } from "../harness.mjs";
+import { positionAt, projectCacheDir, root, ssBin, withLspClient } from "../harness.mjs";
 import { applyProtocolEdits, editingTarget, previewBounds, requestEdit } from "../editor/support.mjs";
 import { command, commit, git, repository, writeFiles } from "./harness.mjs";
 
@@ -70,13 +70,13 @@ try {
     assertFailure(await client.request("ss/editorSnapshot", query), /PackageLockRequired/);
     await writeFile(lockPath, secondLock);
     assertContent(await client.request("ss/editorSnapshot", query), "After");
-    await rm(path.join(deck, ".ss-cache/packages/sources"), { recursive: true });
+    await rm(path.join(projectCacheDir(deck), "packages/sources"), { recursive: true });
     assertFailure(await client.request("ss/editorSnapshot", query), /PackageNotFetched/);
     ss("package", "fetch", "--locked");
     assert.equal(await readFile(lockPath, "utf8"), secondLock);
     assertContent(await client.request("ss/editorSnapshot", query), "After");
     const basePackage = second.packages.find(p => p.git === base);
-    const marker = path.join(deck, ".ss-cache/packages/sources", basePackage.id, ".git/ss-commit");
+    const marker = path.join(projectCacheDir(deck), "packages/sources", basePackage.id, ".git/ss-commit");
     await replaceFile(marker, "0".repeat(basePackage.commit.length));
     assertFailure(await client.request("ss/editorSnapshot", query), /PackageNotFetched/);
     await replaceFile(marker, basePackage.commit);

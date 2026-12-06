@@ -118,6 +118,7 @@ pub fn register(suite: Suite, exe: std.Build.LazyPath) void {
     const vscode_tests = b.addSystemCommand(&.{ "npm", "run", "test:compiled" });
     vscode_tests.setName("npm run test:compiled (editor/vscode)");
     vscode_tests.setCwd(b.path("editor/vscode"));
+    steps.isolateUserCache(b, vscode_tests, "editor/vscode");
     vscode_tests.stdio = .inherit;
     vscode_tests.step.dependOn(suite.editor_build);
     test_step.dependOn(&vscode_tests.step);
@@ -189,6 +190,7 @@ fn addStdlibChecks(b: *std.Build, test_step: *Step, exe: std.Build.LazyPath) voi
         run.step.dependOn(&prepare.step);
         run.setCwd(b.path(directory));
         run.setName(b.fmt("ss debug dump {s}", .{module.path}));
+        steps.isolateUserCache(b, run, directory);
         run.addArgs(&.{ "debug", "dump", "--quiet" });
         run.addFileArg(b.path(module.path));
         run.expectExitCode(0);

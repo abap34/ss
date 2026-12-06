@@ -2,7 +2,7 @@ const std = @import("std");
 const fs = @import("../fs.zig");
 const guard = @import("guard.zig");
 
-pub const directory = guard.path ++ "/leases";
+const leases_directory = "leases";
 const read_limit = 16 * 1024 * 1024;
 var counter: usize = 0;
 
@@ -20,19 +20,23 @@ pub const Lease = struct {
     file: std.Io.File,
     manifest_path: []u8,
 
-    pub fn create(allocator: std.mem.Allocator, io: std.Io, paths: []const []const u8) !?*Lease {
+    /// Pins `paths`, relative to the render cache `dir`, until the last
+    /// owner releases the lease.
+    pub fn create(allocator: std.mem.Allocator, io: std.Io, dir: []const u8, paths: []const []const u8) !?*Lease {
         if (paths.len == 0) return null;
         for (paths) |path| if (!validPath(path)) return error.InvalidPublishedResourcePath;
         const contents = try std.json.Stringify.valueAlloc(allocator, Manifest{ .paths = paths }, .{});
         defer allocator.free(contents);
         if (contents.len >= read_limit) return error.PublishedResourceManifestTooLarge;
-        const cache_guard = try guard.open(io, .shared, false);
+        const cache_guard = try guard.open(io, dir, .shared, false);
         defer cache_guard.close(io);
         const cwd = std.Io.Dir.cwd();
+        const directory = try std.fs.path.join(allocator, &.{ dir, leases_directory });
+        defer allocator.free(directory);
         try cwd.createDirPath(io, directory);
         const serial = @atomicRmw(usize, &counter, .Add, 1, .monotonic);
-        const manifest_path = try std.fmt.allocPrint(allocator, directory ++ "/published-{d}-{d}-{d}.json", .{
-            std.c.getpid(), std.Io.Timestamp.now(io, .real).nanoseconds, serial,
+        const manifest_path = try std.fmt.allocPrint(allocator, "{s}/published-{d}-{d}-{d}.json", .{
+            directory, std.c.getpid(), std.Io.Timestamp.now(io, .real).nanoseconds, serial,
         });
         errdefer allocator.free(manifest_path);
         const lease = try allocator.create(Lease);
@@ -74,11 +78,14 @@ pub const Protection = struct {
     }
 };
 
-/// Called under the exclusive cache guard. New manifests cannot appear here.
-pub fn collect(io: std.Io, allocator: std.mem.Allocator) !Protection {
+/// Called under the exclusive guard of the render cache `dir`. New
+/// manifests cannot appear here.
+pub fn collect(io: std.Io, allocator: std.mem.Allocator, dir: []const u8) !Protection {
     var protection = Protection{ .paths = std.StringHashMap(void).init(allocator) };
     errdefer protection.deinit();
-    var collector = Collector{ .io = io, .allocator = allocator, .protection = &protection };
+    const directory = try std.fs.path.join(allocator, &.{ dir, leases_directory });
+    defer allocator.free(directory);
+    var collector = Collector{ .io = io, .allocator = allocator, .directory = directory, .protection = &protection };
     _ = try fs.walkFiles(io, allocator, directory, &collector);
     return protection;
 }
@@ -86,11 +93,12 @@ pub fn collect(io: std.Io, allocator: std.mem.Allocator) !Protection {
 const Collector = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
+    directory: []const u8,
     protection: *Protection,
 
     pub fn visit(self: *Collector, relative_path: []const u8, stat: std.Io.File.Stat) !void {
         if (stat.kind != .file) return;
-        const path = try std.fs.path.join(self.allocator, &.{ directory, relative_path });
+        const path = try std.fs.path.join(self.allocator, &.{ self.directory, relative_path });
         defer self.allocator.free(path);
         const file = std.Io.Dir.cwd().openFile(self.io, path, .{ .mode = .read_write }) catch |err| switch (err) {
             error.FileNotFound => return,

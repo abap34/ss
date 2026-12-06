@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { root, ssBin } from "../harness.mjs";
+import { projectCacheDir, root, ssBin } from "../harness.mjs";
 import { command, repository } from "./harness.mjs";
 
 const scratch = path.join(root, ".test-tmp/packages-status");
@@ -121,7 +121,7 @@ try {
   await copyFile(path.join(deck, "ss.toml"), custom);
   assert.equal((await status(["--project", custom], { cwd: work })).stdout, result.stdout);
 
-  const packageSource = p => path.join(deck, ".ss-cache", "packages", "sources", p.id);
+  const packageSource = p => path.join(projectCacheDir(deck), "packages", "sources", p.id);
   const basePackage = lock.packages.find(p => p.name === "base");
   await rm(packageSource(basePackage), { recursive: true, force: true });
   result = await status();

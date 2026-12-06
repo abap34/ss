@@ -6,13 +6,20 @@ const lock = @import("lock.zig");
 pub const Client = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
+    /// The directory of the project's ss.toml; Git runs there.
     root: []const u8,
+    /// The project's package cache (`packages.cacheDir`).
+    cache: []const u8,
     environment: *const std.process.Environ.Map,
 
+    /// Locks the package cache for fetching. The partition records the
+    /// project, so a snapshot opened on its own resolves against the
+    /// project that fetched it.
     pub fn acquire(self: Client) !std.Io.File {
-        const path = try std.fs.path.join(self.allocator, &.{ self.root, ".ss-cache", "packages.lock" });
+        const partition = std.fs.path.dirname(self.cache).?;
+        try utils.user_cache.claimProjectDir(self.allocator, self.io, partition, self.root);
+        const path = try std.fmt.allocPrint(self.allocator, "{s}.lock", .{self.cache});
         defer self.allocator.free(path);
-        try std.Io.Dir.cwd().createDirPath(self.io, std.fs.path.dirname(path).?);
         return std.Io.Dir.cwd().createFile(self.io, path, .{ .read = true, .truncate = false, .lock = .exclusive });
     }
 
@@ -38,7 +45,7 @@ pub const Client = struct {
 
     pub fn ensure(self: Client, url: []const u8, commit: []const u8) ![]u8 {
         var buffer: [64]u8 = undefined;
-        const destination = try lock.sourcePath(self.allocator, self.root, lock.identity(url, commit, &buffer));
+        const destination = try lock.sourcePath(self.allocator, self.cache, lock.identity(url, commit, &buffer));
         errdefer self.allocator.free(destination);
         if (try ready(self.allocator, self.io, destination, commit, null)) return destination;
         const repository = try self.repositoryPath(url);
@@ -89,7 +96,7 @@ pub const Client = struct {
 
     fn repositoryPath(self: Client, url: []const u8) ![]u8 {
         var buffer: [64]u8 = undefined;
-        return std.fs.path.join(self.allocator, &.{ self.root, ".ss-cache", "packages", "repos", lock.identity(url, "", &buffer) });
+        return std.fs.path.join(self.allocator, &.{ self.cache, "repos", lock.identity(url, "", &buffer) });
     }
 
     fn command(self: Client, args: []const []const u8) !void {

@@ -153,9 +153,9 @@ pub const commands = [_]CommandSpec{
     .{ .id = .debug_layout_conflicts, .parent = .debug_layout, .name = "conflicts", .path = "debug layout conflicts", .description = "Write layout conflicts as JSON", .operands = &.{ "input.ss", "output.json" }, .options = &output_options },
     .{ .id = .debug_layout_trace, .parent = .debug_layout, .name = "trace", .path = "debug layout trace", .description = "Write the layout solver trace as JSON", .operands = &.{ "input.ss", "output.json" }, .options = &output_options },
     .{ .id = .cache, .name = "cache", .path = "cache", .description = "Manage caches" },
-    .{ .id = .cache_clear, .parent = .cache, .name = "clear", .path = "cache clear", .description = "Clear the selected cache", .options = &.{ .scope, .force } },
-    .{ .id = .cache_prune, .parent = .cache, .name = "prune", .path = "cache prune", .description = "Remove old cache entries", .options = &.{.scope} },
-    .{ .id = .cache_stats, .parent = .cache, .name = "stats", .path = "cache stats", .description = "Show cache usage", .options = &.{.scope} },
+    .{ .id = .cache_clear, .parent = .cache, .name = "clear", .path = "cache clear", .description = "Clear the selected cache", .options = &.{ .scope, .project, .force } },
+    .{ .id = .cache_prune, .parent = .cache, .name = "prune", .path = "cache prune", .description = "Remove old cache entries", .options = &.{ .scope, .project } },
+    .{ .id = .cache_stats, .parent = .cache, .name = "stats", .path = "cache stats", .description = "Show cache usage", .options = &.{ .scope, .project } },
     .{ .id = .lsp, .name = "lsp", .path = "lsp", .description = "Run the language server over stdio", .options = &.{ .measure_profile, .profile, .profile_buffer_kb } },
     .{ .id = .version, .parent = null, .name = "--version", .path = "--version", .description = "Show the ss version" },
     .{ .id = .completion, .name = "completion", .path = "completion", .description = "Print or install shell completion", .operands = &.{"SHELL"}, .required_operands = 1, .options = &.{ .yes, .print } },
@@ -189,6 +189,10 @@ pub fn optionDescription(id: Command, opt: Option) []const u8 {
         .force => switch (id) {
             .init => "Overwrite existing generated files",
             .cache_clear => "Wait for WYSIWYG previews to release the project cache, then clear it",
+            else => option(opt).description,
+        },
+        .project => switch (id) {
+            .cache_clear, .cache_prune, .cache_stats => "Select the project by its ss.toml or directory (default: discover from the current directory)",
             else => option(opt).description,
         },
         else => option(opt).description,
@@ -328,6 +332,9 @@ pub fn parse(args: []const []const u8, failure: *Failure) error{CliUsage}!Parsed
     }
     if (parsed.command == .cache_clear and parsed.flag(.force) and std.mem.eql(u8, parsed.value(.scope) orelse "project", "global"))
         return failure.fail(parsed.command, .conflict, "--force", "--scope=global");
+    if ((parsed.command == .cache_clear or parsed.command == .cache_prune or parsed.command == .cache_stats) and
+        parsed.flag(.project) and std.mem.eql(u8, parsed.value(.scope) orelse "project", "global"))
+        return failure.fail(parsed.command, .conflict, "--project", "--scope=global");
     for (spec.required_options) |id| if (!parsed.flag(id)) return failure.fail(parsed.command, .required, spec.path, option(id).name);
     for (options) |opt| {
         if (!parsed.flag(opt.id)) continue;

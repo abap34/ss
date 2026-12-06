@@ -99,6 +99,10 @@ pub const Resolved = struct {
     asset_base_dir: []u8,
     project_file: ?[]u8 = null,
     project_dir: ?[]u8 = null,
+    /// The project's partition of the user cache (`utils.user_cache`).
+    cache_dir: []u8,
+    /// The render cache inside `cache_dir`.
+    render_cache_dir: []u8,
     highlight: highlight.Config = .{},
     cli: CliConfig = .{},
     cache: utils.render_cache.Config = .{},
@@ -112,6 +116,8 @@ pub const Resolved = struct {
         allocator.free(self.asset_base_dir);
         if (self.project_file) |path| allocator.free(path);
         if (self.project_dir) |dir| allocator.free(dir);
+        allocator.free(self.cache_dir);
+        allocator.free(self.render_cache_dir);
         self.paste_image.deinit(allocator);
         self.highlight.deinit(allocator);
     }
@@ -188,6 +194,11 @@ pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: Request, failu
     errdefer if (project_file) |path| allocator.free(path);
     const project_dir = if (config) |cfg| try allocator.dupe(u8, cfg.dir) else null;
     errdefer if (project_dir) |dir| allocator.free(dir);
+    // A deck without ss.toml is the project of its entry's directory.
+    const cache_dir = try utils.user_cache.projectDir(allocator, io, project_dir orelse std.fs.path.dirname(entry_path) orelse ".");
+    errdefer allocator.free(cache_dir);
+    const render_cache_dir = try utils.render_cache.dirIn(allocator, cache_dir);
+    errdefer allocator.free(render_cache_dir);
     var paste_image = if (config) |cfg| try cfg.paste_image.clone(allocator) else PasteImageConfig{};
     errdefer paste_image.deinit(allocator);
     return .{
@@ -195,6 +206,8 @@ pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: Request, failu
         .asset_base_dir = asset_base_dir,
         .project_file = project_file,
         .project_dir = project_dir,
+        .cache_dir = cache_dir,
+        .render_cache_dir = render_cache_dir,
         .highlight = if (config) |cfg| try cfg.highlight.clone(allocator) else try highlight.defaultConfig(allocator),
         .cli = if (config) |cfg| cfg.cli else .{},
         .cache = if (config) |cfg| cfg.cache else .{},

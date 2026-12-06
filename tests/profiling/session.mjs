@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LspClient } from "../runtime/harness.mjs";
+import { LspClient, projectCacheDir } from "../runtime/harness.mjs";
 import { terminateProcessTree } from "../runtime/process.mjs";
 import { command, digest } from "./tools.mjs";
 
@@ -44,8 +44,9 @@ export class ProfileSession {
   }
 
   async clearProjectCache() {
-    // The host creates this project copy exclusively for the current run.
-    await rm(path.join(this.project, ".ss-cache"), { recursive: true, force: true });
+    // The host creates this project copy, and so its cache partition,
+    // exclusively for the current run.
+    await rm(projectCacheDir(this.project), { recursive: true, force: true });
   }
 
   recording(name) {

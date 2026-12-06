@@ -69,7 +69,7 @@ const ReplacementPlan = struct {
 
 pub const Options = struct {
     jobs: ?usize = null,
-    cache_dir: []const u8 = utils.render_cache.path,
+    cache_dir: []const u8,
     failure: ?*WriteFailure = null,
 };
 

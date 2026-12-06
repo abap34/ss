@@ -111,16 +111,16 @@ fn validateOutputLocation(io: std.Io, target: OutputTarget) !void {
     }
 }
 
-pub fn acquireRenderCacheLeaseOrPrintDiagnostic(io: std.Io) !utils.render_cache.Lease {
-    return utils.render_cache.Lease.acquire(io) catch |err| {
+pub fn acquireRenderCacheLeaseOrPrintDiagnostic(io: std.Io, cache_dir: []const u8) !utils.render_cache.Lease {
+    return utils.render_cache.Lease.acquire(io, cache_dir) catch |err| {
         var reason_buf: [256]u8 = undefined;
         var message_buf: [8192]u8 = undefined;
         const message = std.fmt.bufPrint(
             &message_buf,
             "could not acquire a render cache lease for '{s}': {s}; remove a conflicting file or fix the cache permissions",
-            .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) },
+            .{ cache_dir, error_report.formatErrorReason(&reason_buf, err) },
         ) catch "could not acquire a render cache lease";
-        diagnostic_report.printFile(utils.render_cache.path, .RenderCacheAccessFailed, message);
+        diagnostic_report.printFile(cache_dir, .RenderCacheAccessFailed, message);
         return error.DiagnosticsFailed;
     };
 }
@@ -175,10 +175,10 @@ pub fn layoutTraceMaterializationFailed(path: []const u8, operation: []const u8,
     return error.DiagnosticsFailed;
 }
 
-pub fn pruneRenderCacheOrPrintWarning(io: std.Io, allocator: std.mem.Allocator, config: utils.render_cache.Config) void {
-    utils.render_cache.pruneConfigured(io, allocator, config) catch |err| {
+pub fn pruneRenderCacheOrPrintWarning(io: std.Io, allocator: std.mem.Allocator, cache_dir: []const u8, config: utils.render_cache.Config) void {
+    utils.render_cache.pruneConfigured(io, allocator, cache_dir, config) catch |err| {
         var reason_buf: [256]u8 = undefined;
-        diagnostic_report.printFileFormat(utils.render_cache.path, .RenderCachePruneFailed, .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) });
+        diagnostic_report.printFileFormat(cache_dir, .RenderCachePruneFailed, .{ cache_dir, error_report.formatErrorReason(&reason_buf, err) });
     };
 }
 
@@ -190,6 +190,7 @@ pub fn writePdfOrPrintDiagnostics(
     ir: *const render.Ir,
     output_path: []const u8,
     options: types.RenderOptions,
+    cache_dir: []const u8,
     progress: *Progress,
     diagnostics_json_path: ?[]const u8,
 ) !void {
@@ -197,7 +198,7 @@ pub fn writePdfOrPrintDiagnostics(
     defer write_failure.deinit(allocator);
     return pdf.writeValidated(allocator, io, ir, output_path, .{
         .jobs = options.jobs,
-        .cache_dir = options.cache_dir,
+        .cache_dir = cache_dir,
         .failure = &write_failure,
     }, app_progress.pdfWrite(progress)) catch |err| {
         progress.abort();

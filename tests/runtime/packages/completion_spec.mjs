@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { root, ssBin, withLspClient } from "../harness.mjs";
+import { projectCacheDir, root, ssBin, withLspClient } from "../harness.mjs";
 import { command, repository, writeFiles } from "./harness.mjs";
 
 const scratch = path.join(root, ".test-tmp/package-completion");
@@ -73,12 +73,12 @@ try {
     assert.deepEqual((await complete('import "pkg:arrows/|')).items, []);
   });
   await assert.rejects(readFile(path.join(deck, "ss.lock")), { code: "ENOENT" });
-  await assert.rejects(stat(path.join(deck, ".ss-cache/packages")), { code: "ENOENT" });
+  await assert.rejects(stat(path.join(projectCacheDir(deck), "packages")), { code: "ENOENT" });
 
   command(ssBin, ["package", "fetch"], deck, 0, offline);
   const locked = await readFile(path.join(deck, "ss.lock"), "utf8");
   const lock = JSON.parse(locked);
-  const packageRoot = path.join(deck, ".ss-cache/packages/sources", lock.packages.find(p => p.name === "arrows").id);
+  const packageRoot = path.join(projectCacheDir(deck), "packages/sources", lock.packages.find(p => p.name === "arrows").id);
   await session(slide, async complete => {
     const rootResult = await complete("import pkg:|");
     assert.deepEqual(rootResult.labels, ["pkg:arrows", "pkg:arrows/"]);

@@ -139,6 +139,8 @@ pub const ProjectFacts = struct {
     page_guide: project.PageGuideConfig = .{},
     paste_image: project.PasteImageConfig = .{},
     cache: utils.render_cache.Config = .{},
+    /// Null for analyses that never lay out or render.
+    render_cache_dir: ?[]u8 = null,
 
     pub fn init(allocator: std.mem.Allocator, entry_path: []const u8, asset_base_dir: []const u8, options: ProjectOptions) !ProjectFacts {
         var facts = ProjectFacts{
@@ -153,6 +155,7 @@ pub const ProjectFacts = struct {
         facts.highlight = try options.highlight.clone(allocator);
         facts.entry_path = try allocator.dupe(u8, entry_path);
         facts.asset_base_dir = try allocator.dupe(u8, asset_base_dir);
+        if (options.render_cache_dir) |dir| facts.render_cache_dir = try allocator.dupe(u8, dir);
         return facts;
     }
 
@@ -168,6 +171,7 @@ pub const ProjectFacts = struct {
         if (self.project_file) |file| allocator.free(file);
         allocator.free(self.entry_path);
         allocator.free(self.asset_base_dir);
+        if (self.render_cache_dir) |dir| allocator.free(dir);
         for (self.module_paths) |path| allocator.free(path);
         allocator.free(self.module_paths);
         self.highlight.deinit(allocator);
@@ -185,6 +189,9 @@ pub const ProjectOptions = struct {
     /// Borrowed; ProjectFacts keeps its own copy.
     paste_image: project.PasteImageConfig = .{},
     cache: utils.render_cache.Config = .{},
+    /// The render cache of the project (`project.Resolved.render_cache_dir`);
+    /// null for analyses that never lay out or render.
+    render_cache_dir: ?[]const u8 = null,
 };
 
 pub const ModuleFact = struct {

@@ -7,6 +7,9 @@ import process from "node:process";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { pdfAsset } from "../../visual/render/assets.mjs";
+import { isolateUserCache, renderCacheDir } from "../../runtime/process.mjs";
+
+isolateUserCache();
 
 const testRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const repository = path.resolve(testRoot, "..");
@@ -15,7 +18,7 @@ const ss = path.resolve(repository, process.argv[3] ?? "zig-out/bin/ss");
 const sampleCount = 7;
 const output = path.join(repository, ".test-tmp/render-benchmark");
 const project = path.join(output, "project");
-const cache = path.join(project, ".ss-cache");
+const cache = renderCacheDir(project);
 const baselinePath = process.env.SS_RENDER_BENCHMARK_BASELINE;
 const writeBaselinePath = process.env.SS_RENDER_BENCHMARK_WRITE_BASELINE;
 

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assert, ssBin } from "../../harness.mjs";
+import { assert, renderCacheDir, ssBin } from "../../harness.mjs";
 
 const pdflatexAvailable = await commandAvailable("pdflatex");
 
@@ -398,10 +398,9 @@ end
 async function testPdfCacheAccessFailureReportsCachePath() {
   const project = await mkdtempProject("ss-render-pdf-cache-access-");
   try {
-    const renderCache = path.join(project, ".ss-cache", "render");
+    const renderCache = renderCacheDir(project);
     const pdfCache = path.join(renderCache, "ss-pdf-render-ir-v2");
-    const pageCacheRelative = path.join(".ss-cache", "render", "ss-pdf-render-ir-v2", "pages");
-    const pageCache = path.join(project, pageCacheRelative);
+    const pageCache = path.join(pdfCache, "pages");
     await mkdir(pdfCache, { recursive: true });
     await writeFile(pageCache, "not a directory\n", "utf8");
     await writeFile(
@@ -417,7 +416,7 @@ end
     const output = `${result.stdout}\n${result.stderr}`;
     assert(result.code !== 0, "render should fail when the PDF page-cache path is a file");
     assert(output.includes("PdfCacheAccessFailed:"), `PDF cache failure omitted its operation:\n${output}`);
-    assert(output.includes(pageCacheRelative), `PDF cache failure omitted the cache path:\n${output}`);
+    assert(output.includes(pageCache), `PDF cache failure omitted the cache path:\n${output}`);
     assert(output.includes("conflicting path"), `PDF cache failure omitted corrective guidance:\n${output}`);
     assert(!output.includes("PdfPageRenderFailed:"), `PDF cache access failure was mislabeled as page rendering:\n${output}`);
   } finally {

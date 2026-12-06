@@ -580,7 +580,6 @@ fn mixStat(hash: *u64, stat: std.Io.Dir.Stat) void {
 
 fn skipDirectory(name: []const u8) bool {
     return std.mem.eql(u8, name, ".git") or
-        std.mem.eql(u8, name, ".ss-cache") or
         std.mem.eql(u8, name, ".zig-cache") or
         std.mem.eql(u8, name, "zig-out") or
         std.mem.eql(u8, name, "node_modules");

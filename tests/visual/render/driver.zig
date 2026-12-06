@@ -16,9 +16,9 @@ pub fn main(init: std.process.Init) !void {
         .source = .{
             .input_path = input,
             .asset_base_dir = asset_base_dir,
+            .render_cache_dir = cache_dir,
         },
         .pdf_output_path = pdf_output,
         .html_output_path = html_output,
-        .options = .{ .render = .{ .cache_dir = cache_dir } },
     }, &progress);
 }

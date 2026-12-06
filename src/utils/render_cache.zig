@@ -6,11 +6,13 @@ const published = @import("render_cache/published.zig");
 pub const PublishedLease = published.Lease;
 const cache_guard = @import("render_cache/guard.zig");
 
-pub const path = cache_guard.path;
-pub const native_path = path ++ "/" ++ native_relative_path;
+/// The render cache of a project partition (see `user_cache`).
+pub fn dirIn(allocator: std.mem.Allocator, partition: []const u8) ![]u8 {
+    return std.fs.path.join(allocator, &.{ partition, "render" });
+}
+
 const native_relative_path = "artifacts/native";
-const artifacts_path = path ++ "/artifacts";
-const prune_stamp_path = artifacts_path ++ "/.prune-stamp";
+const prune_stamp_relative_path = "artifacts/.prune-stamp";
 
 const bytes_per_mib: u64 = 1024 * 1024;
 
@@ -48,8 +50,8 @@ pub const Lease = struct {
     io: std.Io,
     guard: ?std.Io.File,
 
-    pub fn acquire(io: std.Io) !Lease {
-        return .{ .io = io, .guard = try cache_guard.open(io, .shared, false) };
+    pub fn acquire(io: std.Io, dir: []const u8) !Lease {
+        return .{ .io = io, .guard = try cache_guard.open(io, dir, .shared, false) };
     }
 
     pub fn deinit(self: *Lease) void {
@@ -62,59 +64,64 @@ pub const ClearOptions = struct {
     force: bool = false,
 };
 
-pub fn clear(io: std.Io, allocator: std.mem.Allocator, options: ClearOptions) !void {
+/// Removes the render cache `dir`.
+pub fn clear(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, options: ClearOptions) !void {
     // Forced clearing still waits for active cache readers and writers to finish.
-    const guard = cache_guard.open(io, .exclusive, !options.force) catch |err| switch (err) {
+    const guard = cache_guard.open(io, dir, .exclusive, !options.force) catch |err| switch (err) {
         error.WouldBlock => return error.ActiveRenderCacheLease,
         else => return err,
     };
     defer guard.close(io);
     if (!options.force) {
-        var protection = try published.collect(io, allocator);
+        var protection = try published.collect(io, allocator, dir);
         defer protection.deinit();
         if (protection.active) return error.ActiveRenderCacheLease;
     }
-    std.Io.Dir.cwd().deleteTree(io, path) catch |err| {
+    std.Io.Dir.cwd().deleteTree(io, dir) catch |err| {
         if (err == error.FileNotFound) return;
         return err;
     };
 }
 
-pub fn stats(io: std.Io, allocator: std.mem.Allocator) !Stats {
-    return fs.directoryStats(io, allocator, path);
+pub fn stats(io: std.Io, allocator: std.mem.Allocator, dir: []const u8) !Stats {
+    return fs.directoryStats(io, allocator, dir);
 }
 
-pub fn pruneConfigured(io: std.Io, allocator: std.mem.Allocator, config: Config) !void {
+pub fn pruneConfigured(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, config: Config) !void {
     if (!config.automatic_pruning) return;
-    const guard = cache_guard.open(io, .exclusive, true) catch |err| switch (err) {
+    const guard = cache_guard.open(io, dir, .exclusive, true) catch |err| switch (err) {
         error.WouldBlock => return,
         else => return err,
     };
     defer guard.close(io);
-    if (!try pruneDue(io, config.prune_interval_seconds)) return;
-    try pruneHeld(io, allocator, config);
+    const stamp = try std.fs.path.join(allocator, &.{ dir, prune_stamp_relative_path });
+    defer allocator.free(stamp);
+    if (!try pruneDue(io, stamp, config.prune_interval_seconds)) return;
+    try pruneHeld(io, allocator, dir, config);
 }
 
-pub fn pruneNow(io: std.Io, allocator: std.mem.Allocator, config: Config) !void {
-    const guard = cache_guard.open(io, .exclusive, true) catch |err| switch (err) {
+pub fn pruneNow(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, config: Config) !void {
+    const guard = cache_guard.open(io, dir, .exclusive, true) catch |err| switch (err) {
         error.WouldBlock => return error.ActiveRenderCacheLease,
         else => return err,
     };
     defer guard.close(io);
-    try pruneHeld(io, allocator, config);
+    try pruneHeld(io, allocator, dir, config);
 }
 
-fn pruneHeld(io: std.Io, allocator: std.mem.Allocator, config: Config) !void {
-    var protection = try published.collect(io, allocator);
+fn pruneHeld(io: std.Io, allocator: std.mem.Allocator, dir: []const u8, config: Config) !void {
+    var protection = try published.collect(io, allocator, dir);
     defer protection.deinit();
-    try prune(io, allocator, path, try config.maxBytes(), &protection);
-    try touchPruneStamp(io);
+    try prune(io, allocator, dir, try config.maxBytes(), &protection);
+    const stamp = try std.fs.path.join(allocator, &.{ dir, prune_stamp_relative_path });
+    defer allocator.free(stamp);
+    try touchPruneStamp(io, stamp);
 }
 
-fn pruneDue(io: std.Io, interval_seconds: u64) !bool {
+fn pruneDue(io: std.Io, stamp: []const u8, interval_seconds: u64) !bool {
     if (interval_seconds == 0) return true;
     const interval_ns = @as(i128, @intCast(interval_seconds)) * std.time.ns_per_s;
-    const stat = fs.statFile(io, prune_stamp_path) catch |err| switch (err) {
+    const stat = fs.statFile(io, stamp) catch |err| switch (err) {
         error.FileNotFound => return true,
         else => return err,
     };
@@ -125,10 +132,10 @@ fn pruneDue(io: std.Io, interval_seconds: u64) !bool {
     return now - mtime_ns >= interval_ns;
 }
 
-fn touchPruneStamp(io: std.Io) !void {
-    try std.Io.Dir.cwd().createDirPath(io, artifacts_path);
+fn touchPruneStamp(io: std.Io, stamp: []const u8) !void {
+    try std.Io.Dir.cwd().createDirPath(io, std.fs.path.dirname(stamp).?);
     try std.Io.Dir.cwd().writeFile(io, .{
-        .sub_path = prune_stamp_path,
+        .sub_path = stamp,
         .data = "",
         .flags = .{ .truncate = true },
     });

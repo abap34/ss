@@ -2,14 +2,15 @@ const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const Clients = @import("editor_resources").Clients;
 const Lease = @import("utils").render_cache.PublishedLease;
+const cache_dir = "render-cache";
 const testing = std.testing;
 
 test "editor resources retain displayed, deferred, and in-flight snapshots until acknowledged" {
-    const current = (try Lease.create(testing.allocator, testing.io, &.{"editor/current.svg"})).?;
+    const current = (try Lease.create(testing.allocator, testing.io, cache_dir, &.{"editor/current.svg"})).?;
     defer current.deinit();
-    const deferred = (try Lease.create(testing.allocator, testing.io, &.{"editor/deferred.svg"})).?;
+    const deferred = (try Lease.create(testing.allocator, testing.io, cache_dir, &.{"editor/deferred.svg"})).?;
     defer deferred.deinit();
-    const queued = (try Lease.create(testing.allocator, testing.io, &.{"editor/queued.svg"})).?;
+    const queued = (try Lease.create(testing.allocator, testing.io, cache_dir, &.{"editor/queued.svg"})).?;
     defer queued.deinit();
     var clients = Clients.init(testing.allocator);
     defer clients.deinit();
@@ -40,7 +41,7 @@ test "editor resources release partial deliveries after every allocation failure
 }
 
 fn resourceOwnership(allocator: std.mem.Allocator) !void {
-    const resource = (try Lease.create(allocator, testing.io, &.{"editor/ownership.svg"})).?;
+    const resource = (try Lease.create(allocator, testing.io, cache_dir, &.{"editor/ownership.svg"})).?;
     defer resource.deinit();
     var clients = Clients.init(allocator);
     defer clients.deinit();

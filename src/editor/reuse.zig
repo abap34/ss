@@ -73,7 +73,8 @@ pub fn apply(ctx: Context, snapshot: *analysis_snapshot.AnalysisSnapshot, path: 
         snapshot.retained_layout_state = null;
     };
 
-    var render_cache_lease = utils.render_cache.Lease.acquire(ctx.io) catch return false;
+    const render_cache_dir = snapshot.project.render_cache_dir orelse return false;
+    var render_cache_lease = utils.render_cache.Lease.acquire(ctx.io, render_cache_dir) catch return false;
     defer render_cache_lease.deinit();
     const reuse_inputs = if (retained.reuse_inputs) |*value| value else return false;
     const pages = &reuse_inputs.pages;
@@ -92,6 +93,7 @@ pub fn apply(ctx: Context, snapshot: *analysis_snapshot.AnalysisSnapshot, path: 
     discard_retained_state = true;
     const solve_start = utils.profile.start();
     var results = app_layout.solvePreparedPages(ctx.io, state, pages, .{
+        .cache_dir = render_cache_dir,
         .page_id = generated.page_id,
         .font_environment = reuse_inputs.font_environment,
         .retained_measurements = &reuse_inputs.measurements,

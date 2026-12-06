@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { root, ssBin } from "../../harness.mjs";
+import { renderCacheDir, root, ssBin } from "../../harness.mjs";
 import { terminateProcessTree } from "../../process.mjs";
 import { WatchProcess, replaceFile, settle } from "../harness.mjs";
 
@@ -41,7 +41,7 @@ end
 const first = path.join(outside, "first.tex");
 const second = path.join(outside, "second.tex");
 const nested = path.join(project, "nested.tex");
-const artifactDirectory = path.join(project, ".ss-cache", "render", "artifacts", "native");
+const artifactDirectory = path.join(renderCacheDir(project), "artifacts", "native");
 try {
   const wrapper = path.join(bin, "pdflatex");
   await writeFile(wrapper, `#!/bin/sh

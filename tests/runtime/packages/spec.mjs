@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/
 import path from "node:path";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
-import { root, ssBin, withLspClient } from "../harness.mjs";
+import { projectCacheDir, root, ssBin, withLspClient } from "../harness.mjs";
 import { WatchProcess } from "../watch/harness.mjs";
 import { command as executeCommand, git, repository as createRepository } from "./harness.mjs";
 
@@ -90,7 +90,7 @@ try {
   assert.match(texts(await dump(changed)), /Second/);
   ss("render", "--quiet", "--output", "offline.pdf");
   assert((await readFile(path.join(deck, "offline.pdf"))).subarray(0, 5).equals(Buffer.from("%PDF-")));
-  await rm(path.join(deck, ".ss-cache", "packages", "sources"), { recursive: true });
+  await rm(path.join(projectCacheDir(deck), "packages", "sources"), { recursive: true });
   fail(/slide\.ss:\d+:\d+: PackageNotFetched: run 'ss package fetch'/, "debug", "dump", "--quiet", "--output", "missing.json");
   ss("package", "fetch", "--locked"); // Restore snapshots from retained Git objects without the remotes.
   // Both graphs used by the editor below must have their snapshots available.
@@ -126,7 +126,7 @@ try {
     const definition = await client.request("textDocument/definition", {
       textDocument: { uri }, position: { line: 2, character: line.indexOf("caption") + 1 },
     });
-    assert(definition?.some(target => target.uri.includes("/.ss-cache/packages/sources/")), JSON.stringify(definition));
+    assert(definition?.some(target => target.uri.startsWith(pathToFileURL(path.join(projectCacheDir(deck), "packages", "sources")).href)), JSON.stringify(definition));
     const initial = await client.request("ss/editorSnapshot", { textDocument: { uri } });
     assert(initial.display.html.includes("Second"));
     await writeFile(path.join(deck, "ss.lock"), initialLock);

@@ -84,7 +84,7 @@ pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request:
 }
 
 pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, requested_output_path: ?[]const u8, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.render_cache_dir);
     defer render_cache_lease.deinit();
     var analyzed = try pipeline.analyzeFile(io, allocator, request, progress, .evaluation);
     defer analyzed.deinit();
@@ -94,7 +94,7 @@ pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: t
     var pages = try pipeline.preparePages(&analyzed.state, progress);
     defer pages.deinit(analyzed.state.allocator);
     var trace_failure = core.layout.graph.TraceFailure{};
-    var layouts = pipeline.solveLayoutsWithTracePath(io, &analyzed.state, &pages, output_path, &trace_failure, progress, request.layout_jobs, request.highlight_languages) catch |err| {
+    var layouts = pipeline.solveLayoutsWithTracePath(io, &analyzed.state, &pages, output_path, &trace_failure, progress, request.render_cache_dir, request.layout_jobs, request.highlight_languages) catch |err| {
         if (err != error.LayoutTraceFailed or trace_failure.cause == null) return err;
         const cause = trace_failure.cause.?;
         return switch (trace_failure.kind) {
@@ -121,7 +121,7 @@ fn layoutConflictReportJsonWithProtectedOutput(
     progress: ?*Progress,
     protected_output_path: ?[]const u8,
 ) ![]u8 {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.render_cache_dir);
     defer render_cache_lease.deinit();
     var analyzed = try pipeline.analyzeFile(io, allocator, request, progress, .evaluation);
     defer analyzed.deinit();
@@ -135,13 +135,14 @@ fn layoutConflictReportJsonWithProtectedOutput(
     const artifact_progress = if (progress) |p| app_progress.render(p) else null;
     if (progress) |p| p.begin("Solve layouts");
     errdefer if (progress) |p| p.abort();
-    app_layout.preloadPreparedPageArtifacts(io, &analyzed.state, &pages, artifact_progress, request.layout_jobs, request.highlight_languages) catch |err| {
+    app_layout.preloadPreparedPageArtifacts(io, &analyzed.state, &pages, artifact_progress, request.render_cache_dir, request.layout_jobs, request.highlight_languages) catch |err| {
         if (progress) |p| p.abort();
         diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
         if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
         return err;
     };
     var layouts = app_layout.solvePreparedPages(io, &analyzed.state, &pages, .{
+        .cache_dir = request.render_cache_dir,
         .progress = layout_progress,
         .jobs = request.layout_jobs,
         .highlight_languages = request.highlight_languages,
@@ -172,7 +173,7 @@ pub fn writeLayoutConflictReport(
 }
 
 pub fn writePdf(io: std.Io, allocator: std.mem.Allocator, request: types.PdfWriteRequest, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.source.render_cache_dir);
     defer render_cache_lease.deinit();
     var output_targets = [_]app_output.OutputTarget{
         .{ .path = request.output_path, .kind = .pdf },
@@ -185,15 +186,15 @@ pub fn writePdf(io: std.Io, allocator: std.mem.Allocator, request: types.PdfWrit
     try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.output_path, .pdf);
     progress.begin("Render PDF");
     errdefer progress.abort();
-    try app_output.writePdfOrPrintDiagnostics(allocator, io, &compiled.state, &compiled.layouts, &compiled.ir, request.output_path, request.options.render, progress, request.options.diagnostics_json_path);
+    try app_output.writePdfOrPrintDiagnostics(allocator, io, &compiled.state, &compiled.layouts, &compiled.ir, request.output_path, request.options.render, request.source.render_cache_dir, progress, request.options.diagnostics_json_path);
     try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path);
     render_cache_lease.deinit();
-    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.options.render.cache);
+    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.source.render_cache_dir, request.options.render.cache);
     progress.complete();
 }
 
 pub fn writeHtml(io: std.Io, allocator: std.mem.Allocator, request: types.HtmlWriteRequest, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.source.render_cache_dir);
     defer render_cache_lease.deinit();
     var output_targets = [_]app_output.OutputTarget{
         .{ .path = request.output_path, .kind = .html },
@@ -220,12 +221,12 @@ pub fn writeHtml(io: std.Io, allocator: std.mem.Allocator, request: types.HtmlWr
     };
     try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path);
     render_cache_lease.deinit();
-    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.options.render.cache);
+    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.source.render_cache_dir, request.options.render.cache);
     progress.complete();
 }
 
 pub fn writePdfAndHtml(io: std.Io, allocator: std.mem.Allocator, request: types.PdfAndHtmlWriteRequest, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.source.render_cache_dir);
     defer render_cache_lease.deinit();
     var output_targets = [_]app_output.OutputTarget{
         .{ .path = request.pdf_output_path, .kind = .pdf },
@@ -248,6 +249,7 @@ pub fn writePdfAndHtml(io: std.Io, allocator: std.mem.Allocator, request: types.
         &compiled.ir,
         request.pdf_output_path,
         request.options.render,
+        request.source.render_cache_dir,
         progress,
         request.options.diagnostics_json_path,
     );
@@ -265,7 +267,7 @@ pub fn writePdfAndHtml(io: std.Io, allocator: std.mem.Allocator, request: types.
     };
     try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path);
     render_cache_lease.deinit();
-    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.options.render.cache);
+    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.source.render_cache_dir, request.options.render.cache);
     progress.complete();
 }
 
@@ -286,7 +288,7 @@ fn compileRendering(
     var pages = try pipeline.preparePages(&analyzed.state, progress);
     const prepared_allocator = analyzed.state.allocator;
     errdefer pages.deinit(prepared_allocator);
-    var session = try RenderingSession.init(io, allocator, options, diagnostics_json_path, progress, &analyzed.state);
+    var session = try RenderingSession.init(io, allocator, options, source.render_cache_dir, diagnostics_json_path, progress, &analyzed.state);
     defer session.deinit();
     var layouts = try session.solve(&analyzed.state, &pages, source.layout_jobs);
     errdefer layouts.deinit(prepared_allocator);
@@ -305,13 +307,14 @@ const RenderingSession = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
     options: types.RenderOptions,
+    cache_dir: []const u8,
     diagnostics_json_path: ?[]const u8,
     progress: *Progress,
     font_environment: render_compile.FontEnvironmentToken,
     text_cache: render_text.Cache,
     highlight_cache: render_compile.HighlightCache,
 
-    fn init(io: std.Io, allocator: std.mem.Allocator, options: types.RenderOptions, diagnostics_json_path: ?[]const u8, progress: *Progress, state: *core.DocumentState) !RenderingSession {
+    fn init(io: std.Io, allocator: std.mem.Allocator, options: types.RenderOptions, cache_dir: []const u8, diagnostics_json_path: ?[]const u8, progress: *Progress, state: *core.DocumentState) !RenderingSession {
         const font_environment = render_compile.acquireFontEnvironment() catch |err| {
             _ = try render_compile.addFontEnvironmentDiagnostic(state, err);
             if (diagnostic_report.hasDocumentStateErrors(state)) {
@@ -325,13 +328,14 @@ const RenderingSession = struct {
             .io = io,
             .allocator = allocator,
             .options = options,
+            .cache_dir = cache_dir,
             .diagnostics_json_path = diagnostics_json_path,
             .progress = progress,
             .font_environment = font_environment,
             .text_cache = render_text.Cache.init(std.heap.smp_allocator, io),
             .highlight_cache = render_compile.HighlightCache.init(std.heap.smp_allocator, io),
         };
-        session.text_cache.restore(options.cache_dir);
+        session.text_cache.restore(cache_dir);
         return session;
     }
 
@@ -342,6 +346,7 @@ const RenderingSession = struct {
 
     fn solve(self: *RenderingSession, state: *core.DocumentState, pages: *const core.prepared.PreparedPages, jobs: ?usize) !core.layout.Document {
         var layouts = pipeline.solveLayouts(self.io, state, pages, self.progress, .{
+            .cache_dir = self.cache_dir,
             .jobs = jobs,
             .highlight_languages = self.options.highlight_languages,
             .font_environment = self.font_environment,
@@ -368,7 +373,7 @@ const RenderingSession = struct {
         var ir = render_compile.compile(ir_allocator, self.io, state, pages, layouts, .{
             .artifact_preparation = .already_preloaded,
             .jobs = self.options.jobs,
-            .cache_dir = self.options.cache_dir,
+            .cache_dir = self.cache_dir,
             .highlight_languages = self.options.highlight_languages,
             .text_cache = &self.text_cache,
             .highlight_cache = &self.highlight_cache,
@@ -382,7 +387,7 @@ const RenderingSession = struct {
             return err;
         };
         errdefer ir.deinit(ir_allocator);
-        self.text_cache.persist(self.options.cache_dir);
+        self.text_cache.persist(self.cache_dir);
         self.progress.complete();
         diagnostic_report.printDocumentStateDiagnosticsFrom(state.projectPath(), state.projectSource(), state, diagnostic_start);
         return ir;

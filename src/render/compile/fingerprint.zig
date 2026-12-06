@@ -15,7 +15,7 @@ pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     asset_base_dir: []const u8,
-    cache_dir: []const u8 = utils.render_cache.native_path,
+    cache_dir: []const u8,
     resource_cache: ?*render_resources.SourceCache = null,
     latex_references: ?*latex_references.Cache = null,
     font_environment: [native_text.SS_FONT_ENVIRONMENT_ID_SIZE]u8 = @splat(0),

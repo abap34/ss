@@ -317,7 +317,7 @@ async function testDebugCommandsWriteStdoutWithoutOutput() {
       assert(payload.kind === kind, `${command.join(" ")} wrote ${payload.kind} to stdout`);
       assert(result.stderr === "", `${command.join(" ")} --quiet wrote to stderr:\n${result.stderr}`);
     }
-    const files = (await readdir(project)).filter((name) => name !== "slide.ss" && name !== ".ss-cache");
+    const files = (await readdir(project)).filter((name) => name !== "slide.ss");
     deepEqual(files, [], "a debug command without --output wrote a file");
   } finally {
     await rm(project, { recursive: true, force: true });

@@ -17,10 +17,7 @@ import {
 const project = path.join(root, ".test-tmp", "lsp-smoke", "project");
 await mkdir(path.dirname(project), { recursive: true });
 await rm(project, { recursive: true, force: true });
-await cp(path.join(root, "tests", "fixtures", "project-basic"), project, {
-  recursive: true,
-  filter: (file) => path.basename(file) !== ".ss-cache",
-});
+await cp(path.join(root, "tests", "fixtures", "project-basic"), project, { recursive: true });
 const fixture = path.join(project, "slide.ss");
 const partsFixture = path.join(project, "parts.ss");
 const textModule = path.join(root, "stdlib", "text.ss");

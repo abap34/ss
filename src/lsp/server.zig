@@ -170,7 +170,8 @@ const Server = struct {
 
     fn pruneRenderCache(self: *Server) void {
         const snapshot = if (self.analysis) |*value| value else return;
-        utils.render_cache.pruneConfigured(self.io, self.allocator, snapshot.project.cache) catch |err| switch (err) {
+        const cache_dir = snapshot.project.render_cache_dir orelse return;
+        utils.render_cache.pruneConfigured(self.io, self.allocator, cache_dir, snapshot.project.cache) catch |err| switch (err) {
             error.Canceled => {},
             else => std.log.warn("failed to prune render cache: {s}", .{@errorName(err)}),
         };
@@ -330,6 +331,7 @@ const Server = struct {
             return false;
         }
 
+        const render_cache_dir = snapshot.project.render_cache_dir orelse return false;
         var diagnostics = DiagnosticSet.init(self.allocator);
         defer diagnostics.deinit();
         var layout_context = AnalysisLayoutContext{
@@ -337,6 +339,7 @@ const Server = struct {
             .include_editor_snapshot = true,
             .prefer_translation_patch = false,
             .highlight_languages = snapshot.project.highlight.languages,
+            .render_cache_dir = render_cache_dir,
         };
         const completed = try snapshot.completeRetainedLayout(.{
             .context = &layout_context,
@@ -648,6 +651,9 @@ const Server = struct {
         defer self.allocator.free(entry_path);
         const asset_base_dir = if (resolved) |value| try self.allocator.dupe(u8, value.asset_base_dir) else try dirnameAlloc(self.allocator, entry_path);
         defer self.allocator.free(asset_base_dir);
+        // A document without ss.toml is the project of its directory, as in `ss render`.
+        const render_cache_dir = if (resolved) |value| try self.allocator.dupe(u8, value.render_cache_dir) else try standaloneRenderCacheDir(self.allocator, self.io, entry_path);
+        defer self.allocator.free(render_cache_dir);
 
         var sources = analysis_snapshot_api.SourceSet.init(self.allocator, self.io);
         defer sources.deinit();
@@ -661,6 +667,7 @@ const Server = struct {
             .include_editor_snapshot = include_layout,
             .prefer_translation_patch = prefer_translation_patch,
             .highlight_languages = highlight.languages,
+            .render_cache_dir = render_cache_dir,
         };
         if (source_override == null) {
             for (self.other_analyses.entries.items, 0..) |*entry, index| {
@@ -693,6 +700,7 @@ const Server = struct {
                 .page_guide = if (resolved) |value| value.page_guide else .{},
                 .paste_image = if (resolved) |value| value.paste_image else .{},
                 .cache = if (resolved) |value| value.cache else .{},
+                .render_cache_dir = render_cache_dir,
             },
             .layout_hook = if (include_layout) .{
                 .context = &layout_context,
@@ -886,7 +894,14 @@ const AnalysisLayoutContext = struct {
     include_editor_snapshot: bool,
     prefer_translation_patch: bool,
     highlight_languages: []const utils.highlight.Language,
+    render_cache_dir: []const u8,
 };
+
+fn standaloneRenderCacheDir(allocator: std.mem.Allocator, io: std.Io, entry_path: []const u8) ![]u8 {
+    const partition = try utils.user_cache.projectDir(allocator, io, std.fs.path.dirname(entry_path) orelse ".");
+    defer allocator.free(partition);
+    return utils.render_cache.dirIn(allocator, partition);
+}
 
 fn rememberGeneratedEdit(context: *anyopaque, edit: *const feature_edit.GeneratedEdit) !void {
     const server: *Server = @ptrCast(@alignCast(context));
@@ -917,7 +932,7 @@ fn runAnalysisLayout(context: *anyopaque, state: *core.DocumentState, graph: *co
 fn runAnalysisLayoutWork(context: *anyopaque, state: *core.DocumentState, graph: *const analysis.execution.ExecutionGraph) !analysis_snapshot_api.LayoutHookOutput {
     const hook: *AnalysisLayoutContext = @ptrCast(@alignCast(context));
     try hook.server.checkCanceled();
-    var render_cache_lease = try utils.render_cache.Lease.acquire(hook.server.io);
+    var render_cache_lease = try utils.render_cache.Lease.acquire(hook.server.io, hook.render_cache_dir);
     defer render_cache_lease.deinit();
     var external_inputs = utils.FileInputs.init(state.allocator);
     external_inputs.observer = editor_reuse.inputs.observer(&hook.server.render_resource_cache);
@@ -928,6 +943,7 @@ fn runAnalysisLayoutWork(context: *anyopaque, state: *core.DocumentState, graph:
     try recordLayoutInputs(hook, state, &external_inputs);
     const layout_start = utils.profile.start();
     var prepared = try app_layout.evaluateAndSolvePreparedPages(hook.server.io, state, graph, .{
+        .cache_dir = hook.render_cache_dir,
         .highlight_languages = hook.highlight_languages,
         .resource_cache = &hook.server.render_resource_cache,
         .highlight_cache = &hook.server.highlight_cache,
@@ -1003,6 +1019,7 @@ fn buildLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentS
     const render_start = utils.profile.start();
     var render_ir = try render_compiler.compile(state.allocator, hook.server.io, state, &prepared.pages, &prepared.layouts, .{
         .jobs = 1,
+        .cache_dir = hook.render_cache_dir,
         .highlight_languages = hook.highlight_languages,
         .resource_cache = &hook.server.render_resource_cache,
         .highlight_cache = &hook.server.highlight_cache,
@@ -1024,6 +1041,7 @@ fn buildLayoutPreview(hook: *const AnalysisLayoutContext, state: *core.DocumentS
         hook.server.documents.generation,
         conflicts_json,
         &hook.server.editor_snapshot_cache,
+        hook.render_cache_dir,
     );
 }
 

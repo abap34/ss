@@ -229,7 +229,7 @@ const CommandFailure = struct {
 
 pub const Options = struct {
     jobs: ?usize = null,
-    cache_dir: []const u8 = utils.render_cache.path,
+    cache_dir: []const u8,
     highlight_languages: []const utils.highlight.Language = &.{},
 };
 
@@ -300,7 +300,7 @@ pub const LayoutMeasurementScope = struct {
     font_environment: render_text.FontEnvironment,
 
     pub const InitOptions = struct {
-        cache_dir: []const u8 = utils.render_cache.path,
+        cache_dir: []const u8,
         text_cache: ?*render_text.Cache = null,
         resource_cache: ?*render_resources.SourceCache = null,
         highlight_languages: []const utils.highlight.Language = &.{},

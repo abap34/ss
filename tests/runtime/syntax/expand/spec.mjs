@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile, access } from "node:fs/promises";
 import path from "node:path";
-import { root, ssBin } from "../../harness.mjs";
+import { projectCacheDir, root, ssBin } from "../../harness.mjs";
 
 const scratch = path.join(root, ".test-tmp/syntax-expand");
 await mkdir(scratch, { recursive: true });
@@ -29,7 +29,7 @@ end
   assert.match(output, /let #drawing-58 = \(\(\) \|-> ge\(1, 1\)\)/);
   assert.equal((output.match(/draw_when!\(0, #drawing-58\)/g) ?? []).length, 2);
   assert.doesNotMatch(output, /\bstages\b|\bshow\b|>=/);
-  await assert.rejects(access(path.join(directory, ".ss-cache")));
+  await assert.rejects(access(projectCacheDir(directory)));
 
   run(["debug", "expand", "example.ss", "expanded.ss"]);
   assert.equal(await readFile(path.join(directory, "expanded.ss"), "utf8"), output);

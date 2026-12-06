@@ -26,7 +26,7 @@ const Style = struct {
 
 // Inspection shares the importer's lock validation and fetched-source check.
 // It does not acquire the fetch lock, create cache directories, or invoke Git.
-pub fn run(a: std.mem.Allocator, io: std.Io, root: []const u8, config_path: []const u8) !void {
+pub fn run(a: std.mem.Allocator, io: std.Io, root: []const u8, cache: []const u8, config_path: []const u8) !void {
     const text = try utils.fs.readFileAlloc(io, a, config_path);
     defer a.free(text);
     var manifest = try packages.manifest.Manifest.parse(a, text);
@@ -61,7 +61,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, root: []const u8, config_path: []co
         if (data.packages.len > 0) try writer.print("{s}Packages in ss.lock:{s}\n", .{ s.heading, s.reset });
         var missing: usize = 0;
         for (data.packages) |package| {
-            const directory = try packages.lock.sourcePath(a, root, package.id);
+            const directory = try packages.lock.sourcePath(a, cache, package.id);
             defer a.free(directory);
             const fetched = try packages.git.ready(a, io, directory, package.commit, null);
             if (!fetched) missing += 1;

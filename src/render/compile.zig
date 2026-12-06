@@ -23,7 +23,8 @@ pub const ArtifactPreparation = enum {
 pub const Options = struct {
     artifact_preparation: ArtifactPreparation = .preload,
     jobs: ?usize = null,
-    cache_dir: []const u8 = utils.render_cache.path,
+    /// The project's render cache (`project.Resolved.render_cache_dir`).
+    cache_dir: []const u8,
     highlight_languages: []const utils.highlight.Language = &.{},
     resource_cache: ?*resource_compile.SourceCache = null,
     text_cache: ?*text_compile.Cache = null,

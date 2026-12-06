@@ -12,7 +12,7 @@ export function runSettings(optimize, env = process.env) {
     timeout_ms: integer(env, "SS_PROFILE_TIMEOUT_MS", 180_000, 1, 3_600_000),
     script_timeout_ms: integer(env, "SS_PROFILE_SCRIPT_TIMEOUT_MS", 1_800_000, 1, 86_400_000),
     profile_buffer_kb: integer(env, "SS_PROFILE_BUFFER_KB", 32768, 64, 1_048_576),
-    cache_scope: "owned project .ss-cache only; OS/font/tool caches are not cleared",
+    cache_scope: "owned project cache partition only; OS/font/tool caches are not cleared",
     detailed_recordings_separate: true,
   };
 }

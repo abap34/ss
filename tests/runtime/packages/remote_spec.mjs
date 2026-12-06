@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { root, ssBin, withLspClient } from "../harness.mjs";
+import { projectCacheDir, root, ssBin, withLspClient } from "../harness.mjs";
 import { command } from "./harness.mjs";
 
 // Explicit network integration test against the public example package.
@@ -66,7 +66,7 @@ try {
     const items = completion.items ?? completion;
     assert(items.some(item => item.label === "straight!"), JSON.stringify(items));
     const definition = await client.request("textDocument/definition", { textDocument: { uri }, position: { line, character: character + 1 } });
-    assert(definition.some(location => location.uri.includes("/.ss-cache/packages/sources/")), JSON.stringify(definition));
+    assert(definition.some(location => location.uri.startsWith(pathToFileURL(path.join(projectCacheDir(deck), "packages", "sources")).href)), JSON.stringify(definition));
     const snapshot = await client.request("ss/editorSnapshot", { textDocument: { uri } });
     assert(!snapshot.stale);
     assert.equal(snapshot.layout.pages.length, 2);
@@ -110,7 +110,7 @@ end
   ss(restored, "package", "fetch", "--locked");
   assert.equal(await readFile(path.join(restored, "ss.lock"), "utf8"), locked);
   // Retained Git objects must also restore source snapshots without network access.
-  await rm(path.join(restored, ".ss-cache/packages/sources"), { recursive: true });
+  await rm(path.join(projectCacheDir(restored), "packages/sources"), { recursive: true });
   ssOffline(restored, "package", "fetch", "--locked");
   ssOffline(restored, "debug", "dump", "--quiet", "--output", "dump.json");
   const again = JSON.parse(await readFile(path.join(restored, "dump.json"), "utf8"));

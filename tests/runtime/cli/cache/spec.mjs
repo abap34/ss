@@ -3,32 +3,60 @@ import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ssBin } from "../../harness.mjs";
+import { projectCacheDir, renderCacheDir, ssBin } from "../../harness.mjs";
 
 const directory = await mkdtemp(path.join(os.tmpdir(), "ss-cli-cache-"));
 const home = path.join(directory, "home");
-const projectCache = path.join(directory, ".ss-cache/render");
-function run(args, expected = 0) {
+const projectCache = renderCacheDir(directory);
+// `environment` replaces variables of this process; undefined removes one.
+function run(args, expected = 0, environment = {}, cwd = directory) {
+  const env = { ...process.env, HOME: home, ...environment };
+  for (const [name, value] of Object.entries(env)) if (value === undefined) delete env[name];
   const result = spawnSync(ssBin, ["cache", ...args], {
-    cwd: directory, env: { ...process.env, HOME: home },
-    encoding: "utf8", timeout: 15_000, killSignal: "SIGKILL",
+    cwd, env, encoding: "utf8", timeout: 15_000, killSignal: "SIGKILL",
   });
   assert.ifError(result.error);
   assert.equal(result.status, expected, `${args.join(" ")}:\n${result.stdout}\n${result.stderr}`);
   if (expected === 0) assert.equal(result.stderr, "");
-  return result.stdout;
+  return expected === 0 ? result.stdout : result.stderr;
 }
 async function missing(file) {
   await assert.rejects(access(file), { code: "ENOENT" });
 }
+function partition(stdout) {
+  return stdout.match(/^project cache: (.+)$/m)?.[1];
+}
+let elsewhere;
 try {
   await mkdir(home);
   await mkdir(path.join(projectCache, "artifacts/native"), { recursive: true });
   const marker = path.join(projectCache, "artifacts/native/unused.bin");
   await writeFile(marker, Buffer.alloc(2 * 1024 * 1024));
   await writeFile(path.join(directory, "ss.toml"), '[project]\nentry = "slide.ss"\n[cache]\nautomatic_pruning = false\nmax_size_mib = 1\nprune_interval_seconds = 86400\n');
-  assert.match(run(["stats"]), /render cache:/);
-  assert.equal(run(["stats"]), run(["stats", "--scope=project"]));
+  const stats = run(["stats"]);
+  assert.match(stats, new RegExp(`^render cache: ${projectCache.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+  assert.equal(stats, run(["stats", "--scope=project"]));
+
+  // The cache root is $XDG_CACHE_HOME/ss for an absolute XDG_CACHE_HOME and
+  // ~/.cache/ss otherwise; each project directory has its own partition.
+  assert.equal(partition(stats), projectCacheDir(directory));
+  assert(partition(stats).startsWith(path.join(process.env.XDG_CACHE_HOME, "ss", "projects") + path.sep), stats);
+  for (const xdg of [undefined, "", "relative/cache"]) {
+    const fallback = partition(run(["stats"], 0, { XDG_CACHE_HOME: xdg }));
+    assert.equal(fallback, projectCacheDir(directory, { HOME: home }));
+    assert(fallback.startsWith(path.join(home, ".cache", "ss", "projects") + path.sep), fallback);
+  }
+  assert.match(run(["stats"], 1, { XDG_CACHE_HOME: undefined, HOME: undefined }), /UserCacheUnavailable/);
+  await missing(path.join(home, ".cache"));
+
+  // --project selects the partition from anywhere; without ss.toml the
+  // current directory is the project.
+  elsewhere = await mkdtemp(path.join(os.tmpdir(), "ss-cli-cache-elsewhere-"));
+  assert.equal(partition(run(["stats", "--project", directory], 0, {}, elsewhere)), projectCacheDir(directory));
+  assert.equal(partition(run(["stats"], 0, {}, elsewhere)), projectCacheDir(elsewhere));
+  assert.notEqual(projectCacheDir(elsewhere), projectCacheDir(directory));
+  assert.match(run(["stats", "--project", path.join(directory, "missing")], 1), /ProjectConfigNotFound/);
+  run(["stats", "--project", directory, "--scope=global"], 2);
 
   const globalStats = run(["stats", "--scope=global"]);
   const globalCache = globalStats.match(/^global cache: (.+)$/m)?.[1];
@@ -59,9 +87,24 @@ try {
   run(["clear", "--scope=global"]);
   await missing(globalCache);
   await access(marker);
-  run(["clear"]);
+
+  // Clearing removes the render cache and the pages of `ss present`, and
+  // keeps fetched packages.
+  const page = path.join(projectCacheDir(directory), "present", "deck.html");
+  const packages = path.join(projectCacheDir(directory), "packages", "sources");
+  await mkdir(path.dirname(page), { recursive: true });
+  await writeFile(page, "<html></html>");
+  await mkdir(packages, { recursive: true });
+  assert.match(run(["clear", "--project", directory], 0, {}, elsewhere), /cleared present pages:/);
   await missing(projectCache);
-  console.log("CLI cache scopes isolate project and global caches; explicit pruning honors project limits");
+  await missing(path.dirname(page));
+  await access(packages);
+  console.log("CLI cache scopes isolate project partitions and global caches; the cache root follows XDG_CACHE_HOME and HOME");
 } finally {
   await rm(directory, { recursive: true, force: true });
+  await rm(projectCacheDir(directory), { recursive: true, force: true });
+  if (elsewhere) {
+    await rm(elsewhere, { recursive: true, force: true });
+    await rm(projectCacheDir(elsewhere), { recursive: true, force: true });
+  }
 }

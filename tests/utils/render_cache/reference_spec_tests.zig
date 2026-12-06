@@ -3,6 +3,7 @@ const allocation_testing = @import("allocation_testing");
 const Reference = @import("utils").render_cache.LatexReference;
 const testing = std.testing;
 const cache = @import("utils").render_cache;
+const cache_dir = "render-cache";
 
 test "render cache reference: geometry and the batch PDF name are preserved" {
     const reference = try Reference.parse("2\t123.5\t24\t-1.5\t18\tlatex-batch-example.pdf\n");
@@ -53,7 +54,7 @@ test "render cache published resources: ownership survives copies and allocation
 }
 
 fn publishedOwnership(allocator: std.mem.Allocator) !void {
-    const lease = (try cache.PublishedLease.create(allocator, testing.io, &.{ "editor/assets/font.woff", "editor/assets/name\nwith\"delimiters.svg" })).?;
+    const lease = (try cache.PublishedLease.create(allocator, testing.io, cache_dir, &.{ "editor/assets/font.woff", "editor/assets/name\nwith\"delimiters.svg" })).?;
     var owner: ?*cache.PublishedLease = lease;
     defer if (owner) |value| value.deinit();
     const retained = lease.retain();
@@ -66,8 +67,8 @@ fn publishedOwnership(allocator: std.mem.Allocator) !void {
 }
 
 test "render cache published resources: empty sets and invalid paths create no lease" {
-    try testing.expectEqual(null, try cache.PublishedLease.create(testing.allocator, testing.io, &.{}));
+    try testing.expectEqual(null, try cache.PublishedLease.create(testing.allocator, testing.io, cache_dir, &.{}));
     for ([_][]const u8{ "", "/root/font.woff", "editor/../font.woff", "./editor/font.woff", "editor//font.woff" }) |path| {
-        try testing.expectError(error.InvalidPublishedResourcePath, cache.PublishedLease.create(testing.allocator, testing.io, &.{path}));
+        try testing.expectError(error.InvalidPublishedResourcePath, cache.PublishedLease.create(testing.allocator, testing.io, cache_dir, &.{path}));
     }
 }

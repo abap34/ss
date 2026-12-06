@@ -2,10 +2,16 @@ const std = @import("std");
 const utils = @import("utils");
 const builtin = @import("builtin");
 
-pub fn defaultOutputPath(allocator: std.mem.Allocator, io: std.Io, entry_path: []const u8) ![]const u8 {
-    const directory = ".ss-cache/present";
-    try std.Io.Dir.cwd().createDirPath(io, directory);
-    return std.fmt.allocPrint(allocator, directory ++ "/{x}.html", .{std.hash.Wyhash.hash(0, entry_path)});
+/// The directory of `ss present` pages in a project's cache partition.
+pub const directory = "present";
+
+/// The page `ss present` writes without --output: one per entry file in the
+/// project's cache partition `cache_dir`.
+pub fn defaultOutputPath(allocator: std.mem.Allocator, io: std.Io, cache_dir: []const u8, entry_path: []const u8) ![]const u8 {
+    const pages = try std.fs.path.join(allocator, &.{ cache_dir, directory });
+    defer allocator.free(pages);
+    try std.Io.Dir.cwd().createDirPath(io, pages);
+    return std.fmt.allocPrint(allocator, "{s}/{x}.html", .{ pages, std.hash.Wyhash.hash(0, entry_path) });
 }
 
 pub fn documentUrl(allocator: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {

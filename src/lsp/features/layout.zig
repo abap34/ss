@@ -60,6 +60,7 @@ pub fn conflictsJson(
     project: *const ProjectFacts,
     overlay: *module_loader.SourceOverlay,
 ) ![]const u8 {
+    if (project.render_cache_dir == null) return try emptyJson(allocator);
     var request = app.SourceRequest.forProject(project, null);
     request.overlay = overlay;
     return try app.layoutConflictReportJson(io, allocator, request, null);

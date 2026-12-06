@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assert, ssBin } from "../../harness.mjs";
+import { assert, renderCacheDir, ssBin } from "../../harness.mjs";
 
 await testRenderCacheGenerations();
 await testAssetBasePathsInvalidateTheFilesActuallyRead();
@@ -25,7 +25,7 @@ async function testAssetBasePathsInvalidateTheFilesActuallyRead() {
       const asset = path.join(assets, "shape.svg");
       const requested = absolute ? asset : "shape.svg";
       const svg = (color) => `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="${color}"/></svg>`;
-      const pages = path.join(project, ".ss-cache", "render", "ss-pdf-render-ir-v2", "pages");
+      const pages = path.join(renderCacheDir(project), "ss-pdf-render-ir-v2", "pages");
       await writeFile(asset, svg("#112233"), "utf8");
       await writeFile(path.join(project, "slide.ss"), `page asset
 image!(${JSON.stringify(requested)})
@@ -59,7 +59,7 @@ async function testRenderCacheGenerations() {
     await writeFile(slide, firstSource, "utf8");
 
     await runSs(["render", "slide.ss", "out-1.pdf"], project);
-    const cacheRoot = path.join(project, ".ss-cache", "render");
+    const cacheRoot = renderCacheDir(project);
     await assertPathMissing(path.join(cacheRoot, "documents"), "document cache directory should not be created");
     await assertPathMissing(path.join(cacheRoot, "pages"), "top-level page cache directory should not be created");
     await assertPathMissing(path.join(cacheRoot, "chunks"), "top-level chunk cache directory should not be created");
@@ -113,7 +113,7 @@ async function testRenderManifestFallbacks() {
   try {
     const slide = path.join(project, "slide.ss");
     const output = path.join(project, "out.pdf");
-    const cacheRoot = path.join(project, ".ss-cache", "render", "ss-pdf-render-ir-v2");
+    const cacheRoot = path.join(renderCacheDir(project), "ss-pdf-render-ir-v2");
     await writeFile(slide, deckSource(["First", "Second", "Third", "Fourth"]), "utf8");
     await runSs(["render", "slide.ss", output], project);
     const manifestDir = path.join(cacheRoot, "output-manifests");
@@ -152,7 +152,7 @@ async function testAnnotationChangesReusePageCache() {
   try {
     const slide = path.join(project, "slide.ss");
     const output = path.join(project, "out.pdf");
-    const cacheRoot = path.join(project, ".ss-cache", "render", "ss-pdf-render-ir-v2");
+    const cacheRoot = path.join(renderCacheDir(project), "ss-pdf-render-ir-v2");
     await writeFile(slide, uriLinkDeckSource("https://example.com/first"), "utf8");
     await runSs(["render", "slide.ss", output], project);
 
@@ -194,7 +194,7 @@ end
     );
 
     await runSs(["debug", "dump", "slide.ss", "dump-1.json"], project);
-    const measurementDir = path.join(project, ".ss-cache", "render", "artifacts", "native", "measurements");
+    const measurementDir = path.join(renderCacheDir(project), "artifacts", "native", "measurements");
     const measurementCachePath = path.join(measurementDir, "measurements.tsv");
     const firstStats = await fileStatSignature(measurementCachePath);
     assert(firstStats.size > 0, "first dump should create a measurement cache index");
@@ -232,7 +232,7 @@ async function testRenderCachePruneIntervalSkipsFreshStamp() {
     const projectConfig = path.join(project, "ss.toml");
     await writeFile(projectConfig, cacheProjectConfig(300), "utf8");
 
-    const artifacts = path.join(project, ".ss-cache", "render", "artifacts");
+    const artifacts = path.join(renderCacheDir(project), "artifacts");
     await mkdir(artifacts, { recursive: true });
     const oldArtifact = path.join(artifacts, "old.bin");
     await writeFile(oldArtifact, "x".repeat(2 * 1024 * 1024), "utf8");
@@ -324,12 +324,12 @@ end
 async function testCacheClearRemovesStaleLeaseRecords() {
   const project = await mkdtempProject("ss-render-cache-stale-lease-");
   try {
-    const leases = path.join(project, ".ss-cache", "render", "leases");
+    const leases = path.join(renderCacheDir(project), "leases");
     await mkdir(leases, { recursive: true });
     await writeFile(path.join(leases, "stale.json"), JSON.stringify({ schema: 1, pid: process.pid }), "utf8");
 
     await runSs(["cache", "clear"], project);
-    await assertPathMissing(path.join(project, ".ss-cache", "render"), "cache clear should remove stale lease records");
+    await assertPathMissing(renderCacheDir(project), "cache clear should remove stale lease records");
   } finally {
     await rm(project, { recursive: true, force: true });
   }

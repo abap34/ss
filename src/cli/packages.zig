@@ -27,12 +27,12 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
     };
     const root = std.fs.path.dirname(config_path).?;
     if (command == .status) {
-        return @import("package_status.zig").run(temporary, io, root, config_path);
+        return @import("package_status.zig").run(temporary, io, root, try packages.cacheDir(temporary, io, root), config_path);
     }
     var environment = try environ.createMap(temporary);
     defer environment.deinit();
     try environment.put("GIT_TERMINAL_PROMPT", "0");
-    const client = packages.git.Client{ .allocator = temporary, .io = io, .root = root, .environment = &environment };
+    const client = packages.git.Client{ .allocator = temporary, .io = io, .root = root, .cache = try packages.cacheDir(temporary, io, root), .environment = &environment };
     var guard = try client.acquire();
     defer guard.close(io);
     const original = try utils.fs.readFileAlloc(io, temporary, config_path);
