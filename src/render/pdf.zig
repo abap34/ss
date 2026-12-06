@@ -1,5 +1,6 @@
 const std = @import("std");
 const c = @import("pdf_ffi").c;
+const native_runtime = @import("pdf_ffi").native_runtime;
 const render = @import("render");
 const page_backend = @import("pdf_backend");
 const utils = @import("utils");
@@ -950,32 +951,11 @@ fn pageContentCacheDigest(page: *const render.Page, environment_digest: render.F
 
 fn backendEnvironmentDigest() render.Fingerprint {
     var hasher = std.crypto.hash.sha2.Sha256.init(.{});
-    hasher.update("ss-pdf-native-environment-v2");
-    hashVersionString(&hasher, c.ss_pdf_cairo_version_string());
-    hashVersionString(&hasher, c.ss_pdf_pango_version_string());
-    hashVersionString(&hasher, c.ss_pdf_librsvg_version_string());
-    hashVersionString(&hasher, c.ss_pdf_gdk_pixbuf_version_string());
-    var fontconfig_bytes: [4]u8 = undefined;
-    std.mem.writeInt(i32, &fontconfig_bytes, c.ss_pdf_fontconfig_version(), .little);
-    hasher.update(&fontconfig_bytes);
-    hashVersionString(&hasher, c.ss_pdf_harfbuzz_version_string());
-    hashVersionString(&hasher, c.ss_qpdf_version_string());
+    hasher.update("ss-pdf-native-environment-v3");
+    native_runtime.hash(&hasher);
     var digest: render.Fingerprint = undefined;
     hasher.final(&digest);
     return digest;
-}
-
-fn hashVersionString(hasher: *std.crypto.hash.sha2.Sha256, pointer: [*c]const u8) void {
-    if (pointer == null) {
-        var length_bytes: [8]u8 = @splat(0);
-        hasher.update(&length_bytes);
-        return;
-    }
-    const value = std.mem.span(@as([*:0]const u8, @ptrCast(pointer)));
-    var length_bytes: [8]u8 = undefined;
-    std.mem.writeInt(u64, &length_bytes, @intCast(value.len), .little);
-    hasher.update(&length_bytes);
-    hasher.update(value);
 }
 
 fn pageCacheIdentity(page: ManifestPage) CacheIdentity {

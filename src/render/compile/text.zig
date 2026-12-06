@@ -1,6 +1,7 @@
 const std = @import("std");
 const core = @import("core");
 const c = @import("pdf_ffi").c;
+const native_runtime = @import("pdf_ffi").native_runtime;
 const render = @import("render");
 const resources_compile = @import("render_resources");
 const utils = @import("utils");
@@ -10,7 +11,7 @@ const Allocator = std.mem.Allocator;
 const TextRange = @TypeOf(@as(render.TextLine, undefined).source);
 const FontEnvironmentId = [c.SS_FONT_ENVIRONMENT_ID_SIZE]u8;
 pub const FontEnvironment = c.SsFontEnvironment;
-const persistent_cache_version = "ss-text-shapes-v5\n";
+const persistent_cache_version = "ss-text-shapes-v6\n";
 const persistent_cache_directory = "text-shapes-v5";
 const persistent_cache_filename = "shapes.bin";
 const persistent_cache_file_limit = 128 * 1024 * 1024;
@@ -343,11 +344,8 @@ pub const Cache = struct {
         }
         var reader = CacheReader{ .source = payload };
         try reader.expectBytes(persistent_cache_version);
-        try reader.expectString(nativeVersion(c.ss_pdf_pango_version_string()));
-        try reader.expectString(nativeVersion(c.ss_pdf_harfbuzz_version_string()));
-        if (try reader.integer(u32) != @as(u32, @intCast(c.ss_pdf_fontconfig_version()))) {
-            return error.InvalidPersistentTextCache;
-        }
+        const native_digest = native_runtime.digest();
+        try reader.expectBytes(&native_digest);
         const entry_count = try reader.integer(u32);
         if (entry_count > max_entries) return error.InvalidPersistentTextCache;
         try self.shapes.ensureUnusedCapacity(entry_count);
@@ -385,9 +383,8 @@ pub const Cache = struct {
         var writer = CacheWriter{ .allocator = self.allocator };
         defer writer.bytes.deinit(self.allocator);
         try writer.append(persistent_cache_version);
-        try writer.string(nativeVersion(c.ss_pdf_pango_version_string()));
-        try writer.string(nativeVersion(c.ss_pdf_harfbuzz_version_string()));
-        try writer.integer(u32, @intCast(c.ss_pdf_fontconfig_version()));
+        const native_digest = native_runtime.digest();
+        try writer.append(&native_digest);
         try writer.integer(u32, @intCast(self.shapes.count()));
         var iterator = self.shapes.iterator();
         while (iterator.next()) |entry| try writePersistentEntry(&writer, entry.key_ptr.*, entry.value_ptr);
@@ -707,12 +704,6 @@ fn persistentCachePath(allocator: Allocator, cache_dir: []const u8) ![]u8 {
         persistent_cache_directory,
         persistent_cache_filename,
     });
-}
-
-fn nativeVersion(pointer: [*c]const u8) []const u8 {
-    if (pointer == null) return "";
-    const sentinel: [*:0]const u8 = @ptrCast(pointer);
-    return std.mem.span(sentinel);
 }
 
 fn writePersistentEntry(writer: *CacheWriter, key: CacheKey, value: *const CachedShape) !void {

@@ -59,7 +59,7 @@ pub fn layoutMeasurementKey(
     var hasher = std.hash.Wyhash.init(0);
     hashString(&hasher, cache_version);
     hashString(&hasher, native_cache_version);
-    hashNativeRuntime(&hasher);
+    pdf_ffi.native_runtime.hash(&hasher);
     hasher.update(&ctx.font_environment);
     hashF32(&hasher, page_width);
     hashF32(&hasher, page_height);
@@ -88,7 +88,7 @@ pub fn renderPageKey(
 
     var hasher = std.hash.Wyhash.init(0);
     hashString(&hasher, cache_version);
-    hashNativeRuntime(&hasher);
+    pdf_ffi.native_runtime.hash(&hasher);
     hasher.update(&ctx.font_environment);
     hashU64(&hasher, page_id);
     hashUsize(&hasher, page_index);
@@ -309,20 +309,6 @@ fn hashFrame(hasher: *std.hash.Wyhash, frame: core.Frame) void {
     hashF32(hasher, frame.height);
 }
 
-fn hashNativeRuntime(hasher: *std.hash.Wyhash) void {
-    hashCString(hasher, c.ss_pdf_cairo_version_string());
-    hashCString(hasher, c.ss_pdf_pango_version_string());
-    hashCString(hasher, c.ss_pdf_librsvg_version_string());
-    hashU32(hasher, @intCast(c.ss_pdf_fontconfig_version()));
-    hashCString(hasher, c.ss_pdf_harfbuzz_version_string());
-}
-
-fn hashCString(hasher: *std.hash.Wyhash, pointer: [*c]const u8) void {
-    hashBool(hasher, pointer != null);
-    if (pointer == null) return;
-    const sentinel: [*:0]const u8 = @ptrCast(pointer);
-    hashString(hasher, std.mem.span(sentinel));
-}
 
 fn hashOptionalString(hasher: *std.hash.Wyhash, value: ?[]const u8) void {
     hashBool(hasher, value != null);
@@ -344,10 +330,6 @@ pub fn hashUsize(hasher: *std.hash.Wyhash, value: usize) void {
 }
 
 fn hashU64(hasher: *std.hash.Wyhash, value: u64) void {
-    hasher.update(std.mem.asBytes(&value));
-}
-
-fn hashU32(hasher: *std.hash.Wyhash, value: u32) void {
     hasher.update(std.mem.asBytes(&value));
 }
 

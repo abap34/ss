@@ -72,28 +72,6 @@ const warm_render_job_cap: usize = 4;
 const cold_render_job_cap: usize = 16;
 const artifact_job_slack: usize = 2;
 
-pub const NativeRuntimeVersions = struct {
-    cairo: []const u8,
-    pango: []const u8,
-    librsvg: []const u8,
-    gdk_pixbuf: []const u8,
-    fontconfig: u32,
-    harfbuzz: []const u8,
-    qpdf: []const u8,
-};
-
-pub fn nativeRuntimeVersions() NativeRuntimeVersions {
-    return .{
-        .cairo = spanCString(c.ss_pdf_cairo_version_string()),
-        .pango = spanCString(c.ss_pdf_pango_version_string()),
-        .librsvg = spanCString(c.ss_pdf_librsvg_version_string()),
-        .gdk_pixbuf = spanCString(c.ss_pdf_gdk_pixbuf_version_string()),
-        .fontconfig = @intCast(c.ss_pdf_fontconfig_version()),
-        .harfbuzz = spanCString(c.ss_pdf_harfbuzz_version_string()),
-        .qpdf = spanCString(c.ss_qpdf_version_string()),
-    };
-}
-
 const DrawContext = struct {
     allocator: Allocator,
     io: std.Io,
@@ -908,12 +886,6 @@ fn initObjectCommand(
         .latex_kind = .body,
         .origin = object.origin,
     };
-}
-
-fn spanCString(ptr: [*c]const u8) []const u8 {
-    if (ptr == null) return "unknown";
-    const sentinel: [*:0]const u8 = @ptrCast(ptr);
-    return std.mem.span(sentinel);
 }
 
 fn collectPreparedPagePreloadTasks(ctx: *DrawContext, pages: *const core.prepared.PreparedPages) ![]PreloadTask {

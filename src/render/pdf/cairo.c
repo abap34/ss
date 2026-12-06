@@ -259,14 +259,10 @@ static int ss_compute_font_environment_for_config_locked(
     if (checksum == NULL) return 1;
     int failed = 0;
 
-    ss_checksum_string(checksum, "ss-font-environment-v3");
-    ss_checksum_string(checksum, cairo_version_string());
-    ss_checksum_string(checksum, pango_version_string());
-    ss_checksum_string(checksum, hb_version_string());
-    const int fontconfig_version = FcGetVersion();
-    ss_checksum_bytes(checksum, &fontconfig_version, sizeof(fontconfig_version));
-    const int freetype_version[] = {FREETYPE_MAJOR, FREETYPE_MINOR, FREETYPE_PATCH};
-    ss_checksum_bytes(checksum, freetype_version, sizeof(freetype_version));
+    /* Library versions do not change within a process. Persistent caches
+     * pair this identity with the native runtime digest
+     * (src/render/pdf/native_runtime.zig), the one list of linked libraries. */
+    ss_checksum_string(checksum, "ss-font-environment-v4");
 
     if (borrowed_config == NULL || font_map == NULL) {
         g_checksum_free(checksum);
@@ -636,8 +632,33 @@ const char *ss_pdf_pango_version_string(void) {
     return pango_version_string();
 }
 
-int ss_pdf_fontconfig_version(void) {
-    return FcGetVersion();
+const char *ss_pdf_fontconfig_version_string(void) {
+    static char version[32];
+    static gsize initialized;
+    if (g_once_init_enter(&initialized)) {
+        const int encoded = FcGetVersion();
+        g_snprintf(version, sizeof(version), "%d.%d.%d", encoded / 10000, (encoded / 100) % 100, encoded % 100);
+        g_once_init_leave(&initialized, 1);
+    }
+    return version;
+}
+
+const char *ss_pdf_freetype_version_string(void) {
+    static char version[32];
+    static gsize initialized;
+    if (g_once_init_enter(&initialized)) {
+        FT_Int major = 0;
+        FT_Int minor = 0;
+        FT_Int patch = 0;
+        FT_Library library = NULL;
+        if (FT_Init_FreeType(&library) == 0) {
+            FT_Library_Version(library, &major, &minor, &patch);
+            FT_Done_FreeType(library);
+        }
+        g_snprintf(version, sizeof(version), "%d.%d.%d", major, minor, patch);
+        g_once_init_leave(&initialized, 1);
+    }
+    return version;
 }
 
 const char *ss_pdf_harfbuzz_version_string(void) {

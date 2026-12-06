@@ -28,25 +28,15 @@ fn version(io: std.Io) !void {
 }
 
 fn printBuildDetails(io: std.Io) !void {
-    const native = render_compiler.nativeRuntimeVersions();
     var buffer: [2048]u8 = undefined;
-    const text = try std.fmt.bufPrint(&buffer,
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try writer.print(
         \\ss {s}
         \\commit: {s}
         \\uncommitted changes: {s}
         \\tree-sitter manifest: {s}
         \\tree-sitter ABI: {d}..{d}
         \\native PDF:
-        \\  Cairo: {s}
-        \\  Pango: {s}
-        \\  librsvg: {s}
-        \\  GdkPixbuf: {s}
-        \\  Fontconfig: {d}
-        \\  HarfBuzz: {s}
-        \\  qpdf: {s}
-        \\render cache schema:
-        \\  PDF: {s}
-        \\  Native artifacts: {s}
         \\
     , .{
         build_options.version,
@@ -55,17 +45,21 @@ fn printBuildDetails(io: std.Io) !void {
         build_options.tree_sitter_manifest_hash,
         render_compiler.tree_sitter_min_compatible_language_version,
         render_compiler.tree_sitter_language_version,
-        native.cairo,
-        native.pango,
-        native.librsvg,
-        native.gdk_pixbuf,
-        native.fontconfig,
-        native.harfbuzz,
-        native.qpdf,
+    });
+    for (render_compiler.native_runtime.libraries) |library| {
+        const library_version = render_compiler.native_runtime.version(library);
+        try writer.print("  {s}: {s}\n", .{ library.displayName(), if (library_version.len == 0) "unknown" else library_version });
+    }
+    try writer.print(
+        \\render cache schema:
+        \\  PDF: {s}
+        \\  Native artifacts: {s}
+        \\
+    , .{
         pdf.cache_version,
         render_compiler.native_artifact_cache_version,
     });
-    try utils.io.writeStdoutAll(io, text);
+    try utils.io.writeStdoutAll(io, writer.buffered());
     try utils.io.writeStdoutAll(io, if (utils.profile.available) "profiling: Perfetto\n" else "profiling: disabled\n");
 }
 

@@ -6,6 +6,7 @@ const render_support = @import("render_test_support");
 const render_resources = @import("render_resources");
 
 const c = @import("pdf_ffi").c;
+const native_runtime = @import("pdf_ffi").native_runtime;
 
 const testing = std.testing;
 
@@ -302,14 +303,31 @@ fn writeCairoPage(path: [*c]const u8, width: f64, height: f64) !void {
     try testing.expectEqual(@as(c_int, 0), c.ss_pdf_finish(pdf));
 }
 
-test "render PDF spec: Cairo shim exposes rendering dependency versions" {
-    try expectCString(c.ss_pdf_cairo_version_string());
-    try expectCString(c.ss_pdf_pango_version_string());
-    try expectCString(c.ss_pdf_librsvg_version_string());
-    try expectCString(c.ss_pdf_gdk_pixbuf_version_string());
-    try testing.expect(c.ss_pdf_fontconfig_version() > 0);
-    try expectCString(c.ss_pdf_harfbuzz_version_string());
-    try expectCString(c.ss_qpdf_version_string());
+test "render PDF spec: every linked native library reports a version" {
+    for (native_runtime.libraries) |library| {
+        const version = native_runtime.version(library);
+        if (version.len == 0 or std.mem.eql(u8, version, "0.0.0")) {
+            std.debug.print("native library without a version: {s}\n", .{@tagName(library)});
+            return error.MissingNativeLibraryVersion;
+        }
+    }
+}
+
+test "render PDF spec: the native runtime digest covers image decoding and PDF assembly" {
+    var names = std.ArrayList(u8).empty;
+    defer names.deinit(testing.allocator);
+    const Recorder = struct {
+        bytes: *std.ArrayList(u8),
+        pub fn update(self: @This(), data: []const u8) void {
+            self.bytes.appendSlice(testing.allocator, data) catch @panic("out of memory");
+        }
+    };
+    native_runtime.hash(Recorder{ .bytes = &names });
+    for ([_][]const u8{ "cairo", "pango", "harfbuzz", "fontconfig", "freetype", "librsvg", "gdk_pixbuf", "qpdf" }) |name| {
+        try testing.expect(contains(names.items, name));
+        try testing.expect(contains(names.items, native_runtime.version(std.meta.stringToEnum(native_runtime.Library, name).?)));
+    }
+    try testing.expectEqual(native_runtime.digest(), native_runtime.digest());
 }
 
 test "render PDF spec: Cairo output failures preserve their detail" {
