@@ -794,6 +794,111 @@ end
       `a local function named circle was treated as a shape: ${JSON.stringify(snapshot.shape_editing)}`,
     );
   });
+
+  // A call may leave arguments to their declared defaults and its style to
+  // the theme. The snapshot reports the values the standard library gives,
+  // `Theme {}` for the style, and edits add the arguments they change.
+  const defaultsSlide = path.join(project, "defaults-slide.ss");
+  const defaultsUri = pathToFileURL(defaultsSlide).toString();
+  let defaultsSource = `import std:graphics as g
+
+page defaults
+  let round_item = g::circle!(80)
+  ~ round_item.left == page.left + 40
+  let bare_line = line!(style = with { stroke = solid_stroke() })
+  ~ bare_line.left == page.left + 200
+  let hollow_item = rectangle!(100, 60, with { fill = no_fill() stroke = no_stroke() })
+  ~ hollow_item.left == page.left + 400
+end
+`;
+  await writeFile(defaultsSlide, defaultsSource, "utf8");
+  await withLspClient({ cwd: project }, async (client) => {
+    await client.initialize();
+    let diagnosticsPromise = client.waitForDiagnostics(defaultsUri);
+    client.openDocument({ uri: defaultsUri, text: defaultsSource });
+    const diagnostics = (await diagnosticsPromise).params.diagnostics;
+    assert(diagnostics.length === 0, `default argument fixture produced diagnostics: ${JSON.stringify(diagnostics)}`);
+    const snapshot = await client.request("ss/editorSnapshot", { textDocument: { uri: defaultsUri } });
+    const find = (binding) => snapshot.shape_editing?.find((target) => target.binding === binding);
+    const themeStroke = { enabled: true, color: "#4b5563", width: 1.6, style: "solid" };
+    const sameStroke = (actual, expected) => actual && Object.keys(expected).every((key) => actual[key] === expected[key]);
+
+    const round = find("round_item");
+    assert(
+      round?.kind === "circle" && round.resize === true &&
+        round.fill?.enabled === false && round.fill.color === "#4b5563" &&
+        sameStroke(round.stroke, themeStroke),
+      `a qualified circle without a style did not take the theme's shape style: ${JSON.stringify(snapshot.shape_editing)}`,
+    );
+    const line = find("bare_line");
+    assert(
+      line?.kind === "line" && line.start?.x === 0 && line.start?.y === 0.5 &&
+        line.end?.x === 1 && line.end?.y === 0.5 && sameStroke(line.stroke, themeStroke),
+      `a line without geometry arguments did not take the declared defaults: ${JSON.stringify(line)}`,
+    );
+    const hollow = find("hollow_item");
+    assert(
+      hollow?.fill?.enabled === false && hollow.fill.color === "#4b5563" &&
+        sameStroke(hollow.stroke, { ...themeStroke, enabled: false }),
+      `disabled paints did not offer the theme's shape colors: ${JSON.stringify(hollow)}`,
+    );
+
+    const resize = await client.request("ss/editShapeBounds", {
+      textDocument: { uri: defaultsUri },
+      snapshotId: snapshot.snapshot_id,
+      pageId: round.page_id,
+      nodeId: round.node_id,
+      bounds: { x: 40, y: 30, width: 90, height: 70 },
+    });
+    assert(resize.status === "ok", `resizing a circle with a default height failed: ${JSON.stringify(resize)}`);
+    const resized = applyProtocolEdits(defaultsSource, resize.workspaceEdit?.changes?.[defaultsUri] ?? []);
+    assert(
+      resized.includes("let round_item = g::circle!(90, height = 70)"),
+      `resizing did not add the omitted height: ${resized}`,
+    );
+
+    const roundStyle = await client.request("ss/shapeStyleEdit", {
+      textDocument: { uri: defaultsUri },
+      snapshotId: snapshot.snapshot_id,
+      pageId: round.page_id,
+      nodeId: round.node_id,
+      fill: { enabled: true, color: "#f59e0b", opacity: 1 },
+      stroke: { enabled: true, color: "#4b5563", width: 2, style: "solid" },
+    });
+    assert(roundStyle.status === "ok", `styling a circle without a style failed: ${JSON.stringify(roundStyle)}`);
+    const styled = applyProtocolEdits(defaultsSource, roundStyle.workspaceEdit?.changes?.[defaultsUri] ?? []);
+    assert(
+      styled.includes('g::circle!(80, style = with { fill = solid_fill(c"#f59e0b", 1) stroke = solid_stroke(c"#4b5563", 2) })'),
+      `styling did not add the omitted style: ${styled}`,
+    );
+
+    const geometry = await client.request("ss/editLineGeometry", {
+      textDocument: { uri: defaultsUri },
+      snapshotId: snapshot.snapshot_id,
+      pageId: line.page_id,
+      nodeId: line.node_id,
+      start: { x: 200, y: 100 },
+      end: { x: 320, y: 140 },
+    });
+    assert(geometry.status === "ok", `editing a line with default geometry failed: ${JSON.stringify(geometry)}`);
+    const moved = applyProtocolEdits(defaultsSource, geometry.workspaceEdit?.changes?.[defaultsUri] ?? []);
+    assert(
+      moved.includes("line!(style = with { stroke = solid_stroke() }, width = 120, height = 40, start_x = 0, start_y = 0, end_x = 1, end_y = 1)"),
+      `line geometry did not add the omitted arguments: ${moved}`,
+    );
+
+    defaultsSource = moved;
+    diagnosticsPromise = client.waitForDiagnostics(defaultsUri);
+    client.changeDocument({ uri: defaultsUri, version: 2, text: defaultsSource });
+    const movedDiagnostics = (await diagnosticsPromise).params.diagnostics;
+    assert(movedDiagnostics.length === 0, `added line arguments produced diagnostics: ${JSON.stringify(movedDiagnostics)}`);
+    const movedSnapshot = await client.request("ss/editorSnapshot", { textDocument: { uri: defaultsUri } });
+    const movedLine = movedSnapshot.shape_editing?.find((target) => target.binding === "bare_line");
+    assert(
+      movedLine?.start?.y === 0 && movedLine.end?.y === 1,
+      `added line arguments were not read back: ${JSON.stringify(movedLine)}`,
+    );
+  });
 } finally {
   await rm(project, { recursive: true, force: true });
 }

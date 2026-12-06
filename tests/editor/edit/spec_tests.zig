@@ -376,8 +376,8 @@ test "closed shape geometry edits width and height independently" {
     const allocator = std.testing.allocator;
     const source = "rectangle!(160, 100, with {})";
     var result = try shape.closedGeometryEdits(allocator, .{
-        .width = numericTokenAfter(source, "rectangle!("),
-        .height = numericTokenAfter(source, "rectangle!(160, "),
+        .width = .{ .expression = numericTokenAfter(source, "rectangle!(") },
+        .height = .{ .expression = numericTokenAfter(source, "rectangle!(160, ") },
     }, .{ .x = 0, .y = 0, .width = 210, .height = 64 });
     defer result.deinit(allocator);
     const updated = try edit.applyEdits(allocator, source, result.edits);
@@ -511,12 +511,12 @@ test "line geometry edits preserve endpoint order in canonical source" {
     try std.testing.expectEqual(@as(f64, 0), geometry.end.x);
 
     var result = try shape.lineGeometryEdits(allocator, .{
-        .width = numericTokenAfter(source, "line!("),
-        .height = numericTokenAfter(source, "line!(160, "),
-        .start_x = numericTokenAfter(source, "start_x = "),
-        .start_y = numericTokenAfter(source, "start_y = "),
-        .end_x = numericTokenAfter(source, "end_x = "),
-        .end_y = numericTokenAfter(source, "end_y = "),
+        .width = .{ .expression = numericTokenAfter(source, "line!(") },
+        .height = .{ .expression = numericTokenAfter(source, "line!(160, ") },
+        .start_x = .{ .expression = numericTokenAfter(source, "start_x = ") },
+        .start_y = .{ .expression = numericTokenAfter(source, "start_y = ") },
+        .end_x = .{ .expression = numericTokenAfter(source, "end_x = ") },
+        .end_y = .{ .expression = numericTokenAfter(source, "end_y = ") },
     }, geometry);
     defer result.deinit(allocator);
     const updated = try edit.applyEdits(allocator, source, result.edits);
@@ -537,7 +537,7 @@ test "line style edits rewrite the stroke and toggle marker arguments" {
     const call_end = source.len - 1;
     const stroke: shape.Stroke = .{ .enabled = true, .color = "#ff0000", .width = 3, .style = .dashed };
     var result = try shape.lineStyleEdits(allocator, .{
-        .stroke = .{ .start = stroke_start, .end = stroke_end },
+        .stroke = .{ .expression = .{ .start = stroke_start, .end = stroke_end } },
         .start_marker = .{ .start = marker_start, .end = call_end },
         .end_marker = null,
         .insertion = .{ .start = call_end, .end = call_end },
@@ -547,6 +547,67 @@ test "line style edits rewrite the stroke and toggle marker arguments" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         "line!(160, 1, style = with { stroke = dashed_stroke(c\"#ff0000\", 3) }, start_marker = none, end_marker = open_arrow_marker(10, c\"#ff0000\", 3))",
+        updated,
+    );
+}
+
+test "line edits add the arguments a call leaves to their defaults" {
+    const allocator = std.testing.allocator;
+    const source = "line!(style = with { stroke = solid_stroke() })";
+    const call_end = source.len - 1;
+    const at: edit.ByteSpan = .{ .start = call_end, .end = call_end };
+    var geometry = try shape.lineGeometryEdits(allocator, .{
+        .width = .{ .insertion = .{ .at = at, .prefix = ", width = " } },
+        .height = .{ .insertion = .{ .at = at, .prefix = ", height = " } },
+        .start_x = .{ .insertion = .{ .at = at, .prefix = ", start_x = " } },
+        .start_y = .{ .insertion = .{ .at = at, .prefix = ", start_y = " } },
+        .end_x = .{ .insertion = .{ .at = at, .prefix = ", end_x = " } },
+        .end_y = .{ .insertion = .{ .at = at, .prefix = ", end_y = " } },
+    }, .{
+        .bounds = .{ .x = 0, .y = 0, .width = 120, .height = 40 },
+        .start = .{ .x = 0, .y = 1 },
+        .end = .{ .x = 1, .y = 0 },
+    });
+    defer geometry.deinit(allocator);
+    try std.testing.expectEqual(@as(usize, 1), geometry.edits.len);
+    const resized = try edit.applyEdits(allocator, source, geometry.edits);
+    defer allocator.free(resized);
+    try std.testing.expectEqualStrings(
+        "line!(style = with { stroke = solid_stroke() }, width = 120, height = 40, start_x = 0, start_y = 1, end_x = 1, end_y = 0)",
+        resized,
+    );
+
+    const bare = "line!(160, 1)";
+    const bare_end: edit.ByteSpan = .{ .start = bare.len - 1, .end = bare.len - 1 };
+    var styled = try shape.lineStyleEdits(allocator, .{
+        .stroke = .{ .insertion = .{ .at = bare_end, .prefix = ", style = with { stroke = ", .suffix = " }" } },
+        .start_marker = null,
+        .end_marker = null,
+        .insertion = bare_end,
+    }, .{ .enabled = true, .color = "#ff0000", .width = 2, .style = .solid }, false, true);
+    defer styled.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, bare, styled.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        "line!(160, 1, style = with { stroke = solid_stroke(c\"#ff0000\", 2) }, end_marker = open_arrow_marker(10, c\"#ff0000\", 2))",
+        updated,
+    );
+}
+
+test "closed shape style edits add the entries a patch leaves out" {
+    const allocator = std.testing.allocator;
+    const source = "rectangle!(160, 100, with {})";
+    const brace = std.mem.lastIndexOfScalar(u8, source, '}').?;
+    const at: edit.ByteSpan = .{ .start = brace, .end = brace };
+    var result = try shape.closedStyleEdits(allocator, .{
+        .fill = .{ .insertion = .{ .at = at, .prefix = " fill = ", .suffix = " " } },
+        .stroke = .{ .insertion = .{ .at = at, .prefix = "stroke = ", .suffix = " " } },
+    }, .{ .enabled = false, .color = "#4b5563", .opacity = 1 }, .{ .enabled = true, .color = "#123456", .width = 1.6, .style = .dotted });
+    defer result.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        "rectangle!(160, 100, with { fill = no_fill() stroke = dotted_stroke(c\"#123456\", 1.6) })",
         updated,
     );
 }

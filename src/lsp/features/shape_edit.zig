@@ -448,30 +448,10 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try insertionStatusJson(ctx.allocator, uri, source, result.edits, target.path, target.page_id, target.binding);
     }
 
-    const fill_text: ?[]u8 = if (fill) |value| try shape_edit.fillExpression(ctx.allocator, value) else null;
-    var fill_text_transferred = false;
-    errdefer if (!fill_text_transferred) if (fill_text) |text| ctx.allocator.free(text);
-    const stroke_text = try shape_edit.strokeExpression(ctx.allocator, stroke);
-    var stroke_text_transferred = false;
-    errdefer if (!stroke_text_transferred) ctx.allocator.free(stroke_text);
-    const edits = try ctx.allocator.alloc(editor_edit.TextEdit, if (fill_text == null) 1 else 2);
-    var edit_index: usize = 0;
-    if (fill_text) |text| {
-        edits[edit_index] = .{
-            .start = fill_span.?.start,
-            .end = fill_span.?.end,
-            .text = text,
-        };
-        edit_index += 1;
-    }
-    edits[edit_index] = .{
-        .start = target.stroke_expression.start,
-        .end = target.stroke_expression.end,
-        .text = stroke_text,
-    };
-    var result = editor_edit.Result{ .edits = edits };
-    fill_text_transferred = true;
-    stroke_text_transferred = true;
+    var result = try shape_edit.closedStyleEdits(ctx.allocator, .{
+        .fill = fill_span.?,
+        .stroke = target.stroke_expression,
+    }, fill.?, stroke);
     defer result.deinit(ctx.allocator);
     try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
     const uri = try protocol.uriFromPath(ctx.allocator, target.path);

@@ -67,19 +67,94 @@ pub const LineGeometry = struct {
     end: Point,
 };
 
+/// Where the editor writes one value of a shape: over the expression the
+/// source gives, or, for a value the source leaves to its default, as new
+/// text at an insertion point, such as a named argument or a patch entry.
+pub const Slot = union(enum) {
+    expression: base.ByteSpan,
+    insertion: Insertion,
+
+    pub const Insertion = struct {
+        /// An empty span where the text goes.
+        at: base.ByteSpan,
+        /// The text before the value, such as `, start_x = `.
+        prefix: []const u8,
+        suffix: []const u8 = "",
+    };
+};
+
 pub const LineGeometryExpressions = struct {
-    width: base.ByteSpan,
-    height: base.ByteSpan,
-    start_x: base.ByteSpan,
-    start_y: base.ByteSpan,
-    end_x: base.ByteSpan,
-    end_y: base.ByteSpan,
+    width: Slot,
+    height: Slot,
+    start_x: Slot,
+    start_y: Slot,
+    end_x: Slot,
+    end_y: Slot,
 };
 
 pub const ClosedGeometryExpressions = struct {
-    width: base.ByteSpan,
-    height: base.ByteSpan,
+    width: Slot,
+    height: Slot,
 };
+
+/// The fill and stroke of a closed shape's style.
+pub const ClosedStyleExpressions = struct {
+    fill: Slot,
+    stroke: Slot,
+};
+
+/// The edits that write `values` into `slots`. Insertions at one point
+/// become one edit, in slot order, so their order in the source is fixed.
+/// The edits own copies of the texts.
+pub fn slotEdits(
+    allocator: std.mem.Allocator,
+    slots: []const Slot,
+    values: []const []const u8,
+) !base.Result {
+    std.debug.assert(slots.len == values.len);
+    var edits = std.ArrayList(base.TextEdit).empty;
+    errdefer {
+        for (edits.items) |*edit| edit.deinit(allocator);
+        edits.deinit(allocator);
+    }
+    for (slots, values) |slot, value| switch (slot) {
+        .expression => |span| {
+            const text = try allocator.dupe(u8, value);
+            errdefer allocator.free(text);
+            try edits.append(allocator, .{ .start = span.start, .end = span.end, .text = text });
+        },
+        .insertion => |insertion| {
+            const pieces = [_][]const u8{ insertion.prefix, value, insertion.suffix };
+            for (edits.items) |*edit| {
+                if (edit.start != insertion.at.start or edit.end != insertion.at.start) continue;
+                const merged = try std.mem.concat(allocator, u8, &.{ edit.text, pieces[0], pieces[1], pieces[2] });
+                allocator.free(edit.text);
+                edit.text = merged;
+                break;
+            } else {
+                const text = try std.mem.concat(allocator, u8, &pieces);
+                errdefer allocator.free(text);
+                try edits.append(allocator, .{ .start = insertion.at.start, .end = insertion.at.start, .text = text });
+            }
+        },
+    };
+    std.mem.sort(base.TextEdit, edits.items, {}, editStartsBefore);
+    return .{ .edits = try edits.toOwnedSlice(allocator) };
+}
+
+/// Rewrites a closed shape's fill and stroke.
+pub fn closedStyleEdits(
+    allocator: std.mem.Allocator,
+    expressions: ClosedStyleExpressions,
+    fill: Fill,
+    stroke: Stroke,
+) !base.Result {
+    const fill_text = try fillExpression(allocator, fill);
+    defer allocator.free(fill_text);
+    const stroke_text = try strokeExpression(allocator, stroke);
+    defer allocator.free(stroke_text);
+    return slotEdits(allocator, &.{ expressions.fill, expressions.stroke }, &.{ fill_text, stroke_text });
+}
 
 pub const Shape = union(Kind) {
     rectangle: ClosedShape,
@@ -164,7 +239,7 @@ pub fn markerExpression(allocator: std.mem.Allocator, stroke: Stroke) ![]u8 {
 /// The source of a line's style: the value of the `stroke` entry of its
 /// style patch and its marker arguments.
 pub const LineStyleExpressions = struct {
-    stroke: base.ByteSpan,
+    stroke: Slot,
     start_marker: ?base.ByteSpan,
     end_marker: ?base.ByteSpan,
     /// An empty span after the last argument of the call.
@@ -181,44 +256,35 @@ pub fn lineStyleEdits(
     arrow_start: bool,
     arrow_end: bool,
 ) !base.Result {
-    var edits = std.ArrayList(base.TextEdit).empty;
-    errdefer {
-        for (edits.items) |*edit| edit.deinit(allocator);
-        edits.deinit(allocator);
+    var slots = std.ArrayList(Slot).empty;
+    defer slots.deinit(allocator);
+    var values = std.ArrayList([]const u8).empty;
+    defer {
+        for (values.items) |value| allocator.free(value);
+        values.deinit(allocator);
     }
-    try edits.ensureTotalCapacity(allocator, 4);
+    try slots.ensureTotalCapacity(allocator, 3);
+    try values.ensureTotalCapacity(allocator, 3);
 
-    const stroke_text = try strokeExpression(allocator, stroke);
-    edits.appendAssumeCapacity(.{ .start = expressions.stroke.start, .end = expressions.stroke.end, .text = stroke_text });
+    // The stroke comes first, so a style argument the edit adds precedes
+    // the marker arguments it adds at the same point.
+    values.appendAssumeCapacity(try strokeExpression(allocator, stroke));
+    slots.appendAssumeCapacity(expressions.stroke);
 
-    var inserted = std.ArrayList(u8).empty;
-    defer inserted.deinit(allocator);
     const markers = [_]struct { name: []const u8, span: ?base.ByteSpan, wanted: bool }{
         .{ .name = "start_marker", .span = expressions.start_marker, .wanted = arrow_start },
         .{ .name = "end_marker", .span = expressions.end_marker, .wanted = arrow_end },
     };
     for (markers) |marker| {
-        if (marker.span) |span| {
-            const text = if (marker.wanted) try markerExpression(allocator, stroke) else try allocator.dupe(u8, "none");
-            edits.appendAssumeCapacity(.{ .start = span.start, .end = span.end, .text = text });
-        } else if (marker.wanted) {
-            const text = try markerExpression(allocator, stroke);
-            defer allocator.free(text);
-            try inserted.appendSlice(allocator, ", ");
-            try inserted.appendSlice(allocator, marker.name);
-            try inserted.appendSlice(allocator, " = ");
-            try inserted.appendSlice(allocator, text);
-        }
+        if (marker.span == null and !marker.wanted) continue;
+        const text = if (marker.wanted) try markerExpression(allocator, stroke) else try allocator.dupe(u8, "none");
+        values.appendAssumeCapacity(text);
+        slots.appendAssumeCapacity(if (marker.span) |span| .{ .expression = span } else .{ .insertion = .{
+            .at = expressions.insertion,
+            .prefix = if (std.mem.eql(u8, marker.name, "start_marker")) ", start_marker = " else ", end_marker = ",
+        } });
     }
-    if (inserted.items.len != 0) {
-        edits.appendAssumeCapacity(.{
-            .start = expressions.insertion.start,
-            .end = expressions.insertion.end,
-            .text = try inserted.toOwnedSlice(allocator),
-        });
-    }
-    std.mem.sort(base.TextEdit, edits.items, {}, editStartsBefore);
-    return .{ .edits = try edits.toOwnedSlice(allocator) };
+    return slotEdits(allocator, slots.items, values.items);
 }
 
 fn editStartsBefore(_: void, left: base.TextEdit, right: base.TextEdit) bool {
@@ -247,7 +313,7 @@ pub fn lineGeometryEdits(
     expressions: LineGeometryExpressions,
     geometry: LineGeometry,
 ) !base.Result {
-    const spans = [_]base.ByteSpan{
+    const slots = [_]Slot{
         expressions.width,
         expressions.height,
         expressions.start_x,
@@ -263,21 +329,7 @@ pub fn lineGeometryEdits(
         geometry.end.x,
         geometry.end.y,
     };
-    const edits = try allocator.alloc(base.TextEdit, spans.len);
-    var initialized: usize = 0;
-    errdefer {
-        for (edits[0..initialized]) |*edit| edit.deinit(allocator);
-        allocator.free(edits);
-    }
-    for (spans, values, 0..) |span, value, index| {
-        edits[index] = .{
-            .start = span.start,
-            .end = span.end,
-            .text = try relation.numericLiteral(allocator, value),
-        };
-        initialized += 1;
-    }
-    return .{ .edits = edits };
+    return numericSlotEdits(allocator, &slots, &values);
 }
 
 pub fn closedGeometryEdits(
@@ -285,23 +337,21 @@ pub fn closedGeometryEdits(
     expressions: ClosedGeometryExpressions,
     bounds: Bounds,
 ) !base.Result {
-    const spans = [_]base.ByteSpan{ expressions.width, expressions.height };
-    const values = [_]f64{ bounds.width, bounds.height };
-    const edits = try allocator.alloc(base.TextEdit, spans.len);
+    return numericSlotEdits(allocator, &.{ expressions.width, expressions.height }, &.{ bounds.width, bounds.height });
+}
+
+fn numericSlotEdits(allocator: std.mem.Allocator, slots: []const Slot, values: []const f64) !base.Result {
+    var texts: [6][]u8 = undefined;
+    std.debug.assert(values.len <= texts.len);
     var initialized: usize = 0;
-    errdefer {
-        for (edits[0..initialized]) |*edit| edit.deinit(allocator);
-        allocator.free(edits);
-    }
-    for (spans, values, 0..) |span, value, index| {
-        edits[index] = .{
-            .start = span.start,
-            .end = span.end,
-            .text = try relation.numericLiteral(allocator, value),
-        };
+    defer for (texts[0..initialized]) |text| allocator.free(text);
+    for (values) |value| {
+        texts[initialized] = try relation.numericLiteral(allocator, value);
         initialized += 1;
     }
-    return .{ .edits = edits };
+    var views: [6][]const u8 = undefined;
+    for (texts[0..initialized], 0..) |text, index| views[index] = text;
+    return slotEdits(allocator, slots, views[0..initialized]);
 }
 
 fn appendConstructor(

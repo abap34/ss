@@ -14,6 +14,7 @@ const translation_patch_schema_version = 3;
 const assets = @import("assets.zig");
 const binding_names = @import("names.zig");
 const editor_edit = @import("edit.zig");
+const shape_defaults = @import("shape_defaults.zig");
 const resource_clients = @import("resource_clients.zig");
 
 pub const Cache = struct {
@@ -158,18 +159,23 @@ pub const ShapeStroke = struct {
     style: ShapeStrokeStyle,
 };
 
+/// Where an edit writes a value of a shape: the argument or patch entry
+/// the source gives, or where a new one goes when the source leaves the
+/// value to its default.
+pub const ShapeSlot = editor_edit.shape.Slot;
+
 pub const ShapeLineSource = struct {
-    width_expression: utils.source.ByteSpan,
-    height_expression: utils.source.ByteSpan,
-    start_x_expression: utils.source.ByteSpan,
-    start_y_expression: utils.source.ByteSpan,
-    end_x_expression: utils.source.ByteSpan,
-    end_y_expression: utils.source.ByteSpan,
+    width_expression: ShapeSlot,
+    height_expression: ShapeSlot,
+    start_x_expression: ShapeSlot,
+    start_y_expression: ShapeSlot,
+    end_x_expression: ShapeSlot,
+    end_y_expression: ShapeSlot,
 };
 
 pub const ShapeClosedSource = struct {
-    width_expression: utils.source.ByteSpan,
-    height_expression: utils.source.ByteSpan,
+    width_expression: ShapeSlot,
+    height_expression: ShapeSlot,
 };
 
 /// The marker arguments of a line call.
@@ -187,9 +193,10 @@ pub const ShapeEditingTarget = struct {
     binding: []u8,
     kind: ShapeKind,
     path: []u8,
-    fill_expression: ?utils.source.ByteSpan,
-    stroke_expression: utils.source.ByteSpan,
-    style_expression: utils.source.ByteSpan,
+    fill_expression: ?ShapeSlot,
+    stroke_expression: ShapeSlot,
+    /// The arguments of the constructor call.
+    arguments: utils.source.ByteSpan,
     fill: ?ShapeFill,
     start: ?ShapePoint,
     end: ?ShapePoint,
@@ -380,7 +387,7 @@ fn buildFromDisplayJson(
     }
     for (shape_editing) |*target| {
         const module = moduleForPath(state, target.path) orelse continue;
-        try physicalEditingTarget(allocator, module, target, target.style_expression.start);
+        try physicalEditingTarget(allocator, module, target, target.arguments.start);
     }
     const editing_json = try editingJson(allocator, editing);
     defer allocator.free(editing_json);
@@ -534,6 +541,12 @@ fn physicalSpans(value: anytype, offset: usize) void {
     switch (@typeInfo(T)) {
         .@"struct" => inline for (comptime std.meta.fieldNames(T)) |name| physicalSpans(&@field(value.*, name), offset),
         .optional => if (value.*) |*item| physicalSpans(item, offset),
+        .@"union" => |info| {
+            if (info.tag_type == null) return;
+            switch (value.*) {
+                inline else => |*item| physicalSpans(item, offset),
+            }
+        },
         else => {},
     }
 }
@@ -785,7 +798,7 @@ fn collectShapeEditingTargets(
         const page = pageForSpan(module, editing_target.page) orelse continue;
         const binding_statement = statementForSpan(page, editing_target.statement) orelse continue;
         const constructor = shapeConstructor(state, module.source, binding_statement, editing_target.binding) orelse continue;
-        var fill_expression: ?utils.source.ByteSpan = null;
+        var fill_expression: ?ShapeSlot = null;
         var fill: ?ShapeFill = null;
         var start: ?ShapePoint = null;
         var end: ?ShapePoint = null;
@@ -796,10 +809,10 @@ fn collectShapeEditingTargets(
         var line_source: ?ShapeLineSource = null;
         var marker_source: ?ShapeMarkerSource = null;
         if (constructor.kind == .line) {
-            const start_x = constructor.numberArgument(line_parameters.start_x) orelse continue;
-            const start_y = constructor.numberArgument(line_parameters.start_y) orelse continue;
-            const end_x = constructor.numberArgument(line_parameters.end_x) orelse continue;
-            const end_y = constructor.numberArgument(line_parameters.end_y) orelse continue;
+            const start_x = constructor.numberValue(line_parameters.start_x, "start_x") orelse continue;
+            const start_y = constructor.numberValue(line_parameters.start_y, "start_y") orelse continue;
+            const end_x = constructor.numberValue(line_parameters.end_x, "end_x") orelse continue;
+            const end_y = constructor.numberValue(line_parameters.end_y, "end_y") orelse continue;
             start = .{ .x = start_x.value, .y = start_y.value };
             end = .{ .x = end_x.value, .y = end_y.value };
             line_route = constructor.line_route;
@@ -808,12 +821,12 @@ fn collectShapeEditingTargets(
             arrow_start = if (start_marker) |argument| shapeArrowMarker(state, argument.value) orelse continue else false;
             arrow_end = if (end_marker) |argument| shapeArrowMarker(state, argument.value) orelse continue else false;
             line_source = .{
-                .width_expression = constructor.width_expression orelse continue,
-                .height_expression = constructor.height_expression orelse continue,
-                .start_x_expression = start_x.expression,
-                .start_y_expression = start_y.expression,
-                .end_x_expression = end_x.expression,
-                .end_y_expression = end_y.expression,
+                .width_expression = (constructor.value(shape_parameters.width, "width") orelse continue).slot,
+                .height_expression = (constructor.value(shape_parameters.height, "height") orelse continue).slot,
+                .start_x_expression = start_x.slot,
+                .start_y_expression = start_y.slot,
+                .end_x_expression = end_x.slot,
+                .end_y_expression = end_y.slot,
             };
             marker_source = .{
                 .start_expression = if (start_marker) |argument| argument.expression else null,
@@ -821,21 +834,17 @@ fn collectShapeEditingTargets(
                 .insertion = constructor.argumentsEnd(),
             };
         } else {
-            if (constructor.width_expression != null and constructor.height_expression != null) {
-                closed_source = .{
-                    .width_expression = constructor.width_expression.?,
-                    .height_expression = constructor.height_expression.?,
-                };
+            if (constructor.value(shape_parameters.width, "width")) |width| {
+                if (constructor.value(shape_parameters.height, "height")) |height| {
+                    closed_source = .{ .width_expression = width.slot, .height_expression = height.slot };
+                }
             }
             const fill_entry = constructor.style.fill orelse continue;
             fill = (try shapeFill(allocator, state, fill_entry.value)) orelse continue;
-            fill_expression = fill_entry.expression;
+            fill_expression = fill_entry.slot;
         }
         errdefer if (fill) |value| allocator.free(value.color);
-        const stroke_entry = constructor.style.stroke orelse {
-            if (fill) |value| allocator.free(value.color);
-            continue;
-        };
+        const stroke_entry = constructor.style.stroke;
         const stroke = (try shapeStroke(allocator, state, stroke_entry.value)) orelse {
             if (fill) |value| allocator.free(value.color);
             continue;
@@ -852,8 +861,8 @@ fn collectShapeEditingTargets(
             .kind = constructor.kind,
             .path = path,
             .fill_expression = fill_expression,
-            .stroke_expression = stroke_entry.expression,
-            .style_expression = constructor.style_expression,
+            .stroke_expression = stroke_entry.slot,
+            .arguments = constructor.arguments(),
             .fill = fill,
             .start = start,
             .end = end,
@@ -887,11 +896,16 @@ const GraphicsFunction = enum {
     dash_dot_stroke,
 };
 
-/// The std:graphics function a call denotes. The checker records the
-/// declaration each callee resolves to, so a shadowing declaration of the
-/// same name is not mistaken for the standard one, and a qualified or
-/// aliased name still is it.
-fn graphicsFunction(state: *const core.DocumentState, callee: ast.CallableName) ?GraphicsFunction {
+/// The std:graphics function a call denotes, and the declaration it
+/// resolves to. The checker records the declaration each callee resolves
+/// to, so a shadowing declaration of the same name is not mistaken for the
+/// standard one, and a qualified or aliased name still is it.
+const GraphicsCall = struct {
+    function: GraphicsFunction,
+    key: core.FunctionKey,
+};
+
+fn graphicsCall(state: *const core.DocumentState, callee: ast.CallableName) ?GraphicsCall {
     const id = callee.call_id orelse return null;
     const key = switch (state.resolved_references.get(id) orelse return null) {
         .function => |key| key,
@@ -899,8 +913,18 @@ fn graphicsFunction(state: *const core.DocumentState, callee: ast.CallableName) 
     };
     const graphics = state.moduleByPathOrSpec("std:graphics") orelse return null;
     if (key.module_id != graphics.id or key.instance_id != null) return null;
-    return std.meta.stringToEnum(GraphicsFunction, key.name);
+    return .{ .function = std.meta.stringToEnum(GraphicsFunction, key.name) orelse return null, .key = key };
 }
+
+fn graphicsFunction(state: *const core.DocumentState, callee: ast.CallableName) ?GraphicsFunction {
+    return (graphicsCall(state, callee) orelse return null).function;
+}
+
+/// The parameters every shape constructor begins with.
+const shape_parameters = struct {
+    const width = 0;
+    const height = 1;
+};
 
 /// The parameters of `line!` and `elbow_line!`.
 const line_parameters = struct {
@@ -916,30 +940,51 @@ const line_parameters = struct {
 /// The closed shape constructors take `width`, `height` and `style`.
 const closed_style_parameter = 2;
 
+/// The parameters of the stroke and fill constructors the editor writes.
+const paint_parameters = struct {
+    const color = 0;
+    /// The stroke width, or the fill opacity.
+    const amount = 1;
+};
+
 const ShapeArgument = struct {
     expression: utils.source.ByteSpan,
     value: *const ast.Expr,
 };
 
-const ShapeNumberArgument = struct {
-    expression: utils.source.ByteSpan,
+/// A value of a shape call: where an edit writes it, and the expression
+/// that gives it, from the call or from the parameter's declared default.
+const ShapeValue = struct {
+    slot: ShapeSlot,
+    value: *const ast.Expr,
+};
+
+const ShapeNumberValue = struct {
+    slot: ShapeSlot,
     value: f64,
 };
 
-/// The `fill` and `stroke` entries of a canonical style patch.
-const ShapeStylePatch = struct {
-    fill: ?ShapeArgument = null,
-    stroke: ?ShapeArgument = null,
+/// A `fill` or `stroke` entry of a shape's style. A null value is one the
+/// style leaves to the theme.
+const ShapeStyleEntry = struct {
+    slot: ShapeSlot,
+    value: ?*const ast.Expr,
+};
+
+/// The entries of a shape's style the editor writes: `fill` and `stroke`
+/// for closed shapes, `stroke` for lines.
+const ShapeStyle = struct {
+    fill: ?ShapeStyleEntry = null,
+    stroke: ShapeStyleEntry,
 };
 
 const ShapeConstructor = struct {
+    state: *const core.DocumentState,
     kind: ShapeKind,
     call: *const ast.CallExpr,
+    key: core.FunctionKey,
     sources: ?[]const ast.ParamSource,
-    style: ShapeStylePatch,
-    width_expression: ?utils.source.ByteSpan,
-    height_expression: ?utils.source.ByteSpan,
-    style_expression: utils.source.ByteSpan,
+    style: ShapeStyle,
     line_route: ?ShapeLineRoute,
 
     fn argument(self: ShapeConstructor, parameter: usize) ?ShapeArgument {
@@ -947,9 +992,21 @@ const ShapeConstructor = struct {
         return .{ .expression = argumentExpression(self.call.*, index), .value = &self.call.args.items[index] };
     }
 
-    fn numberArgument(self: ShapeConstructor, parameter: usize) ?ShapeNumberArgument {
-        const found = self.argument(parameter) orelse return null;
-        return .{ .expression = found.expression, .value = shapeNumber(found.value.*) orelse return null };
+    /// The value the call gives a parameter, or else its declared default,
+    /// which an edit replaces by adding a named argument.
+    fn value(self: ShapeConstructor, parameter: usize, comptime name: []const u8) ?ShapeValue {
+        if (self.argument(parameter)) |found| return .{ .slot = .{ .expression = found.expression }, .value = found.value };
+        const default = shape_defaults.parameterDefault(self.state, self.key, parameter) orelse return null;
+        return .{ .slot = self.namedArgument(", " ++ name ++ " = ", ""), .value = default };
+    }
+
+    fn numberValue(self: ShapeConstructor, parameter: usize, comptime name: []const u8) ?ShapeNumberValue {
+        const found = self.value(parameter, name) orelse return null;
+        return .{ .slot = found.slot, .value = shapeNumber(found.value.*) orelse return null };
+    }
+
+    fn namedArgument(self: ShapeConstructor, prefix: []const u8, suffix: []const u8) ShapeSlot {
+        return .{ .insertion = .{ .at = self.argumentsEnd(), .prefix = prefix, .suffix = suffix } };
     }
 
     /// Where a new named argument goes: after the last argument.
@@ -958,11 +1015,16 @@ const ShapeConstructor = struct {
         const position = spans[spans.len - 1].end;
         return .{ .start = position, .end = position };
     }
+
+    fn arguments(self: ShapeConstructor) utils.source.ByteSpan {
+        const spans = self.call.arg_spans.items;
+        return .{ .start = spans[0].start, .end = spans[spans.len - 1].end };
+    }
 };
 
-/// A `let` binding of a std:graphics shape constructor whose style is a
-/// patch of exactly the entries the editor writes: `fill` and `stroke` for
-/// closed shapes, `stroke` for lines.
+/// A `let` binding of a std:graphics shape constructor whose style, if it
+/// has one, is a patch of only the entries the editor writes: `fill` and
+/// `stroke` for closed shapes, `stroke` for lines.
 fn shapeConstructor(state: *const core.DocumentState, source: []const u8, statement: *const ast.Statement, binding: []const u8) ?ShapeConstructor {
     const let_binding = switch (statement.kind) {
         .let_binding => |*value| value,
@@ -973,8 +1035,8 @@ fn shapeConstructor(state: *const core.DocumentState, source: []const u8, statem
         .call => |*value| value,
         else => return null,
     };
-    const function = graphicsFunction(state, call.callee) orelse return null;
-    const kind: ShapeKind = switch (function) {
+    const graphics = graphicsCall(state, call.callee) orelse return null;
+    const kind: ShapeKind = switch (graphics.function) {
         .@"rectangle!" => .rectangle,
         .@"circle!" => .circle,
         .@"block_arrow!" => .arrow,
@@ -982,43 +1044,53 @@ fn shapeConstructor(state: *const core.DocumentState, source: []const u8, statem
         .@"line!", .@"elbow_line!" => .line,
         else => return null,
     };
-    const line_route: ?ShapeLineRoute = switch (function) {
+    const line_route: ?ShapeLineRoute = switch (graphics.function) {
         .@"line!" => .straight,
         .@"elbow_line!" => .elbow,
         else => null,
     };
     if (call.args.items.len == 0 or call.arg_spans.items.len != call.args.items.len) return null;
     var constructor = ShapeConstructor{
+        .state = state,
         .kind = kind,
         .call = call,
+        .key = graphics.key,
         .sources = state.argumentMap(call.*),
-        .style = .{},
-        .width_expression = null,
-        .height_expression = null,
-        .style_expression = undefined,
+        .style = undefined,
         .line_route = line_route,
     };
-    const style = constructor.argument(if (kind == .line) line_parameters.style else closed_style_parameter) orelse return null;
-    constructor.style = shapeStylePatch(source, style.value, kind == .line) orelse return null;
-    constructor.style_expression = style.expression;
-    if (constructor.argument(0)) |width| constructor.width_expression = width.expression;
-    if (constructor.argument(1)) |height| constructor.height_expression = height.expression;
+    const line = kind == .line;
+    constructor.style = if (constructor.argument(if (line) line_parameters.style else closed_style_parameter)) |style|
+        shapeStylePatch(source, style.value, line) orelse return null
+    else
+        omittedStyle(constructor, line);
     return constructor;
 }
 
-fn shapeStylePatch(source: []const u8, expr: *const ast.Expr, line: bool) ?ShapeStylePatch {
+/// A call without a style draws in the theme's shape style; an edit adds
+/// the style argument.
+fn omittedStyle(constructor: ShapeConstructor, line: bool) ShapeStyle {
+    if (line) return .{ .stroke = .{ .slot = constructor.namedArgument(", style = with { stroke = ", " }"), .value = null } };
+    return .{
+        .fill = .{ .slot = constructor.namedArgument(", style = with { fill = ", ""), .value = null },
+        .stroke = .{ .slot = constructor.namedArgument(" stroke = ", " }"), .value = null },
+    };
+}
+
+fn shapeStylePatch(source: []const u8, expr: *const ast.Expr, line: bool) ?ShapeStyle {
     const patch = switch (expr.*) {
         .patch => |*value| value,
         else => return null,
     };
-    var result = ShapeStylePatch{};
+    var fill: ?ShapeStyleEntry = null;
+    var stroke: ?ShapeStyleEntry = null;
     for (patch.fields.items) |*entry| {
         if (entry.op != .set or entry.path.items.len != 1 or entry.value_unfinished) return null;
         const name = entry.path.items[0].name;
         const slot = if (std.mem.eql(u8, name, "stroke"))
-            &result.stroke
+            &stroke
         else if (!line and std.mem.eql(u8, name, "fill"))
-            &result.fill
+            &fill
         else
             return null;
         if (slot.* != null) return null;
@@ -1027,13 +1099,51 @@ fn shapeStylePatch(source: []const u8, expr: *const ast.Expr, line: bool) ?Shape
         if (entry.value_span.end > source.len) return null;
         utils.source.skipTriviaFrom(source[0..entry.value_span.end], &start);
         slot.* = .{
-            .expression = .{ .start = start, .end = entry.value_span.end },
+            .slot = .{ .expression = .{ .start = start, .end = entry.value_span.end } },
             .value = &entry.value,
         };
     }
-    if (result.stroke == null or (!line and result.fill == null)) return null;
-    return result;
+    // An entry the patch leaves out takes the theme's; an edit adds it
+    // before the closing brace, where the body ends.
+    const brace = patch.body_span.end;
+    if (brace >= source.len or source[brace] != '}') return null;
+    var gap = PatchGap.before(source[0..brace]);
+    if (!line and fill == null) fill = .{ .slot = gap.entry(brace, "fill"), .value = null };
+    if (stroke == null) stroke = .{ .slot = gap.entry(brace, "stroke"), .value = null };
+    return .{ .fill = fill, .stroke = stroke.? };
 }
+
+/// What precedes the closing brace of a patch, which decides the spaces
+/// around an entry added there.
+const PatchGap = enum {
+    /// `with {}`
+    open,
+    /// `with { stroke = s }`
+    space,
+    /// `with {stroke = s}`
+    tight,
+
+    fn before(text: []const u8) PatchGap {
+        if (text.len == 0) return .tight;
+        return switch (text[text.len - 1]) {
+            '{' => .open,
+            ' ', '\t', '\r', '\n' => .space,
+            else => .tight,
+        };
+    }
+
+    /// An entry added at the brace at `brace`. Later entries follow it.
+    fn entry(self: *PatchGap, brace: usize, comptime name: []const u8) ShapeSlot {
+        const at: utils.source.ByteSpan = .{ .start = brace, .end = brace };
+        const slot: ShapeSlot = switch (self.*) {
+            .open => .{ .insertion = .{ .at = at, .prefix = " " ++ name ++ " = ", .suffix = " " } },
+            .space => .{ .insertion = .{ .at = at, .prefix = name ++ " = ", .suffix = " " } },
+            .tight => .{ .insertion = .{ .at = at, .prefix = " " ++ name ++ " = " } },
+        };
+        if (self.* == .open) self.* = .space;
+        return slot;
+    }
+};
 
 /// The source of an argument value, without the whitespace before `,` or `)`.
 fn argumentExpression(call: ast.CallExpr, index: usize) utils.source.ByteSpan {
@@ -1062,11 +1172,11 @@ fn shapeNumber(expr: ast.Expr) ?f64 {
     return if (std.math.isFinite(value)) value else null;
 }
 
-/// The literal argument a call gives a parameter, or null when the
-/// parameter takes its default.
-fn literalArgument(state: *const core.DocumentState, call: *const ast.CallExpr, parameter: usize) ?*const ast.Expr {
-    const index = arguments_api.argumentFor(state.argumentMap(call.*), parameter, call.args.items.len) orelse return null;
-    return &call.args.items[index];
+/// The expression a paint call gives a parameter: its argument, or else
+/// the parameter's declared default.
+fn paintArgument(state: *const core.DocumentState, call: *const ast.CallExpr, key: core.FunctionKey, parameter: usize) ?*const ast.Expr {
+    if (arguments_api.argumentFor(state.argumentMap(call.*), parameter, call.args.items.len)) |index| return &call.args.items[index];
+    return shape_defaults.parameterDefault(state, key, parameter);
 }
 
 /// Whether the call gives no argument beyond the first `count` parameters.
@@ -1079,40 +1189,50 @@ fn argumentsWithin(state: *const core.DocumentState, call: *const ast.CallExpr, 
     return true;
 }
 
-fn shapeFill(allocator: std.mem.Allocator, state: *const core.DocumentState, expr: *const ast.Expr) !?ShapeFill {
-    const call = switch (expr.*) {
+fn colorArgument(allocator: std.mem.Allocator, expr: *const ast.Expr) !?[]u8 {
+    return switch (expr.*) {
+        .color => |value| try colorHex(allocator, value),
+        else => null,
+    };
+}
+
+/// The fill a shape's style gives, or `Theme {}`'s when the style leaves it out.
+fn shapeFill(allocator: std.mem.Allocator, state: *const core.DocumentState, expr: ?*const ast.Expr) !?ShapeFill {
+    const call = switch ((expr orelse return try themeFill(allocator, state)).*) {
         .call => |*value| value,
         else => return null,
     };
-    switch (graphicsFunction(state, call.callee) orelse return null) {
+    const graphics = graphicsCall(state, call.callee) orelse return null;
+    switch (graphics.function) {
         .no_fill => {
             if (call.args.items.len != 0) return null;
-            return .{ .enabled = false, .color = try allocator.dupe(u8, "#e8f1ff"), .opacity = 1 };
+            const color = (try themeFillColor(allocator, state)) orelse return null;
+            return .{ .enabled = false, .color = color, .opacity = 1 };
         },
         .solid_fill => {
             if (!argumentsWithin(state, call, 2)) return null;
-            const opacity: f64 = if (literalArgument(state, call, 1)) |argument| (shapeNumber(argument.*) orelse return null) else 1;
+            const opacity = shapeNumber((paintArgument(state, call, graphics.key, paint_parameters.amount) orelse return null).*) orelse return null;
             if (opacity < 0 or opacity > 1) return null;
-            const color_argument = literalArgument(state, call, 0) orelse return null;
-            const color = switch (color_argument.*) {
-                .color => |value| (try colorHex(allocator, value)) orelse return null,
-                else => return null,
-            };
+            const color = (try colorArgument(allocator, paintArgument(state, call, graphics.key, paint_parameters.color) orelse return null)) orelse return null;
             return .{ .enabled = true, .color = color, .opacity = opacity };
         },
         else => return null,
     }
 }
 
-fn shapeStroke(allocator: std.mem.Allocator, state: *const core.DocumentState, expr: *const ast.Expr) !?ShapeStroke {
-    const call = switch (expr.*) {
+/// The stroke a shape's style gives, or `Theme {}`'s when the style leaves it out.
+fn shapeStroke(allocator: std.mem.Allocator, state: *const core.DocumentState, expr: ?*const ast.Expr) !?ShapeStroke {
+    const call = switch ((expr orelse return try themeStroke(allocator, state)).*) {
         .call => |*value| value,
         else => return null,
     };
-    const style: ShapeStrokeStyle = switch (graphicsFunction(state, call.callee) orelse return null) {
+    const graphics = graphicsCall(state, call.callee) orelse return null;
+    const style: ShapeStrokeStyle = switch (graphics.function) {
         .no_stroke => {
             if (call.args.items.len != 0) return null;
-            return .{ .enabled = false, .color = try allocator.dupe(u8, "#2563eb"), .width = 1.6, .style = .solid };
+            var stroke = (try themeStroke(allocator, state)) orelse return null;
+            stroke.enabled = false;
+            return stroke;
         },
         .solid_stroke => .solid,
         .dashed_stroke => .dashed,
@@ -1122,13 +1242,47 @@ fn shapeStroke(allocator: std.mem.Allocator, state: *const core.DocumentState, e
     };
     // The editor writes the color and the width; other arguments would be lost.
     if (!argumentsWithin(state, call, 2)) return null;
-    const width: f64 = if (literalArgument(state, call, 1)) |argument| (shapeNumber(argument.*) orelse return null) else 1.6;
+    const width = shapeNumber((paintArgument(state, call, graphics.key, paint_parameters.amount) orelse return null).*) orelse return null;
     if (width <= 0) return null;
-    const color = if (literalArgument(state, call, 0)) |argument| switch (argument.*) {
-        .color => |value| (try colorHex(allocator, value)) orelse return null,
-        else => return null,
-    } else try allocator.dupe(u8, "#4b5563");
+    const color = (try colorArgument(allocator, paintArgument(state, call, graphics.key, paint_parameters.color) orelse return null)) orelse return null;
     return .{ .enabled = true, .color = color, .width = width, .style = style };
+}
+
+/// The fill of the shape style of `Theme {}`.
+fn themeFill(allocator: std.mem.Allocator, state: *const core.DocumentState) !?ShapeFill {
+    const kind = shape_defaults.themeCase(state, &.{ "shape", "fill", "kind" }) orelse return null;
+    const enabled = if (std.mem.eql(u8, kind, "solid")) true else if (std.mem.eql(u8, kind, "none")) false else return null;
+    const opacity = shape_defaults.themeNumber(state, &.{ "shape", "fill", "opacity" }) orelse return null;
+    if (opacity < 0 or opacity > 1) return null;
+    const color = if (enabled)
+        (try themeColorHex(allocator, state, &.{ "shape", "fill", "color" })) orelse return null
+    else
+        (try themeFillColor(allocator, state)) orelse return null;
+    return .{ .enabled = enabled, .color = color, .opacity = opacity };
+}
+
+/// The color a disabled fill offers: the fill color of `Theme {}`'s shape
+/// style, or, as it has none, its stroke color.
+fn themeFillColor(allocator: std.mem.Allocator, state: *const core.DocumentState) !?[]u8 {
+    if (try themeColorHex(allocator, state, &.{ "shape", "fill", "color" })) |color| return color;
+    return try themeColorHex(allocator, state, &.{ "shape", "stroke", "color" });
+}
+
+/// The stroke of the shape style of `Theme {}`, drawn solid.
+fn themeStroke(allocator: std.mem.Allocator, state: *const core.DocumentState) !?ShapeStroke {
+    const width = shape_defaults.themeNumber(state, &.{ "shape", "stroke", "width" }) orelse return null;
+    if (width <= 0) return null;
+    if (shape_defaults.themeField(state, &.{ "shape", "stroke", "dash" })) |dash| switch (dash.*) {
+        .string => |text| if (text.text.len != 0) return null,
+        else => return null,
+    };
+    const color = (try themeColorHex(allocator, state, &.{ "shape", "stroke", "color" })) orelse return null;
+    return .{ .enabled = true, .color = color, .width = width, .style = .solid };
+}
+
+fn themeColorHex(allocator: std.mem.Allocator, state: *const core.DocumentState, path: []const []const u8) !?[]u8 {
+    const text = shape_defaults.themeColor(state, path) orelse return null;
+    return try colorHex(allocator, text);
 }
 
 fn colorHex(allocator: std.mem.Allocator, text: []const u8) !?[]u8 {
