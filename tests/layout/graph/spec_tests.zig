@@ -5,7 +5,7 @@ const allocation_testing = @import("allocation_testing");
 const ast = @import("ast");
 const core = @import("core");
 const model = @import("model");
-const utils = @import("utils");
+const diagnostic_report = @import("diagnostic").report;
 
 const graph = core.layout.graph;
 const metrics = core.layout.metrics;
@@ -671,7 +671,7 @@ test "layout exhaustion survives isolated jobs and cannot be applied" {
                     try testing.expectEqual(diagnostic.data.layout_nonconvergence.limit, diagnostic.data.layout_nonconvergence.iterations);
                     try testing.expectEqualStrings("group-after-child", diagnostic.origin.?.label.?);
                     try testing.expect(diagnostic.data.layout_nonconvergence.constraint != null);
-                    const message = try utils.err.formatDiagnosticLine(testing.allocator, diagnostic, &state);
+                    const message = try diagnostic_report.formatDiagnosticLine(testing.allocator, diagnostic, &state);
                     defer testing.allocator.free(message);
                     try testing.expect(std.mem.indexOf(u8, message, "LayoutDidNotConverge: the horizontal layout did not settle while solving group constraints") != null);
                 }

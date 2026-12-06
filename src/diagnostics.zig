@@ -3,6 +3,9 @@ const model = @import("model");
 const ast = @import("ast");
 const source = @import("utils").source;
 
+/// The CLI rendering of diagnostics: stderr excerpts and diagnostics JSON.
+pub const report = @import("diagnostics/report.zig");
+
 pub const SourceId = enum(u32) { _ };
 
 pub const Source = struct {

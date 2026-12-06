@@ -434,7 +434,7 @@ fn appendRelation(relations: *json.Array, state: anytype, index: usize, kind: []
 fn appendConstraintObject(object: *json.Object, field_name: []const u8, state: anytype, constraint: Constraint) !void {
     var child = try object.objectField(field_name);
     try child.optionalIntField("index", constraintIndex(state, constraint));
-    try utils.err.writeOriginField(&child, "origin", constraint.origin);
+    try model.SourceOrigin.writeJsonField(&child, "origin", constraint.origin);
     try appendOriginObject(&child, "location", state, constraint.origin);
     try child.enumTagField("axis", graph.anchorAxis(constraint.target_anchor));
     try child.enumTagField("role", constraint.role);

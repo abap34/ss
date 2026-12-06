@@ -4,7 +4,7 @@ const parser = @import("../syntax.zig");
 const module_loader = @import("../modules/loader.zig");
 const utils = @import("utils");
 
-const error_report = utils.err;
+const diagnostic_report = @import("diagnostic").report;
 
 pub fn parseSource(io: std.Io, allocator: std.mem.Allocator, source: []const u8, path: []const u8, overlay: ?*const module_loader.SourceOverlay, inputs: ?*utils.FileInputs, progress: ?*utils.progress.Progress) !parser.ParseResult {
     var failure: parser.ParseFailure = .{};
@@ -15,7 +15,7 @@ pub fn parseSource(io: std.Io, allocator: std.mem.Allocator, source: []const u8,
         if (progress) |p| p.abort();
         if (err == error.OutOfMemory or err == error.Canceled) return err;
         printLoadDiagnostics(&diagnostics);
-        error_report.printParseError(path, source, err, failure.diagnostic);
+        diagnostic_report.printParseError(path, source, err, failure.diagnostic);
         return error.DiagnosticsFailed;
     };
 }
@@ -27,7 +27,7 @@ pub fn clearParseHoles(result: *parser.ParseResult, allocator: std.mem.Allocator
 
 pub fn printLoadDiagnostics(diagnostics: *const module_loader.LoadDiagnostics) void {
     for (diagnostics.items.items) |item| {
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = item.path,
             .source = item.source,
             .severity = item.severity,
@@ -51,7 +51,7 @@ pub fn printImportFailureDiagnostic(
 ) !void {
     const span = (try module_loader.importFailureSpan(allocator, io, import_base_dir, module, overlay, diagnostics, project_file)) orelse return;
     const location = ast.SourceFile.locate(module.source_files.items, path, source, span);
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = location.path,
         .source = location.source,
         .severity = .@"error",

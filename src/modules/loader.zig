@@ -8,6 +8,7 @@ const names = @import("../language/names.zig");
 const stdlib_assets = @import("stdlib_assets");
 const utils = @import("utils");
 const error_report = utils.err;
+const diagnostic_report = @import("diagnostic").report;
 const source = utils.source;
 
 const max_module_bytes = 256 * 1024;
@@ -45,7 +46,7 @@ pub const IncludeLoader = struct {
         if (err == error.OutOfMemory or err == error.Canceled) return;
         if (self.diagnostics) |bag| {
             var buffer: [512]u8 = undefined;
-            const message = if (diagnostic) |diag| error_report.formatParseDiagnostic(&buffer, diag) else error_report.formatParseFailureWithoutDiagnostic(&buffer, err);
+            const message = if (diagnostic) |diag| diagnostic_report.formatParseDiagnostic(&buffer, diag) else diagnostic_report.formatParseFailureWithoutDiagnostic(&buffer, err);
             try bag.add(path, text, .@"error", @errorName(err), message, if (diagnostic) |diag| diag.span else null, null);
         }
     }
@@ -482,12 +483,12 @@ const Builder = struct {
     fn addParseFailureDiagnostic(self: *Builder, path: []const u8, text: []const u8, err: anyerror, diagnostic: ?syntax.ParseDiagnostic) !void {
         var message_buf: [256]u8 = undefined;
         const message = if (diagnostic) |diag|
-            error_report.formatParseDiagnostic(&message_buf, diag)
+            diagnostic_report.formatParseDiagnostic(&message_buf, diag)
         else
-            error_report.formatParseFailureWithoutDiagnostic(&message_buf, err);
+            diagnostic_report.formatParseFailureWithoutDiagnostic(&message_buf, err);
         try self.addDiagnostic(path, text, .@"error", @errorName(err), message, if (diagnostic) |diag| .{ .start = diag.span.start, .end = diag.span.end } else null);
         if (self.print_diagnostics) {
-            error_report.printParseError(path, text, err, diagnostic);
+            diagnostic_report.printParseError(path, text, err, diagnostic);
         }
     }
 
@@ -498,7 +499,7 @@ const Builder = struct {
             const location = ast.SourceFile.locate(files, path, text, diagnostic.span);
             const source_id = try diagnostics.registerSource(location.path, location.source);
             var message_buf: [256]u8 = undefined;
-            const message = error_report.formatParseDiagnostic(&message_buf, diagnostic);
+            const message = diagnostic_report.formatParseDiagnostic(&message_buf, diagnostic);
             try diagnostics.addAt(source_id, .@"error", @errorName(diagnostic.err), message, .{
                 .start = location.span.start,
                 .end = location.span.end,
@@ -617,7 +618,7 @@ const Builder = struct {
                     defer self.allocator.free(message);
                     try self.addDiagnostic(physical.path, physical.source, .@"error", "UnknownImport", message, physical.span);
                     if (self.print_diagnostics) {
-                        error_report.print(.{
+                        diagnostic_report.print(.{
                             .path = physical.path,
                             .source = physical.source,
                             .severity = .@"error",
@@ -633,7 +634,7 @@ const Builder = struct {
                     defer self.allocator.free(message);
                     try self.addDiagnostic(physical.path, physical.source, .@"error", "ImportReadFailed", message, physical.span);
                     if (self.print_diagnostics) {
-                        error_report.print(.{
+                        diagnostic_report.print(.{
                             .path = physical.path,
                             .source = physical.source,
                             .severity = .@"error",
@@ -715,7 +716,7 @@ const Builder = struct {
         const message = "import graph contains a cycle";
         try self.addDiagnostic(path, physical.source, .@"error", "ImportCycle", message, physical_span);
         if (!self.print_diagnostics) return;
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = path,
             .source = physical.source,
             .severity = .@"error",

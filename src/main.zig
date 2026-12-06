@@ -15,6 +15,7 @@ const cli_present = @import("cli/present.zig");
 const cli_completion = @import("cli/completion.zig");
 const cli_expand = @import("cli/expand.zig");
 const error_report = utils.err;
+const diagnostic_report = @import("diagnostic").report;
 
 fn failUsage(comptime fmt: []const u8, args: anytype) error{CliUsage} {
     std.debug.print(fmt ++ "\n", args);
@@ -480,7 +481,7 @@ fn printProjectConfigAccessErrorForOptions(
         },
     };
     defer allocator.free(message);
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = config_path,
         .source = "",
         .severity = .@"error",
@@ -511,7 +512,7 @@ fn validateResolvedEntryPath(
             var message_buf: [8192]u8 = undefined;
             const code = if (options.input_path != null) "InputAccessFailed" else "ProjectEntryAccessFailed";
             const operation = if (options.input_path != null) "inspect input file" else "inspect project entry file";
-            error_report.print(.{
+            diagnostic_report.print(.{
                 .path = resolved.entry_path,
                 .source = "",
                 .severity = .@"error",
@@ -566,7 +567,7 @@ fn printEntryPathDiagnostic(
             const config_source = utils.fs.readFileAlloc(io, allocator, config_path) catch null;
             if (config_source) |source_text| {
                 defer allocator.free(source_text);
-                error_report.print(.{
+                diagnostic_report.print(.{
                     .path = config_path,
                     .source = source_text,
                     .severity = .@"error",
@@ -578,7 +579,7 @@ fn printEntryPathDiagnostic(
         }
     }
 
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = resolved.entry_path,
         .source = "",
         .severity = .@"error",
@@ -602,7 +603,7 @@ fn printProjectConfigErrorForOptions(
     const diagnostic = project.configErrorDiagnostic(source, err);
     var message_buffer: [512]u8 = undefined;
     const message = if (diagnostic.message().len == 0) explanation else try std.fmt.bufPrint(&message_buffer, "{s}: {s}", .{ explanation, diagnostic.message() });
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = config_path,
         .source = source,
         .severity = .@"error",
@@ -681,7 +682,7 @@ fn printWatchProjectError(
         const maybe_config_path = try projectConfigPathForOptions(allocator, options);
         if (maybe_config_path) |config_path| {
             defer allocator.free(config_path);
-            error_report.print(.{
+            diagnostic_report.print(.{
                 .path = config_path,
                 .source = "",
                 .severity = .@"error",
@@ -699,7 +700,7 @@ fn printWatchProjectError(
         defer allocator.free(current_dir);
         const expected_config = try std.fs.path.join(allocator, &.{ current_dir, "ss.toml" });
         defer allocator.free(expected_config);
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = expected_config,
             .source = "",
             .severity = .@"error",

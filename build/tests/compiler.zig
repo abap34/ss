@@ -132,6 +132,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
 
     const compiler_semantics_support_mod = createModule(ctx, "tests/compiler/semantics/support.zig", &.{
         import("utils", modules.utils),
+        import("diagnostic", modules.diagnostic),
         import("compiler", compiler_mod),
         import("layout_testing", suite.layout_testing),
     }, true);

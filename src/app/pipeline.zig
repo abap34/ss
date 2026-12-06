@@ -13,6 +13,7 @@ const app_progress = @import("progress.zig");
 const types = @import("types.zig");
 
 const error_report = utils.err;
+const diagnostic_report = @import("diagnostic").report;
 const Progress = utils.progress.Progress;
 
 pub const AnalyzedProject = struct {
@@ -78,7 +79,7 @@ pub fn analyzeFile(
     var source = readSource(io, allocator, request) catch |err| {
         if (!error_report.isFileSystemError(err)) return err;
         var message_buf: [8192]u8 = undefined;
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = request.input_path,
             .source = "",
             .severity = .@"error",
@@ -134,7 +135,7 @@ pub fn analyzeFile(
         }
         if (err == error.DiagnosticsFailed or err == error.Canceled) return err;
         var message_buf: [320]u8 = undefined;
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = request.input_path,
             .source = source,
             .severity = .@"error",
@@ -150,11 +151,11 @@ pub fn analyzeFile(
 
     var execution_graph = analysis.analyzeDocumentStateWithMode(allocator, &state, mode) catch |err| {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), &state);
-        if (error_report.hasDocumentStateErrors(&state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), &state);
+        if (diagnostic_report.hasDocumentStateErrors(&state)) return error.DiagnosticsFailed;
         if (err == error.Canceled) return err;
         var message_buf: [320]u8 = undefined;
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = state.projectPath(),
             .source = state.projectSource(),
             .severity = .@"error",
@@ -167,9 +168,9 @@ pub fn analyzeFile(
     errdefer if (execution_graph) |*graph| graph.deinit();
     if (progress) |p| p.complete();
 
-    if (error_report.hasDocumentStateErrors(&state)) {
+    if (diagnostic_report.hasDocumentStateErrors(&state)) {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), &state);
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), &state);
         return error.DiagnosticsFailed;
     }
     return .{ .state = state, .execution_graph = execution_graph };
@@ -182,11 +183,11 @@ pub fn evaluateDocument(io: std.Io, state: *core.DocumentState, graph: *const an
     errdefer if (progress) |p| p.abort();
     lowering.evaluateDocument(state, graph, .{ .io = io }) catch |err| {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+        if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
         if (err == error.Canceled) return err;
         var message_buf: [320]u8 = undefined;
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = state.projectPath(),
             .source = state.projectSource(),
             .severity = .@"error",
@@ -197,9 +198,9 @@ pub fn evaluateDocument(io: std.Io, state: *core.DocumentState, graph: *const an
         return error.DiagnosticsFailed;
     };
     if (progress) |p| p.complete();
-    if (error_report.hasDocumentStateErrors(state)) {
+    if (diagnostic_report.hasDocumentStateErrors(state)) {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
         return error.DiagnosticsFailed;
     }
 }
@@ -211,11 +212,11 @@ pub fn preparePages(state: *core.DocumentState, progress: ?*Progress) !core.prep
     errdefer if (progress) |p| p.abort();
     var pages = core.prepared.prepare(state.allocator, state) catch |err| {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+        if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
         if (err == error.Canceled) return err;
         var message_buf: [320]u8 = undefined;
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = state.projectPath(),
             .source = state.projectSource(),
             .severity = .@"error",
@@ -255,10 +256,10 @@ pub fn solveLayouts(
         return err;
     };
     errdefer layouts.deinit(state.allocator);
-    error_report.printLayoutDiagnostics(state.projectPath(), state.projectSource(), state, &layouts);
+    diagnostic_report.printLayoutDiagnostics(state.projectPath(), state.projectSource(), state, &layouts);
     if (progress) |p| p.complete();
-    error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-    if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
     return layouts;
 }
 
@@ -290,11 +291,11 @@ pub fn solveLayoutsWithTracePath(
         return err;
     };
     errdefer layouts.deinit(state.allocator);
-    error_report.printLayoutDiagnostics(state.projectPath(), state.projectSource(), state, &layouts);
+    diagnostic_report.printLayoutDiagnostics(state.projectPath(), state.projectSource(), state, &layouts);
     try validateLayouts(state, &layouts);
     if (progress) |p| p.complete();
-    error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-    if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
     return layouts;
 }
 
@@ -302,7 +303,7 @@ pub fn solveLayoutsWithTracePath(
 /// validation; a failure without an error diagnostic is reported here.
 pub fn validateLayouts(state: *core.DocumentState, layouts: *const core.layout.Document) !void {
     layouts.validate() catch |err| {
-        if (!layoutHasErrorDiagnostics(layouts)) error_report.printLayoutFailure(state.projectPath(), state.projectSource(), err);
+        if (!layoutHasErrorDiagnostics(layouts)) diagnostic_report.printLayoutFailure(state.projectPath(), state.projectSource(), err);
         return error.DiagnosticsFailed;
     };
 }
@@ -323,8 +324,8 @@ fn preloadLayoutArtifacts(
     const artifact_progress = if (progress) |p| app_progress.render(p) else null;
     app_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, jobs, highlight_languages) catch |err| {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+        if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
         return err;
     };
 }
@@ -349,7 +350,7 @@ fn printUnknownImportDiagnostic(
     var report = try module_loader.findUnknownImportReport(allocator, io, import_base_dir, program, request.overlay, request.project_file) orelse return error.UnknownImport;
     defer report.deinit(allocator);
     const location = ast.SourceFile.locate(program.source_files.items, request.input_path, source, report.span);
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
@@ -371,7 +372,7 @@ fn printImportReadFailureDiagnostic(
     var report = try module_loader.findImportReadFailureReport(allocator, io, import_base_dir, program, request.overlay, err, request.project_file) orelse return err;
     defer report.deinit(allocator);
     const location = ast.SourceFile.locate(program.source_files.items, request.input_path, source, report.span);
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
@@ -382,6 +383,6 @@ fn printImportReadFailureDiagnostic(
 }
 
 fn reportLayoutFailure(state: *core.DocumentState) !void {
-    error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-    if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
 }

@@ -15,7 +15,7 @@ const app_progress = @import("progress.zig");
 const pipeline = @import("pipeline.zig");
 const types = @import("types.zig");
 
-const error_report = utils.err;
+const diagnostic_report = @import("diagnostic").report;
 const Progress = utils.progress.Progress;
 
 pub const render_progress_steps = 8;
@@ -64,11 +64,11 @@ pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request:
     if (dependency_queries.hasQueries(&analyzed.state)) {
         const first = analyzed.state.diagnostics.entries.items.len;
         try dependency_queries.report(allocator, &analyzed.state, analyzed.executionGraph());
-        error_report.printDocumentStateDiagnosticsFrom(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state, first);
+        diagnostic_report.printDocumentStateDiagnosticsFrom(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state, first);
     }
     const json = lowering.scheduleTraceJsonFromGraph(allocator, &analyzed.state, analyzed.executionGraph()) catch |err| {
-        error_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
-        if (error_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
+        if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
         return err;
     };
     defer allocator.free(json);
@@ -130,8 +130,8 @@ fn layoutConflictReportJsonWithProtectedOutput(
     errdefer if (progress) |p| p.abort();
     app_layout.preloadPreparedPageArtifacts(io, &analyzed.state, &pages, artifact_progress, request.layout_jobs, request.highlight_languages) catch |err| {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
-        if (error_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
+        if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
         return err;
     };
     var layouts = app_layout.solvePreparedPages(io, &analyzed.state, &pages, .{
@@ -140,8 +140,8 @@ fn layoutConflictReportJsonWithProtectedOutput(
         .highlight_languages = request.highlight_languages,
     }) catch |err| {
         if (progress) |p| p.abort();
-        error_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
-        if (error_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
+        diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
+        if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
         return err;
     };
     defer layouts.deinit(analyzed.state.allocator);
@@ -307,8 +307,8 @@ const RenderingSession = struct {
     fn init(io: std.Io, allocator: std.mem.Allocator, options: types.RenderOptions, diagnostics_json_path: ?[]const u8, progress: *Progress, state: *core.DocumentState) !RenderingSession {
         const font_environment = render_compile.acquireFontEnvironment() catch |err| {
             _ = try render_compile.addFontEnvironmentDiagnostic(state, err);
-            if (error_report.hasDocumentStateErrors(state)) {
-                error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+            if (diagnostic_report.hasDocumentStateErrors(state)) {
+                diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
                 app_output.writeDiagnosticsJsonIfRequested(io, allocator, state, &.{}, diagnostics_json_path) catch {};
                 return error.DiagnosticsFailed;
             }
@@ -369,15 +369,15 @@ const RenderingSession = struct {
             .thread_safe_allocator = true,
         }) catch |err| {
             self.progress.abort();
-            error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+            diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
             app_output.writeDiagnosticsJsonIfRequested(self.io, self.allocator, state, layouts, self.diagnostics_json_path) catch {};
-            if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+            if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
             return err;
         };
         errdefer ir.deinit(ir_allocator);
         self.text_cache.persist(self.options.cache_dir);
         self.progress.complete();
-        error_report.printDocumentStateDiagnosticsFrom(state.projectPath(), state.projectSource(), state, diagnostic_start);
+        diagnostic_report.printDocumentStateDiagnosticsFrom(state.projectPath(), state.projectSource(), state, diagnostic_start);
         return ir;
     }
 };

@@ -44,7 +44,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules) void {
     _ = suite.add(layout_workspace_spec_mod, .{ .name = "test-layout-workspace", .description = "Run focused page workspace ownership tests" });
     const layout_graph_spec_mod = createModule(ctx, "tests/layout/graph/spec_tests.zig", &.{
         import("core", modules.core),
-        import("utils", modules.utils),
+        import("diagnostic", modules.diagnostic),
         import("ast", modules.ast),
         import("model", modules.model),
         import("language_type", modules.language_type),

@@ -1,9 +1,9 @@
 const std = @import("std");
 
-pub const Span = struct {
-    start: usize,
-    end: usize,
-};
+/// A byte range in a source text. The type is the plain one from `utils`, so
+/// source utilities and the model agree on spans without utils importing
+/// the model.
+pub const Span = @import("utils").source.ByteSpan;
 
 /// A source reference borrows its strings. Independent owners use clone/deinit.
 pub const Origin = struct {
@@ -66,6 +66,19 @@ pub const Origin = struct {
             if (self.path != null or self.span != null) try writer.writeByte(':');
             try writer.writeAll(label);
         }
+    }
+
+    /// Writes an optional origin as a JSON object field, or null.
+    pub fn writeJsonField(object: anytype, key: []const u8, origin: ?Origin) !void {
+        const value = origin orelse return object.nullField(key);
+        var child = try object.objectField(key);
+        try child.optionalStringField("path", value.path);
+        try child.optionalStringField("label", value.label);
+        if (value.span) |span| {
+            try child.intField("start", span.start);
+            try child.intField("end", span.end);
+        }
+        try child.end();
     }
 
     fn stringEql(left: ?[]const u8, right: ?[]const u8) bool {

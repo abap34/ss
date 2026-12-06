@@ -61,7 +61,7 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
     try item.enumTagField("severity", diagnostic.severity);
     try item.optionalIntField("page_id", diagnostic.page_id);
     try item.optionalIntField("node_id", diagnostic.node_id);
-    try utils.err.writeOriginField(&item, "origin", diagnostic.origin);
+    try core.SourceOrigin.writeJsonField(&item, "origin", diagnostic.origin);
     switch (diagnostic.data) {
         .report => |data| try item.stringField("message", data.message),
         .syntax_error => |data| try item.stringField("message", data.message),

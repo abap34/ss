@@ -1,7 +1,11 @@
 const std = @import("std");
 const syntax_keywords = @import("syntax_keywords");
 
-pub const ByteSpan = @import("model").SourceSpan;
+/// A byte range `[start, end)` in a source text.
+pub const ByteSpan = struct {
+    start: usize,
+    end: usize,
+};
 
 pub const Location = struct {
     line: usize,

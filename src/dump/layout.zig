@@ -85,7 +85,7 @@ pub fn writeConstraintUpdatesField(root: *json.Object, updates: []const core.Con
         try item.enumTagField("role", update.role);
         try item.intField("scope_depth", update.scope_depth);
         try item.boolField("active", update.active);
-        try utils.err.writeOriginField(&item, "origin", update.origin);
+        try core.SourceOrigin.writeJsonField(&item, "origin", update.origin);
         if (update.replacement) |replacement| {
             var relation = try item.objectField("replacement");
             try writeConstraintFields(&relation, replacement, "target_node", "source_node", "node");
@@ -122,7 +122,7 @@ fn writeConstraintFields(
     try item.floatField("offset", constraint.offset);
     try item.floatField("source_extent_factor", constraint.source_extent_factor);
     try item.optionalIntField("extent_node", constraint.extent_node);
-    try utils.err.writeOriginField(item, "origin", constraint.origin);
+    try core.SourceOrigin.writeJsonField(item, "origin", constraint.origin);
     try item.enumTagField("role", constraint.role);
     try item.intField("scope_depth", constraint.scope_depth);
     try item.boolField("from_update", constraint.from_update);

@@ -49,7 +49,7 @@ pub fn addSyntaxHoles(bag: *DiagnosticBag, path: []const u8, text: []const u8, f
         const location = ast.SourceFile.locate(files, path, text, diagnostic.span);
         const source_id = try bag.registerSource(location.path, location.source);
         var message_buf: [256]u8 = undefined;
-        const message = utils.err.formatParseDiagnostic(&message_buf, diagnostic);
+        const message = shared.report.formatParseDiagnostic(&message_buf, diagnostic);
         try bag.addAt(source_id, .@"error", @errorName(diagnostic.err), message, .{
             .start = location.span.start,
             .end = location.span.end,
@@ -79,16 +79,16 @@ pub fn addLayoutResult(bag: *DiagnosticBag, state: *core.DocumentState, layouts:
 /// Adds a document diagnostic with the message, related location and
 /// details the CLI prints for it.
 fn addDiagnostic(bag: *DiagnosticBag, source_ids: *std.StringHashMap(shared.SourceId), state: *core.DocumentState, diagnostic: core.Diagnostic) !void {
-    const headline = try utils.err.formatContextDiagnostic(bag.allocator, diagnostic, state);
+    const headline = try shared.report.formatContextDiagnostic(bag.allocator, diagnostic, state);
     defer bag.allocator.free(headline);
-    const details = try utils.err.formatDiagnosticDetails(bag.allocator, diagnostic);
+    const details = try shared.report.formatDiagnosticDetails(bag.allocator, diagnostic);
     defer if (details) |text| bag.allocator.free(text);
     const message = if (details) |text| try std.fmt.allocPrint(bag.allocator, "{s}\n\n{s}", .{ headline, text }) else try bag.allocator.dupe(u8, headline);
     defer bag.allocator.free(message);
     const location = diagnosticLocation(state, diagnostic.origin, diagnostic.node_id);
     var related: [1]shared.RelatedInput = undefined;
     var related_len: usize = 0;
-    if (utils.err.diagnosticRelated(diagnostic)) |item| {
+    if (shared.report.diagnosticRelated(diagnostic)) |item| {
         const related_location = diagnosticLocation(state, item.origin, null);
         if (related_location.span) |span| {
             related[0] = .{ .path = related_location.path, .text = related_location.source, .span = span, .message = item.label };

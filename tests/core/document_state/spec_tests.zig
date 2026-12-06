@@ -1135,7 +1135,7 @@ fn cloneSourceOrigins(allocator: std.mem.Allocator) !void {
     var buffer = std.ArrayList(u8).empty;
     defer buffer.deinit(allocator);
     var object = try utils.json.Object.beginBuffer(allocator, &buffer);
-    try utils.err.writeOriginField(&object, "origin", diagnostic.origin);
+    try core.SourceOrigin.writeJsonField(&object, "origin", diagnostic.origin);
     try object.end();
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, buffer.items, .{});
     defer parsed.deinit();

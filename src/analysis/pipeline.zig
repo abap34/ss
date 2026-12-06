@@ -13,6 +13,7 @@ const execution = @import("execution.zig");
 const semantics = @import("semantics.zig");
 const syntax_hole = @import("../syntax/hole.zig");
 const utils = @import("utils");
+const diagnostic_report = @import("diagnostic").report;
 const SemanticEnv = semantic_env.SemanticEnv;
 
 pub const BuildDocumentStateOptions = struct {
@@ -292,7 +293,7 @@ fn addParseHoleDiagnostics(state: *core.DocumentState, holes: syntax_hole.Result
         const origin = core.SourceOrigin.at(origin_path, diagnostic.span);
 
         var message_buf: [256]u8 = undefined;
-        const message_text = utils.err.parseDiagnosticMessage(&message_buf, diagnostic);
+        const message_text = diagnostic_report.parseDiagnosticMessage(&message_buf, diagnostic);
         try state.addValidationDiagnostic(.@"error", null, null, origin, .{
             .syntax_error = .{ .code = @errorName(diagnostic.err), .message = try state.allocator.dupe(u8, message_text) },
         });

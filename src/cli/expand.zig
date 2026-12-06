@@ -1,6 +1,7 @@
 const std = @import("std");
 const syntax = @import("../syntax.zig");
 const utils = @import("utils");
+const diagnostic_report = @import("diagnostic").report;
 const loader = @import("../modules/loader.zig");
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: ?[]const u8) !void {
@@ -18,7 +19,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, input: []const u8, output: 
     var module = syntax.parseWithOptions(allocator, source, path, .{ .failure = &failure, .include_resolver = includes.resolver() }) catch |err| {
         if (err == error.OutOfMemory) return err;
         @import("../app/diagnostics.zig").printLoadDiagnostics(&diagnostics);
-        utils.err.printParseError(path, source, err, failure.diagnostic);
+        diagnostic_report.printParseError(path, source, err, failure.diagnostic);
         return error.Reported;
     };
     defer module.deinit(allocator);

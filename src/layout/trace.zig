@@ -434,7 +434,7 @@ fn affectedAnchor(message: TraceMessage) model.Anchor {
 }
 
 fn appendConstraint(object: *json.Object, state: *Workspace, constraint: Constraint) !void {
-    try utils.err.writeOriginField(object, "origin", constraint.origin);
+    try model.SourceOrigin.writeJsonField(object, "origin", constraint.origin);
     try object.stringField("target_anchor", anchorName(constraint.target_anchor));
     try object.floatField("offset", constraint.offset);
 

@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
+const diagnostic_report = @import("diagnostic").report;
 const editor_snapshot = @import("../editor/snapshot.zig");
 const ReuseInputs = @import("../app/layout/inputs.zig").Inputs;
 const project = @import("project");
@@ -847,9 +848,9 @@ fn parseSnapshotSource(allocator: std.mem.Allocator, sources: *const SourceSet, 
         const diagnostic = parse_failure.diagnostic;
         var message_buf: [256]u8 = undefined;
         const message = if (diagnostic) |diag|
-            utils.err.formatParseDiagnostic(&message_buf, diag)
+            diagnostic_report.formatParseDiagnostic(&message_buf, diag)
         else
-            utils.err.formatParseFailureWithoutDiagnostic(&message_buf, err);
+            diagnostic_report.formatParseFailureWithoutDiagnostic(&message_buf, err);
         try diagnostic_bag.add(entry_path, entry_source, .@"error", @errorName(err), message, if (diagnostic) |diag| .{
             .start = diag.span.start,
             .end = diag.span.end,

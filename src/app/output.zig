@@ -9,6 +9,7 @@ const app_progress = @import("progress.zig");
 const types = @import("types.zig");
 
 const error_report = utils.err;
+const diagnostic_report = @import("diagnostic").report;
 const Progress = utils.progress.Progress;
 
 pub const OutputKind = enum {
@@ -35,7 +36,7 @@ pub fn acquireRenderCacheLeaseOrPrintDiagnostic(io: std.Io) !utils.render_cache.
             "RenderCacheAccessFailed: could not acquire a render cache lease for '{s}': {s}; remove a conflicting file or fix the cache permissions",
             .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) },
         ) catch "RenderCacheAccessFailed: could not acquire a render cache lease";
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = utils.render_cache.path,
             .source = "",
             .severity = .@"error",
@@ -81,7 +82,7 @@ fn validateSourceOutputPath(io: std.Io, allocator: std.mem.Allocator, path: []co
         .{ outputKindLabel(kind), absolute_output, source_path },
     );
     defer allocator.free(message);
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = absolute_output,
         .source = "",
         .severity = .@"error",
@@ -107,7 +108,7 @@ pub fn validateDistinctOutputPaths(
                 .{ outputKindLabel(left.kind), outputKindLabel(right.kind), absolute_path },
             );
             defer allocator.free(message);
-            error_report.print(.{
+            diagnostic_report.print(.{
                 .path = absolute_path,
                 .source = "",
                 .severity = .@"error",
@@ -132,7 +133,7 @@ pub fn htmlMaterializationFailed(path: []const u8, operation: []const u8, err: a
         "HtmlMaterializationFailed: could not {s} for '{s}': {s}; retry the command",
         .{ operation, path, outputFailureReason(&reason_buf, err) },
     ) catch "HtmlMaterializationFailed: HTML materialization failed and its diagnostic message was too long";
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = path,
         .source = "",
         .severity = .@"error",
@@ -150,7 +151,7 @@ pub fn layoutTraceMaterializationFailed(path: []const u8, operation: []const u8,
         "LayoutTraceGenerationFailed: could not {s} for '{s}': {s}; retry the command",
         .{ operation, path, outputFailureReason(&reason_buf, err) },
     ) catch "LayoutTraceGenerationFailed: layout trace generation failed and its diagnostic message was too long";
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = path,
         .source = "",
         .severity = .@"error",
@@ -169,7 +170,7 @@ pub fn pruneRenderCacheOrPrintWarning(io: std.Io, allocator: std.mem.Allocator, 
             "RenderCachePruneFailed: could not prune render cache '{s}': {s}; rendered output was written successfully",
             .{ utils.render_cache.path, error_report.formatErrorReason(&reason_buf, err) },
         ) catch "RenderCachePruneFailed: rendered output was written, but the render cache could not be pruned";
-        error_report.print(.{
+        diagnostic_report.print(.{
             .path = utils.render_cache.path,
             .source = "",
             .severity = .warning,
@@ -198,8 +199,8 @@ pub fn writePdfOrPrintDiagnostics(
         .failure = &write_failure,
     }, app_progress.pdfWrite(progress)) catch |err| {
         progress.abort();
-        error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (!error_report.hasDocumentStateErrors(state)) {
+        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+        if (!diagnostic_report.hasDocumentStateErrors(state)) {
             if (write_failure.cause != null) {
                 printPdfWriteFailure(&write_failure, output_path);
             } else {
@@ -220,7 +221,7 @@ pub fn writeDiagnosticsJsonIfRequested(
 ) !void {
     const path = diagnostics_json_path orelse return;
     try validateOutputPathAgainstSources(io, allocator, state, path, .diagnostics_json);
-    const data = error_report.irDiagnosticsJson(allocator, state.projectPath(), state.projectSource(), state, layouts, .{}) catch |err| {
+    const data = diagnostic_report.irDiagnosticsJson(allocator, state.projectPath(), state.projectSource(), state, layouts, .{}) catch |err| {
         printDiagnosticsSerializationFailure(path, err);
         return error.DiagnosticsFailed;
     };
@@ -236,7 +237,7 @@ fn printOutputWriteFailure(kind: OutputKind, path: []const u8, err: anyerror) vo
         "{s}: could not write {s} '{s}': {s}",
         .{ outputFailureCode(kind), outputKindLabel(kind), path, outputFailureReason(&reason_buf, err) },
     ) catch "OutputWriteFailed: the output operation failed and its diagnostic message was too long";
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = path,
         .source = "",
         .severity = .@"error",
@@ -278,7 +279,7 @@ fn printPdfWriteFailure(failure: *const pdf.WriteFailure, fallback_output_path: 
             .{ failure.operation, path, detail },
         ) catch "PdfAssemblyFailed: the PDF document could not be assembled and its diagnostic message was too long",
     };
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = path,
         .source = "",
         .severity = .@"error",
@@ -295,7 +296,7 @@ fn printUnclassifiedPdfFailure(path: []const u8, err: anyerror) void {
         "PdfPreparationFailed: PDF generation failed for '{s}': {s}",
         .{ path, outputFailureReason(&reason_buf, err) },
     ) catch "PdfPreparationFailed: PDF generation failed";
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = path,
         .source = "",
         .severity = .@"error",
@@ -312,7 +313,7 @@ fn printDiagnosticsSerializationFailure(path: []const u8, err: anyerror) void {
         "DiagnosticsOutputFailed: could not serialize diagnostics for '{s}': {s}",
         .{ path, error_report.formatErrorReason(&reason_buf, err) },
     ) catch "DiagnosticsOutputFailed: diagnostics serialization failed and its diagnostic message was too long";
-    error_report.print(.{
+    diagnostic_report.print(.{
         .path = path,
         .source = "",
         .severity = .@"error",

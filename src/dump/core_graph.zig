@@ -62,7 +62,7 @@ fn writeNode(allocator: std.mem.Allocator, nodes: *json.Array, state: *core.Docu
     }
     try writeFields(allocator, &item, node.fields.items);
     try item.optionalIntField("page_index", node.page_index);
-    try utils.err.writeOriginField(&item, "origin", node.origin);
+    try core.SourceOrigin.writeJsonField(&item, "origin", node.origin);
     const frame = layouts.nodeFrame(node.id) orelse core.Frame{};
     try item.floatField("x", frame.x);
     try item.floatField("y", frame.y);

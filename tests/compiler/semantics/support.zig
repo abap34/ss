@@ -2,6 +2,7 @@ const std = @import("std");
 const layout_testing = @import("layout_testing");
 const compiler = @import("compiler");
 const utils = @import("utils");
+const diagnostic_report = @import("diagnostic").report;
 
 const syntax = compiler.syntax;
 const lowering = compiler.lowering;
@@ -36,18 +37,18 @@ pub const VariableTypeExpectation = struct {
 fn analyzeAndFinalizeDocumentState(io: std.Io, allocator: std.mem.Allocator, state: *core.DocumentState) !void {
     var execution_graph = (analysis.analyzeDocumentStateWithMode(allocator, state, .evaluation) catch |err| {
         for (state.diagnostics.entries.items) |diagnostic| {
-            const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, state);
+            const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, state);
             defer allocator.free(message);
             std.debug.print("{s}\n", .{message});
         }
         return err;
     }).?;
     defer execution_graph.deinit();
-    if (utils.err.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
     try lowering.evaluateDocument(state, &execution_graph, .{ .io = io });
-    if (utils.err.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
     try solveDocumentAndDiscard(state);
-    if (utils.err.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
 }
 
 fn solveDocumentAndDiscard(state: *core.DocumentState) !void {
@@ -417,7 +418,7 @@ pub fn expectOverlayDiagnostic(
         const origin_text = try std.fmt.allocPrint(allocator, "{f}", .{origin});
         defer allocator.free(origin_text);
         if (std.mem.indexOf(u8, origin_text, expected_origin) == null) continue;
-        const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, &state);
+        const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, &state);
         defer allocator.free(message);
         if (std.mem.indexOf(u8, message, expected_message) != null) return;
     }
@@ -518,13 +519,13 @@ pub fn expectDiagnostic(
         const origin_text = try std.fmt.allocPrint(allocator, "{f}", .{origin});
         defer allocator.free(origin_text);
         if (std.mem.indexOf(u8, origin_text, expected_origin) == null) continue;
-        const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, &state);
+        const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, &state);
         defer allocator.free(message);
         if (std.mem.indexOf(u8, message, expected_message) != null) return;
     }
     std.debug.print("Expected diagnostic containing '{s}' in {s}\n", .{ expected_message, path });
     for (state.diagnostics.entries.items) |diagnostic| {
-        const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, &state);
+        const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, &state);
         defer allocator.free(message);
         std.debug.print("{s}\n", .{message});
     }
@@ -549,23 +550,23 @@ pub fn expectLoweringErrorDiagnostic(
 
     var execution_graph = analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation) catch null;
     defer if (execution_graph) |*graph| graph.deinit();
-    if (!utils.err.hasDocumentStateErrors(&state)) {
+    if (!diagnostic_report.hasDocumentStateErrors(&state)) {
         if (execution_graph) |*graph| {
             lowering.evaluateDocument(&state, graph, .{ .io = io }) catch {};
-            if (!utils.err.hasDocumentStateErrors(&state)) {
+            if (!diagnostic_report.hasDocumentStateErrors(&state)) {
                 solveDocumentAndDiscard(&state) catch {};
             }
         }
     }
 
     for (state.diagnostics.entries.items) |diagnostic| {
-        const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, &state);
+        const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, &state);
         defer allocator.free(message);
         if (std.mem.indexOf(u8, message, expected_message) != null) return;
     }
     std.debug.print("Expected diagnostic containing '{s}' in {s}\n", .{ expected_message, path });
     for (state.diagnostics.entries.items) |diagnostic| {
-        const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, &state);
+        const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, &state);
         defer allocator.free(message);
         std.debug.print("{s}\n", .{message});
     }
@@ -594,7 +595,7 @@ pub fn expectLoweredDiagnosticWithOrigin(
         const origin_text = try std.fmt.allocPrint(allocator, "{f}", .{origin});
         defer allocator.free(origin_text);
         if (std.mem.indexOf(u8, origin_text, expected_origin) == null) continue;
-        const message = try utils.err.formatDiagnosticLine(allocator, diagnostic, &state);
+        const message = try diagnostic_report.formatDiagnosticLine(allocator, diagnostic, &state);
         defer allocator.free(message);
         if (std.mem.indexOf(u8, message, expected_message) != null) return;
     }
