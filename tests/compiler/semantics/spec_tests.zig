@@ -1188,6 +1188,27 @@ test "compiler semantics: qualified type names resolve in annotations records an
     );
 }
 
+test "compiler semantics: record types that hold patches of themselves analyse in bounded time" {
+    // Each field patches the enclosing type, so expanding the type's facts
+    // field by field would branch at every level of the analysis depth.
+    try expectObjectContent(
+        \\type Outline {
+        \\  size: Number = 10
+        \\  label: String = "root"
+        \\  child: Patch<Outline> = with { size = 8 }
+        \\  sibling: Patch<Outline> = with { label = "next" }
+        \\}
+        \\
+        \\fn nested(value: Outline) -> Outline = value with value.child with value.sibling
+        \\
+        \\page main
+        \\  let outline = nested(Outline {} with { child = with { size = 6 } })
+        \\  text!(to_string(outline.size) ++ outline.label)
+        \\end
+        \\
+    , "6next");
+}
+
 test "compiler semantics: enum type names are not record constructors" {
     try expectDiagnostic(
         \\import std:themes/default as *

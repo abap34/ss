@@ -530,9 +530,12 @@ fn buildTypeValue(self: *Interpreter, ty: ast.Type, depth: usize) anyerror!Value
         },
         .function, .any, .parameter, .unresolved, .hole => return Value.unknownValue(allocator),
         // A whole value of T, or any patch of T: applying it keeps the base.
+        // A patch of a record whose fields are being expanded, such as the
+        // heading patches of a text style, has unknown facts: expanding the
+        // record again would repeat it at every depth below.
         .patch => {
             const target = ty.patchTarget() orelse return Value.unknownValue(allocator);
-            var value = try typeValue(self, target, depth + 1);
+            var value = if (expandingRecord(self, target)) Value.unknownValue(allocator) else try typeValue(self, target, depth + 1);
             value.patch = .{};
             return value;
         },
@@ -543,6 +546,10 @@ fn buildTypeValue(self: *Interpreter, ty: ast.Type, depth: usize) anyerror!Value
     if (ty.kind == .selection) value.path = value.path.selection(.either);
     if (ty.kind != .record) return value;
     const record = self.sema.record(ty.nominal_module_id, ty.type_name orelse return Value.unknownValue(allocator)) orelse return Value.unknownValue(allocator);
+    if (ty.nominalId()) |id| try self.expanding_records.append(allocator, id);
+    defer if (ty.nominalId() != null) {
+        _ = self.expanding_records.pop();
+    };
     var fields: Value.Fields = .empty;
     for (record.decl.fields.items) |field| {
         const field_type = (try self.sema.recordFieldType(allocator, ty, field.name)) orelse continue;
@@ -551,6 +558,12 @@ fn buildTypeValue(self: *Interpreter, ty: ast.Type, depth: usize) anyerror!Value
     }
     if (fields.count() != 0) value.fields = try value.freeze(fields);
     return value;
+}
+
+fn expandingRecord(self: *const Interpreter, ty: ast.Type) bool {
+    const id = ty.nominalId() orelse return false;
+    for (self.expanding_records.items) |item| if (item.eql(id)) return true;
+    return false;
 }
 
 // Statements ------------------------------------------------------------

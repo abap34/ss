@@ -149,6 +149,8 @@ pub const Interpreter = struct {
     /// Owns the setting names of resources, which outlive the pass.
     strings: std.mem.Allocator,
     type_values: transfer.TypeValues,
+    /// The record types whose type values are being built, innermost last.
+    expanding_records: std.ArrayList(core.NominalId) = .empty,
 
     pub const PageKey = struct { module_id: core.SourceModuleId, index: usize };
     pub const Probe = struct {
