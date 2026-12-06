@@ -142,12 +142,11 @@ pub fn pageContent(page_value: anytype) Digest {
     return pageDigest(page_value, false, false, false);
 }
 
-pub fn pageUnbufferedForTesting(page_value: anytype) Digest {
-    return pageDigestWithHash(page_value, false, false, true, ReferenceHash);
-}
-
-pub fn pageContentUnbufferedForTesting(page_value: anytype) Digest {
-    return pageDigestWithHash(page_value, false, false, false, ReferenceHash);
+/// The page digest computed by `HashType`, which provides the interface of
+/// the buffered SHA-256 hasher below (`init`, `bytes`, `boolean`, `integer`,
+/// `float`, `tag` and `final`); `page` and `pageContent` use that hasher.
+pub fn pageWithHasher(comptime HashType: type, page_value: anytype, comptime include_annotations: bool) Digest {
+    return pageDigestWithHash(page_value, false, false, include_annotations, HashType);
 }
 
 fn pageDigest(
@@ -515,45 +514,5 @@ const Hash = struct {
         if (self.buffer_len == 0) return;
         self.state.update(self.buffer[0..self.buffer_len]);
         self.buffer_len = 0;
-    }
-};
-
-const ReferenceHash = struct {
-    state: std.crypto.hash.sha2.Sha256,
-
-    fn init(domain: []const u8) ReferenceHash {
-        var result = ReferenceHash{ .state = std.crypto.hash.sha2.Sha256.init(.{}) };
-        result.bytes(domain);
-        return result;
-    }
-
-    fn final(self: *ReferenceHash) Digest {
-        var digest: Digest = undefined;
-        self.state.final(&digest);
-        return digest;
-    }
-
-    fn bytes(self: *ReferenceHash, value: []const u8) void {
-        self.integer(value.len);
-        self.state.update(value);
-    }
-
-    fn boolean(self: *ReferenceHash, value: bool) void {
-        self.state.update(if (value) &.{1} else &.{0});
-    }
-
-    fn integer(self: *ReferenceHash, value: anytype) void {
-        var buffer: [8]u8 = undefined;
-        std.mem.writeInt(u64, &buffer, @intCast(value), .little);
-        self.state.update(&buffer);
-    }
-
-    fn float(self: *ReferenceHash, value: anytype) void {
-        const wide: f64 = @floatCast(value);
-        self.integer(@as(u64, @bitCast(wide)));
-    }
-
-    fn tag(self: *ReferenceHash, value: anytype) void {
-        self.bytes(@tagName(value));
     }
 };

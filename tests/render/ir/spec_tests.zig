@@ -611,6 +611,48 @@ test "render IR fingerprints page source and visual effect metadata" {
     try testing.expect(!std.mem.eql(u8, &original_page, &render_ir.pageFingerprint(&pages[0])));
 }
 
+/// SHA-256 over the same encoding as the fingerprint hasher, without its
+/// write buffer.
+const UnbufferedHash = struct {
+    state: std.crypto.hash.sha2.Sha256,
+
+    pub fn init(domain: []const u8) UnbufferedHash {
+        var result = UnbufferedHash{ .state = std.crypto.hash.sha2.Sha256.init(.{}) };
+        result.bytes(domain);
+        return result;
+    }
+
+    pub fn final(self: *UnbufferedHash) render_ir.Fingerprint {
+        var digest: render_ir.Fingerprint = undefined;
+        self.state.final(&digest);
+        return digest;
+    }
+
+    pub fn bytes(self: *UnbufferedHash, value: []const u8) void {
+        self.integer(value.len);
+        self.state.update(value);
+    }
+
+    pub fn boolean(self: *UnbufferedHash, value: bool) void {
+        self.state.update(if (value) &.{1} else &.{0});
+    }
+
+    pub fn integer(self: *UnbufferedHash, value: anytype) void {
+        var buffer: [8]u8 = undefined;
+        std.mem.writeInt(u64, &buffer, @intCast(value), .little);
+        self.state.update(&buffer);
+    }
+
+    pub fn float(self: *UnbufferedHash, value: anytype) void {
+        const wide: f64 = @floatCast(value);
+        self.integer(@as(u64, @bitCast(wide)));
+    }
+
+    pub fn tag(self: *UnbufferedHash, value: anytype) void {
+        self.bytes(@tagName(value));
+    }
+};
+
 test "render IR buffered page fingerprints match the unbuffered reference" {
     var page = render_ir.Page{
         .page_id = 1,
@@ -639,10 +681,10 @@ test "render IR buffered page fingerprints match the unbuffered reference" {
     );
 
     const buffered = render_ir.pageFingerprint(&page);
-    const reference = render_ir.pageFingerprintUnbufferedForTesting(&page);
+    const reference = render_ir.pageFingerprintWith(UnbufferedHash, &page, true);
     try testing.expectEqualSlices(u8, &reference, &buffered);
     const content_buffered = render_ir.pageContentFingerprint(&page);
-    const content_reference = render_ir.pageContentFingerprintUnbufferedForTesting(&page);
+    const content_reference = render_ir.pageFingerprintWith(UnbufferedHash, &page, false);
     try testing.expectEqualSlices(u8, &content_reference, &content_buffered);
 
     page.content.owned.destinations.items[0].point.x += 1;

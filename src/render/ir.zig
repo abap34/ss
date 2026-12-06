@@ -687,10 +687,9 @@ pub fn pageContentFingerprint(page: *const Page) Fingerprint {
     return ir_fingerprint.pageContent(page);
 }
 
-pub fn pageFingerprintUnbufferedForTesting(page: *const Page) Fingerprint {
-    return ir_fingerprint.pageUnbufferedForTesting(page);
-}
-
-pub fn pageContentFingerprintUnbufferedForTesting(page: *const Page) Fingerprint {
-    return ir_fingerprint.pageContentUnbufferedForTesting(page);
+/// The page fingerprint computed by `Hasher` in place of the buffered
+/// SHA-256 hasher of `pageFingerprint` (`include_annotations`) and
+/// `pageContentFingerprint`.
+pub fn pageFingerprintWith(comptime Hasher: type, page: *const Page, comptime include_annotations: bool) Fingerprint {
+    return ir_fingerprint.pageWithHasher(Hasher, page, include_annotations);
 }
