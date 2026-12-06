@@ -183,13 +183,13 @@ end`);
 
   const documentRead = await source(`fn apply(t: Theme) -> Void
   theme(t)
-  current_document().layout_h_center_offset = current_document().theme.text.size
+  current_document().horizontal_center_offset = current_document().theme.text.size
 end
 document
   apply(Theme {} with { text.size = 26 })
 end
 page first
-  text!(to_string(current_document().layout_h_center_offset))
+  text!(to_string(current_document().horizontal_center_offset))
 end`);
   assert.equal(text(await json(["debug", "dump", "--quiet", documentRead]))[0].content, "26");
 
@@ -218,14 +218,14 @@ end`;
   // The original cross-page reproducer had opposite directions for two
   // settings. These are separate graphs even if all the reads precede writes.
   const separate = await source(`page first
-  text!(to_string(current_page().layout_v_center_offset))
-  current_page().layout_v_center_offset = current_page().layout_h_center_offset
-  current_page().layout_h_center_offset = 18
+  text!(to_string(current_page().vertical_center_offset))
+  current_page().vertical_center_offset = current_page().horizontal_center_offset
+  current_page().horizontal_center_offset = 18
 end
 page second
-  text!(to_string(current_page().layout_h_center_offset))
-  current_page().layout_h_center_offset = current_page().layout_v_center_offset
-  current_page().layout_v_center_offset = 42
+  text!(to_string(current_page().horizontal_center_offset))
+  current_page().horizontal_center_offset = current_page().vertical_center_offset
+  current_page().vertical_center_offset = 42
 end`);
   assert.deepEqual(text(await json(["debug", "dump", "--quiet", separate])).map(n => n.content).sort(), ["18", "42"]);
 
@@ -293,14 +293,14 @@ end`);
 
   const ordinary = await source(`fn position!(compact: Bool) -> Void
   if compact
-    current_page().layout_h_center_offset = 18
+    current_page().horizontal_center_offset = 18
   end
-  let offset = current_page().layout_h_center_offset
+  let offset = current_page().horizontal_center_offset
   text!(to_string(offset))
 end
 page first
   position!(page_index(current_page()) == 2)
-  current_page().layout_h_center_offset = 24
+  current_page().horizontal_center_offset = 24
 end
 page second
   position!(page_index(current_page()) == 2)
@@ -391,44 +391,44 @@ end`);
     if (exact) assert(!edge(routes, parent(routes, "theme("), target));
   }
 
-  // Defining an optional setting as none settles the local read but still
-  // requires the fallback.
-  for (const [value, fallback] of [["none", true], ['c"#445566"', false]]) {
+  // A page that writes a setting reads its own value, not the document's;
+  // reading the document's value explicitly depends on the document write.
+  for (const [reader, fallback] of [["current_page().background", false], ["current_document().background", true]]) {
     const input = await source(`fn choose() -> Void
-  current_page().background_fill = ${value}
-  let color = current_page().background_fill ?? current_document().background_fill
+  current_page().background = solid_fill(c"#445566")
+  let color = ${reader}
 end
 page local
   choose()
 end
 document
-  current_document().background_fill = c"#123456"
+  current_document().background = solid_fill(c"#123456")
 end`);
     const graph = await json(["debug", "schedule", input]);
-    assert.equal(edge(graph, parent(graph, "current_document().background_fill"), parent(graph, "choose(")), fallback);
+    assert.equal(edge(graph, parent(graph, "current_document().background"), parent(graph, "choose(")), fallback);
   }
 
   // A document default is redundant only if every possible arm defines the
-  // same page setting. This rule also applies to ordinary optional settings.
-  for (const [last, fallback] of [['c"#445566"', false], ["none", true]]) {
+  // same page setting.
+  for (const [last, fallback] of [['current_page().background = solid_fill(c"#445566")', false], ["current_page().horizontal_center_offset = 1", true]]) {
     const input = await source(`fn choose(flag: Bool) -> Void
   if flag
-    current_page().background_fill = c"#112233"
+    current_page().background = solid_fill(c"#112233")
   else
-    current_page().background_fill = ${last}
+    ${last}
   end
 end
 page first
-  let color = current_page().background_fill ?? current_document().background_fill
+  let color = current_page().background
   choose(page_index(current_page()) == 1)
 end
 document
-  current_document().background_fill = c"#123456"
+  current_document().background = solid_fill(c"#123456")
 end`);
     const graph = await json(["debug", "schedule", input]);
     const read = parent(graph, "let color");
     assert(edge(graph, parent(graph, "choose("), read));
-    assert.equal(edge(graph, parent(graph, "current_document().background_fill"), read), fallback);
+    assert.equal(edge(graph, parent(graph, "current_document().background"), read), fallback);
   }
 
   // Repeated writes apply in source order; a patch applies to the theme so

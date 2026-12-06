@@ -76,9 +76,9 @@ test "analysis query spec: document and page settings share value fields and the
     const path = "stdlib/internal/settings-query-test.ss";
     const source =
         \\import std:prelude as *
-        \\type PageSettings { layout_h_center_offset: String = "Unrelated" }
-        \\fn document_offset(doc: Document) -> Number = doc.layout_h_center_offset
-        \\fn page_offset(page: Page) -> Number = page.layout_h_center_offset
+        \\type PageSettings { horizontal_center_offset: String = "Unrelated" }
+        \\fn document_offset(doc: Document) -> Number = doc.horizontal_center_offset
+        \\fn page_offset(page: Page) -> Number = page.horizontal_center_offset
         \\page main
         \\  let value: Number = document_offset(current_document()) + page_offset(current_page())
         \\end
@@ -89,8 +89,8 @@ test "analysis query spec: document and page settings share value fields and the
     var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
-    for ([_][]const u8{ "doc.layout_h_center_offset", "page.layout_h_center_offset" }) |needle| {
-        try expectAppliedField(&snapshot, path, source, needle, "layout_h_center_offset", "Number", 8);
+    for ([_][]const u8{ "doc.horizontal_center_offset", "page.horizontal_center_offset" }) |needle| {
+        try expectAppliedField(&snapshot, path, source, needle, "horizontal_center_offset", "Number", 15);
         const request = lsp_query.types.SourceRequest{
             .path = path,
             .source = source,

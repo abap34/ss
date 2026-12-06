@@ -113,9 +113,9 @@ end
 
 page dependencies
   let ctx = current_page()
-  let spacing = ctx.layout_h_center_offset
+  let spacing = ctx.horizontal_center_offset
   let row = (text!("Dependent left") || text!("Dependent right")) with { gap = spacing }
-  ctx.layout_h_center_offset = 40
+  ctx.horizontal_center_offset = 40
   align_group(row)
 end
 

@@ -834,14 +834,14 @@ test "typed queries: stored closures retain captures and wait for document prope
         \\  return native::Text { content = native::TextContent { source = last.format() ++ ":" ++ join(items, ",", (item: Placed<Item>) |-> item.value.format()) } }
         \\end
         \\fn item(label: String, context: Document) -> Item
-        \\  return Item { format = () |-> to_string(context.layout_h_center_offset) ++ label }
+        \\  return Item { format = () |-> to_string(context.horizontal_center_offset) ++ label }
         \\end
         \\page summary
         \\  place!(Summary {})
         \\end
         \\page body
         \\  place!(group(item("A", current_document()), item("B", current_document())))
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     );
     defer state.deinit();
@@ -1011,7 +1011,7 @@ test "typed queries: placement input joins retain late nested callback captures"
         \\  return native::Text { content = native::TextContent { source = join(entries, ",", (item: Placed<Entry>) |-> item.value.payload.format()) ++ ":" ++ last.payload.format() } }
         \\end
         \\fn entry(label: String, context: Document) -> Entry
-        \\  return Entry { payload = Payload { format = () |-> to_string(context.layout_h_center_offset) ++ label } }
+        \\  return Entry { payload = Payload { format = () |-> to_string(context.horizontal_center_offset) ++ label } }
         \\end
         \\page summary
         \\  place!(Summary {})
@@ -1019,7 +1019,7 @@ test "typed queries: placement input joins retain late nested callback captures"
         \\page body
         \\  place!(Pair { first = entry("A", current_document()), second = entry("B", current_document()) })
         \\  place!(entry("C", current_document()))
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     );
     defer state.deinit();

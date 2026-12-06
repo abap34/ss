@@ -49,7 +49,7 @@ const cases = [
   ["InvalidStagesLocation", 'page Demo\nshow true\nstages s { first }\nend\nend\n', "directly inside a page"],
   ["DrawingConditionTypeMismatch", 'page Demo\nstages s { first second }\nshow s\ntext! "Body"\nend\nend\n', "Bool condition"],
   ["DrawingConditionHasEffects", 'fn create!() -> Bool\ntext! "Unexpected"\nreturn true\nend\npage Demo\nshow create!()\nend\nend\n', "only read values"],
-  ["DrawingConditionHasEffects", 'fn change() -> Bool\ncurrent_document().layout_h_center_offset = 42\nreturn true\nend\npage Demo\nshow change()\nend\nend\n', "only read values"],
+  ["DrawingConditionHasEffects", 'fn change() -> Bool\ncurrent_document().horizontal_center_offset = 42\nreturn true\nend\npage Demo\nshow change()\nend\nend\n', "only read values"],
   ["DrawingConditionHasEffects", 'fn constrain(item: Placed<Text>) -> Bool\n~ item.width == 10\nreturn true\nend\npage Demo\nlet item = text! "Body"\nshow constrain(item)\nend\nend\n', "only read values"],
 ];
 try {

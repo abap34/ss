@@ -32,19 +32,6 @@ pub fn resolve(state: anytype, node: *const Node) paint.ResolvedRender {
     };
 }
 
-pub fn resolvePageBackground(state: anytype, page: *const Node) ?paint.Color {
-    if (parseColorProperty(state, page, "background_fill")) |color| return color;
-    const document = state.getNode(state.graph.document_id) orelse return null;
-    if (parseColorProperty(state, document, "background_fill")) |color| return color;
-    for ([_]*const Node{ page, document }) |owner| {
-        if (model.nodeField(owner, "theme")) |theme| if (theme == .record) {
-            const appearance = theme.record.field("page") orelse return null;
-            return if (appearance == .record) recordColor(appearance.record, "background_fill") else null;
-        };
-    }
-    return null;
-}
-
 pub fn resolveKind(node: *const Node) paint.RenderKind {
     if (node.placement) |placement| switch (placement.display) {
         .expanded, .group => return .chrome_only,
@@ -340,7 +327,7 @@ fn resolveVectorStroke(node: *const Node, key: []const u8) ?paint.VectorStrokePa
     };
 }
 
-fn vectorFillFromRecord(record: model.RecordValue) paint.VectorFillPaint {
+pub fn vectorFillFromRecord(record: model.RecordValue) paint.VectorFillPaint {
     const kind = parseEnum(paint.VectorFillKind, recordText(record, "kind")) orelse .none;
     return .{
         .base = switch (kind) {
@@ -562,11 +549,6 @@ fn parseDashPattern(value: []const u8) paint.DashPattern {
 
 fn parseRecordHorizontalAlign(state: anytype, node: *const Node, key: []const u8, path: []const []const u8) ?paint.HorizontalAlign {
     return parseEnum(paint.HorizontalAlign, fields.read(state.allocator, state, node, key, path, .text));
-}
-
-fn parseColorProperty(state: anytype, node: *const Node, key: []const u8) ?paint.Color {
-    const value = fields.read(state.allocator, state, node, key, &.{}, .text) orelse return null;
-    return parseColor(value);
 }
 
 const parseColor = color_utils.parse;

@@ -89,7 +89,7 @@ test "returned settings owners flow through a long chain of shared function bodi
         var source = std.ArrayList(u8).empty;
         try source.appendSlice(allocator, "fn f0(value: Page) -> Page = value\n");
         for (1..depth + 1) |id| try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "fn f{d}(value: Page) -> Page\nlet local = f{d}(value)\nreturn local\nend\n", .{ id, id - 1 }));
-        try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "page first\n  f{d}(current_page()).layout_h_center_offset = 1\n  f{d}(current_page()).layout_h_center_offset = 2\nend\n", .{ depth, depth }));
+        try source.appendSlice(allocator, try std.fmt.allocPrint(allocator, "page first\n  f{d}(current_page()).horizontal_center_offset = 1\n  f{d}(current_page()).horizontal_center_offset = 2\nend\n", .{ depth, depth }));
         var built = try evaluatedGraph(allocator, source.items);
         defer built.graph.deinit();
         for (built.graph.units.items) |unit| try testing.expect(writesPage(unit, 0));
@@ -102,13 +102,13 @@ test "shared function summaries distinguish the pages of their arguments" {
     var built = try evaluatedGraph(arena.allocator(),
         \\fn keep(value: Page) -> Page = value
         \\page left
-        \\  keep(current_page()).layout_h_center_offset = 1
+        \\  keep(current_page()).horizontal_center_offset = 1
         \\end
         \\page right
-        \\  keep(current_page()).layout_h_center_offset = 2
+        \\  keep(current_page()).horizontal_center_offset = 2
         \\end
         \\page again
-        \\  keep(current_page()).layout_h_center_offset = 3
+        \\  keep(current_page()).horizontal_center_offset = 3
         \\end
     );
     defer built.graph.deinit();

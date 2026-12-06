@@ -21,12 +21,12 @@ async function testDocumentAndPageVflowPolicies() {
 
     const dump = await dumpSlide(project, dumpPath);
     const document = nodeByKind(dump, "document");
-    assert(document.fields.layout_v === "center", `document layout_v should be explicit center, got ${JSON.stringify(document.fields)}`);
-    assert(document.fields.layout_v_center_offset === "40", `document center offset should be explicit 40, got ${JSON.stringify(document.fields)}`);
+    assert(document.fields.vertical_flow === "center", `document vertical_flow should be explicit center, got ${JSON.stringify(document.fields)}`);
+    assert(document.fields.vertical_center_offset === "40", `document center offset should be explicit 40, got ${JSON.stringify(document.fields)}`);
 
     const inheritedPage = pageByName(dump, "inherited");
-    assert(!hasField(inheritedPage, "layout_v"), `page default must not become explicit layout_v: ${JSON.stringify(inheritedPage.fields)}`);
-    assert(!hasField(inheritedPage, "layout_v_center_offset"), `page default must not become explicit center offset: ${JSON.stringify(inheritedPage.fields)}`);
+    assert(!hasField(inheritedPage, "vertical_flow"), `page default must not become explicit vertical_flow: ${JSON.stringify(inheritedPage.fields)}`);
+    assert(!hasField(inheritedPage, "vertical_center_offset"), `page default must not become explicit center offset: ${JSON.stringify(inheritedPage.fields)}`);
     assertStackCenter(dump, "Inherited Title", "Inherited Subtitle", pageHeight / 2 - 40);
 
     const inheritedAnchor = nodeByContent(dump, "Inherited Anchor");
@@ -37,12 +37,12 @@ async function testDocumentAndPageVflowPolicies() {
     );
 
     const pageCentered = pageByName(dump, "page_centered");
-    assert(pageCentered.fields.layout_v === "center", `page vflow should set explicit layout_v, got ${JSON.stringify(pageCentered.fields)}`);
-    assert(pageCentered.fields.layout_v_center_offset === "-80", `page vflow should set explicit offset, got ${JSON.stringify(pageCentered.fields)}`);
+    assert(pageCentered.fields.vertical_flow === "center", `page vflow should set explicit vertical_flow, got ${JSON.stringify(pageCentered.fields)}`);
+    assert(pageCentered.fields.vertical_center_offset === "-80", `page vflow should set explicit offset, got ${JSON.stringify(pageCentered.fields)}`);
     assertStackCenter(dump, "Page Centered Title", "Page Centered Subtitle", pageHeight / 2 + 80);
 
     const topFlowPage = pageByName(dump, "top_override");
-    assert(topFlowPage.fields.layout_v === "top", `page top override should be explicit, got ${JSON.stringify(topFlowPage.fields)}`);
+    assert(topFlowPage.fields.vertical_flow === "top", `page top override should be explicit, got ${JSON.stringify(topFlowPage.fields)}`);
     const topAnchor = nodeByContent(dump, "Top Flow Anchor");
     const topTitle = nodeByContent(dump, "Top Flow Title");
     assert(

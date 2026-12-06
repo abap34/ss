@@ -50,8 +50,6 @@ const item064: TextBlockStyle = theme.text with {
   line_height = 42
   font.weight = 700
   color = accent
-  layout.left_inset = 72
-  layout.right_inset = 72
   layout.spacing_after = 24
 }
 

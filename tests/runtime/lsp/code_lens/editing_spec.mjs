@@ -59,7 +59,7 @@ try {
       client.changeDocument({ uri, text, version: ++version });
       await assertLenses(client, text, version, label);
     }
-    for (const receiver of ["p", "pa", "pag", "page", "page.", "page.background_fill ="]) {
+    for (const receiver of ["p", "pa", "pag", "page", "page.", "page.background ="]) {
       const text = source.replace('text!("Before")', receiver);
       client.changeDocument({ uri, text, version: ++version });
       await assertLenses(client, text, version, `page receiver ${receiver}`);

@@ -49,7 +49,7 @@ ${pair}
 end`);
   close(anchor(node(dump, "A"), expected), anchor(node(dump, "B"), expected), "inherited alignment");
   const page = dump.nodes.find(node => node.kind === "page");
-  assert.equal(Object.hasOwn(page.fields, "layout_h"), pagePolicy != null);
+  assert.equal(Object.hasOwn(page.fields, "horizontal_flow"), pagePolicy != null);
 }
 
 for (const policy of ["left", "center", "right"]) {

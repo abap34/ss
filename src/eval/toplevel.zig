@@ -489,6 +489,7 @@ pub fn evaluateSettingsDefaults(evaluation: *EvalContext) !void {
     const state = evaluation.state;
     const id = state.declaration_index.settingsId() orelse return;
     const record = state.declaration_index.record(id) orelse return;
+    try core.settings.validate(state.declaration_index);
     const previous = evaluation.module_id;
     evaluation.module_id = id.module_id;
     defer evaluation.module_id = previous;

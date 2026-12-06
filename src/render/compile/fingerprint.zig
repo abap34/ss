@@ -75,7 +75,7 @@ pub fn renderPageKey(
     cache_version: []const u8,
     page_id: core.NodeId,
     page_index: usize,
-    background: ?Color,
+    background: core.render_paint.VectorFillPaint,
     highlight_languages: anytype,
     commands: anytype,
 ) !u64 {

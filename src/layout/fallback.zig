@@ -8,6 +8,7 @@ const metrics = @import("metrics.zig");
 const solver = @import("solver.zig");
 const propagation = @import("propagation.zig");
 const style_defaults = @import("style.zig");
+const settings = @import("../core/settings.zig");
 
 const NodeId = model.NodeId;
 const Axis = model.Axis;
@@ -27,11 +28,9 @@ pub fn defaultSplitGroupWidth(state: *Workspace, workspace: *const graph.AxisWor
     if (workspace.axis != .horizontal) return null;
     if (state.horizontal_allocations.get(node_id)) |width| return width;
     if (!isPageSplit(state, workspace, node_id)) return null;
-    const node = state.source.getNode(node_id).?;
-    const style = style_defaults.styleForNode(state.source, node);
     const page = state.source.getNode(workspace.graph.page_id) orelse return null;
-    const left = state.frame(page.id).*.x + style.default_x;
-    const right = state.frame(page.id).*.x + state.frame(page.id).*.width - style.default_right_inset;
+    const left = state.frame(page.id).*.x + state.margin.left;
+    const right = state.frame(page.id).*.x + state.frame(page.id).*.width - state.margin.right;
     const width = if (position.start) |start|
         right - start
     else if (position.end) |end|
@@ -122,11 +121,9 @@ pub fn allocateHorizontalWidths(state: *Workspace, workspace: *graph.AxisWorkspa
 }
 
 fn availableRootWidth(state: *Workspace, workspace: *const graph.AxisWorkspace, id: NodeId) f32 {
-    const node = state.source.getNode(id).?;
-    const style = style_defaults.styleForNode(state.source, node);
     const page = state.frame(workspace.graph.page_id).*;
-    const left = page.x + style.default_x;
-    const right = page.x + page.width - style.default_right_inset;
+    const left = page.x + state.margin.left;
+    const right = page.x + page.width - state.margin.right;
     const position = workspace.stateOfConst(id).?.*;
     if (position.start_source != null) if (position.start) |start| return right - start;
     if (position.end_source != null) if (position.end) |end| return end - left;
@@ -231,15 +228,14 @@ pub fn buildHorizontalConstraints(state: *Workspace, workspace: *const graph.Axi
     for (workspace.graph.child_ids) |node_id| {
         if (!isPageSplit(state, workspace, node_id)) continue;
         if (hasHardPositionTargetConstraint(workspace, node_id, .horizontal)) continue;
-        const style = style_defaults.styleForNode(state.source, state.source.getNode(node_id).?);
         try constraints.append(allocator, .{
             .target_node = node_id,
             .target_anchor = anchor,
             .source = .{ .page = anchor },
             .offset = switch (anchor) {
                 .center_x => horizontalCenterOffset(state, workspace.graph.page_id),
-                .right => -style.default_right_inset,
-                else => style.default_x,
+                .right => -state.margin.right,
+                else => state.margin.left,
             },
         });
     }
@@ -260,14 +256,13 @@ pub fn buildHorizontalConstraints(state: *Workspace, workspace: *const graph.Axi
             components.axisFallbackRootIndex(state, root) orelse continue;
         const placement_id = active.nodeAt(placement_index);
         if (!hardFallbackSeedAllowed(active, &components, root, placement_id, .horizontal)) continue;
-        const placement_node = state.source.getNode(placement_id) orelse return error.UnknownNode;
-        const style = style_defaults.styleForNode(state.source, placement_node);
+        if (state.source.getNode(placement_id) == null) return error.UnknownNode;
         const component_anchor = rootImageAlignment(state, workspace, placement_id) orelse anchor;
         const offset: f32 = if (unit) |value| switch (component_anchor) {
             .center_x => value.placement_offset - value.width / 2 + horizontalCenterOffset(state, workspace.graph.page_id),
-            .right => value.placement_offset - value.width - style.default_right_inset,
-            else => style.default_x,
-        } else style.default_x;
+            .right => value.placement_offset - value.width - state.margin.right,
+            else => state.margin.left,
+        } else state.margin.left;
         try constraints.append(state.allocator, .{
             .target_node = placement_id,
             .target_anchor = .left,
@@ -342,8 +337,7 @@ fn computeHorizontalComponentUnit(
             min_start = @min(min_start orelse start, start);
         }
         if (min_start) |start| {
-            const seed = state.source.getNode(workspace.nodeAt(seed_index)).?;
-            const inset = style_defaults.styleForNode(state.source, seed).default_x;
+            const inset = state.margin.left;
             // Measure wrapping within the page before deriving a center/right
             // placement. The final pass uses the same fitted intrinsic widths.
             for (components.memberIndexes(component_root)) |index| {
@@ -685,30 +679,24 @@ fn appendAlignmentDependency(workspace: *const graph.AxisWorkspace, dependencies
 
 fn verticalFallbackPolicy(state: *Workspace, page_id: NodeId) VerticalFallbackPolicy {
     const page = state.source.getNode(page_id) orelse return .top_flow;
-    const value = fields.readExplicit(page, "layout_v", &.{}, .text) orelse blk: {
-        const document = state.source.getNode(state.source.graph.document_id) orelse return .top_flow;
-        break :blk fields.read(state.allocator, state.source, document, "layout_v", &.{}, .text) orelse return .top_flow;
+    return switch (settings.verticalFlow(state.source, page)) {
+        .top => .top_flow,
+        .center => .center_stack,
     };
-    if (std.mem.eql(u8, value, "center")) return .center_stack;
-    return .top_flow;
 }
 
 fn horizontalPolicyAnchor(state: *Workspace, page_id: NodeId) model.Anchor {
     const page = state.source.getNode(page_id) orelse return .left;
-    const value = fields.readExplicit(page, "layout_h", &.{}, .text) orelse blk: {
-        const document = state.source.getNode(state.source.graph.document_id) orelse return .left;
-        break :blk fields.read(state.allocator, state.source, document, "layout_h", &.{}, .text) orelse return .left;
+    return switch (settings.horizontalFlow(state.source, page)) {
+        .left => .left,
+        .center => .center_x,
+        .right => .right,
     };
-    if (std.mem.eql(u8, value, "center")) return .center_x;
-    if (std.mem.eql(u8, value, "right")) return .right;
-    return .left;
 }
 
 fn horizontalCenterOffset(state: *Workspace, page_id: NodeId) f32 {
     const page = state.source.getNode(page_id) orelse return 0;
-    if (fields.readExplicit(page, "layout_h_center_offset", &.{}, .number)) |value| return value;
-    const document = state.source.getNode(state.source.graph.document_id) orelse return 0;
-    return style_defaults.parseNodeFloatProperty(state.source, document, "layout_h_center_offset") orelse 0;
+    return settings.horizontalCenterOffset(state.source, page);
 }
 
 fn buildTopFlowVerticalFallbackConstraints(state: *Workspace, workspace: *const graph.AxisWorkspace, options: graph.SolveOptions) !std.ArrayList(Constraint) {
@@ -741,7 +729,7 @@ fn buildTopFlowVerticalFallbackConstraints(state: *Workspace, workspace: *const 
     @memset(seen, false);
 
     var current_source: ConstraintSource = .{ .page = .top };
-    var current_offset: f32 = Defaults.flow_top - Defaults.height;
+    var current_offset: f32 = -state.margin.top;
 
     for (seeded.workspace.graph.placement_root_ids) |placement_root_id| {
         const index = seeded.workspace.indexOf(placement_root_id) orelse continue;
@@ -802,7 +790,7 @@ fn buildCenterStackVerticalFallbackConstraints(state: *Workspace, workspace: *co
         if (index != units.items.len - 1) total_height += unit.spacing_after;
     }
 
-    var current_top = centerStackTop(total_height, verticalCenterOffset(state, workspace.graph.page_id));
+    var current_top = centerStackTop(state.margin, total_height, verticalCenterOffset(state, workspace.graph.page_id));
     for (units.items) |unit| {
         try appendVerticalComponentPlacementConstraints(
             allocator,
@@ -851,10 +839,15 @@ fn seededWorkspaceWithSoftConstraints(
     };
 }
 
-fn centerStackTop(total_height: f32, center_offset: f32) f32 {
-    if (total_height > Defaults.height) return Defaults.height;
-    const top = Defaults.height / 2 - center_offset + total_height / 2;
-    return std.math.clamp(top, total_height, Defaults.height);
+/// The top of a stack centered between the top and bottom margins, kept
+/// within them; a stack taller than the space between starts at the top
+/// margin.
+fn centerStackTop(margin: settings.Insets, total_height: f32, center_offset: f32) f32 {
+    const highest = Defaults.height - margin.top;
+    const lowest = margin.bottom;
+    if (total_height > highest - lowest) return highest;
+    const top = (highest + lowest) / 2 - center_offset + total_height / 2;
+    return std.math.clamp(top, lowest + total_height, highest);
 }
 
 fn verticalComponentPolicy() graph.ComponentPolicy {
@@ -947,9 +940,7 @@ fn findVerticalComponentUnit(units: []const VerticalComponentUnit, component_roo
 
 fn verticalCenterOffset(state: *Workspace, page_id: NodeId) f32 {
     const page = state.source.getNode(page_id) orelse return 0;
-    if (fields.readExplicit(page, "layout_v_center_offset", &.{}, .number)) |value| return value;
-    const document = state.source.getNode(state.source.graph.document_id) orelse return 0;
-    return style_defaults.parseNodeFloatProperty(state.source, document, "layout_v_center_offset") orelse 0;
+    return settings.verticalCenterOffset(state.source, page);
 }
 
 fn computeVerticalComponentUnit(
@@ -1398,9 +1389,9 @@ fn appendAbsoluteFallbackConstraints(
         const anchor = if (workspace.axis == .horizontal) horizontalPolicyAnchor(state, workspace.graph.page_id) else .top;
         const offset = if (workspace.axis == .horizontal) switch (anchor) {
             .center_x => horizontalCenterOffset(state, workspace.graph.page_id),
-            .right => -style_defaults.styleForNode(state.source, node).default_right_inset,
-            else => style_defaults.styleForNode(state.source, node).default_x,
-        } else Defaults.flow_top - Defaults.height;
+            .right => -state.margin.right,
+            else => state.margin.left,
+        } else -state.margin.top;
         try constraints.append(state.allocator, .{
             .target_node = child_id,
             .target_anchor = anchor,

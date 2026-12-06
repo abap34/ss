@@ -67,6 +67,7 @@ pub fn register(suite: Suite, exe: std.Build.LazyPath) void {
         .{ .path = "tests/runtime/layout/display/spec.mjs", .name = "test-layout-display", .description = "Check automatic composition flow through display expansion and PDF page layouts" },
         .{ .path = "tests/runtime/layout/text-wrapping/spec.mjs" },
         .{ .path = "tests/runtime/layout/vflow/policy_spec.mjs" },
+        .{ .path = "tests/runtime/layout/margin/spec.mjs", .name = "test-layout-margin", .description = "Check page margins, backgrounds and overflow policies" },
         .{ .path = "tests/runtime/layout/hflow/spec.mjs", .name = "test-layout-hflow", .description = "Run horizontal flow policy tests" },
         .{ .path = "tests/runtime/layout/practical/spec.mjs", .name = "test-layout-practical", .description = "Check synthetic practical layouts and editor updates" },
         .{ .path = "tests/runtime/lsp/analysis/sharing_spec.mjs", .name = "test-lsp-analysis-sharing", .description = "Check semantic query sharing and deferred layout" },

@@ -25,7 +25,7 @@ end
 
 await testDraggingPublishesAndClearsFollowerOverflow();
 await testManualPreviewPublishesWarningsAfterMeasurement();
-await testFrameDiagnosticsRespectFitPolicy();
+await testFrameDiagnosticsRespectOverflowPolicy();
 await testUnchangedTextPreservesConstraintDiagnostics();
 await testUnchangedTextPreservesConfigDiagnostics();
 
@@ -121,10 +121,10 @@ automatic = false
   });
 }
 
-async function testFrameDiagnosticsRespectFitPolicy() {
+async function testFrameDiagnosticsRespectOverflowPolicy() {
   for (const policy of [null, "ignore", "error"]) {
     const frameSource = `page example
-${policy ? `current_page().fit = FitPolicy.${policy}` : ""}
+${policy ? `current_page().overflow = OverflowPolicy.${policy}` : ""}
 let body = text!("SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious", default_text_style with {
   size = 24
   line_height = 30

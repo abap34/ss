@@ -5,7 +5,7 @@ import std:graphics as { pattern_fill, hatch_pattern, crosshatch_pattern, dot_pa
 ;; translucent and dashed strokes look the same on a path and on a box.
 
 page shapes
-current_page().background_fill = c"1,1,1"
+current_page().background = solid_fill(c"1,1,1")
 let gradient = rectangle!(240, 150, with {
   fill = linear_fill(c"#38bdf8", c"#4f46e5", gradient_down_right())
   stroke = solid_stroke(c"#1e3a8a", 4)
@@ -44,7 +44,7 @@ let arrow = line!(260, 120, start_x = 0, start_y = 1, end_x = 1, end_y = 0,
 end
 
 page boxes
-current_page().background_fill = c"1,1,1"
+current_page().background = solid_fill(c"1,1,1")
 let gradient_box = text!("A box with a gradient fill and a translucent stroke.", default_theme().text with {
   chrome.fill = linear_fill(c"#e0f2fe", c"#c7d2fe", gradient_down())
   chrome.stroke = Stroke { color = c"#1d4ed8" width = 8 opacity = 0.5 }

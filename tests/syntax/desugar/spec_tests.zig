@@ -361,7 +361,7 @@ test "desugar: expression bodies return values and execute Void expressions" {
         \\fn remember(action: (Document, String, Number) -> Void) -> Void =
         \\  action(
         \\    current_document(),
-        \\    "layout_h_center_offset",
+        \\    "horizontal_center_offset",
         \\    42,
         \\  )
         \\

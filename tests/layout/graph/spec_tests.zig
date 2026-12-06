@@ -106,11 +106,11 @@ fn setRecordPathValue(state: *core.DocumentState, node_id: model.NodeId, root_ke
 }
 
 fn setVerticalFlow(state: *core.DocumentState, node_id: model.NodeId, case_name: []const u8) !void {
-    try setEnumField(state, node_id, "layout_v", "VerticalFlow", case_name);
+    try setEnumField(state, node_id, "vertical_flow", "VerticalFlow", case_name);
 }
 
 fn setLayoutCenterOffset(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setStringField(state, node_id, "layout_v_center_offset", value);
+    try setStringField(state, node_id, "vertical_center_offset", value);
 }
 
 fn setLayoutWrap(state: *core.DocumentState, node_id: model.NodeId, case_name: []const u8) !void {
@@ -1449,7 +1449,7 @@ test "layout solver: horizontal policy measures the complete row through display
             var state_layout = LayoutFixture.init(&state);
             defer state_layout.deinit();
             const page = try state.addPage("Wrapped row");
-            try setEnumField(&state, page, "layout_h", "HorizontalFlow", policy);
+            try setEnumField(&state, page, "horizontal_flow", "HorizontalFlow", policy);
             var a = try document_testing.native(&state, page, "a", .text, "A");
             var b = try document_testing.native(&state, page, "b", .text, "B");
             try addFixedSize(&state, a, 120, 80);
@@ -1794,9 +1794,8 @@ test "layout solver: allocated wrapped width propagates through dependent anchor
 
     try solveDocumentState(&state_layout);
 
-    const wrapped_node = state.getNode(wrapped).?;
-    const style = core.layout.styleForNode(&state, wrapped_node);
-    const expected_width = core.layout.Defaults.width - style.default_right_inset - 1100;
+    // A wrapped text grows up to the right margin.
+    const expected_width = core.layout.Defaults.width - core.settings.fallback_margin.right - 1100;
     try expectFloat(expected_width, (try state_layout.frame(wrapped)).*.width);
     try expectFloat((try state_layout.frame(wrapped)).*.x + (try state_layout.frame(wrapped)).*.width + 20, (try state_layout.frame(follower)).*.x);
 }

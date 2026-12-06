@@ -10,12 +10,7 @@ type ThemeOptions {
   muted_color: Color? = none
 }
 
-type PageAppearance {
-  background_fill: Color? = none
-}
-
 type Theme {
-  page: PageAppearance = PageAppearance {}
   text: TextBlockStyle = default_text_style
   image: ImageStyle = ImageStyle {}
   shape: ShapeStyle = ShapeStyle {}

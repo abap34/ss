@@ -19,6 +19,7 @@ async function testMarkdownTableRightAlignment() {
       `import std:themes/default as *
 
 page table_align
+margin(with { left = 120 right = 420 })
 let body_content = <<
 | Left | Right |
 | :--- | ---: |
@@ -26,8 +27,6 @@ let body_content = <<
 | Wide left text | 9 |
 >>
 let body = text!(body_content, default_theme().text with {
-  layout.left_inset = 120
-  layout.right_inset = 420
   layout.wrap = WrapMode.on
 })
 ~ body.top == page.top - 80

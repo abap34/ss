@@ -10,8 +10,6 @@ const DEFAULT_TEXT_STYLE = TextStyle{
     .font_size = 20,
     .line_height = 28,
     .spacing_after = 24,
-    .default_x = 96,
-    .default_right_inset = 96,
 };
 
 pub const TextMetrics = render_paint.TextMetrics;
@@ -34,15 +32,11 @@ fn overrideTextStyleFromProperties(state: anytype, node: *const Node, base: Text
     style.font_size = text_metrics.font_size;
     style.line_height = text_metrics.line_height;
     if (nonNegativeRecordFloatProperty(state, node, "layout", "spacing_after")) |value| style.spacing_after = value;
-    if (recordFloatProperty(state, node, "layout", "left_inset")) |value| style.default_x = value;
-    if (nonNegativeRecordFloatProperty(state, node, "layout", "right_inset")) |value| style.default_right_inset = value;
     return style;
 }
 
 pub fn textMetricsForNode(state: anytype, node: *const Node) TextMetrics {
     return render_policy.resolveTextMetrics(state, node);
 }
-
-const recordFloatProperty = fields.recordFloatProperty;
 
 const nonNegativeRecordFloatProperty = fields.nonNegativeRecordFloatProperty;

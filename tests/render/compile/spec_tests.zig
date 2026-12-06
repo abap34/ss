@@ -29,7 +29,7 @@ test "speaker notes refresh independently of cached page drawing" {
     var cache = render_compile.PageCache.init(testing.allocator, testing.io);
     defer cache.deinit();
     for ([_][]const u8{ "First note", "Changed note\nSecond line", "" }) |notes| {
-        try document_testing.setField(&state, page_id, "notes", .{ .string = notes });
+        try document_testing.setField(&state, page_id, "speaker_notes", .{ .string = notes });
         var prepared = try core.prepared.prepare(testing.allocator, &state);
         defer prepared.deinit(testing.allocator);
         var ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try fixture.document(), .{ .cache_dir = test_cache_dir, .jobs = 1, .page_cache = &cache });
@@ -336,7 +336,7 @@ fn preparedPage(page_id: core.NodeId, index: usize) core.prepared.PreparedPage {
     return .{
         .page_id = page_id,
         .index = index,
-        .background = null,
+        .background = .{},
         .objects = &.{},
     };
 }

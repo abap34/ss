@@ -1602,7 +1602,7 @@ fn buildRenderPage(
     state: *core.DocumentState,
     page_id: core.NodeId,
     page_index: usize,
-    background: ?Color,
+    background: core.render_paint.VectorFillPaint,
     commands: []ObjectCommand,
     resources: *render_resources.Builder,
     fonts: *render_ir.FontBuilder,
@@ -1637,8 +1637,12 @@ fn buildRenderPage(
         },
     };
 
-    const page_fill = background orelse Color{ .r = 1, .g = 1, .b = 1 };
-    try activeEmitter(&ctx).fillRect(ctx.allocator, .{ .x = 0, .y = 0, .width = Defaults.width, .height = Defaults.height }, page_fill);
+    // Pages are white paper: an opaque solid background replaces the white,
+    // and any other visible background paints over it.
+    const page_rect: render_ir.Rect = .{ .x = 0, .y = 0, .width = Defaults.width, .height = Defaults.height };
+    const solid_background = if (background.isVisible()) background.opaqueSolidColor() else null;
+    try activeEmitter(&ctx).fillRect(ctx.allocator, page_rect, solid_background orelse Color{ .r = 1, .g = 1, .b = 1 });
+    if (solid_background == null and background.isVisible()) try paintRect(&ctx, page_rect, 0, background, null);
 
     var links = std.ArrayList(LinkAnnotation).empty;
     defer links.deinit(ctx.allocator);

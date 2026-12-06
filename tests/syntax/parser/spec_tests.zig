@@ -1088,7 +1088,7 @@ test "syntax spec: expression parsing survives every allocation failure" {
         \\end
         \\page Expressions
         \\  let card = Card { label = default_tone }
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\  ~ card.left == page.left - 10
         \\  text "caption"
         \\end
@@ -2218,8 +2218,8 @@ test "syntax spec: member expressions stay in the AST" {
     var parsed = try parse(
         \\page Members
         \\  let target = current_page()
-        \\  target.layout_h_center_offset = target.layout_h_center_offset + 1
-        \\  current_document().layout_h_center_offset = 42
+        \\  target.horizontal_center_offset = target.horizontal_center_offset + 1
+        \\  current_document().horizontal_center_offset = 42
         \\  let color = target.background_fill ?? c"#000000"
         \\  let has_color = target.background_fill?
         \\end
@@ -2230,14 +2230,14 @@ test "syntax spec: member expressions stay in the AST" {
     const statements = parsed.module.pages.items[0].statements.items;
     const offset_set = statements[1].kind.property_set;
     try expectIdent(offset_set.target, "target");
-    try expectPath(offset_set.path.items, &.{"layout_h_center_offset"});
+    try expectPath(offset_set.path.items, &.{"horizontal_center_offset"});
     const add = try expectCall(offset_set.value, "add", 2);
-    _ = try expectMember(add.args.items[0], "layout_h_center_offset");
+    _ = try expectMember(add.args.items[0], "horizontal_center_offset");
     try expectNumber(add.args.items[1], 1);
 
     const doc_prop = statements[2].kind.property_set;
     _ = try expectCall(doc_prop.target, "current_document", 0);
-    try expectPath(doc_prop.path.items, &.{"layout_h_center_offset"});
+    try expectPath(doc_prop.path.items, &.{"horizontal_center_offset"});
     try expectNumber(doc_prop.value, 42);
 
     switch (statements[3].kind.let_binding.expr) {
@@ -2260,7 +2260,7 @@ test "syntax spec: chained member assignment targets the enclosing expression" {
         \\page Members
         \\  let target = PageRef { page = current_page() }
         \\  target.page.background_fill = c"#ff0000"
-        \\  target.page.layout_h_center_offset = target.page.layout_h_center_offset + 1
+        \\  target.page.horizontal_center_offset = target.page.horizontal_center_offset + 1
         \\end
         \\
     );
@@ -2274,9 +2274,9 @@ test "syntax spec: chained member assignment targets the enclosing expression" {
 
     const offset_set = statements[2].kind.property_set;
     try expectIdent(offset_set.target, "target");
-    try expectPath(offset_set.path.items, &.{ "page", "layout_h_center_offset" });
+    try expectPath(offset_set.path.items, &.{ "page", "horizontal_center_offset" });
     const add = try expectCall(offset_set.value, "add", 2);
-    const read_offset = try expectMember(add.args.items[0], "layout_h_center_offset");
+    const read_offset = try expectMember(add.args.items[0], "horizontal_center_offset");
     _ = try expectMember(read_offset.target.*, "page");
     try expectNumber(add.args.items[1], 1);
 }

@@ -597,11 +597,11 @@ test "compiler semantics: dependency query comments report statement summaries" 
 
     const property_source =
         \\fn heading_title(item: Placed<Heading>) -> String
-        \\  return item.value.title ++ to_string(item.document.layout_h_center_offset)
+        \\  return item.value.title ++ to_string(item.document.horizontal_center_offset)
         \\end
         \\
         \\page sample
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\  ;; ^dep?
         \\  heading!("A")
         \\  text!(join(select<Heading>(current_document()), "", heading_title))
@@ -609,13 +609,13 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDependencyQuery(property_source, "write Property(owner=document, key=layout_h_center_offset)");
+    try expectDependencyQuery(property_source, "write Property(owner=document, key=horizontal_center_offset)");
     try expectDependencyQuery(property_source, "read Placements(type=Heading,");
-    try expectDependencyQuery(property_source, "read Property(owner=document, key=layout_h_center_offset)");
+    try expectDependencyQuery(property_source, "read Property(owner=document, key=horizontal_center_offset)");
 
     const nested_source =
         \\fn offset(value: Number) -> Number
-        \\  current_document().layout_h_center_offset = value
+        \\  current_document().horizontal_center_offset = value
         \\  ;; ^dep?
         \\  return value
         \\end
@@ -629,7 +629,7 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDependencyQuery(nested_source, "write Property(owner=document, key=layout_h_center_offset)");
+    try expectDependencyQuery(nested_source, "write Property(owner=document, key=horizontal_center_offset)");
     try expectDependencyQuery(nested_source, "read Variable(scope=page:sample, name=t)");
 }
 
@@ -1540,7 +1540,7 @@ test "compiler semantics: text carries themed markdown heading styles" {
 }
 
 test "compiler semantics: shared theme style application keeps text decoration and layout" {
-    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "layout", &.{"left_inset"}, "137");
+    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "layout", &.{"spacing_after"}, "37");
     try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "stroke", "color" }, "0.6313726,0.14901961,0.30980393");
     try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "stroke", "width" }, "3");
 }
@@ -1573,7 +1573,7 @@ test "compiler semantics: nested style updates reach the placed text" {
         \\    font.weight = 650
         \\    font.style = FontStyle.italic
         \\    font.stretch = FontStretch.expanded
-        \\    layout.left_inset = 123
+        \\    layout.spacing_after = 23
         \\    layout.wrap = WrapMode.off
         \\  })
         \\
@@ -1586,7 +1586,7 @@ test "compiler semantics: nested style updates reach the placed text" {
     try expectObjectFieldPath(source, "font", &.{"weight"}, "650");
     try expectObjectFieldPath(source, "font", &.{"style"}, "italic");
     try expectObjectFieldPath(source, "font", &.{"stretch"}, "expanded");
-    try expectObjectFieldPath(source, "layout", &.{"left_inset"}, "123");
+    try expectObjectFieldPath(source, "layout", &.{"spacing_after"}, "23");
     try expectObjectFieldPath(source, "layout", &.{"wrap"}, "off");
 }
 
@@ -2705,29 +2705,29 @@ test "compiler semantics: document and page settings require declared fields" {
 test "compiler semantics: typed settings and value updates reject incompatible values" {
     try expectDiagnostic(
         \\page main
-        \\  current_page().notes = 123
+        \\  current_page().speaker_notes = 123
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'notes' expects String, got Number");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'speaker_notes' expects String, got Number");
 
     try expectDiagnostic(
         \\document
-        \\  current_document().background_fill = "white"
+        \\  current_document().background = "white"
         \\end
         \\page main
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'background_fill' expects Color?, got String");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'background' expects Fill, got String");
 
     try expectDiagnostic(
         \\page main
-        \\  current_page().layout_h_center_offset = none
+        \\  current_page().horizontal_center_offset = none
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h_center_offset' expects Number, got None");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'horizontal_center_offset' expects Number, got None");
 
     try expectDiagnostic(
         \\page main
-        \\  current_page().background_fill = 1
+        \\  current_page().background = 1
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'background_fill' expects Color?, got Number");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'background' expects Fill, got Number");
 
     try expectDiagnostic(
         \\page main
@@ -2853,32 +2853,32 @@ test "compiler semantics: flow settings distinguish horizontal and vertical poli
     , "case.ss:bytes:", "TypeMismatch: expected VerticalFlow, got HorizontalFlow");
     try expectDiagnostic(
         \\page main
-        \\  current_page().layout_h = VerticalFlow.center
+        \\  current_page().horizontal_flow = VerticalFlow.center
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects HorizontalFlow, got VerticalFlow");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'horizontal_flow' expects HorizontalFlow, got VerticalFlow");
     try expectDiagnostic(
         \\document
-        \\  current_document().layout_v = HorizontalFlow.center
+        \\  current_document().vertical_flow = HorizontalFlow.center
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_v' expects VerticalFlow, got HorizontalFlow");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'vertical_flow' expects VerticalFlow, got HorizontalFlow");
 }
 
 test "compiler semantics: resource settings and immutable styles retain declared enum types" {
     try expectObjectContent(
         \\fn label(policy: HorizontalFlow) -> String = "center"
         \\document
-        \\  current_document().layout_h = HorizontalFlow.center
+        \\  current_document().horizontal_flow = HorizontalFlow.center
         \\end
         \\page main
-        \\  text!(label(current_document().layout_h))
+        \\  text!(label(current_document().horizontal_flow))
         \\end
     , "center");
 
     try expectDiagnostic(
         \\document
-        \\  current_document().layout_h = "left"
+        \\  current_document().horizontal_flow = "left"
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects HorizontalFlow, got String");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'horizontal_flow' expects HorizontalFlow, got String");
 
     try expectDiagnostic(
         \\page main
@@ -2919,8 +2919,8 @@ test "compiler semantics: member access distinguishes immutable inputs and resou
 
     try expectObjectContent(
         \\document
-        \\  current_document().layout_h_center_offset = 42
-        \\  foreach(pages(), (p: Page) |-> place!(text(to_string(current_document().layout_h_center_offset)), target = p))
+        \\  current_document().horizontal_center_offset = 42
+        \\  foreach(pages(), (p: Page) |-> place!(text(to_string(current_document().horizontal_center_offset)), target = p))
         \\end
         \\page main
         \\end
@@ -2934,8 +2934,8 @@ test "compiler semantics: nested value fields preserve resource references for a
         \\fn wrap(target: Page) -> Outer = Outer { inner = Inner { target = target } }
         \\page main
         \\  let wrapper = wrap(current_page())
-        \\  text!(to_string(current_page().layout_h_center_offset))
-        \\  wrapper.inner.target.layout_h_center_offset = 42
+        \\  text!(to_string(current_page().horizontal_center_offset))
+        \\  wrapper.inner.target.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -3100,11 +3100,11 @@ test "compiler semantics: document property writes schedule before reads" {
         \\import std:themes/default as *
         \\
         \\document
-        \\  current_document().layout_h_center_offset = 11
+        \\  current_document().horizontal_center_offset = 11
         \\end
         \\
         \\page first
-        \\  text!(to_string(current_document().layout_h_center_offset))
+        \\  text!(to_string(current_document().horizontal_center_offset))
         \\end
         \\
     , "11");
@@ -3113,11 +3113,11 @@ test "compiler semantics: document property writes schedule before reads" {
         \\import std:themes/default as *
         \\
         \\page first
-        \\  text!(to_string(current_document().layout_h_center_offset))
+        \\  text!(to_string(current_document().horizontal_center_offset))
         \\end
         \\
         \\document
-        \\  current_document().layout_h_center_offset = 22
+        \\  current_document().horizontal_center_offset = 22
         \\end
         \\
     , "22");
@@ -3280,8 +3280,8 @@ test "compiler semantics: displays cannot create pages or read external files" {
 test "compiler semantics: variable and property dependencies reject inverse cycles" {
     try expectLoweringErrorDiagnostic(
         \\document
-        \\  let current = current_document().layout_h_center_offset
-        \\  current_document().layout_h_center_offset = current
+        \\  let current = current_document().horizontal_center_offset
+        \\  current_document().horizontal_center_offset = current
         \\end
         \\page main
         \\end
@@ -3293,7 +3293,7 @@ test "compiler semantics: void functions may finish without explicit return" {
         \\import std:themes/default as *
         \\
         \\fn remember() -> Void
-        \\  current_document().layout_h_center_offset = 45
+        \\  current_document().horizontal_center_offset = 45
         \\end
         \\
         \\document
@@ -3301,7 +3301,7 @@ test "compiler semantics: void functions may finish without explicit return" {
         \\end
         \\
         \\page one
-        \\  text!(to_string(current_document().layout_h_center_offset))
+        \\  text!(to_string(current_document().horizontal_center_offset))
         \\end
         \\
     , "45");
@@ -3321,7 +3321,7 @@ test "compiler semantics: expression-bodied functions evaluate like return state
         \\end
         \\
         \\page one
-        \\  text!(bang(to_string(current_document().layout_h_center_offset)))
+        \\  text!(bang(to_string(current_document().horizontal_center_offset)))
         \\end
         \\
     , "41!");
@@ -3702,9 +3702,9 @@ test "compiler semantics: fold accepts an inline typed lambda" {
 test "compiler semantics: foreach_indexed passes one-based indices" {
     try expectObjectContent(
         \\fn number_page(target: Page, index: Number) -> Void
-        \\  target.layout_h_center_offset = index
+        \\  target.horizontal_center_offset = index
         \\end
-        \\fn label(target: Page) -> String = to_string(target.layout_h_center_offset)
+        \\fn label(target: Page) -> String = to_string(target.horizontal_center_offset)
         \\document
         \\  foreach_indexed(pages(), number_page)
         \\end
@@ -3877,7 +3877,7 @@ test "compiler semantics: resource settings cannot store function values" {
     try expectDiagnostic(
         \\fn identity(value: Number) -> Number = value
         \\page main
-        \\  current_page().layout_h_center_offset = identity
+        \\  current_page().horizontal_center_offset = identity
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 }
@@ -4436,8 +4436,8 @@ test "compiler semantics: joined display inputs preserve distinct callback depen
     try expectObjectContent(
         \\type Item { read: Document -> Number }
         \\type Summary {}
-        \\fn left(document: Document) -> Number = document.layout_h_center_offset
-        \\fn right(document: Document) -> Number = document.layout_v_center_offset
+        \\fn left(document: Document) -> Number = document.horizontal_center_offset
+        \\fn right(document: Document) -> Number = document.vertical_center_offset
         \\fn display(self: Placed<Item>) -> Text = text(to_string(self.value.read(self.document)))
         \\fn display(self: Placed<Summary>) -> Text
         \\  let items = select<Item>(self.document)
@@ -4452,8 +4452,8 @@ test "compiler semantics: joined display inputs preserve distinct callback depen
         \\  place!(Item { read = right })
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 12
-        \\  current_document().layout_v_center_offset = 34
+        \\  current_document().horizontal_center_offset = 12
+        \\  current_document().vertical_center_offset = 34
         \\end
     , "12/34/");
 }
@@ -5222,12 +5222,12 @@ test "compiler semantics: non-placement effects do not require bang-marked funct
     );
     try expectObjectContent(
         \\fn mark(target: Page) -> Page
-        \\  target.layout_h_center_offset = 42
+        \\  target.horizontal_center_offset = 42
         \\  return target
         \\end
         \\page main
         \\  let target = mark(current_page())
-        \\  text!(to_string(target.layout_h_center_offset))
+        \\  text!(to_string(target.horizontal_center_offset))
         \\end
     , "42");
 }
@@ -5622,11 +5622,11 @@ test "compiler semantics: non-callable locals shadow functions and primitives" {
 test "compiler semantics: scheduled local object wins over same-named constructor" {
     try expectObjectContent(
         \\page main
-        \\  let figure = text(to_string(current_document().layout_h_center_offset))
+        \\  let figure = text(to_string(current_document().horizontal_center_offset))
         \\  place!(figure)
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 22
+        \\  current_document().horizontal_center_offset = 22
         \\end
     , "22");
 }
@@ -5806,9 +5806,9 @@ test "compiler semantics: property target returns join page identities across br
         \\document
         \\  let a = new_page("first")
         \\  let b = new_page("second")
-        \\  place!(text("picked=" ++ to_string(pick(page_index(a) == 1, a, b).layout_h_center_offset)), target = a)
-        \\  a.layout_h_center_offset = 42
-        \\  b.layout_h_center_offset = 17
+        \\  place!(text("picked=" ++ to_string(pick(page_index(a) == 1, a, b).horizontal_center_offset)), target = a)
+        \\  a.horizontal_center_offset = 42
+        \\  b.horizontal_center_offset = 17
         \\end
     , "picked=42");
 }
@@ -5846,13 +5846,13 @@ test "compiler semantics: higher order writes determine execution order" {
 test "compiler semantics: returned closures keep captured property targets" {
     try expectObjectContent(
         \\fn reader(item: Page) -> (() -> String)
-        \\  return () |-> to_string(item.layout_h_center_offset)
+        \\  return () |-> to_string(item.horizontal_center_offset)
         \\end
         \\page main
         \\  let item = current_page()
         \\  let read = reader(item)
         \\  text!(read())
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -5862,7 +5862,7 @@ test "compiler semantics: record and optional function calls retain write effect
         \\import std:themes/default as *
         \\type Action { run: (Document -> Document)? }
         \\fn mark(item: Document) -> Document
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  return item
         \\end
         \\fn apply_to(item: Document, action: Action) -> Document
@@ -5871,7 +5871,7 @@ test "compiler semantics: record and optional function calls retain write effect
         \\end
         \\page main
         \\  let item = current_document()
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  text!(to_string(item.horizontal_center_offset))
         \\  apply_to(item, Action { run = mark })
         \\end
     , "42");
@@ -5880,26 +5880,26 @@ test "compiler semantics: record and optional function calls retain write effect
 test "compiler semantics: unused closures do not execute property writes" {
     try expectObjectContent(
         \\fn unused_write(item: Document) -> Document
-        \\  item.layout_h_center_offset = 17
+        \\  item.horizontal_center_offset = 17
         \\  return item
         \\end
         \\page main
         \\  let item = current_document()
         \\  let unused = () |-> unused_write(item)
-        \\  item.layout_h_center_offset = 42
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  item.horizontal_center_offset = 42
+        \\  text!(to_string(item.horizontal_center_offset))
         \\end
     , "42");
 }
 
 test "compiler semantics: selected callback aliases retain transitive reads" {
     try expectObjectContent(
-        \\fn label(item: Page) -> String = to_string(item.layout_h_center_offset)
+        \\fn label(item: Page) -> String = to_string(item.horizontal_center_offset)
         \\page main
         \\  let item = current_page()
         \\  let callback = label
         \\  text!(join(pages(), ",", callback))
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -5910,7 +5910,7 @@ test "compiler semantics: nested imported closures preserve callback effects and
         \\import "./lib/a" as a
         \\import "./lib/b" as b
         \\fn mark(item: Document) -> Document
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  return item
         \\end
         \\fn helper(item: Document) -> String = "wrong"
@@ -5921,7 +5921,7 @@ test "compiler semantics: nested imported closures preserve callback effects and
         \\  b::invoke(callback, item)
         \\end
     ,
-        \\fn helper(item: Document) -> String = (to_string(item.layout_h_center_offset))
+        \\fn helper(item: Document) -> String = (to_string(item.horizontal_center_offset))
         \\fn wrap(callback: Document -> Document) -> Document -> Document
         \\  return (item: Document) |-> callback(item)
         \\end
@@ -5937,13 +5937,13 @@ test "compiler semantics: default callbacks contribute effects in their definiti
     try expectObjectContent(
         \\import std:themes/default as *
         \\fn mark(item: Document) -> Document
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  return item
         \\end
         \\fn apply_to(item: Document, callback: Document -> Document = mark) -> Document = callback(item)
         \\page main
         \\  let item = current_document()
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  text!(to_string(item.horizontal_center_offset))
         \\  apply_to(item)
         \\end
     , "42");
@@ -5956,13 +5956,13 @@ test "compiler semantics: omitted theme arguments read later document definition
 test "compiler semantics: unused default arguments still contribute writes" {
     try expectObjectContent(
         \\fn prepare(item: Document) -> Document
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  return item
         \\end
         \\fn initialize(item: Document, ignored: Document = prepare(item)) -> String = "done"
         \\page main
         \\  let item = current_document()
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  text!(to_string(item.horizontal_center_offset))
         \\  text!(initialize(item))
         \\end
     , "42");
@@ -5970,24 +5970,24 @@ test "compiler semantics: unused default arguments still contribute writes" {
 
 test "compiler semantics: default reads use preceding parameters and distinguish call arguments" {
     try expectObjectContent(
-        \\fn read(item: Page, selected: Page = item, value: Number = selected.layout_h_center_offset) -> Number = value
+        \\fn read(item: Page, selected: Page = item, value: Number = selected.horizontal_center_offset) -> Number = value
         \\document
         \\  let first = new_page("first")
         \\  let second = new_page("second")
         \\  place!(text(to_string(read(first)) ++ ":" ++ to_string(read(second))), target = first)
-        \\  first.layout_h_center_offset = 17
-        \\  second.layout_h_center_offset = 42
+        \\  first.horizontal_center_offset = 17
+        \\  second.horizontal_center_offset = 42
         \\end
     , "17:42");
 }
 
 test "compiler semantics: explicit arguments do not evaluate default effects" {
     try expectObjectContent(
-        \\fn label(item: Document, value: Number = item.layout_h_center_offset) -> Number = value
+        \\fn label(item: Document, value: Number = item.horizontal_center_offset) -> Number = value
         \\page main
         \\  let item = current_document()
-        \\  item.layout_h_center_offset = label(item, 42)
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  item.horizontal_center_offset = label(item, 42)
+        \\  text!(to_string(item.horizontal_center_offset))
         \\end
     , "42");
 }
@@ -6016,13 +6016,13 @@ test "compiler semantics: default selections retain collection dependencies" {
 
 test "compiler semantics: later parameters do not shadow names in earlier defaults" {
     try expectObjectContent(
-        \\fn source(item: Document) -> Number = item.layout_h_center_offset
+        \\fn source(item: Document) -> Number = item.horizontal_center_offset
         \\fn other(item: Document) -> Number = 17
         \\fn read(item: Document, value: Number = source(item), source: Document -> Number = other) -> Number = value
         \\page main
         \\  let item = current_document()
         \\  text!(to_string(read(item)))
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -6035,7 +6035,7 @@ test "compiler semantics: default facts and effects use the definition module" {
         \\page main
         \\  let item = current_page()
         \\  text!(b::read(item))
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  heading!("A")
         \\end
     ,
@@ -6045,7 +6045,7 @@ test "compiler semantics: default facts and effects use the definition module" {
     ,
         \\import ./a as a
         \\const selected_level: Number = 99
-        \\fn read(item: Page, value: Number = a::identity(item).layout_h_center_offset) -> String
+        \\fn read(item: Page, value: Number = a::identity(item).horizontal_center_offset) -> String
         \\  let selected = filter(select<Heading>(current_document()), (item: Placed<Heading>) |-> item.value.level == a::level())
         \\  return to_string(value) ++ ":" ++ to_string(count(selected))
         \\end
@@ -6057,7 +6057,7 @@ test "compiler semantics: callback effects distinguish specializations and retur
         \\import std:themes/default as *
         \\type Action { run: Document -> Document }
         \\fn mark(item: Document) -> Document
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  return item
         \\end
         \\fn identity(item: Document) -> Document = item
@@ -6066,7 +6066,7 @@ test "compiler semantics: callback effects distinguish specializations and retur
         \\page main
         \\  let item = current_document()
         \\  apply_to(item, pack(identity))
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  text!(to_string(item.horizontal_center_offset))
         \\  apply_to(item, pack(identity) with { run = mark })
         \\end
     , "42");
@@ -6075,14 +6075,14 @@ test "compiler semantics: callback effects distinguish specializations and retur
 test "compiler semantics: function aliases retain effects across document blocks" {
     try expectObjectContent(
         \\import std:themes/default as *
-        \\fn label(item: Document) -> String = (to_string(item.layout_h_center_offset))
+        \\fn label(item: Document) -> String = (to_string(item.horizontal_center_offset))
         \\document
         \\  let callback = label
         \\end
         \\document
         \\  let item = current_document()
         \\  let value = callback(item)
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  let output = text(value)
         \\  place!(output, target = new_page("main"))
         \\end
@@ -6093,14 +6093,14 @@ test "compiler semantics: finite higher order reentry retains inner callback eff
     try expectObjectContent(
         \\import std:themes/default as *
         \\fn mark(item: Document) -> Document
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\  return item
         \\end
         \\fn apply_to(item: Document, callback: Document -> Document) -> Document = callback(item)
         \\fn indirect(item: Document) -> Document = apply_to(item, mark)
         \\page main
         \\  let item = current_document()
-        \\  text!(to_string(item.layout_h_center_offset))
+        \\  text!(to_string(item.horizontal_center_offset))
         \\  apply_to(item, indirect)
         \\end
     , "42");
@@ -6109,7 +6109,7 @@ test "compiler semantics: finite higher order reentry retains inner callback eff
 test "compiler semantics: finite higher order reentry preserves returned function effects" {
     try expectObjectContent(
         \\import std:themes/default as *
-        \\fn label(item: Document) -> String = to_string(item.layout_h_center_offset)
+        \\fn label(item: Document) -> String = to_string(item.horizontal_center_offset)
         \\fn direct() -> Document -> String = label
         \\fn apply_factory(factory: () -> (Document -> String)) -> Document -> String = factory()
         \\fn nested() -> Document -> String = apply_factory(direct)
@@ -6117,7 +6117,7 @@ test "compiler semantics: finite higher order reentry preserves returned functio
         \\  let item = current_document()
         \\  let callback = apply_factory(nested)
         \\  text!(callback(item))
-        \\  item.layout_h_center_offset = 42
+        \\  item.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -6126,11 +6126,11 @@ test "compiler semantics: broad page reads survive narrower overlapping reads" {
     try expectObjectContent(
         \\page first
         \\  let a = current_page()
-        \\  text!(to_string(a.layout_h_center_offset) ++ join(pages(), ",", (item: Page) |-> to_string(item.layout_h_center_offset)))
-        \\  a.layout_h_center_offset = 1
+        \\  text!(to_string(a.horizontal_center_offset) ++ join(pages(), ",", (item: Page) |-> to_string(item.horizontal_center_offset)))
+        \\  a.horizontal_center_offset = 1
         \\end
         \\page second
-        \\  current_page().layout_h_center_offset = 2
+        \\  current_page().horizontal_center_offset = 2
         \\end
     , "11,2");
 }
@@ -6140,9 +6140,9 @@ test "compiler semantics: selected page aliases retain property dependencies" {
         \\fn identity(item: Page) -> Page = item
         \\page main
         \\  let a = current_page()
-        \\  let label = to_string(a.layout_h_center_offset)
+        \\  let label = to_string(a.horizontal_center_offset)
         \\  let b = identity(first(pages()))
-        \\  b.layout_h_center_offset = 42
+        \\  b.horizontal_center_offset = 42
         \\  text!("label=" ++ label)
         \\end
     , "label=42");
@@ -6195,7 +6195,7 @@ test "compiler semantics: typed displays combine selected input fields with sche
         \\fn display(self: Placed<Item>) -> Text = text(self.value.prefix)
         \\fn display(self: Placed<Summary>) -> Text
         \\  let item = first(select<Item>(self.document))
-        \\  return text("selected=" ++ item.value.prefix ++ to_string(self.document.layout_h_center_offset))
+        \\  return text("selected=" ++ item.value.prefix ++ to_string(self.document.horizontal_center_offset))
         \\end
         \\page main
         \\  place!(Summary {})
@@ -6204,7 +6204,7 @@ test "compiler semantics: typed displays combine selected input fields with sche
         \\  place!(Item { prefix = "A" })
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     , "selected=A42");
 }
@@ -6281,13 +6281,13 @@ test "compiler semantics: property reads require a value or a single resource re
 test "compiler semantics: finite callbacks can write selected page settings" {
     try expectObjectContent(
         \\fn mark(target: Page) -> Void
-        \\  target.layout_h_center_offset = 42
+        \\  target.horizontal_center_offset = 42
         \\end
         \\document
         \\  foreach(pages(), mark)
         \\end
         \\page main
-        \\  text!(to_string(current_page().layout_h_center_offset))
+        \\  text!(to_string(current_page().horizontal_center_offset))
         \\end
     , "42");
 }
@@ -6322,7 +6322,7 @@ test "compiler semantics: resource settings reject nested function values" {
     try expectDiagnostic(
         \\fn identity(value: Number) -> Number = value
         \\page main
-        \\  current_page().background_fill = identity
+        \\  current_page().background = identity
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 
@@ -6331,7 +6331,7 @@ test "compiler semantics: resource settings reject nested function values" {
         \\type Wrapper { action: Action }
         \\fn identity(value: Number) -> Number = value
         \\page main
-        \\  current_page().background_fill = Wrapper { action = Action { callback = identity } }
+        \\  current_page().background = Wrapper { action = Action { callback = identity } }
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 }
@@ -6387,10 +6387,10 @@ test "compiler semantics: optional records require explicit optional member acce
 
 test "compiler semantics: optional resource members retain property dependencies" {
     try expectObjectContent(
-        \\fn label(target: Page?) -> String = to_string(target?.layout_h_center_offset ?? 0)
+        \\fn label(target: Page?) -> String = to_string(target?.horizontal_center_offset ?? 0)
         \\page main
         \\  text!(label(current_page()))
-        \\  current_page().layout_h_center_offset = 42
+        \\  current_page().horizontal_center_offset = 42
         \\end
     , "42");
     try expectObjectContent(
@@ -6426,7 +6426,7 @@ test "compiler semantics: optional member results cannot be assignment targets" 
         \\type Holder { item: Page? = none }
         \\page main
         \\  let holder = Holder { item = current_page() }
-        \\  (holder?.item).layout_h_center_offset = 42
+        \\  (holder?.item).horizontal_center_offset = 42
         \\end
     , "bytes:", "InvalidProperty");
 }
@@ -6435,7 +6435,7 @@ test "compiler semantics: void calls share direct indirect apply record and call
     try expectObjectContent(
         \\type Action { run: (Page, Number) -> Void }
         \\fn mark(target: Page, value: Number) -> Void
-        \\  target.layout_h_center_offset = value
+        \\  target.horizontal_center_offset = value
         \\end
         \\fn invoke(action: (Page, Number) -> Void, target: Page, value: Number) -> Void
         \\  action(target, value)
@@ -6456,7 +6456,7 @@ test "compiler semantics: void calls share direct indirect apply record and call
         \\  invoke(mark, e, 5)
         \\  let lambda = (target: Page, value: Number) |-> mark(target, value)
         \\  lambda(f, 6)
-        \\  place!(text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset) ++ ":" ++ to_string(c.layout_h_center_offset) ++ ":" ++ to_string(d.layout_h_center_offset) ++ ":" ++ to_string(e.layout_h_center_offset) ++ ":" ++ to_string(f.layout_h_center_offset)), target = a)
+        \\  place!(text(to_string(a.horizontal_center_offset) ++ ":" ++ to_string(b.horizontal_center_offset) ++ ":" ++ to_string(c.horizontal_center_offset) ++ ":" ++ to_string(d.horizontal_center_offset) ++ ":" ++ to_string(e.horizontal_center_offset) ++ ":" ++ to_string(f.horizontal_center_offset)), target = a)
         \\end
     , "1:2:3:4:5:6");
 }
@@ -6465,16 +6465,16 @@ test "compiler semantics: void indirect bare returns stop the body" {
     try expectObjectContent(
         \\import std:themes/default as *
         \\fn stop() -> Void
-        \\  current_document().layout_h_center_offset = 7
+        \\  current_document().horizontal_center_offset = 7
         \\  return
-        \\  current_document().layout_h_center_offset = 99
+        \\  current_document().horizontal_center_offset = 99
         \\end
         \\document
         \\  let f = stop
         \\  f()
         \\end
         \\page main
-        \\  text!(to_string(current_document().layout_h_center_offset))
+        \\  text!(to_string(current_document().horizontal_center_offset))
         \\end
     , "7");
 }
@@ -6538,12 +6538,12 @@ test "compiler semantics: imported void function values keep definition module d
         \\  lib::mark(a)
         \\  let f = lib::action()
         \\  f(b, 9)
-        \\  place!(text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset)), target = a)
+        \\  place!(text(to_string(a.horizontal_center_offset) ++ ":" ++ to_string(b.horizontal_center_offset)), target = a)
         \\end
     ,
         \\const offset: Number = 7
         \\fn mark(target: Page, value: Number = offset) -> Void
-        \\  target.layout_h_center_offset = value
+        \\  target.horizontal_center_offset = value
         \\end
         \\fn action() -> (Page, Number) -> Void = mark
     );
@@ -6611,11 +6611,11 @@ test "compiler semantics: constraint registration in display helpers is an effec
 test "compiler semantics: constraint anchors wait for delayed object bindings" {
     try buildSource(
         \\page main
-        \\  let item = text!(to_string(current_document().layout_h_center_offset))
+        \\  let item = text!(to_string(current_document().horizontal_center_offset))
         \\  ~ item.left == page.left + 40
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     );
 }
@@ -6625,13 +6625,13 @@ test "compiler semantics: nested record anchors wait for both delayed root bindi
         \\type Inner { item: Placed<Text> }
         \\type Outer { inner: Inner }
         \\page main
-        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().layout_h_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
-        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().layout_v_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().horizontal_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().vertical_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
         \\  ~ target.inner.item.left == source.inner.item.right + 24
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
-        \\  current_document().layout_v_center_offset = 84
+        \\  current_document().horizontal_center_offset = 42
+        \\  current_document().vertical_center_offset = 84
         \\end
     );
 }
@@ -6640,13 +6640,13 @@ test "compiler semantics: generic anchor paths retain nested arguments and delay
     try buildSource(
         \\type Box<T> { value: T }
         \\page main
-        \\  let target = Box { value = Box { value = text!(to_string(current_document().layout_h_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
-        \\  let source = Box { value = Box { value = text!(to_string(current_document().layout_v_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let target = Box { value = Box { value = text!(to_string(current_document().horizontal_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let source = Box { value = Box { value = text!(to_string(current_document().vertical_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
         \\  ~ target.value.value.left == source.value.value.right + 24
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
-        \\  current_document().layout_v_center_offset = 84
+        \\  current_document().horizontal_center_offset = 42
+        \\  current_document().vertical_center_offset = 84
         \\end
     );
 }
@@ -6764,7 +6764,7 @@ test "compiler semantics: composition diagnostics name the operator that was wri
 test "compiler semantics: erased selections cannot be property assignment targets" {
     try expectDiagnostic(
         \\fn invalid(items: Selection) -> Void
-        \\  items.layout_h_center_offset = 42
+        \\  items.horizontal_center_offset = 42
         \\end
         \\page main
         \\end
@@ -6796,18 +6796,18 @@ test "compiler semantics: lambda parameters shadow captured names in their own s
 
 test "compiler semantics: document and page settings take repeated definitions in source order through aliases" {
     const definitions = [_][]const u8{
-        "a.layout_h_center_offset = 100\na.layout_h_center_offset = 200",
-        "let b = a\na.layout_h_center_offset = 100\nb.layout_h_center_offset = 200",
-        "a.background_fill = none\na.background_fill = c\"#123456\"\na.layout_h_center_offset = 200",
+        "a.horizontal_center_offset = 100\na.horizontal_center_offset = 200",
+        "let b = a\na.horizontal_center_offset = 100\nb.horizontal_center_offset = 200",
+        "a.background = no_fill()\na.background = solid_fill(c\"#123456\")\na.horizontal_center_offset = 200",
         // A later write reads the earlier one, not its own result.
-        "a.layout_h_center_offset = 150\na.layout_h_center_offset = a.layout_h_center_offset + 50",
+        "a.horizontal_center_offset = 150\na.horizontal_center_offset = a.horizontal_center_offset + 50",
     };
     for (definitions) |definition| {
-        const in_document = try std.fmt.allocPrint(testing.allocator, "document\nlet a = current_document()\n{s}\nend\npage main\ntext!(to_string(current_document().layout_h_center_offset))\nend\n", .{definition});
+        const in_document = try std.fmt.allocPrint(testing.allocator, "document\nlet a = current_document()\n{s}\nend\npage main\ntext!(to_string(current_document().horizontal_center_offset))\nend\n", .{definition});
         defer testing.allocator.free(in_document);
         try expectObjectContent(in_document, "200");
         // A reader before the writes still reads the value they leave.
-        const in_page = try std.fmt.allocPrint(testing.allocator, "page main\nlet a = current_page()\ntext!(to_string(current_page().layout_h_center_offset))\n{s}\nend\n", .{definition});
+        const in_page = try std.fmt.allocPrint(testing.allocator, "page main\nlet a = current_page()\ntext!(to_string(current_page().horizontal_center_offset))\n{s}\nend\n", .{definition});
         defer testing.allocator.free(in_page);
         try expectObjectContent(in_page, "200");
     }
@@ -6815,9 +6815,9 @@ test "compiler semantics: document and page settings take repeated definitions i
 
 test "compiler semantics: ordinary values reject overlapping writes in both orders" {
     const definitions = [_][]const u8{
-        "a.layout.left_inset = 100\na.layout.left_inset = 200",
-        "a.layout = TextLayout { left_inset = 100 }\na.layout.left_inset = 200",
-        "a.layout.left_inset = 100\na.layout = TextLayout { left_inset = 200 }",
+        "a.layout.spacing_after = 100\na.layout.spacing_after = 200",
+        "a.layout = TextLayout { spacing_after = 100 }\na.layout.spacing_after = 200",
+        "a.layout.spacing_after = 100\na.layout = TextLayout { spacing_after = 200 }",
         "a.font = FontFace {}\na.font.family = \"Avenir\"",
         "a.markdown.bold.color = none\na.markdown.bold.color = none",
     };
@@ -6839,9 +6839,9 @@ test "compiler semantics: writes through nested aliases apply in source order" {
         \\page main
         \\  let target = current_page()
         \\  let alias = Outer { inner = Inner { target = target } }
-        \\  target.layout_h_center_offset = 100
-        \\  alias.inner.target.layout_h_center_offset = 200
-        \\  text!(to_string(target.layout_h_center_offset))
+        \\  target.horizontal_center_offset = 100
+        \\  alias.inner.target.horizontal_center_offset = 200
+        \\  text!(to_string(target.horizontal_center_offset))
         \\end
     , "200");
 }
@@ -6849,12 +6849,12 @@ test "compiler semantics: writes through nested aliases apply in source order" {
 test "compiler semantics: computed value fields wait for resource definitions" {
     try expectObjectContent(
         \\type Settings { offset: Number }
-        \\fn settings(target: Page) -> Settings = Settings { offset = target.layout_h_center_offset }
+        \\fn settings(target: Page) -> Settings = Settings { offset = target.horizontal_center_offset }
         \\page main
         \\  let target = current_page()
         \\  let value = settings(target)
         \\  text!("x=" ++ to_string(value.offset))
-        \\  target.layout_h_center_offset = 300
+        \\  target.horizontal_center_offset = 300
         \\end
     , "x=300");
 }
@@ -6863,14 +6863,14 @@ test "compiler semantics: computed aggregates wait for every resource field they
     try expectObjectContent(
         \\type Settings { horizontal: Number vertical: Number }
         \\fn settings(target: Page) -> Settings
-        \\  return Settings { horizontal = target.layout_h_center_offset vertical = target.layout_v_center_offset }
+        \\  return Settings { horizontal = target.horizontal_center_offset vertical = target.vertical_center_offset }
         \\end
         \\page main
         \\  let target = current_page()
         \\  let value = settings(target)
         \\  text!("x=" ++ to_string(value.horizontal) ++ ",y=" ++ to_string(value.vertical))
-        \\  target.layout_h_center_offset = 300
-        \\  target.layout_v_center_offset = 200
+        \\  target.horizontal_center_offset = 300
+        \\  target.vertical_center_offset = 200
         \\end
     , "x=300,y=200");
 }
@@ -6882,8 +6882,8 @@ test "compiler semantics: property paths preserve resources carried through retu
         \\page main
         \\  let target = current_page()
         \\  let box = wrap(target)
-        \\  text!("x=" ++ to_string(box.item.layout_h_center_offset))
-        \\  box.item.layout_h_center_offset = 300
+        \\  text!("x=" ++ to_string(box.item.horizontal_center_offset))
+        \\  box.item.horizontal_center_offset = 300
         \\end
     , "x=300");
 }
@@ -6894,9 +6894,9 @@ test "compiler semantics: property paths order writes through value aliases of a
         \\page main
         \\  let target = current_page()
         \\  let box = Box { item = target }
-        \\  target.layout_h_center_offset = 100
-        \\  box.item.layout_h_center_offset = box.item.layout_h_center_offset + 100
-        \\  text!(to_string(target.layout_h_center_offset))
+        \\  target.horizontal_center_offset = 100
+        \\  box.item.horizontal_center_offset = box.item.horizontal_center_offset + 100
+        \\  text!(to_string(target.horizontal_center_offset))
         \\end
     , "200");
 }
@@ -6931,8 +6931,8 @@ test "compiler semantics: a property definition reads the value before it, not i
     try expectObjectContent(
         \\page main
         \\  let target = current_page()
-        \\  target.layout_h_center_offset = target.layout_h_center_offset + 1
-        \\  text!(to_string(target.layout_h_center_offset))
+        \\  target.horizontal_center_offset = target.horizontal_center_offset + 1
+        \\  text!(to_string(target.horizontal_center_offset))
         \\end
     , "1");
 }
@@ -6943,9 +6943,9 @@ test "compiler semantics: optional nested reads retain sibling property precisio
         \\page main
         \\  let target = current_page()
         \\  let wrapper = Wrapper { target = target }
-        \\  target.layout_h_center_offset = (wrapper.target?.layout_v_center_offset ?? 0) + 1
-        \\  target.layout_v_center_offset = 123
-        \\  text!(to_string(target.layout_h_center_offset))
+        \\  target.horizontal_center_offset = (wrapper.target?.vertical_center_offset ?? 0) + 1
+        \\  target.vertical_center_offset = 123
+        \\  text!(to_string(target.horizontal_center_offset))
         \\end
     , "124");
 }
@@ -7009,8 +7009,8 @@ test "compiler semantics: nested optional page references retain the referenced 
         \\page main
         \\  let b = current_page()
         \\  let a = Linked { peer = b }
-        \\  text!("peer=" ++ to_string(a.peer?.layout_h_center_offset ?? 0))
-        \\  b.layout_h_center_offset = 432
+        \\  text!("peer=" ++ to_string(a.peer?.horizontal_center_offset ?? 0))
+        \\  b.horizontal_center_offset = 432
         \\end
     , "peer=432");
 }
@@ -7106,12 +7106,12 @@ test "compiler semantics: cached placement summaries retain their caller page" {
 test "compiler semantics: queries retain placement order across dependency scheduling" {
     try expectDumpContains(
         \\page main
-        \\  heading!(to_string(current_document().layout_h_center_offset))
+        \\  heading!(to_string(current_document().horizontal_center_offset))
         \\  heading!("Second")
         \\  text!("order=" ++ join(select<Heading>(current_page()), ",", (item: Placed<Heading>) |-> item.value.title))
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     , &.{"order=42,Second"});
 }
@@ -7131,7 +7131,7 @@ test "compiler semantics: explicit group argument order determines descendant qu
 test "compiler semantics: dynamic pages retain authored positions among static pages" {
     try expectDumpContains(
         \\document
-        \\  let first = new_page(to_string(current_document().layout_h_center_offset))
+        \\  let first = new_page(to_string(current_document().horizontal_center_offset))
         \\  place!(heading("Dynamic first"), target = first)
         \\end
         \\page middle
@@ -7140,7 +7140,7 @@ test "compiler semantics: dynamic pages retain authored positions among static p
         \\document
         \\  let last = new_page("last")
         \\  place!(heading("Dynamic last"), target = last)
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
         \\page report
         \\  text!("order=" ++ join(select<Heading>(current_document()), ",", (item: Placed<Heading>) |-> item.value.title))
@@ -7565,11 +7565,11 @@ test "compiler semantics: generic calls reject mismatches and polymorphic values
 
 test "compiler semantics: generic concrete bodies preserve deferred property reads" {
     try expectObjectContent(
-        \\fn read<T>(value: T) -> String = to_string(value.layout_h_center_offset)
+        \\fn read<T>(value: T) -> String = to_string(value.horizontal_center_offset)
         \\page main
         \\  let input = current_page()
         \\  text!(read(input))
-        \\  input.layout_h_center_offset = 42
+        \\  input.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -7670,13 +7670,13 @@ test "compiler semantics: concrete type defaults own distinct generic callbacks"
 test "compiler semantics: generic type defaults preserve deferred callback reads" {
     try expectObjectContent(
         \\type Reader<T> {
-        \\  read: (T) -> String = (value: T) |-> to_string(value.layout_h_center_offset)
+        \\  read: (T) -> String = (value: T) |-> to_string(value.horizontal_center_offset)
         \\}
         \\page main
         \\  let reader = Reader<Page> {}
         \\  let input = current_page()
         \\  text!(reader.read(input))
-        \\  input.layout_h_center_offset = 42
+        \\  input.horizontal_center_offset = 42
         \\end
     , "42");
 }
@@ -7877,7 +7877,7 @@ test "compiler semantics: typed displays reject writes through ordinary helpers"
         \\type A { value: Number }
         \\type Output { value: Number }
         \\fn change_owner(item: Placed<A>) -> Number
-        \\  item.page.layout_h_center_offset = 12
+        \\  item.page.horizontal_center_offset = 12
         \\  return item.value.value
         \\end
         \\fn display(self: Placed<A>) -> Output
@@ -8036,14 +8036,14 @@ test "compiler semantics: qualified constants preserve scheduled reads" {
         \\  text!(config::caption)
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     ,
         \\import ./b as values
         \\const caption: String = values::caption
     ,
         \\import std:prelude as *
-        \\const caption: String = to_string(current_document().layout_h_center_offset)
+        \\const caption: String = to_string(current_document().horizontal_center_offset)
     , "42");
 }
 
@@ -8063,7 +8063,7 @@ test "compiler semantics: qualified values cannot bypass display purity" {
     ,
         \\import std:prelude as *
         \\fn change() -> Void
-        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().horizontal_center_offset = 42
         \\end
     , "lib/bad.ss:bytes:", "ImpureDisplayFunction");
 }
@@ -8234,32 +8234,32 @@ test "compiler semantics: function defaults cannot place and recursive defaults 
 
 test "compiler semantics: document and page settings use the shared nominal value definition" {
     try buildSource(
-        \\type PageSettings { layout_h: String = "Unrelated" }
+        \\type PageSettings { horizontal_flow: String = "Unrelated" }
         \\fn offset(value: Number) -> Number = value
         \\document
-        \\  let horizontal: HorizontalFlow = current_document().layout_h
-        \\  let vertical: VerticalFlow = current_document().layout_v
-        \\  let x: Number = offset(current_document().layout_h_center_offset)
-        \\  let y: Number = offset(current_document().layout_v_center_offset)
-        \\  let fill: Color? = current_document().background_fill
+        \\  let horizontal: HorizontalFlow = current_document().horizontal_flow
+        \\  let vertical: VerticalFlow = current_document().vertical_flow
+        \\  let x: Number = offset(current_document().horizontal_center_offset)
+        \\  let y: Number = offset(current_document().vertical_center_offset)
+        \\  let fill: Fill = current_document().background
         \\end
         \\page main
-        \\  let horizontal: HorizontalFlow = current_page().layout_h
-        \\  let vertical: VerticalFlow = current_page().layout_v
-        \\  let x: Number = offset(current_page().layout_h_center_offset)
-        \\  let y: Number = offset(current_page().layout_v_center_offset)
-        \\  let fill: Color? = current_page().background_fill
-        \\  current_page().layout_h = HorizontalFlow.center
+        \\  let horizontal: HorizontalFlow = current_page().horizontal_flow
+        \\  let vertical: VerticalFlow = current_page().vertical_flow
+        \\  let x: Number = offset(current_page().horizontal_center_offset)
+        \\  let y: Number = offset(current_page().vertical_center_offset)
+        \\  let fill: Fill = current_page().background
+        \\  current_page().horizontal_flow = HorizontalFlow.center
         \\end
     );
     try expectDiagnostic(
         \\page main
-        \\  current_page().layout_h_center_offset = "Wrong"
+        \\  current_page().horizontal_center_offset = "Wrong"
         \\end
-    , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h_center_offset' expects Number, got String");
+    , "case.ss:bytes:", "InvalidFieldValue: field 'horizontal_center_offset' expects Number, got String");
     try expectDiagnostic(
         \\page main
-        \\  let value = current_document().layout_h_center_offset ?? 0
+        \\  let value = current_document().horizontal_center_offset ?? 0
         \\end
     , "case.ss:bytes:", "TypeMismatch: '??' expects an optional value");
 }
@@ -8345,23 +8345,23 @@ test "compiler semantics: borrowed constant arguments survive growth of the cons
 test "compiler semantics: combined call facts preserve returned closures default effects and page scopes" {
     try expectObjectContent(
         \\type Action { read: () -> Number }
-        \\fn action(target: Page, seed: Number = target.layout_h_center_offset) -> Action
+        \\fn action(target: Page, seed: Number = target.horizontal_center_offset) -> Action
         \\  let captured = seed
         \\  if true
         \\    return Action { read = () |-> captured }
         \\  else
-        \\    return Action { read = () |-> target.layout_h_center_offset }
+        \\    return Action { read = () |-> target.horizontal_center_offset }
         \\  end
         \\end
         \\page first
         \\  let value = action(current_page())
         \\  text!(to_string(value.read()))
-        \\  current_page().layout_h_center_offset = 42
+        \\  current_page().horizontal_center_offset = 42
         \\end
         \\page second
         \\  let value = action(current_page())
         \\  text!(to_string(value.read()))
-        \\  current_page().layout_h_center_offset = 24
+        \\  current_page().horizontal_center_offset = 24
         \\end
     , "42");
 }
@@ -8370,12 +8370,12 @@ test "compiler semantics: combined call facts keep effects of ignored defaults" 
     try expectObjectContent(
         \\type Result { label: String }
         \\fn prepare(target: Page) -> Number
-        \\  target.layout_h_center_offset = 42
+        \\  target.horizontal_center_offset = 42
         \\  return 0
         \\end
         \\fn result(target: Page, ignored: Number = prepare(target)) -> Result = Result { label = "ready" }
         \\page main
-        \\  text!(to_string(current_page().layout_h_center_offset))
+        \\  text!(to_string(current_page().horizontal_center_offset))
         \\  let value = result(current_page())
         \\end
     , "42");

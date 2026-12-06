@@ -92,10 +92,10 @@ test "settings: setters write the scope of the block that calls them" {
         \\end
         \\page first
         \\  notes_for("first")
-        \\  text!(current_page().notes ++ " " ++ current_document().notes)
+        \\  text!(current_page().speaker_notes ++ " " ++ current_document().speaker_notes)
         \\end
         \\page second
-        \\  text!(current_page().notes ++ " " ++ to_string(current_page().layout_h_center_offset))
+        \\  text!(current_page().speaker_notes ++ " " ++ to_string(current_page().horizontal_center_offset))
         \\end
     , "first deck/deck 7");
 }
@@ -103,7 +103,7 @@ test "settings: setters write the scope of the block that calls them" {
 test "settings: a Scope target accepts pages and documents" {
     try expectPages(
         \\fn offset(target: Scope, value: Number) -> Void
-        \\  target.layout_v_center_offset = value
+        \\  target.vertical_center_offset = value
         \\end
         \\page first
         \\  offset(current_scope(), 3)
@@ -111,12 +111,12 @@ test "settings: a Scope target accepts pages and documents" {
         \\  speaker_notes("moved", target = first(pages()))
         \\end
         \\page second
-        \\  text!(to_string(current_page().layout_v_center_offset) ++ " " ++ current_document().notes)
+        \\  text!(to_string(current_page().vertical_center_offset) ++ " " ++ current_document().speaker_notes)
         \\end
         \\page third
         \\  let s: Scope = current_scope()
-        \\  s.layout_v_center_offset = 5
-        \\  text!(to_string(current_page().layout_v_center_offset))
+        \\  s.vertical_center_offset = 5
+        \\  text!(to_string(current_page().vertical_center_offset))
         \\end
     , "/0 /5");
 }
@@ -142,7 +142,7 @@ test "settings: Scope is not a Page and current_scope has no page in document bl
 test "settings: repeated setters apply in source order and a patch updates the value so far" {
     try expectPages(
         \\page first
-        \\  text!(to_string(current_page().theme.text.size) ++ " " ++ current_page().notes)
+        \\  text!(to_string(current_page().theme.text.size) ++ " " ++ current_page().speaker_notes)
         \\  theme(with { text.size = 30 })
         \\  theme(with { text.size = current_page().theme.text.size + 2 })
         \\  speaker_notes("one")
@@ -160,6 +160,32 @@ test "settings: repeated setters apply in source order and a patch updates the v
         \\  theme(with { text.size = current_document().theme.text.size + 1 })
         \\end
     , "32 two/21/21 40");
+}
+
+test "settings: margin patches the margins so far, and background and overflow replace their values" {
+    try expectPages(
+        \\page first
+        \\  margin(with { left = 10 })
+        \\  margin(with { right = current_page().margin.left + 10 })
+        \\  overflow(OverflowPolicy.error)
+        \\  let m = current_page().margin
+        \\  text!(to_string(m.left) ++ " " ++ to_string(m.right) ++ " " ++ to_string(m.top) ++ " " ++ to_string(m.bottom))
+        \\  if current_page().overflow == OverflowPolicy.error
+        \\    text!("error")
+        \\  end
+        \\end
+        \\page second
+        \\  let m = current_page().margin
+        \\  text!(to_string(m.left) ++ " " ++ to_string(m.top))
+        \\  if current_page().background.color == c"#102030"
+        \\    text!("document background")
+        \\  end
+        \\end
+        \\document
+        \\  margin(with { top = 5 })
+        \\  background(solid_fill(c"#102030"))
+        \\end
+    , "10 20 5 60|error/96 5|document background");
 }
 
 /// The non-display unit whose statement is `source`.

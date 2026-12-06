@@ -749,8 +749,6 @@ pub const TextStyle = struct {
     font_size: f32,
     line_height: f32,
     spacing_after: f32,
-    default_x: f32,
-    default_right_inset: f32,
 };
 
 pub const DiagnosticPhase = enum {

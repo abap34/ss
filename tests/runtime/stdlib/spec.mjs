@@ -166,7 +166,7 @@ page third
   text!("Third slide")
 end
 `);
-  const pageNotes = notes.page_order.map(id => notes.nodes.find(node => node.id === id).fields.notes ?? '');
+  const pageNotes = notes.page_order.map(id => notes.nodes.find(node => node.id === id).fields.speaker_notes ?? '');
   assert.deepEqual(pageNotes, ['First speaker note', 'Second speaker note\nAnother line', '']);
   assert(!notes.nodes.some(node => node.content?.includes('speaker note')), 'speaker notes must not become visible text');
 

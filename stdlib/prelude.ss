@@ -6,11 +6,11 @@ import std:assets/types as { PdfPageBox }
 import std:code/style as { CodeAppearance }
 import std:code/types as { CodeColors, CodeHighlightTheme }
 import std:components/toc/style as { TocStyle }
-import std:layout/types as { BlockLayout, FitPolicy, HorizontalFlow, TextLayout, VerticalFlow }
+import std:layout/types as { BlockLayout, HorizontalFlow, OverflowPolicy, TextLayout, VerticalFlow }
 import std:math/types as { LatexConfig, LatexEngine, MathFit }
 import std:text/style as { TextBlockStyle }
 import std:text/types as { BoldAppearance, FontFace, FontOverride, FontStretch, FontStyle, HeadingLevels, InlineCodeAppearance, ItalicAppearance, LinkAppearance, ListAppearance, MarkdownAppearance, QuoteAppearance, TableAppearance, TextMathStyle, TextParseMode, TypographyOverride }
-import std:theme/types as { PageAppearance, Theme, ThemeOptions }
+import std:theme/types as { Theme, ThemeOptions }
 import std:theme as { theme }
 import std:internal/kernel as {
   min,
@@ -23,6 +23,8 @@ import std:layout as {
   constraints,
   hflow,
   vflow,
+  margin,
+  overflow,
   Align,
   WrapMode,
   Insets,
@@ -102,6 +104,7 @@ import std:document as {
   Heading,
   PageNumber,
   speaker_notes,
+  background,
   heading,
   heading!,
   number_of,

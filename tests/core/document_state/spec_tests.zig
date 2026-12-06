@@ -1007,19 +1007,19 @@ test "document state spec: explicit field reads ignore shared settings defaults"
     const page = try state.addPage("Page");
     const page_node = state.getNode(page).?;
 
-    try testing.expectEqualStrings("top", core.fields.read(state.allocator, &state, page_node, "layout_v", &.{}, .text).?);
-    try testing.expect(core.fields.readExplicit(page_node, "layout_v", &.{}, .text) == null);
+    try testing.expectEqualStrings("top", core.fields.read(state.allocator, &state, page_node, "vertical_flow", &.{}, .text).?);
+    try testing.expect(core.fields.readExplicit(page_node, "vertical_flow", &.{}, .text) == null);
 
-    const default_offset = core.fields.read(state.allocator, &state, page_node, "layout_v_center_offset", &.{}, .number).?;
+    const default_offset = core.fields.read(state.allocator, &state, page_node, "vertical_center_offset", &.{}, .number).?;
     try testing.expectApproxEqAbs(@as(f32, 0), default_offset, 0.0001);
-    try testing.expect(core.fields.readExplicit(page_node, "layout_v_center_offset", &.{}, .number) == null);
+    try testing.expect(core.fields.readExplicit(page_node, "vertical_center_offset", &.{}, .number) == null);
 
-    try state.setNodeFieldValue(page, "layout_v", .{ .enum_case = .{ .enum_name = "VerticalFlow", .case_name = "center" } });
-    try state.setNodeFieldValue(page, "layout_v_center_offset", .{ .number = 40 });
+    try state.setNodeFieldValue(page, "vertical_flow", .{ .enum_case = .{ .enum_name = "VerticalFlow", .case_name = "center" } });
+    try state.setNodeFieldValue(page, "vertical_center_offset", .{ .number = 40 });
     const explicit_page_node = state.getNode(page).?;
 
-    try testing.expectEqualStrings("center", core.fields.readExplicit(explicit_page_node, "layout_v", &.{}, .text).?);
-    const explicit_offset = core.fields.readExplicit(explicit_page_node, "layout_v_center_offset", &.{}, .number).?;
+    try testing.expectEqualStrings("center", core.fields.readExplicit(explicit_page_node, "vertical_flow", &.{}, .text).?);
+    const explicit_offset = core.fields.readExplicit(explicit_page_node, "vertical_center_offset", &.{}, .number).?;
     try testing.expectApproxEqAbs(@as(f32, 40), explicit_offset, 0.0001);
 }
 
@@ -1041,12 +1041,12 @@ fn initDocumentStateWithLayoutSettingsDefaults() !core.DocumentState {
         .span = zeroSpan(),
     });
     try program.types.items[0].fields.append(allocator, .{
-        .name = try allocator.dupe(u8, "layout_v"),
+        .name = try allocator.dupe(u8, "vertical_flow"),
         .value_type = ast.Type.enumType("VerticalFlow"),
         .span = zeroSpan(),
     });
     try program.types.items[0].fields.append(allocator, .{
-        .name = try allocator.dupe(u8, "layout_v_center_offset"),
+        .name = try allocator.dupe(u8, "vertical_center_offset"),
         .value_type = ast.Type.number,
         .span = zeroSpan(),
     });
@@ -1057,8 +1057,8 @@ fn initDocumentStateWithLayoutSettingsDefaults() !core.DocumentState {
     try state.modules.order.append(allocator, state.modules.project_id);
     state.declaration_index.settings_module_id = state.modules.project_id;
     // Evaluation supplies the defaults before any setting is read.
-    try state.putSettingsDefault("layout_v", .{ .enum_case = .{ .enum_name = "VerticalFlow", .case_name = "top" } });
-    try state.putSettingsDefault("layout_v_center_offset", .{ .number = 0 });
+    try state.putSettingsDefault("vertical_flow", .{ .enum_case = .{ .enum_name = "VerticalFlow", .case_name = "top" } });
+    try state.putSettingsDefault("vertical_center_offset", .{ .number = 0 });
     return state;
 }
 

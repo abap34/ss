@@ -700,7 +700,7 @@ test "native text display: public Text preserves complete block styles without m
         \\page main
         \\  let original = text_api::TextBlockStyle {
         \\    size = 23
-        \\    layout = layout::TextLayout { left_inset = 64 right_inset = 80 spacing_after = 19 wrap = layout::WrapMode.off }
+        \\    layout = layout::TextLayout { spacing_after = 19 wrap = layout::WrapMode.off }
         \\    chrome = graphics::BoxStyle {} with { bottom_rule.stroke = Stroke { color = c"#ff0000" width = 3 } bottom_rule.offset = -4 }
         \\    headings = text_api::HeadingLevels {
         \\      h1 = text_api::TypographyOverride { size = 37 line_height = 43 }
@@ -730,8 +730,6 @@ test "native text display: public Text preserves complete block styles without m
         try testing.expectEqual(@as(f32, -4), paint.chrome.bottom_rule.offset);
         try testing.expectEqual(@as(f32, 1), paint.chrome.bottom_rule.stroke.?.color.r);
         const layout = core.nodeField(node, "layout").?.record;
-        try testing.expectEqual(@as(f32, 64), layout.field("left_inset").?.number);
-        try testing.expectEqual(@as(f32, 80), layout.field("right_inset").?.number);
         try testing.expectEqual(@as(f32, 19), layout.field("spacing_after").?.number);
         var prepared = try core.prepared.prepareObjectWithRender(testing.allocator, &state, node, paint);
         defer prepared.deinit(testing.allocator);

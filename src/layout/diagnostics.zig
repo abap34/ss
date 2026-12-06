@@ -2,6 +2,7 @@ const Workspace = @import("workspace.zig").Workspace;
 const std = @import("std");
 const model = @import("model");
 const fields = @import("../core/fields.zig");
+const settings = @import("../core/settings.zig");
 const render_policy = @import("../core/render_policy.zig");
 const render_paint = @import("../core/render_paint.zig");
 const graph = @import("graph.zig");
@@ -273,11 +274,7 @@ fn unionVisualFrames(current: ?VisualFrame, incoming: VisualFrame) VisualFrame {
     };
 }
 
-const OverflowPolicy = enum {
-    warn,
-    @"error",
-    ignore,
-};
+const OverflowPolicy = settings.OverflowPolicy;
 
 fn shouldCheckContentOverflow(node: *const Node) bool {
     return node.kind == .object;
@@ -285,12 +282,7 @@ fn shouldCheckContentOverflow(node: *const Node) bool {
 
 fn overflowPolicy(state: *Workspace, page_id: NodeId) OverflowPolicy {
     const page = state.source.getNode(page_id) orelse return .warn;
-    const doc = state.source.getNode(state.source.graph.document_id) orelse return .warn;
-    const fit = fields.readExplicit(page, "fit", &.{}, .text) orelse fields.readExplicit(doc, "fit", &.{}, .text);
-    if (fit) |value| {
-        if (std.meta.stringToEnum(OverflowPolicy, value)) |parsed| return parsed;
-    }
-    return .warn;
+    return settings.overflow(state.source, page);
 }
 
 fn appendOverflowDiagnostic(

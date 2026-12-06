@@ -4,6 +4,7 @@ const document_state = @import("../core/document_state.zig");
 const diagnostics = @import("../core/diagnostics.zig");
 const document = @import("document.zig");
 const partition = @import("partition.zig");
+const settings = @import("../core/settings.zig");
 
 /// Mutable geometry and diagnostics for one page. The source generation is borrowed
 /// and must outlive this workspace and every result derived from its constraints.
@@ -13,9 +14,12 @@ pub const Workspace = struct {
     geometry: std.AutoHashMap(model.NodeId, document.ObjectFrame),
     horizontal_allocations: std.AutoHashMap(model.NodeId, f32),
     diagnostics: diagnostics.DocumentDiagnostics = .{},
+    /// The page's margins: flowed objects lie between them.
+    margin: settings.Insets = settings.fallback_margin,
 
     pub fn init(allocator: std.mem.Allocator, source: *document_state.DocumentState, page: partition.Page) !Workspace {
         var self = Workspace{ .allocator = allocator, .source = source, .geometry = std.AutoHashMap(model.NodeId, document.ObjectFrame).init(allocator), .horizontal_allocations = .init(allocator) };
+        if (source.getNode(page.page_id)) |page_node| self.margin = settings.margin(source, page_node);
         errdefer self.deinit();
         try self.geometry.put(page.page_id, .{ .node_id = page.page_id, .frame = document.pageFrame });
         for (page.node_ids) |id| try self.geometry.put(id, .{ .node_id = id, .frame = .{} });

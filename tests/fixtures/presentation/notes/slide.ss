@@ -1,7 +1,7 @@
 import std:themes/default as *
 
 page introduction
-current_page().notes = <<
+current_page().speaker_notes = <<
 Introduce the problem.
 Explain what the audience should take away.
 >>
@@ -11,7 +11,7 @@ text!("Regular text, **bold text**, and emoji 👋 🎉")
 end
 
 page conclusion
-current_page().notes = <<
+current_page().speaker_notes = <<
 Summarize the result.
 Leave time for questions.
 >>

@@ -6,7 +6,6 @@ const regular: Theme = Theme {} with {
   text.headings.h2.size = 27
   text.code.size = 17
   text.headings.h6.size = 13
-  page.background_fill = c"#112233"
 }
 const shared: Text = text("Shared")
 
@@ -27,8 +26,8 @@ page second
     text.headings.h2.size = 39
     text.code.size = 22
     text.headings.h6.size = 19
-    page.background_fill = c"#445566"
   }
+  background(solid_fill(c"#445566"))
   ui::setup!(large)
 end
 
@@ -38,4 +37,5 @@ end
 
 document
   appearance::theme(regular)
+  background(solid_fill(c"#112233"))
 end

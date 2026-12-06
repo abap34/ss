@@ -98,7 +98,7 @@ try {
     '  let label = text!("Captured")', "end"].join("\n");
   assert.deepEqual((await texts(await source(callbackPage(title, "() |-> title(&label)")))).sort(), ["Action", "Captured", "Captured"]);
   run(["debug", "dump", "--quiet", await source(callbackPage(
-    'fn mutate() -> String\n  current_document().layout_h_center_offset = 7\n  return "changed"\nend', "mutate"))], "ImpureDisplayFunction");
+    'fn mutate() -> String\n  current_document().horizontal_center_offset = 7\n  return "changed"\nend', "mutate"))], "ImpureDisplayFunction");
   run(["debug", "dump", "--quiet", await source(callbackPage(
     "fn recursive() -> String = (*&main::action).value.run()", "recursive"))], "RecursiveFunction");
 

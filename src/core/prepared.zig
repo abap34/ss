@@ -5,6 +5,7 @@ const markdown = @import("markdown.zig");
 const latex_config = @import("latex_config.zig");
 const render_policy = @import("render_policy.zig");
 const render_paint = @import("render_paint.zig");
+const settings = @import("settings.zig");
 const partition = @import("../layout/partition.zig");
 const fields = @import("fields.zig");
 const fontawesome = @import("fontawesome.zig");
@@ -78,7 +79,7 @@ pub const AssetDependency = struct {
 pub const PreparedPage = struct {
     page_id: model.NodeId,
     index: usize,
-    background: ?render_paint.Color,
+    background: render_paint.VectorFillPaint,
     objects: []PreparedObject,
 
     pub fn deinit(self: *PreparedPage, allocator: std.mem.Allocator) void {
@@ -148,7 +149,7 @@ fn preparePage(allocator: std.mem.Allocator, state: *DocumentState, page_layout:
     return .{
         .page_id = page_id,
         .index = page_index,
-        .background = render_policy.resolvePageBackground(state, page),
+        .background = settings.background(state, page),
         .objects = try objects.toOwnedSlice(allocator),
     };
 }

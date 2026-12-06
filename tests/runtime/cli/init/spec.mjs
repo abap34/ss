@@ -76,7 +76,7 @@ async function testGeneratedDeckAndCustomization() {
   const original = await dump(cwd, "original.json");
   assert(original.nodes.some(node => node.content === "My presentation"));
   assert(original.nodes.some(node => node.content === "Source: add a reference here."));
-  assert.equal(original.nodes.find(node => node.id === original.page_order[1]).fields.notes, "Add speaker notes here.");
+  assert.equal(original.nodes.find(node => node.id === original.page_order[1]).fields.speaker_notes, "Add speaker notes here.");
   assert.equal(original.nodes.find(node => node.content === "Left column").render.text.font_size, 26);
   const command = original.nodes.find(node => node.content === next && node.render?.code);
   assert.equal(command?.render.code.font_size, 22);

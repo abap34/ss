@@ -30,18 +30,18 @@ fn objectSemantic(ir: *const render.Ir, index: usize) *const render.SemanticNode
     return ir.semantics.find(ir.pages[0].reading_order[index]).?;
 }
 
-test "prepared backgrounds use the same page theme fallback as display functions" {
+test "prepared backgrounds read the page's background, then the document's" {
     var state = try document(
         \\page inherited
         \\end
         \\page local
-        \\  theme(Theme {} with { page.background_fill = c"#00ff00" })
+        \\  background(solid_fill(c"#00ff00"))
         \\end
         \\page explicit
-        \\  current_page().background_fill = c"#0000ff"
+        \\  current_page().background = solid_fill(c"#0000ff")
         \\end
         \\document
-        \\  theme(Theme {} with { page.background_fill = c"#ff0000" })
+        \\  background(solid_fill(c"#ff0000"))
         \\end
     );
     defer state.deinit();
@@ -51,7 +51,7 @@ test "prepared backgrounds use the same page theme fallback as display functions
     const expected = [_][3]f32{ .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 } };
     try testing.expectEqual(expected.len, pages.pages.len);
     for (pages.pages, expected) |page, rgb| {
-        const color = page.background orelse return error.MissingBackground;
+        const color = page.background.opaqueSolidColor() orelse return error.MissingBackground;
         try testing.expectEqual(rgb, [3]f32{ color.r, color.g, color.b });
     }
 }

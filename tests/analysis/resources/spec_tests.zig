@@ -73,7 +73,7 @@ test "resource index: candidates equal pairwise intersections across scopes owne
         Type.recordType("Text").inModule(2),
         Type.recordType("Body").inModule(1),
     };
-    const keys = [_]Key{ .any, .{ .named = "background_fill" }, .{ .named = "x" }, .{ .named = "y" }, .{ .named = "layout" }, .{ .named = "layout.x" }, .{ .named = "layout.y" }, .{ .named = "layout_extra.x" }, .{ .named = "typography.font" }, .{ .named = "typography.font.family" } };
+    const keys = [_]Key{ .any, .{ .named = "background" }, .{ .named = "x" }, .{ .named = "y" }, .{ .named = "layout" }, .{ .named = "layout.x" }, .{ .named = "layout.y" }, .{ .named = "layout_extra.x" }, .{ .named = "typography.font" }, .{ .named = "typography.font.family" } };
     var resources = std.ArrayList(Resource).empty;
     defer resources.deinit(testing.allocator);
     for (scopes) |scope| {
@@ -107,7 +107,7 @@ test "resource index: unrelated pages and owners do not increase candidate count
             const page_id: u32 = @intCast(position);
             try index.addWrite(position, Resource.makeVariable(.{ .page = page_id }, "title"));
             try index.addWrite(count * 3 + position, Resource.makeProperty(.{ .page = page_id }, "theme"));
-            try index.addWrite(count + position, Resource.makeProperty(.{ .page = page_id }, "background_fill"));
+            try index.addWrite(count + position, Resource.makeProperty(.{ .page = page_id }, "background"));
             try index.addWrite(count * 2 + position, Resource.makePages(page_id));
         }
         var total: usize = 0;
@@ -115,7 +115,7 @@ test "resource index: unrelated pages and owners do not increase candidate count
             const page_id: u32 = @intCast(position);
             const reads = [_]Resource{
                 Resource.makeVariable(.{ .page = page_id }, "title"),
-                Resource.makeProperty(.{ .page = page_id }, "background_fill"),
+                Resource.makeProperty(.{ .page = page_id }, "background"),
                 Resource.makePages(page_id),
                 Resource.makeProperty(.{ .page = page_id }, "theme.text"),
             };
@@ -141,8 +141,8 @@ test "resource index: allocation failures release every partially built bucket" 
         Resource{ .objects = .{ .input_type = compiler.language.Type.recordType("Heading").inModule(1) } },
         Resource.makeProperty(.any, null),
         Resource.makeProperty(.document, "x"),
-        Resource.makeProperty(.{ .page = null }, "layout_h_center_offset"),
-        Resource.makeProperty(.{ .page = 42 }, "layout_h_center_offset"),
+        Resource.makeProperty(.{ .page = null }, "horizontal_center_offset"),
+        Resource.makeProperty(.{ .page = 42 }, "horizontal_center_offset"),
         Resource.makeProperty(.{ .page = 42 }, null),
     };
     try allocation_testing.checkAllAllocationFailures(testing.allocator, verifyResourceMatrix, .{&resources});

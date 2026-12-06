@@ -110,11 +110,11 @@ try {
       ${page(`text!(${expression})
         write(target)
         let callbacks = Callbacks { read = reader }
-        let reader = () |-> to_string(target.layout_h_center_offset)
+        let reader = () |-> to_string(target.horizontal_center_offset)
         let write = (item: Page) |-> set_offset(item)
         let target = current_page()`)}
       fn set_offset(item: Page) -> Void
-        item.layout_h_center_offset = 42
+        item.horizontal_center_offset = 42
       end
     `)), ["42"]);
   }
@@ -157,10 +157,10 @@ try {
       if true
         let prefix = local_label(7, "Inner ")
       end
-      return prefix ++ to_string(target.layout_h_center_offset)
+      return prefix ++ to_string(target.horizontal_center_offset)
     end
     ${page(`text!(label(target))
-      target.layout_h_center_offset = 42
+      target.horizontal_center_offset = 42
       let target = current_page()`)}
   `)), ["Outer 42"]);
 

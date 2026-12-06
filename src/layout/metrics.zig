@@ -53,8 +53,9 @@ fn styleForNode(state: *Workspace, node: *const Node) LayoutStyle {
     return style_defaults.styleForNode(state.source, node);
 }
 
-fn maxWidthForStyle(style: LayoutStyle) f32 {
-    return Defaults.width - style.default_x - style.default_right_inset;
+/// The width between the page's left and right margins.
+fn flowWidth(state: *const Workspace) f32 {
+    return Defaults.width - state.margin.left - state.margin.right;
 }
 
 fn assetScale(state: *Workspace, node: *const Node) f32 {
@@ -99,12 +100,11 @@ pub fn intrinsicWidthCached(state: *Workspace, node: *const Node, cache: *Measur
 
 fn intrinsicWidthWithCache(state: *Workspace, node: *const Node, cache: ?*MeasurementCache) !f32 {
     if (render_policy.naturalPathSize(node)) |size| return size.width;
-    const layout_style = styleForNode(state, node);
     const content = model.nodeDisplayContent(node);
     const chrome_width = 2.0 * chromePadX(state, node);
-    if (!model.isGroupNode(node) and shouldWrapNode(state, node)) return maxWidthForStyle(layout_style);
+    if (!model.isGroupNode(node) and shouldWrapNode(state, node)) return flowWidth(state);
     if (cache) |measurements| {
-        const available_width = maxWidthForStyle(layout_style) + chrome_width;
+        const available_width = flowWidth(state) + chrome_width;
         if (try measurements.renderedMeasurement(state, node, available_width, .natural)) |measured| {
             if (measured.width > 0) {
                 return measured.width;
@@ -114,14 +114,14 @@ fn intrinsicWidthWithCache(state: *Workspace, node: *const Node, cache: ?*Measur
     }
     switch (model.nodePayloadKind(node) orelse .text) {
         .image_ref, .pdf_ref => {
-            return @min(maxWidthForStyle(layout_style), Defaults.default_asset_width) * assetScale(state, node) + chrome_width;
+            return @min(flowWidth(state), Defaults.default_asset_width) * assetScale(state, node) + chrome_width;
         },
-        .latex => return maxWidthForStyle(layout_style) + chrome_width,
+        .latex => return flowWidth(state) + chrome_width,
         else => {},
     }
 
     if (markdown.shouldParseBlocksNode(state.source, node)) return error.LayoutMeasurementUnavailable;
-    if (model.nodeTextContentKind(node) == null) return maxWidthForStyle(layout_style) + chrome_width;
+    if (model.nodeTextContentKind(node) == null) return flowWidth(state) + chrome_width;
     var max_width: f32 = 0;
     const plain = render_policy.resolveTypography(state.source, node);
     var lines = source.lineIterator(content);

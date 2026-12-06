@@ -126,15 +126,19 @@ test "declaration index: settings defaults are evaluated from their declarations
     defer document.deinit();
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(allocator, &document, .evaluation)).?;
     defer graph.deinit();
-    try testing.expect(document.settingsDefault("fit") == null);
+    try testing.expect(document.settingsDefault("overflow") == null);
     try compiler.lowering.evaluateDocument(&document, &graph, .{ .io = testing.io });
     const state = &document;
-    const fit = state.settingsDefault("fit").?;
-    try testing.expectEqualStrings("warn", fit.enum_case.case_name);
-    try testing.expectEqualStrings("", state.settingsDefault("notes").?.string);
+    const overflow = state.settingsDefault("overflow").?;
+    try testing.expectEqualStrings("warn", overflow.enum_case.case_name);
+    try testing.expectEqualStrings("", state.settingsDefault("speaker_notes").?.string);
     try testing.expect(state.settingsDefault("theme").? == .record);
     const page = state.getNode(state.graph.page_order.items[0]).?;
-    try testing.expectApproxEqAbs(@as(f32, 0), core.fields.read(state.allocator, state, page, "layout_h_center_offset", &.{}, .number).?, 0.0001);
+    try testing.expectApproxEqAbs(@as(f32, 0), core.fields.read(state.allocator, state, page, "horizontal_center_offset", &.{}, .number).?, 0.0001);
+    // The typed readers of the kernel read the same defaults.
+    try testing.expectEqual(core.settings.OverflowPolicy.warn, core.settings.overflow(state, page));
+    try testing.expectEqual(core.settings.fallback_margin, core.settings.margin(state, page));
+    try testing.expect(core.settings.background(state, page).opaqueSolidColor() != null);
     try testing.expect(state.settingsDefault("unknown") == null);
 }
 

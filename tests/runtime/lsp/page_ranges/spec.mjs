@@ -34,7 +34,7 @@ try {
     const bodies = [
       ['stages s { first second third }', 'show s >= s.first', '  if true', '    text!("Body")', '  else', '    text!("Other")', '  end', 'end'],
       ['let helper = (content: String) |-> text(content)', 'helper("Nested lambda")'],
-      ['let config = Appearance {', '  page = "A field, not a page"', '}', 'page.background_fill = c"white"'],
+      ['let config = Appearance {', '  page = "A field, not a page"', '}', 'page.background = solid_fill(c"white")'],
       ['text!("Multiline', 'page Fake', 'end', 'Text")', 'text!("A literal backslash\\")'],
       ['let sample = text << ;; literal', 'page Fake', 'if true', 'end', '>>', 'text!("Real body")'],
     ];

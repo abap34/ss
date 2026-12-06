@@ -118,8 +118,8 @@ test "dependency cycle diagnostics retain source locations in both graph constru
         var state = try document(
             \\page bad
             \\  let target = current_page()
-            \\  target.layout_h_center_offset = target.layout_v_center_offset + 1
-            \\  target.layout_v_center_offset = target.layout_h_center_offset + 1
+            \\  target.horizontal_center_offset = target.vertical_center_offset + 1
+            \\  target.vertical_center_offset = target.horizontal_center_offset + 1
             \\end
         );
         defer state.deinit();
@@ -212,14 +212,14 @@ fn expectCycleResources(source: []const u8, statements: []const []const u8, keys
 test "cycle diagnostics identify the cycle instead of an earlier downstream statement" {
     try expectCyclePath(
         \\document
-        \\  let downstream = current_document().layout_h_center_offset
-        \\  current_document().layout_h_center_offset = current_document().layout_v_center_offset
-        \\  current_document().layout_v_center_offset = current_document().layout_h_center_offset
+        \\  let downstream = current_document().horizontal_center_offset
+        \\  current_document().horizontal_center_offset = current_document().vertical_center_offset
+        \\  current_document().vertical_center_offset = current_document().horizontal_center_offset
         \\end
     , &.{
-        "current_document().layout_h_center_offset = current_document().layout_v_center_offset",
-        "current_document().layout_v_center_offset = current_document().layout_h_center_offset",
-    }, &.{ "layout_h_center_offset", "layout_v_center_offset" });
+        "current_document().horizontal_center_offset = current_document().vertical_center_offset",
+        "current_document().vertical_center_offset = current_document().horizontal_center_offset",
+    }, &.{ "horizontal_center_offset", "vertical_center_offset" });
 }
 
 // A setting read before the same unit writes it reads the earlier value, so
@@ -237,16 +237,16 @@ test "cycle diagnostics include the resource of a self dependency" {
 test "cycle diagnostics retain every edge of a longer closed path" {
     try expectCyclePath(
         \\document
-        \\  let downstream = current_document().layout_h_center_offset
-        \\  let third = current_document().layout_h_center_offset
-        \\  current_document().layout_h_center_offset = current_document().layout_v_center_offset
-        \\  current_document().layout_v_center_offset = third
+        \\  let downstream = current_document().horizontal_center_offset
+        \\  let third = current_document().horizontal_center_offset
+        \\  current_document().horizontal_center_offset = current_document().vertical_center_offset
+        \\  current_document().vertical_center_offset = third
         \\end
     , &.{
-        "let third = current_document().layout_h_center_offset",
-        "current_document().layout_h_center_offset = current_document().layout_v_center_offset",
-        "current_document().layout_v_center_offset = third",
-    }, &.{ "layout_h_center_offset", "layout_v_center_offset" });
+        "let third = current_document().horizontal_center_offset",
+        "current_document().horizontal_center_offset = current_document().vertical_center_offset",
+        "current_document().vertical_center_offset = third",
+    }, &.{ "horizontal_center_offset", "vertical_center_offset" });
 }
 
 test "nested record anchors depend on both immutable root bindings" {
@@ -254,13 +254,13 @@ test "nested record anchors depend on both immutable root bindings" {
         \\type Inner { item: Placed<Text> }
         \\type Outer { inner: Inner }
         \\page main
-        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().layout_h_center_offset)) } }
-        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().layout_v_center_offset)) } }
+        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().horizontal_center_offset)) } }
+        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().vertical_center_offset)) } }
         \\  ~ target.inner.item.left == source.inner.item.right + 24
         \\end
         \\document
-        \\  current_document().layout_h_center_offset = 42
-        \\  current_document().layout_v_center_offset = 84
+        \\  current_document().horizontal_center_offset = 42
+        \\  current_document().vertical_center_offset = 84
         \\end
     );
     defer state.deinit();
@@ -485,8 +485,8 @@ test "dependency summary deduplication preserves overlapping resources in either
     const typed: deps.Resource = .{ .objects = .{ .input_type = text_type } };
     const placed: deps.Resource = .{ .objects = .{ .input_type = text_type, .placement = .exact(1, &.{}) } };
     const pairs = [_][2]deps.Resource{
-        .{ deps.Resource.makeProperty(.{ .page = null }, "layout_h_center_offset"), deps.Resource.makeProperty(.any, "layout_h_center_offset") },
-        .{ deps.Resource.makeProperty(.document, "layout_h_center_offset"), deps.Resource.makeProperty(.document, null) },
+        .{ deps.Resource.makeProperty(.{ .page = null }, "horizontal_center_offset"), deps.Resource.makeProperty(.any, "horizontal_center_offset") },
+        .{ deps.Resource.makeProperty(.document, "horizontal_center_offset"), deps.Resource.makeProperty(.document, null) },
         .{ typed, .{ .objects = .{} } },
         .{ placed, typed },
         .{ deps.Resource.makePages(1), deps.Resource.makePages(null) },
@@ -524,13 +524,13 @@ test "execution graph owns typed display summaries after temporary analysis stor
         var state = try document(
             \\type Label {}
             \\fn display(self: Placed<Label>) -> Text
-            \\  return Text { content = TextContent { source = to_string(self.document.layout_h_center_offset) } }
+            \\  return Text { content = TextContent { source = to_string(self.document.horizontal_center_offset) } }
             \\end
             \\page main
             \\  place!(Label {})
             \\end
             \\document
-            \\  current_document().layout_h_center_offset = 42
+            \\  current_document().horizontal_center_offset = 42
             \\end
         );
         defer state.deinit();
@@ -545,7 +545,7 @@ test "execution graph owns typed display summaries after temporary analysis stor
             for (unit.summary.reads.items) |resource| {
                 if (resource != .property) continue;
                 const name = resource.property.key.displayName() orelse continue;
-                if (!std.mem.eql(u8, name, "layout_h_center_offset")) continue;
+                if (!std.mem.eql(u8, name, "horizontal_center_offset")) continue;
                 found = true;
                 var found_edge = false;
                 for (graph.edges.items) |edge| {
@@ -560,12 +560,12 @@ test "execution graph owns typed display summaries after temporary analysis stor
 
 const closure_source =
     \\type Action { target: Document read: () -> Number }
-    \\fn make(argument: Document, seed: Number = argument.layout_h_center_offset) -> Action
+    \\fn make(argument: Document, seed: Number = argument.horizontal_center_offset) -> Action
     \\  let reader = () |-> seed
     \\  if true
     \\    return Action { target = argument, read = reader }
     \\  else
-    \\    return Action { target = argument, read = () |-> argument.layout_h_center_offset }
+    \\    return Action { target = argument, read = () |-> argument.horizontal_center_offset }
     \\  end
     \\end
     \\fn invoke(action: Action) -> Number = action.read()
@@ -582,7 +582,7 @@ test "defaults, records and closures read their captured settings at every alloc
         var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, state.declaration_index);
         defer graph.deinit();
         // The default argument reads the setting where the action is made.
-        try testing.expect(unitReads(graph.units.items[0], .document, "layout_h_center_offset"));
+        try testing.expect(unitReads(graph.units.items[0], .document, "horizontal_center_offset"));
     }
     try allocation_testing.checkAllAllocationFailures(testing.allocator, buildGraph, .{&state});
 }
@@ -595,7 +595,7 @@ test "constant closures and their captured records keep their facts in every act
         \\const choose: () -> Bool = make(Captured {})
         \\fn apply!() -> Void
         \\  if choose()
-        \\    current_document().layout_h_center_offset = 12
+        \\    current_document().horizontal_center_offset = 12
         \\  end
         \\end
         \\document

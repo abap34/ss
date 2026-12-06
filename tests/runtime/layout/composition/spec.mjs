@@ -54,11 +54,11 @@ console.log(`layout composition: ${caseCount} cases passed`);
 async function testAuthoredPlacementOrder() {
   const { dump } = await dumpSource("authored-placement-order", `import std:themes/default as *
 page main
-  text!(to_string(current_document().layout_h_center_offset))
+  text!(to_string(current_document().horizontal_center_offset))
   text!("Second")
 end
 document
-  current_document().layout_h_center_offset = 42
+  current_document().horizontal_center_offset = 42
 end
 `);
   const first = node(dump, "42");
@@ -947,7 +947,7 @@ async function testHorizontalPolicyInheritance() {
     const { dump } = await dumpSource(`policy-inherit-${documentPolicy}-${pagePolicy ?? "none"}`, policyPairSource({ documentPolicy, pagePolicy }));
     assertHorizontalPolicy(dump, centered);
     const page = dump.nodes.find((item) => item.kind === "page");
-    if (!pagePolicy) assert(!Object.hasOwn(page.fields, "layout_v"), "inherited policy became an explicit page definition");
+    if (!pagePolicy) assert(!Object.hasOwn(page.fields, "vertical_flow"), "inherited policy became an explicit page definition");
   }
 }
 
@@ -975,7 +975,7 @@ async function testPolicyAfterPagePlacement() {
 document
 let destination = new_page("generated")
 place!(box("A", 120, 80) || box("B", 180, 60), target = destination)
-destination.layout_v = VerticalFlow.center
+destination.vertical_flow = VerticalFlow.center
 end
 `);
   assertHorizontalPolicy(dump, true);
