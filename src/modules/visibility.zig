@@ -4,7 +4,6 @@
 //! it. Public modules re-export what a package offers.
 
 const std = @import("std");
-const stdlib_assets = @import("stdlib_assets");
 
 /// The package a module belongs to.
 pub const Package = union(enum) {
@@ -45,18 +44,6 @@ pub fn isInternal(spec: []const u8) bool {
     var segments = std.mem.splitScalar(u8, rest, '/');
     while (segments.next()) |segment| {
         if (std.mem.eql(u8, segment, "internal")) return true;
-    }
-    return false;
-}
-
-/// Whether a file is one of the standard library's sources, as checked out or
-/// installed. Such a file belongs to the standard library even when an editor
-/// or `ss debug dump` opens it directly instead of importing it by `std:`.
-pub fn isStandardSource(path: []const u8) bool {
-    for (stdlib_assets.modules) |module| {
-        if (!std.mem.endsWith(u8, path, module.path)) continue;
-        const prefix = path[0 .. path.len - module.path.len];
-        if (prefix.len == 0 or std.fs.path.isSep(prefix[prefix.len - 1])) return true;
     }
     return false;
 }

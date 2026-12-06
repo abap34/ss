@@ -99,6 +99,7 @@ pub fn analyzeFile(
         .overlay = request.overlay,
         .file_inputs = request.file_inputs,
         .project_file = request.project_file,
+        .project_path = request.input_path,
         .diagnostics = &load_diagnostics,
         .print_diagnostics = false,
         .embedded_cache = request.embedded_cache,

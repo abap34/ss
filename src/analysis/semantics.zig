@@ -75,9 +75,10 @@ pub fn checkImports(state: *core.DocumentState, sema: *const SemanticEnv) !void 
 }
 
 /// The package of each module, indexed by module id. A `std:` or `pkg:`
-/// specification names its package, and a standard-library source file opened
-/// directly belongs to the standard library; a module imported by a relative
-/// path belongs to the package of its importer; the rest belong to the project.
+/// specification names its package (a standard-library source file opened
+/// directly is loaded under its `std:` specification); a module imported by a
+/// relative path belongs to the package of its importer; the rest belong to
+/// the project.
 fn modulePackages(state: *const core.DocumentState) ![]?visibility.Package {
     const packages = try state.allocator.alloc(?visibility.Package, state.modules.entries.items.len);
     @memset(packages, null);
@@ -89,9 +90,7 @@ fn modulePackages(state: *const core.DocumentState) ![]?visibility.Package {
         const module = state.moduleById(module_id) orelse continue;
         const index: usize = @intCast(module_id);
         if (index >= packages.len) continue;
-        const standard_source = if (module.path) |path| visibility.isStandardSource(path) else false;
-        const package: visibility.Package = visibility.specPackage(module.spec) orelse
-            if (standard_source) .standard else packages[index] orelse .project;
+        const package: visibility.Package = visibility.specPackage(module.spec) orelse packages[index] orelse .project;
         packages[index] = package;
         for (module.syntax.imports.items, 0..) |import_decl, import_index| {
             if (visibility.specPackage(import_decl.spec) != null) continue;

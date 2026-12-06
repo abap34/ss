@@ -12,6 +12,7 @@ const declarations = @import("core").declarations;
 const kernel = @import("../language/kernel.zig");
 const registry = @import("../language/registry.zig");
 const module_loader = @import("../modules/loader.zig");
+const stdlib_source = @import("../modules/stdlib_source.zig");
 const module_index = @import("../analysis/module_index.zig");
 const analysis_pipeline = @import("../analysis/pipeline.zig");
 const execution = @import("../analysis/execution.zig");
@@ -654,10 +655,10 @@ fn buildWithSyntax(
     defer if (!diagnostics_moved) diagnostic_bag.deinit();
 
     var inputs = try loadSnapshotInputs(allocator, sources, entry_path, asset_base_dir, options, syntax_storage, &diagnostic_bag) orelse
-        return finishDiagnosticSnapshot(allocator, entry_path, asset_base_dir, options.generation, options.project, &diagnostic_bag, &diagnostics_moved, syntax_storage);
+        return finishDiagnosticSnapshot(allocator, sources.io, entry_path, asset_base_dir, options.generation, options.project, &diagnostic_bag, &diagnostics_moved, syntax_storage);
     defer inputs.deinit(allocator);
     if (!try inputs.analyze(allocator, options, &diagnostic_bag)) {
-        return finishDiagnosticSnapshot(allocator, entry_path, asset_base_dir, options.generation, options.project, &diagnostic_bag, &diagnostics_moved, syntax_storage);
+        return finishDiagnosticSnapshot(allocator, sources.io, entry_path, asset_base_dir, options.generation, options.project, &diagnostic_bag, &diagnostics_moved, syntax_storage);
     }
     try inputs.solveLayout(allocator, options, &diagnostic_bag);
     return inputs.finish(allocator, entry_path, asset_base_dir, options, &diagnostic_bag, &diagnostics_moved);
@@ -874,6 +875,7 @@ fn loadSnapshotModules(allocator: std.mem.Allocator, sources: *const SourceSet, 
     const import_base_dir = std.fs.path.dirname(entry_path) orelse ".";
     var index = module_index.load(allocator, sources.io, import_base_dir, program, .{
         .project_file = options.project.project_file,
+        .project_path = entry_path,
         .file_inputs = sources.file_inputs,
         .overlay = &sources.overlay,
         .diagnostics = &load_diagnostics,
@@ -925,6 +927,7 @@ fn loadSnapshotModules(allocator: std.mem.Allocator, sources: *const SourceSet, 
 
 fn finishDiagnosticSnapshot(
     allocator: std.mem.Allocator,
+    io: std.Io,
     entry_path: []const u8,
     asset_base_dir: []const u8,
     generation: u64,
@@ -942,6 +945,7 @@ fn finishDiagnosticSnapshot(
         const scratch = arena.allocator();
         var state = try core.DocumentState.init(scratch, try scratch.dupe(u8, asset_base_dir), try scratch.dupe(u8, entry_path), try scratch.dupe(u8, tree.source), try tree.module.clone(scratch));
         defer state.deinit();
+        if (try stdlib_source.moduleSpec(scratch, io, entry_path)) |spec| try state.setProjectSpec(spec);
         try @import("../analysis/index.zig").indexDefinitions(&state);
         for (state.projectSyntax().functions.items) |func| try state.functions.put(core.functionDeclarationKey(state.modules.project_id, func), func);
         for (state.projectSyntax().constants.items) |decl| try state.constants.declarations.put(core.constKey(state.modules.project_id, decl.name), decl);

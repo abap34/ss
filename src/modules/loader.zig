@@ -6,6 +6,7 @@ const syntax = @import("../syntax.zig");
 const syntax_hole = @import("../syntax/hole.zig");
 const names = @import("../language/names.zig");
 const stdlib_assets = @import("stdlib_assets");
+const stdlib_source = @import("stdlib_source.zig");
 const utils = @import("utils");
 const error_report = utils.err;
 const diagnostic_report = @import("diagnostic").report;
@@ -149,6 +150,9 @@ pub const ModuleGraph = struct {
     module_order: std.ArrayList(core.SourceModuleId),
     project_implicit_import_ids: std.ArrayList(core.SourceModuleId),
     project_import_ids: std.ArrayList(core.SourceModuleId),
+    /// The `std:` specification of a project file that is one of the
+    /// standard library's sources; null for every other project.
+    project_spec: ?[]u8 = null,
 
     // Both lists and their modules use this graph's allocator. Allocation
     // failure leaves both owners unchanged.
@@ -167,6 +171,7 @@ pub const ModuleGraph = struct {
         self.module_order.deinit(self.allocator);
         self.project_implicit_import_ids.deinit(self.allocator);
         self.project_import_ids.deinit(self.allocator);
+        if (self.project_spec) |spec| self.allocator.free(spec);
     }
 };
 
@@ -174,6 +179,9 @@ pub const LoadDiagnostics = @import("diagnostic").Bag;
 
 pub const LoadOptions = struct {
     project_file: ?[]const u8 = null,
+    /// The project's source file. A file inside a standard-library root
+    /// (`stdlib_source.Roots`) is that `std:` module.
+    project_path: ?[]const u8 = null,
     file_inputs: ?*utils.FileInputs = null,
     cancellation: ?utils.Cancellation = null,
     overlay: ?*const SourceOverlay = null,
@@ -239,10 +247,13 @@ pub fn loadGraphWithOptions(
     };
     errdefer graph.deinit();
 
+    if (options.project_path) |path| graph.project_spec = try stdlib_source.moduleSpec(allocator, io, path);
     // The prelude is selected by module specification alone: project and
-    // `pkg:` modules import it, `std:` modules never do.
+    // `pkg:` modules import it, `std:` modules never do, even as the project.
+    // Every document still loads it: the standard library relies on modules
+    // it does not import, such as std:internal/settings for page fields.
     const prelude_id = try builder.loadImport(project_dir, implicit_prelude_spec);
-    try graph.project_implicit_import_ids.append(allocator, prelude_id);
+    if (graph.project_spec == null) try graph.project_implicit_import_ids.append(allocator, prelude_id);
 
     for (project_module.imports.items) |import_decl| {
         const module_id = try builder.loadImport(import_decl.base_dir orelse project_dir, import_decl.spec);
@@ -251,9 +262,7 @@ pub fn loadGraphWithOptions(
 
     var seen = std.AutoHashMap(core.SourceModuleId, void).init(allocator);
     defer seen.deinit();
-    for (graph.project_implicit_import_ids.items) |module_id| {
-        try builder.appendPostOrder(module_id, &graph.module_order, &seen);
-    }
+    try builder.appendPostOrder(prelude_id, &graph.module_order, &seen);
     for (graph.project_import_ids.items) |module_id| {
         try builder.appendPostOrder(module_id, &graph.module_order, &seen);
     }

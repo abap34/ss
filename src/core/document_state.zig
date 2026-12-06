@@ -623,12 +623,15 @@ pub const DocumentState = struct {
         return null;
     }
 
+    /// The module a source origin names: by path for a module read from a
+    /// file, by specification for an embedded one. A standard-library file
+    /// opened as the project shares its specification with the embedded
+    /// module, whose origins name the specification.
     pub fn moduleByPathOrSpec(self: *const DocumentState, key: []const u8) ?*const SourceModule {
         for (self.modules.entries.items) |*module| {
             if (module.path) |module_path| {
                 if (std.mem.eql(u8, module_path, key)) return module;
-            }
-            if (std.mem.eql(u8, module.spec, key)) return module;
+            } else if (std.mem.eql(u8, module.spec, key)) return module;
         }
         return null;
     }
@@ -664,6 +667,15 @@ pub const DocumentState = struct {
 
     pub fn projectModuleMutable(self: *DocumentState) *SourceModule {
         return self.moduleByIdMutable(self.modules.project_id).?;
+    }
+
+    /// Names the project module by `spec` instead of its path, as when the
+    /// project file is one of the standard library's sources.
+    pub fn setProjectSpec(self: *DocumentState, spec: []const u8) !void {
+        const owned = try self.allocator.dupe(u8, spec);
+        const module = self.projectModuleMutable();
+        self.allocator.free(module.spec);
+        module.spec = owned;
     }
 
     pub fn moduleByIdMutable(self: *DocumentState, id: SourceModuleId) ?*SourceModule {

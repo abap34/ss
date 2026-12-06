@@ -248,6 +248,7 @@ pub fn buildDocumentStateWithOptions(
     project_source.* = &.{};
     project_syntax.* = ast.Module.init();
     errdefer state.deinit();
+    if (index.module_graph.project_spec) |spec| try state.setProjectSpec(spec);
     if (options.parse_holes) |holes| {
         try addParseHoleDiagnostics(&state, holes);
     }
