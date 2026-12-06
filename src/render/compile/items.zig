@@ -2865,7 +2865,7 @@ fn drawMarkdownQuote(ctx: *DrawContext, frame: Frame, top_bl: f32, block: *const
     const box_bottom = box_top - box_height;
     const quote_frame = Frame{ .x = quote_x, .y = box_bottom, .width = quote_width, .height = box_height };
 
-    try drawBox(ctx, quote_frame, paint.radius, paint.fill, null, .inside);
+    try drawBox(ctx, quote_frame, paint.radius, paint.fill, paint.stroke, .inside);
     if (paint.bar) |bar| {
         const top = topOf(quote_frame) + bar.width / 2;
         const bottom = topOf(quote_frame) + quote_frame.height - bar.width / 2;

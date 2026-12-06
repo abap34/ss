@@ -64,9 +64,9 @@ fn assetScale(state: *Workspace, node: *const Node) f32 {
 
 fn chromePadding(state: *Workspace, node: *const Node, comptime field: []const u8) f32 {
     return if (model.nodeTextContentKind(node) == .code)
-        fields.nonNegativePathFloatProperty(state.source, node, "code", &.{ "chrome", field }) orelse 0
+        fields.nonNegativePathFloatProperty(state.source, node, "code", &.{ "box", field }) orelse 0
     else
-        nonNegativeRecordFloatProperty(state.source, node, "chrome", field) orelse 0;
+        nonNegativeRecordFloatProperty(state.source, node, "box", field) orelse 0;
 }
 
 pub fn chromePadX(state: *Workspace, node: *const Node) f32 {

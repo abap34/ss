@@ -1,6 +1,6 @@
 import std:themes/default as *
 
-fn/! body(content: String, style: TextBlockStyle = presentation.text) -> Text
+fn/! body(content: String, style: TextStyle = presentation.text) -> Text
   return text(content, style)
 end
 

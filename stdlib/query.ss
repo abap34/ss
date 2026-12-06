@@ -15,3 +15,4 @@ import std:internal/kernel as {
   page_index,
   page_count,
 }
+import std:internal/numbering as { index_of }

@@ -263,7 +263,7 @@ test "analysis completion: dot module and normal positions keep candidate kinds 
 
 test "analysis completion: normal position follows import visibility" {
     var case = try CompletionCase.init(
-        \\import std:markdown as theme
+        \\import std:code as palettes
         \\
         \\page title
         \\
@@ -276,7 +276,7 @@ test "analysis completion: normal position follows import visibility" {
     defer result.deinit(case.allocator);
     try expectUnique(result);
     try expectHas(result, "page");
-    try expectMissing(result, "link");
+    try expectMissing(result, "github_dark");
 }
 
 test "analysis completion: primitives come from the modules that export them" {
@@ -335,7 +335,7 @@ test "analysis completion: visible function prefers imported module definitions 
     const item = resolve_query.valueBinding(null, snapshot, module.id, "text", null, .function) orelse return error.ExpectedFunction;
 
     try testing.expectEqualStrings("text", item.name);
-    try testing.expectEqualStrings("text(content: String, style: Patch<TextBlockStyle> = with {  }, config: LatexConfig = LatexConfig {  }, parse: TextParseMode = TextParseMode.block) -> Text", item.signature);
+    try testing.expectEqualStrings("text(content: String, style: Patch<TextStyle> = with {  }, markup: TextMarkup = TextMarkup.block, latex: LatexConfig = LatexConfig {  }) -> Text", item.signature);
 }
 
 test "analysis completion: visible variables and definitions use shared scope resolution" {
@@ -432,8 +432,8 @@ test "analysis completion: enum type dot completes cases" {
         \\import std:layout as classes
         \\
         \\page title
-        \\  let style = TextBlockStyle {} with { math.align = Align.center }
-        \\  let qualified = TextBlockStyle {} with { math.align = classes::Align.left }
+        \\  let style = TextStyle {} with { math.align = Align.center }
+        \\  let qualified = TextStyle {} with { math.align = classes::Align.left }
         \\end
         \\
     );
@@ -591,7 +591,7 @@ test "analysis completion: record update paths complete record fields" {
         \\import std:text as *
         \\
         \\page title
-        \\  let local = default_theme() with {
+        \\  let local = Theme {} with {
         \\    text.size = 20
         \\  }
         \\  text!("body", local.text)
@@ -604,7 +604,7 @@ test "analysis completion: record update paths complete record fields" {
         \\import std:text as *
         \\
         \\page title
-        \\  let local = default_theme() with {
+        \\  let local = Theme {} with {
         \\
         \\    tex
         \\    text.
@@ -621,7 +621,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectOnlyKind(result, .property);
-        inline for (.{ "page", "text", "image", "shape" }) |field| try expectHas(result, field);
+        inline for (.{ "text", "code", "image", "latex", "shape", "page_number", "toc" }) |field| try expectHas(result, field);
         try expectMissing(result, "callout");
         try expectMissing(result, "figure");
         try expectMissing(result, "head");
@@ -634,7 +634,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectHas(result, "font");
-        try expectHas(result, "layout");
+        try expectHas(result, "wrap");
         try expectHas(result, "size");
         try expectMissing(result, "typography");
         try expectMissing(result, "page");
@@ -655,7 +655,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectOnlyKind(result, .property);
-        inline for (.{ "page", "text", "image", "shape" }) |field| try expectHas(result, field);
+        inline for (.{ "text", "code", "image", "latex", "shape", "page_number", "toc" }) |field| try expectHas(result, field);
         try expectMissing(result, "callout");
         try expectMissing(result, "figure");
         try expectMissing(result, "head");
@@ -668,7 +668,7 @@ test "analysis completion: record update paths complete record fields" {
             \\import std:text as *
             \\
             \\page title
-            \\  let local = default_theme() with  {
+            \\  let local = Theme {} with  {
             \\tex
             \\  }
             \\  text!("body", local.text)
@@ -679,7 +679,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectOnlyKind(result, .property);
-        inline for (.{ "page", "text", "image", "shape" }) |field| try expectHas(result, field);
+        inline for (.{ "text", "code", "image", "latex", "shape", "page_number", "toc" }) |field| try expectHas(result, field);
         try expectMissing(result, "callout");
         try expectMissing(result, "figure");
         try expectMissing(result, "head");
@@ -691,7 +691,7 @@ test "analysis completion: record update paths complete record fields" {
         var result = try case.completeSourceAfter(request_source, "text.size =");
         defer result.deinit(case.allocator);
         try expectUnique(result);
-        try expectMissing(result, "page_number");
+        try expectMissing(result, "line_height");
         try expectHas(result, "page");
     }
 }

@@ -1,16 +1,16 @@
 import "./theme" as theme_api
 import std:text as native_text
-import std:text/style as { TextBlockStyle }
-import std:text/types as { TextParseMode }
-import std:math/types as { LatexConfig }
+import std:text as { TextStyle }
+import std:text as { TextMarkup }
+import std:latex as { LatexConfig }
 
 const pale: Color = c"#f3f7fa"
 const border: Color = c"#cadbe8"
-const body_style: TextBlockStyle = theme_api::theme.text with {
+const body_style: TextStyle = theme_api::theme.text with {
   line_height = 38
-  layout.spacing_after = 0
+  spacing_after = 0
 }
-const title_style: TextBlockStyle = body_style with {
+const title_style: TextStyle = body_style with {
   size = 25
   line_height = 34
   font.weight = 700
@@ -22,7 +22,7 @@ type Value002 { title: String label: String = "新芽" config: LatexConfig = Lat
 type Value003 { title: String label: String = "観客" config: LatexConfig = LatexConfig {} }
 
 fn item004<T>(item075: Placed<T>) -> Number
-  return number_of(item075, select<T>(item075.document)) ?? 0
+  return index_of(item075, select<T>(item075.document)) ?? 0
 end
 
 fn item005<T>(item075: Placed<T>) -> String
@@ -111,10 +111,10 @@ end
 
 fn item026(items: Selection<Placed<Heading>>) -> String
   return join(items, "
-", (item075: Placed<Heading>) |-> to_string(number_of(item075, items) ?? 0) ++ ". " ++ item075.value.title)
+", (item075: Placed<Heading>) |-> to_string(index_of(item075, items) ?? 0) ++ ". " ++ item075.value.title)
 end
 
-fn item027!(items: Selection<Placed<Heading>>, style: TextBlockStyle = theme_api::theme.text) -> Placed<Text>
+fn item027!(items: Selection<Placed<Heading>>, style: TextStyle = theme_api::theme.text) -> Placed<Text>
   return theme_api::text!(item026(items), style)
 end
 
@@ -126,10 +126,10 @@ fn item029!() -> Placed<Text>
   return item027!(item017(current_page(), current_document()), theme_api::theme.text with { size = 26 line_height = 42 })
 end
 
-fn/! item030(style: TextBlockStyle = theme_api::theme.text) -> Text
+fn/! item030(style: TextStyle = theme_api::theme.text) -> Text
   return theme_api::text("→", style)
 end
 
-fn/! item031(content: String, style: TextBlockStyle = theme_api::theme.text) -> Text
+fn/! item031(content: String, style: TextStyle = theme_api::theme.text) -> Text
   return theme_api::text(content, style with { size = 20 line_height = 30 })
 end

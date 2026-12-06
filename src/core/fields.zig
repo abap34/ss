@@ -111,6 +111,28 @@ pub fn pathValue(value_to_read: Value, path: []const []const u8) ?Value {
     return current;
 }
 
+/// The value a `Patch<T>` value gives the field at `path`: what a whole
+/// record has there, or what the patch sets on the path or on a prefix of
+/// it. Null when the patch leaves the field as its base has it, so a reader
+/// takes the base's value: this reads `base with patch` without applying it.
+pub fn patchPathValue(patch_value: Value, path: []const []const u8) ?Value {
+    return switch (patch_value) {
+        .patch => |patch| triePathValue(patch.trie, path),
+        else => pathValue(patch_value, path),
+    };
+}
+
+fn triePathValue(trie: model.patch.Ops.T, path: []const []const u8) ?Value {
+    if (path.len == 0) return null;
+    for (trie.entries) |entry| {
+        if (!std.mem.eql(u8, entry.field, path[0])) continue;
+        if (entry.set) |value| return pathValue(value, path[1..]);
+        if (entry.nested) |nested| return triePathValue(nested, path[1..]);
+        return null;
+    }
+    return null;
+}
+
 pub fn readValue(value_to_read: Value, comptime as: ReadAs) ?ReadResult(as) {
     return switch (as) {
         .text => valueText(value_to_read),

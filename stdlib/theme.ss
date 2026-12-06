@@ -1,6 +1,7 @@
+;; Themes: the styles displays read from the page.
 import std:internal/kernel
-import std:internal/settings as settings
-import std:theme/types as { ThemeOptions, Theme }
+import std:internal/style as { Theme }
+import std:internal/settings
 
 ;; Updates the theme of a page or of the document. A patch such as
 ;; `theme(with { text.size = 30 })` applies to the theme the target has so

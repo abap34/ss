@@ -172,7 +172,7 @@ try {
       foreach(pages, (target: Page) |-> add_number!(target))
     end
     fn add_number!(target: Page) -> Void
-      place!(pageno(), target = target)
+      place!(page_number(), target = target)
     end
     document
       add_pageno_all!(document)
@@ -192,7 +192,7 @@ try {
     type Claim { title: String }
     fn display(self: Placed<Claim>) -> Text
       let all = select<Claim>(self.document)
-      return text(to_string(number_of(self, all) ?? 0) ++ ": " ++ self.value.title)
+      return text(to_string(index_of(self, all) ?? 0) ++ ": " ++ self.value.title)
     end
     ${page(`text!(join(all, ", ", (item: Placed<Claim>) |-> item.value.title))
       let first_claim = place!(Claim { title = "First " ++ last_claim.value.title })

@@ -8,6 +8,6 @@ const large: Theme = regular with {
   text.line_height = 35
 }
 
-fn footnote_style(t: Theme) -> TextBlockStyle
+fn footnote_style(t: Theme) -> TextStyle
   return t.text with { size = 11 line_height = 15 }
 end

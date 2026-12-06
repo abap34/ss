@@ -20,7 +20,7 @@ const cases = [
   },
   {
     name: "literal-line-feed-constant",
-    source: 'const NEWLINE: String = "\n"\npage Lines\n  let content = "First" ++ NEWLINE ++ "Second"\nend\n',
+    source: 'const newline: String = "\n"\npage Lines\n  let content = "First" ++ newline ++ "Second"\nend\n',
   },
   {
     name: "ordinary-identifiers",

@@ -14,7 +14,7 @@ page method
   heading!("Method")
   let content = enclose!(a)
   place!(repeated)
-  pageno!()
+  page_number!()
 end
 
 page result
@@ -22,7 +22,7 @@ page result
   heading!("Results")
   place!(repeated)
   theme(deck::large)
-  pageno!()
+  page_number!()
 end
 
 page staged
@@ -30,7 +30,7 @@ page staged
   let a = ui::card!("First " ++ to_string(phase), &staged::b)
   let b = ui::card!("Second " ++ to_string(phase), &a)
   theme(deck::regular with { text.size = 17 + phase })
-  pageno!()
+  page_number!()
 end
 
 document

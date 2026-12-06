@@ -27,14 +27,14 @@ const raceMarker = path.join(directory, "change-after-tex");
 const previousPath = process.env.PATH;
 let watch;
 const source = String.raw`import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 import std:assets as { read_text }
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 page dependencies
-let formula = latex!("$\ProbeText$", formulas::ImageStyle {}, config)
+let formula = latex!("$\ProbeText$", ImageStyle {}, config)
 ~ formula.left == page.left + 60
 ~ formula.top == page.top - 120
-let inline = text!("Inline $\ProbeText$", default_text_style, config)
+let inline = text!("Inline $\ProbeText$", TextStyle {}, latex = config)
 ~ inline.left == formula.left
 ~ inline.top == formula.bottom - 50
 end

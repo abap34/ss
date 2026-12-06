@@ -31,12 +31,14 @@ fn overrideTextStyleFromProperties(state: anytype, node: *const Node, base: Text
     const text_metrics = textMetricsForNode(state, node);
     style.font_size = text_metrics.font_size;
     style.line_height = text_metrics.line_height;
-    if (nonNegativeRecordFloatProperty(state, node, "layout", "spacing_after")) |value| style.spacing_after = value;
+    const spacing_after = if (model.nodeTextContentKind(node) == .code)
+        fields.nonNegativePathFloatProperty(state, node, "code", &.{"spacing_after"})
+    else
+        fields.nonNegativePathFloatProperty(state, node, "spacing_after", &.{});
+    if (spacing_after) |value| style.spacing_after = value;
     return style;
 }
 
 pub fn textMetricsForNode(state: anytype, node: *const Node) TextMetrics {
     return render_policy.resolveTextMetrics(state, node);
 }
-
-const nonNegativeRecordFloatProperty = fields.nonNegativeRecordFloatProperty;

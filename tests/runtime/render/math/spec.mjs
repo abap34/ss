@@ -34,7 +34,7 @@ async function testSizing() {
     { name: 'zero_gap', formula: aligned, style: 'math.display_gap = 0' },
     { name: 'large_gap', formula: aligned, style: 'math.display_gap = 1' },
   ];
-  const source = 'import std:themes/default as *\n' + cases.map(c => `
+  const source = 'import std:themes/default as *\nimport std:text as { MathFit }\n' + cases.map(c => `
 page ${c.name}
   let content = <<
 ${c.content ?? `$$\n${c.formula}\n$$`}

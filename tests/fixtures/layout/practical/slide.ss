@@ -35,7 +35,7 @@ fn page_heading!(title: String) -> Void
 end
 
 fn page_number!(p: Page) -> Void
-  let number = place!(pageno(theme.text), target = p)
+  let number = place!(page_number(style = theme.text), target = p)
   ~ number.bottom == p.bottom + 20
   ~ number.right == p.right - 24
 end
@@ -146,7 +146,7 @@ records = read_batch()
 valid = check(records)
 write_report(valid)
 >>
-  let program = code(program_text, "python", theme.text)
+  let program = code(program_text, "python", theme.code)
   let code_note = text("Program note: validation happens before report generation.", theme.text)
   let content = place!(((table // table_note) with { gap = 20 }) |=| ((program // code_note) with { gap = 20 }))
   let code_frame = first(select<Code>(content))

@@ -909,7 +909,7 @@ pub fn nodeField(node: *const Node, key: []const u8) ?Value {
             if (style != .record) return null;
             return switch (placement.display.native) {
                 .path_shape => if (style.record.field(key)) |field| field else placement.renderValue().record.field(key),
-                .text => if (std.mem.eql(u8, key, "content") or std.mem.eql(u8, key, "semantics"))
+                .text => if (std.mem.eql(u8, key, "content") or std.mem.eql(u8, key, "code") or std.mem.eql(u8, key, "semantics"))
                     placement.renderValue().record.field(key)
                 else
                     style.record.field(key),

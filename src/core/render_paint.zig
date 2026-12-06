@@ -152,6 +152,7 @@ pub const MarkdownQuotePaint = struct {
     pad_x: f32 = 0,
     pad_y: f32 = 0,
     fill: VectorFillPaint = .{},
+    stroke: ?VectorStrokePaint = null,
     radius: f32 = 0,
     bar: ?VectorStrokePaint = null,
 };

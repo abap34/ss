@@ -1,5 +1,5 @@
 import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 import std:assets as { read_text }
 
 page algorithm
@@ -12,7 +12,7 @@ let source = <<
   \While{condition}{update state\;}
 \end{algorithm}
 >>
-let algorithm = latex!(source, formulas::ImageStyle {}, LatexConfig { preamble = read_text("preamble.tex") })
+let algorithm = latex!(source, ImageStyle {}, LatexConfig { preamble = read_text("preamble.tex") })
 ~ algorithm.left == page.left + 240
 ~ algorithm.right == page.right - 240
 ~ algorithm.top == page.top - 100

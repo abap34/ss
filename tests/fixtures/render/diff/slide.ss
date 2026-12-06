@@ -15,11 +15,11 @@ page code
 end
 
 page markdown
-  text!("```diff" ++ NEWLINE ++ patch ++ NEWLINE ++ "```")
+  text!("```diff" ++ newline ++ patch ++ newline ++ "```")
 end
 
 page custom
-  let colors = code_api::CodeColors {
+  let colors = code_api::SyntaxColors {
     addition = c"#118833"
     deletion = c"#bb2233"
     change = c"#aa7700"
@@ -27,22 +27,15 @@ page custom
     deletion_fill = c"#fadbd8"
     change_fill = c"#fcf3cf"
   }
-  code!(patch, "diff", default_text_style with { code.colors = colors })
+  code!(patch, "diff", CodeStyle {} with { colors = colors })
 end
 
 page dark
-  let palette = code_api::code_theme_github_dark()
-  code!(patch, "diff", default_text_style with {
-    code.colors = palette.code
-    code.chrome.fill = palette.fill
-    code.chrome.stroke = palette.stroke
-  })
+  code!(patch, "diff", CodeStyle {} with code_api::github_dark)
 end
 
 page no_background
-  code!(patch, "diff", default_text_style with {
-    code.colors.addition_fill = none
-    code.colors.deletion_fill = none
-    code.colors.change_fill = none
+  code!(patch, "diff", CodeStyle {} with {
+    colors = code_api::SyntaxColors {}
   })
 end

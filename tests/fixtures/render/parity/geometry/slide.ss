@@ -3,8 +3,8 @@ import std:graphics as { BoxStyle }
 
 page geometry
 current_page().background = solid_fill(c"0.96,0.97,0.99")
-let card = code!("", "plain", TextBlockStyle {
-  chrome = BoxStyle {
+let card = code!("", "plain", CodeStyle {
+  box = BoxStyle {
     fill = solid_fill(c"0.89,0.94,0.97")
     stroke = solid_stroke(c"0.10,0.36,0.48", 5)
     radius = 28

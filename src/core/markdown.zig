@@ -376,7 +376,7 @@ pub fn parseModeForNode(state: anytype, node: anytype) ParseMode {
         if (placement.display == .native and placement.display.native != .text) return .none;
     }
     if (@import("model").nodeTextContentKind(node) == .code) return .none;
-    if (fields.read(state.allocator, state, node, "content", &.{"parse"}, .text)) |mode| {
+    if (fields.read(state.allocator, state, node, "content", &.{"markup"}, .text)) |mode| {
         if (std.meta.stringToEnum(ParseMode, mode)) |parsed| return parsed;
     }
     return .@"inline";

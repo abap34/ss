@@ -132,7 +132,7 @@ test "natural measurement includes tables beside ordinary paragraphs" {
     defer state_layout.deinit();
     const page_id = try state.addPage("mixed-block-geometry");
     const object_id = try document_testing.native(&state, page_id, "mixed blocks", .text, "Introduction\n\n| column | value |\n| --- | --- |\n| first | second |");
-    try document_testing.setPath(&state, object_id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setPath(&state, object_id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
     const object = state.getNode(object_id).?;
     var prepared = try core.prepared.prepare(testing.allocator, &state);
     defer prepared.deinit(testing.allocator);
@@ -161,7 +161,7 @@ fn markdownGeometry(content: []const u8, family: []const u8, width: f32) !Markdo
     defer state_layout.deinit();
     const page_id = try state.addPage("block-geometry");
     const object_id = try document_testing.native(&state, page_id, "blocks", .text, content);
-    try document_testing.setPath(&state, object_id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setPath(&state, object_id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
     const object = state.getNode(object_id).?;
     (try state_layout.frame(object_id)).* = .{ .x = 0, .y = 0, .width = width, .height = 720 };
     var prepared = try core.prepared.prepare(testing.allocator, &state);
@@ -2285,9 +2285,9 @@ test "text alignment positions each wrapped line inside its padded frame" {
             const page_id = try state.addPage("text-alignment");
             const content = if (std.mem.eql(u8, parse_mode, "block")) "Several words wrap inside this narrow text frame.\n\nShort" else "Several words wrap inside this narrow text frame.\nShort";
             const object_id = try document_testing.native(&state, page_id, "aligned", .text, content);
-            try document_testing.setPath(&state, object_id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = parse_mode } });
-            try document_testing.setPath(&state, object_id, "chrome", &.{"padding_x"}, .{ .number = 12 });
-            try document_testing.setPath(&state, object_id, "chrome", &.{"padding_y"}, .{ .number = 8 });
+            try document_testing.setPath(&state, object_id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = parse_mode } });
+            try document_testing.setPath(&state, object_id, "box", &.{"padding_x"}, .{ .number = 12 });
+            try document_testing.setPath(&state, object_id, "box", &.{"padding_y"}, .{ .number = 8 });
             (try state_layout.frame(object_id)).* = .{ .x = 0, .y = 0, .width = 180, .height = 720 };
             var prepared = try core.prepared.prepare(testing.allocator, &state);
             defer prepared.deinit(testing.allocator);
@@ -2349,7 +2349,7 @@ test "markdown headings resolve independent text alignment and invalidate cached
     defer state_layout.deinit();
     const page_id = try state.addPage("heading-alignment");
     const object_id = try document_testing.native(&state, page_id, "heading", .text, "# Heading\n\nParagraph");
-    try document_testing.setPath(&state, object_id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setPath(&state, object_id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
     try document_testing.setPath(&state, object_id, "align", &.{}, .{ .enum_case = .{ .enum_name = "Align", .case_name = "right" } });
     try document_testing.setPath(&state, object_id, "headings", &.{ "h1", "size" }, .{ .number = 24 });
     try document_testing.setPath(&state, object_id, "headings", &.{ "h1", "align" }, .{ .enum_case = .{ .enum_name = "Align", .case_name = "center" } });
@@ -2616,7 +2616,7 @@ test "Markdown code line backgrounds cover source rows without changing glyphs o
         const page_id = try state.addPage("code-line-highlights");
         for ([_][]const u8{ plain, marked }) |content| {
             const id = try document_testing.native(&state, page_id, "code", .text, content);
-            try document_testing.setPath(&state, id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+            try document_testing.setPath(&state, id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
             (try fixture.frame(id)).* = .{ .width = 180, .height = 720 };
         }
         var prepared = try core.prepared.prepare(testing.allocator, &state);
@@ -2734,7 +2734,7 @@ test "diff backgrounds cover full rows and wrapped lines without changing text g
             defer testing.allocator.free(source);
             const id = try document_testing.native(&state, page_id, "diff", if (scenario.markdown) .text else .code, if (scenario.markdown) source else content);
             if (scenario.markdown) {
-                try document_testing.setPath(&state, id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+                try document_testing.setPath(&state, id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
             } else {
                 try document_testing.setPath(&state, id, "content", &.{"language"}, .{ .string = "diff" });
                 if (selected) try document_testing.setPath(&state, id, "content", &.{"highlight_lines"}, .{ .string = "2" });
@@ -2873,7 +2873,7 @@ fn verifyTableGeometry(source: []const u8) !void {
     defer state_layout.deinit();
     const page_id = try state.addPage("retained-table");
     const object_id = try document_testing.native(&state, page_id, "table", .text, source);
-    try document_testing.setPath(&state, object_id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setPath(&state, object_id, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
     (try state_layout.frame(object_id)).* = .{ .x = 0, .y = 360, .width = 280, .height = 360 };
     var pages = try core.prepared.prepare(testing.allocator, &state);
     defer pages.deinit(testing.allocator);
@@ -3087,18 +3087,18 @@ test "Markdown measurement wraps CJK and emoji using rendered widths" {
 
     const page = try state.addPage("Page");
     const object = try document_testing.native(&state, page, "body", .text, "✅ 最初のエラー報告までの時間が短縮できる");
-    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
-    try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+    try document_testing.setPath(&state, object, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
     try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
     try document_testing.setPath(&state, object, "font", &.{"weight"}, .{ .string = "700" });
     try document_testing.setField(&state, object, "size", .{ .string = "30" });
     try document_testing.setField(&state, object, "line_height", .{ .string = "31" });
 
     const node = state.getNode(object).?;
-    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "off" } });
+    try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "off" } });
     const measured_width = (try markdownLayoutMeasurement(&state_layout, node)).width;
     try testing.expect(measured_width > 1);
-    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+    try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
     (try state_layout.frame(object)).*.width = measured_width - 1;
 
     try expectLayoutFloat(62, (try markdownLayoutMeasurement(&state_layout, node)).height);
@@ -3112,8 +3112,8 @@ test "Markdown layout keeps CJK and emoji on one line when their measured width 
 
     const page = try state.addPage("Page");
     const object = try document_testing.native(&state, page, "body", .text, "✅ 最初のエラー報告までの時間が短縮できる");
-    try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
-    try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+    try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+    try document_testing.setPath(&state, object, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
     try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
     try document_testing.setPath(&state, object, "font", &.{"weight"}, .{ .string = "700" });
     try document_testing.setField(&state, object, "size", .{ .string = "30" });
@@ -3138,17 +3138,17 @@ test "layout metrics include markdown quote padding" {
     const compact = try document_testing.native(&state, page, "compact", .text, "> Quoted paragraph");
     const padded = try document_testing.native(&state, page, "padded", .text, "> Quoted paragraph");
     for ([_]core.NodeId{ compact, padded }) |object| {
-        try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
-        try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+        try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+        try document_testing.setPath(&state, object, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
         try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
         try document_testing.setField(&state, object, "size", .{ .string = "20" });
         try document_testing.setField(&state, object, "line_height", .{ .string = "29" });
-        try document_testing.setPath(&state, object, "markdown", &.{ "quote", "inset" }, .{ .number = 0 });
-        try document_testing.setPath(&state, object, "markdown", &.{ "quote", "pad_x" }, .{ .number = 0 });
+        try document_testing.setPath(&state, object, "markdown", &.{ "quote", "indent" }, .{ .number = 0 });
+        try document_testing.setPath(&state, object, "markdown", &.{ "quote", "box", "padding_x" }, .{ .number = 0 });
         (try state_layout.frame(object)).*.width = 1000;
     }
-    try document_testing.setPath(&state, compact, "markdown", &.{ "quote", "pad_y" }, .{ .number = 0 });
-    try document_testing.setPath(&state, padded, "markdown", &.{ "quote", "pad_y" }, .{ .number = 12 });
+    try document_testing.setPath(&state, compact, "markdown", &.{ "quote", "box", "padding_y" }, .{ .number = 0 });
+    try document_testing.setPath(&state, padded, "markdown", &.{ "quote", "box", "padding_y" }, .{ .number = 12 });
 
     const compact_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(compact).?)).height;
     const padded_height = (try markdownLayoutMeasurement(&state_layout, state.getNode(padded).?)).height;
@@ -3165,8 +3165,8 @@ test "layout metrics wrap Markdown cells using annotated column widths" {
     const narrow = try document_testing.native(&state, page, "narrow", .text, "| Name | Value |\n| ---{75pt} | ---{1fr} |\n| Several words wrap inside the first column | 123 |");
     const wide = try document_testing.native(&state, page, "wide", .text, "| Name | Value |\n| ---{300pt} | ---{1fr} |\n| Several words wrap inside the first column | 123 |");
     for ([_]core.NodeId{ narrow, wide }) |object| {
-        try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
-        try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+        try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+        try document_testing.setPath(&state, object, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
         try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
         try document_testing.setField(&state, object, "size", .{ .string = "20" });
         try document_testing.setField(&state, object, "line_height", .{ .string = "24" });
@@ -3187,8 +3187,8 @@ test "layout metrics use the markdown block gap after a heading" {
     const compact = try document_testing.native(&state, page, "compact", .text, "## Heading\n\nBody");
     const relaxed = try document_testing.native(&state, page, "relaxed", .text, "## Heading\n\nBody");
     for ([_]core.NodeId{ compact, relaxed }) |object| {
-        try document_testing.setPath(&state, object, "layout", &.{"wrap"}, .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
-        try document_testing.setPath(&state, object, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = "block" } });
+        try document_testing.setField(&state, object, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "on" } });
+        try document_testing.setPath(&state, object, "content", &.{"markup"}, .{ .enum_case = .{ .enum_name = "TextMarkup", .case_name = "block" } });
         try document_testing.setPath(&state, object, "font", &.{"family"}, .{ .string = "Helvetica" });
         try document_testing.setField(&state, object, "size", .{ .string = "23" });
         try document_testing.setField(&state, object, "line_height", .{ .string = "31" });

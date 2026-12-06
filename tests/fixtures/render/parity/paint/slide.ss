@@ -46,23 +46,23 @@ end
 page boxes
 current_page().background = solid_fill(c"1,1,1")
 let gradient_box = text!("A box with a gradient fill and a translucent stroke.", default_theme().text with {
-  chrome.fill = linear_fill(c"#e0f2fe", c"#c7d2fe", gradient_down())
-  chrome.stroke = Stroke { color = c"#1d4ed8" width = 8 opacity = 0.5 }
-  chrome.radius = 18
-  chrome.padding_x = 28
-  chrome.padding_y = 20
+  box.fill = linear_fill(c"#e0f2fe", c"#c7d2fe", gradient_down())
+  box.stroke = Stroke { color = c"#1d4ed8" width = 8 opacity = 0.5 }
+  box.radius = 18
+  box.padding_x = 28
+  box.padding_y = 20
 })
 ~ gradient_box.left == page.left + 80
 ~ gradient_box.top == page.top - 80
 ~ gradient_box.width == 520
 let pattern_box = text!("A box with a crosshatch pattern, a dashed stroke and a bottom rule.", default_theme().text with {
-  chrome.fill = pattern_fill(crosshatch_pattern(c"#d6d3d1", spacing = 12), c"#fafaf9")
-  chrome.stroke = dashed_stroke(c"#57534e", 2)
-  chrome.radius = 0
-  chrome.padding_x = 28
-  chrome.padding_y = 20
-  chrome.bottom_rule.stroke = solid_stroke(c"#dc2626", 4)
-  chrome.bottom_rule.offset = 6
+  box.fill = pattern_fill(crosshatch_pattern(c"#d6d3d1", spacing = 12), c"#fafaf9")
+  box.stroke = dashed_stroke(c"#57534e", 2)
+  box.radius = 0
+  box.padding_x = 28
+  box.padding_y = 20
+  box.bottom_rule.stroke = solid_stroke(c"#dc2626", 4)
+  box.bottom_rule.offset = 6
 })
 ~ pattern_box.left == gradient_box.right + 80
 ~ pattern_box.top == gradient_box.top
@@ -72,10 +72,10 @@ let quoted = text!(<<
 
 Inline `code` and ==highlighted== text use fills as well.
 >>, default_theme().text with {
-  markdown.quote.fill = radial_fill(c"#fefce8", c"#fde68a")
+  markdown.quote.box.fill = radial_fill(c"#fefce8", c"#fde68a")
   markdown.quote.bar = dashed_stroke(c"#a16207", 4, 6, 4)
-  markdown.code.fill = solid_fill(c"#0ea5e9", 0.2)
-  markdown.highlight_fill = linear_fill(c"#fef08a", c"#fda4af")
+  markdown.inline_code.fill = solid_fill(c"#0ea5e9", 0.2)
+  markdown.highlight = linear_fill(c"#fef08a", c"#fda4af")
 })
 ~ quoted.left == gradient_box.left
 ~ quoted.top == gradient_box.bottom - 80
@@ -84,11 +84,11 @@ let program = code!(<<
 fn main() {
     let total = 1 + 2;
 }
->>, "rust", default_theme().text with {
-  code.chrome.fill = linear_fill(c"#0f172a", c"#334155", gradient_down())
-  code.chrome.stroke = solid_stroke(c"#38bdf8", 3)
-  code.colors.plain = c"#e2e8f0"
-  code.line_highlight_fill = solid_fill(c"#38bdf8", 0.25)
+>>, "rust", default_theme().code with {
+  box.fill = linear_fill(c"#0f172a", c"#334155", gradient_down())
+  box.stroke = solid_stroke(c"#38bdf8", 3)
+  colors.plain = c"#e2e8f0"
+  line_highlight = solid_fill(c"#38bdf8", 0.25)
 }, "2")
 ~ program.left == pattern_box.left
 ~ program.top == quoted.top

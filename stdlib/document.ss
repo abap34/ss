@@ -1,9 +1,9 @@
+;; Pages, headings, page numbers and the settings of pages and documents.
+import std:internal/kernel
 import std:internal/kernel as { current_page, current_document, current_scope, new_page, report_error, report_warning }
-import std:document/numbering as { number_of }
-import std:document/content as { PageNumber, format_page_number, Heading }
+import std:internal/style
+import std:internal/content as content
 import std:internal/settings
-import std:internal/style as { Fill }
-import std:text/style
 
 ;; Speaker notes of a page, or of the document for pages without their own.
 fn speaker_notes(text: String, target: Scope = current_scope()) -> Void
@@ -15,10 +15,46 @@ fn background(fill: Fill, target: Scope = current_scope()) -> Void
   target.background = fill
 end
 
-fn/! pageno(style: Patch<TextBlockStyle> = with {}, format: (Page, Document) -> String = format_page_number) -> PageNumber
-  return PageNumber { style = style format = format }
+;; A heading. Its style is the theme's text style with the patch the text
+;; style's `headings` give its level, then `style`.
+type Heading {
+  title: String
+  level: Number = 1
+  style: Patch<TextStyle> = with {}
+}
+
+fn display(self: Placed<Heading>) -> content::Text
+  return content::Text {
+    content = content::TextContent { source = self.value.title markup = TextMarkup.inline }
+    style = content::heading_style(self.page.theme.text, self.value.level) with self.value.style
+    semantics = content::TextSemantics { role = content::SemanticRole.heading heading_level = self.value.level }
+  }
 end
 
-fn/! heading(title: String, level: Number = 1, style: Patch<TextBlockStyle> = with {}) -> Heading
+fn/! heading(title: String, level: Number = 1, style: Patch<TextStyle> = with {}) -> Heading
   return Heading { title = title level = level style = style }
+end
+
+;; The page number of the page it is placed on. Its style is the theme's
+;; text style with the theme's page_number patch, then `style`.
+type PageNumber {
+  format: Page -> String = format_page_number
+  style: Patch<TextStyle> = with {}
+}
+
+;; "3/10": the page's position and the number of pages.
+fn format_page_number(page: Page) -> String
+  return to_string(page_index(page)) ++ "/" ++ to_string(page_count())
+end
+
+fn display(self: Placed<PageNumber>) -> content::Text
+  let theme = self.page.theme
+  return content::Text {
+    content = content::TextContent { source = self.value.format(self.page) markup = TextMarkup.plain }
+    style = theme.text with theme.page_number with self.value.style
+  }
+end
+
+fn/! page_number(format: Page -> String = format_page_number, style: Patch<TextStyle> = with {}) -> PageNumber
+  return PageNumber { format = format style = style }
 end

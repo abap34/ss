@@ -32,7 +32,8 @@ pub fn forNode(node: *const model.Node) !Config {
             return .{},
         .path_shape => return .{},
     };
-    const config = input.field("config") orelse return error.InvalidNativeDisplay;
+    // Text configures its mathematics in `latex`, and standalone LaTeX in `config`.
+    const config = input.field(if (placement.display.native == .text) "latex" else "config") orelse return error.InvalidNativeDisplay;
     if (config != .record) return error.InvalidNativeDisplay;
     const engine = config.record.field("engine") orelse return error.InvalidNativeDisplay;
     if (engine != .enum_case) return error.InvalidNativeDisplay;

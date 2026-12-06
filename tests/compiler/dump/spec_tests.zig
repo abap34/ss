@@ -47,18 +47,18 @@ fn nodeById(root: json.Value, id: core.NodeId) !json.Value {
 
 test "dump preserves generic inputs and distinguishes repeated placements from display children" {
     var state = try evaluate(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Heading { title: String }
         \\type Wrapped<T> { content: T label: String? = none enabled: Bool = true }
         \\fn display(self: Placed<Heading>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.title } }
+        \\  return native::text(self.value.title)
         \\end
         \\fn display<T>(self: Placed<Wrapped<T>>) -> T = self.value.content
         \\const shared: Wrapped<Heading> = Wrapped<Heading> { content = Heading { title = "**First**" } }
         \\page first
         \\  let a = place!(shared)
         \\  let b = place!(shared)
-        \\  let empty = place!(native::Text { content = native::TextContent { source = "" } })
+        \\  let empty = place!(native::text(""))
         \\end
         \\page second
         \\  let c = place!(shared)
@@ -126,7 +126,7 @@ test "dump preserves generic inputs and distinguishes repeated placements from d
 
 test "dump preserves callback and document references without evaluating them again" {
     var state = try evaluate(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Caption { title: String }
         \\type Reference<T> {
         \\  target: Placed<T>
@@ -136,10 +136,10 @@ test "dump preserves callback and document references without evaluating them ag
         \\  format: () -> String
         \\}
         \\fn display(self: Placed<Caption>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.title } }
+        \\  return native::text(self.value.title)
         \\end
         \\fn display<T>(self: Placed<Reference<T>>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.format() } }
+        \\  return native::text(self.value.format())
         \\end
         \\page first
         \\  let target = place!(Caption { title = "Target" })
@@ -299,7 +299,7 @@ test "dump writes patch inputs as flattened entries in declaration order" {
     defer testing.allocator.free(text);
     var parsed = try json.parseValue(testing.allocator, text, .{});
     defer parsed.deinit();
-    try testing.expectEqual(@as(i64, 3), (try field(parsed.value, "context_version")).integer);
+    try testing.expectEqual(@as(i64, 4), (try field(parsed.value, "context_version")).integer);
     const roots = state.placementRootsOf(state.graph.page_order.items[0]);
     try testing.expectEqual(@as(usize, 3), roots.len);
     const empty = try inputField(try field(try field(try nodeById(parsed.value, roots[0]), "placement"), "input"), "style");

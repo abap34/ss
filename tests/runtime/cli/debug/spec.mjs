@@ -87,7 +87,7 @@ async function testDebugLayoutTracePreservesPreambleReadFailure() {
 import std:assets as { read_text }
 
 page formula
-text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = read_text("preamble.tex") })
+text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex = LatexConfig { preamble = read_text("preamble.tex") })
 end
 
 `,

@@ -1,7 +1,9 @@
-;; std:internal/style: the one model of fills, strokes and boxes that text,
-;; code, images and shapes share. std:graphics re-exports the paint types,
-;; std:text and std:layout the alignment types; programs never import this
-;; module directly.
+;; std:internal/style: the value types of styles, themes and settings. Text,
+;; code, images and shapes share one model of fills, strokes and boxes. The
+;; public modules re-export these types: std:graphics the paint types,
+;; std:text the text types, std:code the code types, std:assets the image
+;; types, std:layout the alignment and flow types and std:theme the theme.
+;; Programs never import this module directly.
 
 enum LineCap { butt round square }
 
@@ -117,4 +119,236 @@ type Insets {
   right: Number = 0
   top: Number = 0
   bottom: Number = 0
+}
+
+enum HorizontalFlow { left center right }
+
+enum VerticalFlow { top center }
+
+;; What to report when objects leave the page.
+enum OverflowPolicy { warn error ignore }
+
+enum PathVerb { move line quadratic cubic arc close }
+
+;; One command of a path; `path(...)` lowers them to lines and cubic curves.
+type PathCommand {
+  verb: PathVerb
+  x: Number = 0
+  y: Number = 0
+  control_x: Number = 0
+  control_y: Number = 0
+  control2_x: Number = 0
+  control2_y: Number = 0
+  radius_x: Number = 0
+  radius_y: Number = 0
+  rotation: Number = 0
+  large_arc: Bool = false
+  clockwise: Bool = true
+}
+
+;; Text ------------------------------------------------------------------------
+
+enum FontStyle { normal oblique italic }
+
+enum FontStretch { ultra_condensed extra_condensed condensed semi_condensed normal semi_expanded expanded extra_expanded ultra_expanded }
+
+type Font {
+  family: String = "Helvetica"
+  weight: Number = 400
+  style: FontStyle = FontStyle.normal
+  stretch: FontStretch = FontStretch.normal
+}
+
+;; How text reads its source: as plain text, as inline Markdown, or as
+;; Markdown blocks.
+enum TextMarkup { plain inline block }
+
+enum MathFit { none shrink }
+
+enum LatexEngine { pdflatex lualatex }
+
+type LatexConfig {
+  engine: LatexEngine = LatexEngine.pdflatex
+  preamble: String = ""
+}
+
+;; The style of text. A line height of none is the size times 1.45.
+type TextStyle {
+  font: Font = Font {}
+  size: Number = 20
+  line_height: Number? = none
+  color: Color = c"0.08,0.08,0.08"
+  align: Align = Align.left
+  emoji_spacing: Number = 0.12
+  wrap: WrapMode = WrapMode.on
+  spacing_after: Number = 32
+  box: BoxStyle = BoxStyle {}
+  headings: HeadingStyles = HeadingStyles {}
+  markdown: MarkdownStyle = MarkdownStyle {}
+  math: MathStyle = MathStyle {}
+}
+
+;; The patches headings apply to the style of the text around them. A
+;; heading that keeps the line height scales it with its size.
+type HeadingStyles {
+  h1: Patch<TextStyle> = with { size = 36 font.weight = 700 }
+  h2: Patch<TextStyle> = with { size = 30 font.weight = 700 }
+  h3: Patch<TextStyle> = with { size = 26 font.weight = 700 }
+  h4: Patch<TextStyle> = with { size = 23 font.weight = 700 }
+  h5: Patch<TextStyle> = with { size = 20 font.weight = 700 }
+  h6: Patch<TextStyle> = with { size = 18 font.weight = 700 }
+}
+
+type BoldStyle {
+  weight: Number = 700
+  color: Color? = none
+}
+
+type ItalicStyle {
+  style: FontStyle = FontStyle.italic
+}
+
+type LinkStyle {
+  color: Color? = c"0.1,0.25,0.75"
+}
+
+type InlineCodeStyle {
+  color: Color? = none
+  fill: Fill = Fill {}
+}
+
+;; A block quote: its box is indented from the text's left edge, and the
+;; bar runs along the box's left edge.
+type QuoteStyle {
+  color: Color? = none
+  indent: Number = 14
+  box: BoxStyle = BoxStyle { radius = 4 padding_x = 16 padding_y = 8 }
+  bar: Stroke = Stroke { color = c"0.55,0.60,0.68" width = 3 }
+}
+
+type ListStyle {
+  inset: Number = 8
+  indent: Number = 26
+}
+
+type TableStyle {
+  cell_padding_x: Number = 10
+  cell_padding_y: Number = 7
+  grid: Stroke = Stroke { color = c"0.82,0.84,0.88" width = 0.8 }
+  header_fill: Fill = Fill { kind = FillKind.solid color = c"0.94,0.96,0.98" }
+  alternate_row_fill: Fill = Fill {}
+}
+
+type MarkdownStyle {
+  bold: BoldStyle = BoldStyle {}
+  italic: ItalicStyle = ItalicStyle {}
+  link: LinkStyle = LinkStyle {}
+  inline_code: InlineCodeStyle = InlineCodeStyle {}
+  highlight: Fill = Fill { kind = FillKind.solid color = c"#fff2a8" }
+  underline: Rule = Rule {}
+  block_gap: Number = 8
+  quote: QuoteStyle = QuoteStyle {}
+  list: ListStyle = ListStyle {}
+  table: TableStyle = TableStyle {}
+}
+
+;; Mathematics inside text, `$...$` and `$$...$$`.
+type MathStyle {
+  scale: Number = 1
+  inline_spacing: Number = 0.08
+  display_gap: Number = 0.2
+  display_fit: MathFit = MathFit.none
+  align: Align = Align.center
+}
+
+;; Code ------------------------------------------------------------------------
+
+;; The colors of highlighted code. A role without a color takes `plain`, and
+;; `plain` the text color.
+type SyntaxColors {
+  plain: Color? = none
+  keyword: Color? = none
+  function: Color? = none
+  type_name: Color? = none
+  constant: Color? = none
+  number: Color? = none
+  variable: Color? = none
+  operator: Color? = none
+  comment: Color? = none
+  string: Color? = none
+  addition: Color? = none
+  deletion: Color? = none
+  change: Color? = none
+  addition_fill: Color? = none
+  deletion_fill: Color? = none
+  change_fill: Color? = none
+}
+
+const github_light_colors: SyntaxColors = SyntaxColors {
+  plain = c"#24292f"
+  keyword = c"#cf222e"
+  function = c"#8250df"
+  type_name = c"#953800"
+  constant = c"#0550ae"
+  number = c"#0550ae"
+  variable = c"#24292f"
+  operator = c"#0550ae"
+  comment = c"#6e7781"
+  string = c"#0a3069"
+  addition = c"#1a7f37"
+  deletion = c"#cf222e"
+  change = c"#9a6700"
+  addition_fill = c"#dafbe1"
+  deletion_fill = c"#ffebe9"
+  change_fill = c"#fff8c5"
+}
+
+;; The style of code blocks and of fenced code in Markdown. A line height of
+;; none is the size times 1.45.
+type CodeStyle {
+  font: Font = Font { family = "monospace" }
+  size: Number = 16
+  line_height: Number? = none
+  colors: SyntaxColors = github_light_colors
+  box: BoxStyle = BoxStyle { padding_x = 12 padding_y = 10 }
+  line_highlight: Fill = Fill { kind = FillKind.solid color = c"#fff2a8" }
+  wrap: WrapMode = WrapMode.on
+  spacing_after: Number = 32
+}
+
+;; Images ----------------------------------------------------------------------
+
+enum PdfBox { media crop bleed trim art }
+
+type ImageStyle {
+  scale: Number = 1
+  align: Align? = none
+  tint: Color? = none
+  spacing_after: Number = 32
+  box: BoxStyle = BoxStyle {}
+}
+
+;; Contents --------------------------------------------------------------------
+
+;; The title and entries of a table of contents patch the text style; the
+;; separator stands between a heading and its page number.
+type TocStyle {
+  title: Patch<TextStyle> = with {}
+  entry: Patch<TextStyle> = with {}
+  separator: String = " ... "
+}
+
+;; Themes ----------------------------------------------------------------------
+
+;; The styles displays read from the page. Code applies to code blocks and
+;; to fenced code in text; image to images, PDF pages and icons; latex to
+;; standalone LaTeX; page_number patches the text style for page numbers.
+type Theme {
+  text: TextStyle = TextStyle {}
+  code: CodeStyle = CodeStyle {}
+  image: ImageStyle = ImageStyle {}
+  latex: ImageStyle = ImageStyle {}
+  shape: ShapeStyle = ShapeStyle {}
+  page_number: Patch<TextStyle> = with { size = 13 line_height = 16 }
+  toc: TocStyle = TocStyle {}
 }

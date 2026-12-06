@@ -1,3 +1,4 @@
+;; std:internal/numbering: positions of placements in a selection.
 import std:internal/kernel
 
 type NumberingState {
@@ -13,7 +14,7 @@ fn step<T>(state: NumberingState, item: Placed<T>, target: Placed<T>) -> Numberi
   return state with { count = next }
 end
 
-;; One-based position in the supplied construction-ordered selection.
-fn number_of<T>(target: Placed<T>, items: Selection<Placed<T>>) -> Number?
+;; One-based position of `target` in the construction-ordered selection.
+fn index_of<T>(target: Placed<T>, items: Selection<Placed<T>>) -> Number?
   return fold(items, NumberingState {}, (state: NumberingState, item: Placed<T>) |-> step(state, item, target)).result
 end

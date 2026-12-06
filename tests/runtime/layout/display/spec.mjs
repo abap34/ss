@@ -88,7 +88,7 @@ fn display<T>(self: Placed<Wrapper<T>>) -> T = self.value.content
   const cases = [];
   const variants = [
     ["text", 'text("Words in a wrapped label. More words wrap inside the column.")'],
-    ["image", 'Image { source = ImageSource { kind = ImageSourceKind.pdf source = "code.pdf" } }'],
+    ["image", 'pdf("code.pdf", style = with { scale = 0.9 })'],
     ["shape", 'rectangle(180, 120)'],
     ["group", 'text("First child") // text("Second child")'],
     ["equal-group", 'text("First child") |=| text("Second child")'],

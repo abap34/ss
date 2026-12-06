@@ -1,4 +1,4 @@
-import std:document/content as { heading_text }
+import std:document as { heading_text }
 
 type Badge { label: String }
 

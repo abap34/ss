@@ -1,4 +1,4 @@
-import std:math as math
+import std:latex as math
 import std:text as text_api
 
 type Formula { body: math::Latex }
@@ -6,14 +6,14 @@ fn display(self: Placed<Formula>) -> math::Latex = self.value.body
 
 const body: math::Latex = math::latex(<<
 \textbf{LaTeX body}\quad $\Example{x}=x^2$
->>, math::ImageStyle {}, math::LatexConfig {
+>>, ImageStyle {}, math::LatexConfig {
   preamble = <<
 \newcommand{\Example}[1]{f(#1)}
 >>
 })
 
 page normal
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Typed LaTeX content" } })
+  let title = place!(text_api::text("# Typed LaTeX content"))
   let formula: Placed<math::Latex> = math::latex!(body.source, body.style, body.config)
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48

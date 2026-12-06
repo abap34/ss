@@ -70,8 +70,8 @@ test "reusable native inputs read only the theme of their placement page" {
         \\  line!(70, 10)
         \\  let redrawn = line(60, 10, style = with { stroke = solid_stroke(c"#ff0000", 11) })
         \\  place!(redrawn with { style with { stroke = solid_stroke(c"#0000ff", 5) } })
-        \\  pageno!()
-        \\  heading!("Explicit", 2, default_text_style with { size = 12 })
+        \\  page_number!()
+        \\  heading!("Explicit", 2, TextStyle {} with { size = 12 })
         \\end
         \\page regular
         \\  examples!()
@@ -83,7 +83,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\    text.align = Align.right
         \\    text.emoji_spacing = 0.5
         \\    text.color = c"#0000ff"
-        \\    text.headings.h2.size = 40
+        \\    text.headings.h2 with { size = 40 }
         \\    image.scale = 2
         \\    shape.stroke.width = 7
         \\  })
@@ -96,8 +96,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\    text.align = Align.center
         \\    text.emoji_spacing = 0.25
         \\    text.color = c"#ff0000"
-        \\    text.headings.h2.font.weight = 650
-        \\    text.headings.h2.size = 30
+        \\    text.headings.h2 with { font.weight = 650 size = 30 }
         \\    shape.fill = solid_fill(c"#ff0000")
         \\    shape.stroke.width = 3
         \\  })
@@ -210,9 +209,9 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
         \\end
         \\document
         \\  theme(Theme {} with {
-        \\    text.code.line_height = 25
-        \\    text.code.line_highlight_fill = solid_fill(c"#00ff00")
-        \\    text.code.chrome.bottom_rule.stroke = solid_stroke(c"#ff0000", 3)
+        \\    code.line_height = 25
+        \\    code.line_highlight = solid_fill(c"#00ff00")
+        \\    code.box.bottom_rule.stroke = solid_stroke(c"#ff0000", 3)
         \\  })
         \\end
     );
@@ -246,6 +245,7 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
 
 test "typed headings and user displays preserve semantic attributes without role classes" {
     var state = try document(
+        \\import std:text as { TextSemantics, SemanticRole }
         \\type Caption { content: String }
         \\fn display(self: Placed<Caption>) -> Text
         \\  return text(self.value.content) with {
@@ -289,6 +289,7 @@ test "typed headings and user displays preserve semantic attributes without role
 
 test "text semantic updates are immutable and preserved through typed groups" {
     var state = try document(
+        \\import std:text as { TextSemantics, SemanticRole }
         \\page main
         \\  let caption = text("Same content") with { semantics = TextSemantics { role = SemanticRole.caption } }
         \\  let title = caption with { semantics = TextSemantics { role = SemanticRole.heading heading_level = 4 } }
@@ -340,7 +341,7 @@ test "semantic meaning comes from display values rather than user type names" {
 
 test "semantic-only edits update cached rendering without changing paint" {
     var state = try document(
-        \\import std:themes/default as *
+        \\import std:text as { TextSemantics, SemanticRole }
         \\page main
         \\  place!(text("Same paint") with { semantics = TextSemantics { role = SemanticRole.heading heading_level = 1 } })
         \\end
@@ -369,6 +370,7 @@ test "semantic-only edits update cached rendering without changing paint" {
 
 test "semantic attribute types are checked statically and invalid levels are diagnosed during preparation" {
     var wrong_type = try document(
+        \\import std:text as { TextSemantics }
         \\page main
         \\  place!(text("Bad") with { semantics = TextSemantics { heading_level = "three" } })
         \\end
@@ -388,7 +390,7 @@ test "semantic attribute types are checked statically and invalid levels are dia
         "role = SemanticRole.heading, heading_level = 2.5",
         "role = SemanticRole.caption, heading_level = 2",
     }) |fields| {
-        const source = try std.fmt.allocPrint(testing.allocator, "page main\n  place!(text(\"Bad\") with {{ semantics = TextSemantics {{ {s} }} }})\nend\n", .{fields});
+        const source = try std.fmt.allocPrint(testing.allocator, "import std:text as {{ TextSemantics, SemanticRole }}\npage main\n  place!(text(\"Bad\") with {{ semantics = TextSemantics {{ {s} }} }})\nend\n", .{fields});
         defer testing.allocator.free(source);
         var state = try document(source);
         defer state.deinit();

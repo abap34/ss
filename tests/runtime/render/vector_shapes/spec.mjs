@@ -14,7 +14,7 @@ async function testVectorShapes() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-shapes-"));
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics/path as *
+import std:graphics as *
 import std:themes/default as *
 
 page vector
@@ -118,7 +118,7 @@ async function testImmutableShapeConstructors() {
     const declarations = names.map(name => `const ${name}_value: Shape = ${name}(180, 90)`).join("\n");
     const pages = names.map(name => `page ${name}
   let total = count(select<Shape>(current_page()))
-  let label = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(total) } })
+  let label = place!(text_api::text("Shapes: " ++ to_string(total)))
   let original: Placed<Shape> = ${name}!(180, 90)
   let changed = place!(${name}_value with { width = 90 })
   let copies = place!(duplicate(${name}_value))
@@ -201,7 +201,7 @@ async function testStdlibShapeCatalog() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-shape-catalog-"));
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics/path as *
+import std:graphics as *
 import std:themes/default as *
 
 page shape-catalog
@@ -222,7 +222,7 @@ async function testPathCommandOrderDiagnostic() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-path-order-"));
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics/path as *
+import std:graphics as *
 import std:themes/default as *
 
 page invalid

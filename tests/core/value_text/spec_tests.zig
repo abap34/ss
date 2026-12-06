@@ -26,7 +26,7 @@ test "core value text spec: placement references round trip exact node identifie
 }
 
 const tagged_style_json =
-    \\{"kind":"record","type":{"kind":"record","name":"TextStyle"},"fields":[{"name":"font","explicit":true,"value":{"kind":"record","type":{"kind":"record","name":"FontFace"},"fields":[{"name":"family","explicit":true,"value":{"kind":"string","value":"Helvetica"}},{"name":"weight","explicit":true,"value":{"kind":"enum","type":"FontWeight","case":"bold"}}]}},{"name":"line_height","explicit":false,"value":{"kind":"number","value":28}},{"name":"enabled","explicit":true,"value":{"kind":"bool","value":true}}]}
+    \\{"kind":"record","type":{"kind":"record","name":"TextStyle"},"fields":[{"name":"font","explicit":true,"value":{"kind":"record","type":{"kind":"record","name":"Font"},"fields":[{"name":"family","explicit":true,"value":{"kind":"string","value":"Helvetica"}},{"name":"weight","explicit":true,"value":{"kind":"enum","type":"FontWeight","case":"bold"}}]}},{"name":"line_height","explicit":false,"value":{"kind":"number","value":28}},{"name":"enabled","explicit":true,"value":{"kind":"bool","value":true}}]}
 ;
 
 test "core value text spec: tagged property value deinit frees duplicated names and strings" {
@@ -35,7 +35,7 @@ test "core value text spec: tagged property value deinit frees duplicated names 
 
     try testing.expectEqualStrings("TextStyle", value.record.ty.type_name.?);
     const font = value.record.field("font").?.record;
-    try testing.expectEqualStrings("FontFace", font.ty.type_name.?);
+    try testing.expectEqualStrings("Font", font.ty.type_name.?);
     try testing.expectEqualStrings("Helvetica", font.field("family").?.string);
     const weight = font.field("weight").?.enum_case;
     try testing.expectEqualStrings("FontWeight", weight.enum_name);

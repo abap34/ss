@@ -2,7 +2,7 @@ import std:themes/default as *
 
 fn block!(label: String) -> Placed<Text>
   let item = text!(label, default_theme().text with {
-    layout.spacing_after = 24
+    spacing_after = 24
   })
   ~ item.left == page.left + 80
   ~ item.width == 620
@@ -50,13 +50,13 @@ foreach(pages(), (p: Page) |-> add_footer!(p))
 end
 
 fn add_footer!(p: Page) -> Void
-  let footer = place!(text("Page anchors and automatic placement", TextBlockStyle {} with { size = 12 }), target = p)
+  let footer = place!(text("Page anchors and automatic placement", TextStyle {} with { size = 12 }), target = p)
   ~ footer.left == p.left + 72
   ~ footer.bottom == p.bottom + 20
 end
 
 fn add_number!(p: Page) -> Void
-  let number = place!(pageno(default_theme().text), target = p)
+  let number = place!(page_number(style = default_theme().text), target = p)
   ~ number.right == p.right - 24
   ~ number.bottom == p.bottom + 20
 end

@@ -14,7 +14,7 @@ function run(...args) {
   assert.equal(result.status, 0, result.stderr);
 }
 try {
-  await writeFile(path.join(project, "unused.ss"), `import std:math as formulas
+  await writeFile(path.join(project, "unused.ss"), `import std:latex as formulas
 const body: formulas::Latex = formulas::latex("Undefined TeX command")
 page unused
 end

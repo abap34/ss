@@ -8,7 +8,7 @@ let table_content = <<
 | one two three four five six seven eight nine ten | B |
 >>
 let table = text!(table_content, default_theme().text with {
-  layout.wrap = WrapMode.on
+  wrap = WrapMode.on
 })
 ~ table.left == page.left + 60
 ~ table.right == table.left + 220
@@ -26,7 +26,7 @@ let table_content = <<
 | one two three four five six seven eight nine ten | B |
 >>
 let table = text!(table_content, default_theme().text with {
-  layout.wrap = WrapMode.off
+  wrap = WrapMode.off
 })
 ~ table.left == page.left + 60
 ~ table.right == table.left + 220

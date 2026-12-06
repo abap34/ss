@@ -3,34 +3,27 @@ import std:assets as assets
 import std:code as code_api
 import std:document as document_api
 import std:themes/default as base
-import std:theme/types as { Theme }
-import std:text/style as { TextBlockStyle }
-import std:components/toc/style as { TocStyle }
+import std:theme as { Theme }
+import std:text as { TextStyle }
 
 const theme: Theme = base::default_theme()
-const body_style: TextBlockStyle = theme.text with {
+const body_style: TextStyle = theme.text with {
   size = 24
 }
 
-fn body_page_number(page: Page, document: Document) -> String
+fn body_page_number(page: Page) -> String
   return to_string(page_index(page) - 1)
 end
 
-fn footer_number(page: Page, document: Document) -> String
-  return body_page_number(page, document) ++ "/" ++ to_string(page_count() - 1)
+fn footer_number(page: Page) -> String
+  return body_page_number(page) ++ "/" ++ to_string(page_count() - 1)
 end
 
-const footer: document_api::PageNumber = document_api::pageno(theme.text, footer_number)
+const footer: document_api::PageNumber = document_api::page_number(footer_number, theme.text)
 
 page cover
-  let title = place!(text_api::Text {
-    content = text_api::TextContent { source = "A reproducible reporting pipeline" }
-    style = theme.text with { size = 48 }
-  })
-  let subtitle = place!(text_api::Text {
-    content = text_api::TextContent { source = "Typed inputs, reusable displays, and document queries" }
-    style = theme.text with { size = 28 }
-  })
+  let title = place!(text_api::text("A reproducible reporting pipeline", theme.text with { size = 48 }))
+  let subtitle = place!(text_api::text("Typed inputs, reusable displays, and document queries", theme.text with { size = 28 }))
   ~ title.left == page.left + 64
   ~ title.top == page.top - 184
   ~ subtitle.left == title.left
@@ -38,7 +31,7 @@ page cover
 end
 
 page contents
-  let contents = toc!("Contents", TocStyle { entries = body_style }, body_page_number)
+  let contents = toc!("Contents", with { entry = body_style }, body_page_number)
   let number = place!(footer)
   ~ contents.left == page.left + 64
   ~ contents.top == page.top - 56
@@ -48,8 +41,7 @@ end
 
 page architecture
   let title = heading!("From source data to a slide", 1, theme.text)
-  let explanation = place!(text_api::Text {
-    content = text_api::TextContent { source = <<
+  let explanation = place!(text_api::text(<<
 ### Keep the inputs explicit
 
 - Read and validate source records.
@@ -57,13 +49,8 @@ page architecture
 - Reuse the same definition across pages.
 
 **Placement** gives each use its own identity and position.
->> }
-    style = body_style
-  })
-  let chart = place!(assets::Image {
-    source = assets::image_source("../layout/practical/diagram.svg")
-    style = theme.image with { scale = 0.7 }
-  })
+>>, body_style))
+  let chart = place!(assets::image("../layout/practical/diagram.svg", theme.image with { scale = 0.7 }))
   let number = place!(footer)
   ~ title.left == page.left + 64
   ~ title.top == page.top - 56
@@ -86,13 +73,10 @@ def compile_report(source):
     return build_slides(valid)
 >>
     language = "python"
-    style = theme.text with { code.size = 22 }
+    style = theme.code with { size = 22 }
   })
   let architecture = first(select<Heading>(current_document()))
-  let reference = place!(text_api::Text {
-    content = text_api::TextContent { source = "See the architecture on page " ++ body_page_number(architecture.page, architecture.document) ++ "." }
-    style = body_style
-  })
+  let reference = place!(text_api::text("See the architecture on page " ++ body_page_number(architecture.page) ++ ".", body_style))
   let number = place!(footer)
   ~ title.left == page.left + 64
   ~ title.top == page.top - 56

@@ -310,11 +310,11 @@ end
 `, "InvalidPlacementInput");
   }
 
-  await expectFailure("negative-split-gap", `import std:text as { Text, TextContent }
+  await expectFailure("negative-split-gap", `import std:text as { Text }
 ${prelude}
 page invalid
-let a = Text { content = TextContent { source = "A" } }
-let b = Text { content = TextContent { source = "B" } }
+let a = text("A")
+let b = text("B")
 place!((a |=| b) with { gap = -1 })
 end
 `, "InvalidGroupSplit");
@@ -432,10 +432,10 @@ end
   for (const policy of ["left", "center", "right"]) {
     for (const scale of [1, 0.02]) {
       const { dump } = await dumpSource(`horizontal-inferred-${policy}-${scale}`, `import std:themes/default as *
-import std:text as { Text, TextContent }
+import std:text as { Text }
 page example
 hflow(HorizontalFlow.${policy})
-let pair = place!(Text { content = TextContent { source = "Short" } } |=| image("${asset}", ImageStyle {} with { scale = ${scale} }))
+let pair = place!(text("Short") |=| image("${asset}", ImageStyle {} with { scale = ${scale} }))
 ~ pair.left == page.left + 72
 ~ pair.width == 1136
 end
@@ -751,11 +751,11 @@ end
 }
 
 async function testExplicitGap() {
-  const { dump } = await dumpSource("explicit-gap", `import std:text as { Text, TextContent }
+  const { dump } = await dumpSource("explicit-gap", `import std:text as { Text }
 page gaps
-let a = Text { content = TextContent { source = "A" } }
-let b = Text { content = TextContent { source = "B" } }
-let c = Text { content = TextContent { source = "C" } }
+let a = text("A")
+let b = text("B")
+let c = text("C")
 let item = place!((a || ((b // c) with { gap = 12 })) with { gap = 48 })
 ~ item.left == page.left + 80
 ~ item.top == page.top - 80

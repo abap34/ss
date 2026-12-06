@@ -113,16 +113,35 @@ fn setLayoutCenterOffset(state: *core.DocumentState, node_id: model.NodeId, valu
     try setStringField(state, node_id, "vertical_center_offset", value);
 }
 
+/// Code reads its layout and box from the Text record's `code` style, and
+/// every other native input from its own style.
+fn isCodeNode(state: *core.DocumentState, node_id: model.NodeId) bool {
+    const node = state.getNode(node_id) orelse return false;
+    const content = model.nodeTextContent(node) orelse return false;
+    const kind = content.field("kind") orelse return false;
+    return kind == .enum_case and std.mem.eql(u8, kind.enum_case.case_name, "code");
+}
+
+fn setStyleValue(state: *core.DocumentState, node_id: model.NodeId, field_name: []const u8, value: core.Value) !void {
+    var parts = std.ArrayList([]const u8).empty;
+    defer parts.deinit(state.allocator);
+    var iter = std.mem.splitScalar(u8, field_name, '.');
+    while (iter.next()) |part| try parts.append(state.allocator, part);
+    if (isCodeNode(state, node_id)) return setRecordPathValue(state, node_id, "code", parts.items, value);
+    if (parts.items.len == 1) return document_testing.setField(state, node_id, parts.items[0], value);
+    try setRecordPathValue(state, node_id, parts.items[0], parts.items[1..], value);
+}
+
 fn setLayoutWrap(state: *core.DocumentState, node_id: model.NodeId, case_name: []const u8) !void {
-    try setRecordEnumField(state, node_id, "layout", "wrap", "WrapMode", case_name);
+    try setStyleValue(state, node_id, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = case_name } });
 }
 
 fn setLayoutSpacingAfter(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "layout", "spacing_after", value);
+    try setStyleValue(state, node_id, "spacing_after", .{ .string = value });
 }
 
 fn setTextParse(state: *core.DocumentState, node_id: model.NodeId, case_name: []const u8) !void {
-    try setRecordEnumField(state, node_id, "content", "parse", "TextParseMode", case_name);
+    try setRecordEnumField(state, node_id, "content", "markup", "TextMarkup", case_name);
 }
 
 fn setTextSize(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
@@ -174,21 +193,21 @@ fn setTextCodeFontWeight(state: *core.DocumentState, node_id: model.NodeId, valu
 }
 
 fn setChromePadX(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "padding_x", value);
+    try setStyleValue(state, node_id, "box.padding_x", .{ .string = value });
 }
 
 fn setChromePadY(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "padding_y", value);
+    try setStyleValue(state, node_id, "box.padding_y", .{ .string = value });
 }
 
 fn setChromeStrokeWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "stroke.color", "0,0,0");
-    try setRecordStringField(state, node_id, "chrome", "stroke.width", value);
+    try setStyleValue(state, node_id, "box.stroke.color", .{ .string = "0,0,0" });
+    try setStyleValue(state, node_id, "box.stroke.width", .{ .string = value });
 }
 
 fn setBottomRuleWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "bottom_rule.stroke.color", "0,0,0");
-    try setRecordStringField(state, node_id, "chrome", "bottom_rule.stroke.width", value);
+    try setStyleValue(state, node_id, "box.bottom_rule.stroke.color", .{ .string = "0,0,0" });
+    try setStyleValue(state, node_id, "box.bottom_rule.stroke.width", .{ .string = value });
 }
 
 fn expectSelfConstraintSize(expected: f32, actual: graph.SelfConstraint) !void {
@@ -2262,8 +2281,8 @@ test "layout metrics: chrome padding is part of visual bounds and yields a conte
     const page = try state.addPage("Page");
     const plain = try document_testing.native(&state, page, "plain", .code, "Hello");
     const padded = try document_testing.native(&state, page, "padded", .code, "Hello");
-    try setRecordNumberField(&state, padded, "code", "chrome.padding_x", 12);
-    try setRecordNumberField(&state, padded, "code", "chrome.padding_y", 8);
+    try setRecordNumberField(&state, padded, "code", "box.padding_x", 12);
+    try setRecordNumberField(&state, padded, "code", "box.padding_y", 8);
 
     const plain_node = state.getNode(plain).?;
     const padded_node = state.getNode(padded).?;
@@ -2602,12 +2621,14 @@ test "render policy: markdown quote style resolves as text paint" {
     const page = try state.addPage("Page");
     const object = try document_testing.native(&state, page, "body", .text, "> Hello");
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "color" }, .{ .string = "0.2,0.3,0.4" });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "inset" }, .{ .number = 12 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "pad_x" }, .{ .number = 18 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "pad_y" }, .{ .number = 9 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "fill", "kind" }, .{ .string = "solid" });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "fill", "color" }, .{ .string = "0.9,0.8,0.7" });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "radius" }, .{ .number = 7 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "indent" }, .{ .number = 12 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "padding_x" }, .{ .number = 18 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "padding_y" }, .{ .number = 9 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "fill", "kind" }, .{ .string = "solid" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "fill", "color" }, .{ .string = "0.9,0.8,0.7" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "stroke", "color" }, .{ .string = "0.1,0.5,0.3" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "stroke", "width" }, .{ .number = 2 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "box", "radius" }, .{ .number = 7 });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "bar", "color" }, .{ .string = "0.6,0.2,0.1" });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "bar", "width" }, .{ .number = 4 });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "bar", "dash" }, .{ .string = "8,3" });
@@ -2618,6 +2639,8 @@ test "render policy: markdown quote style resolves as text paint" {
     try expectFloat(18, quote.pad_x);
     try expectFloat(9, quote.pad_y);
     try expectColor(0.9, 0.8, 0.7, quote.fill.base.solid);
+    try expectColor(0.1, 0.5, 0.3, quote.stroke.?.color);
+    try expectFloat(2, quote.stroke.?.width);
     try expectFloat(7, quote.radius);
     try expectColor(0.6, 0.2, 0.1, quote.bar.?.color);
     try expectFloat(4, quote.bar.?.width);

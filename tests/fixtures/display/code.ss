@@ -15,13 +15,13 @@ def twice(n):
     return n * 2
 >>
   language = "python"
-  style = base::default_theme().text with { code.size = 18 layout.wrap = WrapMode.off }
+  style = base::default_theme().code with { size = 18 wrap = WrapMode.off }
 }
 
 page languages
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Highlighted and plain source" } })
+  let title = place!(text_api::text("# Highlighted and plain source"))
   let highlighted = place!(sample)
-  let plain = place!(sample with { language = "plain" style with { code.size = 22 } })
+  let plain = place!(sample with { language = "plain" style with { size = 22 } })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ highlighted.left == title.left
@@ -31,15 +31,8 @@ page languages
 end
 
 page wrapped
-  let palette = code_api::code_theme_github_dark()
-  let dark = sample with {
-    style with {
-      code.colors = palette.code
-      code.chrome.fill = palette.fill
-      code.chrome.stroke = palette.stroke
-    }
-  }
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Code returned by a user display" } })
+  let dark = sample with { style with code_api::github_dark }
+  let title = place!(text_api::text("# Code returned by a user display"))
   let example = place!(Example { code = dark })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48

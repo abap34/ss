@@ -72,7 +72,7 @@ try {
   assert.equal((await readFile(path.join(cwd, "scopes.pdf"))).subarray(0, 5).toString(), "%PDF-");
 
   await copyFile(path.join(root, "src/cli/templates/components.ss"), path.join(cwd, "components.ss"));
-  await writeFile(path.join(cwd, "theme.ss"), "fn footnote_style(t: Theme) -> TextBlockStyle = t.text\n");
+  await writeFile(path.join(cwd, "theme.ss"), "fn footnote_style(t: Theme) -> TextStyle = t.text\n");
   const components = 'import "./components" as { footnote! }\n';
   const nested = await source(components + `fn setup!(t: Theme) -> Void
   theme(t)

@@ -1,20 +1,17 @@
 import std:assets as assets
 import std:text as text_api
 
-const symbol: assets::Icon = assets::Icon {
-  source = "fa-solid:star"
-  style = assets::ImageStyle {} with { tint = c"#2563eb" }
-}
+const symbol: assets::Icon = assets::icon("fa-solid:star", assets::ImageStyle {} with { tint = c"#2563eb" })
 
 type Badge { label: String symbol: assets::Icon }
 fn display(self: Placed<Badge>) -> Group<assets::Icon, text_api::Text>
-  return (self.value.symbol // text_api::Text { content = text_api::TextContent { source = self.value.label } }) with { gap = 20 }
+  return (self.value.symbol // text_api::text(self.value.label)) with { gap = 20 }
 end
 
 page styles
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Immutable icons" } })
+  let title = place!(text_api::text("# Immutable icons"))
   let original = place!(symbol)
-  let changed = place!(symbol with { source = "fa-solid:heart" style with { tint = c"#db2777" scale = 1.5 } })
+  let changed = place!(symbol with { name = "fa-solid:heart" style with { tint = c"#db2777" scale = 1.5 } })
   let constrained = place!(symbol)
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
@@ -29,8 +26,8 @@ page styles
 end
 
 page reused
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Reusable components" } })
-  let tally = place!(text_api::Text { content = text_api::TextContent { source = "Icons: " ++ to_string(count(select<assets::Icon>(current_page()))) } })
+  let title = place!(text_api::text("# Reusable components"))
+  let tally = place!(text_api::text("Icons: " ++ to_string(count(select<assets::Icon>(current_page())))))
   let badges = place!((
     Badge { label = "Original" symbol = symbol } ||
     Badge { label = "Independent copy" symbol = symbol }

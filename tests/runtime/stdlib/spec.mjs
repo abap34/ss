@@ -17,10 +17,10 @@ async function dump(source) {
 try {
   const lines = await dump(`import std:text as text_api
 page first
-text!("A" ++ NEWLINE ++ "B", with {}, LatexConfig {}, TextParseMode.plain)
-text!("C" ++ text_api::NEWLINE ++ "D", with {}, LatexConfig {}, TextParseMode.plain)
-text!(join(pages(), NEWLINE, (p: Page) |-> to_string(page_index(p))), with {}, LatexConfig {}, TextParseMode.plain)
-text!("A\\nB", with {}, LatexConfig {}, TextParseMode.plain)
+text!("A" ++ newline ++ "B", markup = TextMarkup.plain)
+text!("C" ++ text_api::newline ++ "D", markup = TextMarkup.plain)
+text!(join(pages(), newline, (p: Page) |-> to_string(page_index(p))), markup = TextMarkup.plain)
+text!("A\\nB", markup = TextMarkup.plain)
 end
 page second
 end
@@ -30,7 +30,7 @@ end
   }
 
   const literal = await dump(`page text
-text!("**Literal**", with {}, LatexConfig {}, TextParseMode.plain)
+text!("**Literal**", markup = TextMarkup.plain)
 text!("**Formatted**")
 text("Unplaced")
 heading!("Third level", 3, default_theme().text)
@@ -41,7 +41,7 @@ end
   assert(raw && formatted);
   assert(raw.width > 20 && raw.height > 10, "Literal text must have rendered dimensions");
   assert.equal(raw.placement.input.type.name, 'Text');
-  assert.equal(raw.placement.input.fields.find(f => f.name === 'content').value.fields.find(f => f.name === 'parse').value.case, 'plain');
+  assert.equal(raw.placement.input.fields.find(f => f.name === 'content').value.fields.find(f => f.name === 'markup').value.case, 'plain');
   assert.deepEqual(formatted.placement.input.fields.find(f => f.name === 'style').value.entries, []);
   assert(formatted.blocks?.length, "the default display style parses Markdown");
   assert(!literal.nodes.some(n => n.content === 'Unplaced'));
@@ -49,14 +49,15 @@ end
   assert.equal(headingInput.fields.find(f => f.name === 'level').value.value, 3);
 
   const nested = await dump(`page nested
-text!("**Styled**", default_text_style with {
-  code.size = 17
-  code.chrome.padding_x = 21
-  code.colors.keyword = c"#123456"
-  markdown.table.cell_pad_x = 13
-  markdown.quote.pad_y = 11
+place!(text("**Styled**", TextStyle {} with {
+  markdown.table.cell_padding_x = 13
+  markdown.quote.box.padding_y = 11
   math.scale = 1.4
-})
+}) with { code = with {
+  size = 17
+  box.padding_x = 21
+  colors.keyword = c"#123456"
+} })
 text!("Default")
 end
 `);
@@ -72,7 +73,7 @@ end
   const parts = await dump(`import std:text as text_api
 type Illustration { body: Shape caption: String }
 fn display(self: Placed<Illustration>) -> Group<Shape, text_api::Text>
-  return (self.value.body // text_api::Text { content = text_api::TextContent { source = self.value.caption } }) with { gap = 12 }
+  return (self.value.body // text_api::text(self.value.caption)) with { gap = 12 }
 end
 page diagram
 let drawing = rectangle(200, 80)
@@ -107,7 +108,7 @@ page heading
  heading!("Slide title", 1, theme.text with { size = 29 })
 end
 page contents
- toc!("Contents title", TocStyle { entries = theme.text })
+ toc!("Contents title", with { entry = theme.text })
 end
 page references
  text!("[1] Reference", theme.text with { size = 11 })
@@ -127,15 +128,15 @@ end
 
   const localPageNumbers = await dump(`page first
 text!("First")
-pageno!()
+page_number!()
 end
 page second
 text!("Second")
-pageno!()
+page_number!()
 end
 `);
   const documentPageNumbers = await dump(`document
-foreach(pages(), (p: Page) |-> place!(pageno(), target = p))
+foreach(pages(), (p: Page) |-> place!(page_number(), target = p))
 end
 page first
 text!("First")

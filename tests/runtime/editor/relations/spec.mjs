@@ -272,7 +272,7 @@ async function testRelativeEditsCompleteMovedAxes() {
     {
       name: "anonymous-reference",
       body: '',
-      guide: 'text!("Guide", TextBlockStyle {} with { layout.wrap = WrapMode.off })',
+      guide: 'text!("Guide", TextStyle {} with { wrap = WrapMode.off })',
       verify: (updated) => assert(updated.includes("~!~ item.top == page.top"), updated),
     },
     ...["||", "|=|", "//", "/=/"].flatMap((operator) => [
@@ -283,14 +283,14 @@ async function testRelativeEditsCompleteMovedAxes() {
       name: "image-reference",
       body: '~ guide.left == page.left + 100\n~ guide.top == page.top - 180\n~ item.left == guide.right + 32\n~ item.top == guide.top',
       item: 'let item = image!("figure.svg", ImageStyle {} with { scale = 0.9 })',
-      guide: 'let guide = text!("A sufficiently wide guide for this image", TextBlockStyle {} with { layout.wrap = WrapMode.off })',
+      guide: 'let guide = text!("A sufficiently wide guide for this image", TextStyle {} with { wrap = WrapMode.off })',
       header: 'heading! "Monte Carlo"',
       policy: 'hflow(HorizontalFlow.center)',
       fixGuide: false,
     },
     {
       name: "centered-reference-chain",
-      body: 'let bridge = text!("Bridge", TextBlockStyle {} with { layout.wrap = WrapMode.off })\n~ bridge.left == guide.right + 24\n~ bridge.top == guide.top\n~ item.left == bridge.right + 32\n~ item.top == bridge.top',
+      body: 'let bridge = text!("Bridge", TextStyle {} with { wrap = WrapMode.off })\n~ bridge.left == guide.right + 24\n~ bridge.top == guide.top\n~ item.left == bridge.right + 32\n~ item.top == bridge.top',
       policy: 'hflow(HorizontalFlow.center)',
       fixGuide: false,
     },
@@ -314,10 +314,10 @@ async function testRelativeEditsCompleteMovedAxes() {
 page demo
 ${scenario.policy ?? "vflow(VerticalFlow.top)"}
 ${scenario.header ?? ""}
-${scenario.composition ? `let pair = place!(text("${scenario.reverse ? "Move me" : "Guide"}", TextBlockStyle {} with { layout.wrap = WrapMode.off }) ${scenario.composition} text("${scenario.reverse ? "Guide" : "Move me"}", TextBlockStyle {} with { layout.wrap = WrapMode.off }))
+${scenario.composition ? `let pair = place!(text("${scenario.reverse ? "Move me" : "Guide"}", TextStyle {} with { wrap = WrapMode.off }) ${scenario.composition} text("${scenario.reverse ? "Guide" : "Move me"}", TextStyle {} with { wrap = WrapMode.off }))
 let ${scenario.reverse ? "item" : "guide"} = first(select<Text>(pair))
-let ${scenario.reverse ? "guide" : "item"} = first(select<Text>(pair) - selection(${scenario.reverse ? "item" : "guide"}))` : `${scenario.guide ?? 'let guide = text!("Guide", TextBlockStyle {} with { layout.wrap = WrapMode.off })'}
-${scenario.item ?? 'let item = text!("Move me", TextBlockStyle {} with { layout.wrap = WrapMode.off })'}`}
+let ${scenario.reverse ? "guide" : "item"} = first(select<Text>(pair) - selection(${scenario.reverse ? "item" : "guide"}))` : `${scenario.guide ?? 'let guide = text!("Guide", TextStyle {} with { wrap = WrapMode.off })'}
+${scenario.item ?? 'let item = text!("Move me", TextStyle {} with { wrap = WrapMode.off })'}`}
 ${scenario.fixGuide === false || scenario.guide ? "" : `~ guide.left == page.left + ${scenario.guideLeft ?? 100}\n~ guide.top == page.top - 100`}
 ${scenario.body}
 end

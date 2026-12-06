@@ -9,11 +9,11 @@ import { assert, ssBin } from "../harness.mjs";
 const specDir = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.resolve(specDir, "../../fixtures/runtime/theme");
 
-await testEveryTypographyOverrideReachesRenderIr();
-await testProjectThemeWrapperPreservesTypographyOverride();
+await testEveryHeadingPatchReachesRenderIr();
+await testProjectThemeWrapperPreservesHeadingPatch();
 await testThemeOptions();
 
-async function testEveryTypographyOverrideReachesRenderIr() {
+async function testEveryHeadingPatchReachesRenderIr() {
   const node = await dumpTextNode(path.join(fixtures, "markdown-headings"), "HeadingOne");
   const paint = node.render?.text;
   assert(paint, `text paint was not emitted: ${JSON.stringify(node.render)}`);
@@ -34,7 +34,7 @@ async function testEveryTypographyOverrideReachesRenderIr() {
   }
 }
 
-async function testProjectThemeWrapperPreservesTypographyOverride() {
+async function testProjectThemeWrapperPreservesHeadingPatch() {
   const node = await dumpTextNode(path.join(fixtures, "project-wrapper"), "WrappedHeading");
   const paint = node.render?.text;
   assert(paint, `wrapped text paint was not emitted: ${JSON.stringify(node.render)}`);

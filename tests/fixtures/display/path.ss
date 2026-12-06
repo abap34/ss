@@ -1,6 +1,6 @@
 import std:graphics as graphics
 import std:graphics as { path }
-import std:graphics/path as paths
+import std:graphics as paths
 import std:text as text_api
 
 const outline: Path = path(
@@ -19,11 +19,11 @@ const shape: graphics::Shape = graphics::Shape {
 
 type Diagram { label: String shape: graphics::Shape }
 fn display(self: Placed<Diagram>) -> Group<text_api::Text, graphics::Shape>
-  return (text_api::Text { content = text_api::TextContent { source = self.value.label } } // self.value.shape) with { gap = 20 }
+  return (text_api::text(self.value.label) // self.value.shape) with { gap = 20 }
 end
 
 page normal
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Immutable vector paths" } })
+  let title = place!(text_api::text("# Immutable vector paths"))
   let original = place!(shape)
   let changed = place!(shape with { width = 240 style with { fill = graphics::solid_fill(c"#dcfce7") stroke.color = c"#16a34a" } })
   let curved = place!(graphics::Shape {
@@ -51,8 +51,8 @@ page normal
 end
 
 page reused
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Composition and typed queries" } })
-  let tally = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(count(select<graphics::Shape>(current_page()))) } })
+  let title = place!(text_api::text("# Composition and typed queries"))
+  let tally = place!(text_api::text("Shapes: " ++ to_string(count(select<graphics::Shape>(current_page())))))
   let row = place!((
     Diagram { label = "Original" shape = shape } ||
     Diagram { label = "Independent copy" shape = shape }
@@ -66,7 +66,7 @@ page reused
 end
 
 page resized
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Placement constraints resize the frame" } })
+  let title = place!(text_api::text("# Placement constraints resize the frame"))
   let original = place!(shape)
   let constrained = place!(shape)
   ~ title.left == page.left + 64

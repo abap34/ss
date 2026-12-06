@@ -62,7 +62,7 @@ page inline_math_size
 let body = text!(<<
 $\\FallbackMath{x}$
 $\\FallbackMath{x_i^j}$
->>, default_text_style, LatexConfig { preamble = "\\newcommand{\\FallbackMath}[1]{#1}" })
+>>, TextStyle {}, latex = LatexConfig { preamble = "\\newcommand{\\FallbackMath}[1]{#1}" })
 ~ body.left == page.left + 96
 ~ body.right == body.left + 35
 end
@@ -96,7 +96,7 @@ async function testLatexRespectsFixedFrameHeight() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 
 page latex_fixed_height
 let formula = latex! <<
@@ -130,7 +130,7 @@ upsilon
 end
 
 page oversized_math_frame
-let formula = latex!("$x + y = z$", formulas::ImageStyle {} with { scale = 1 })
+let formula = latex!("$x + y = z$", ImageStyle {} with { scale = 1 })
 ~ formula.left == page.left + 96
 ~ formula.right == page.right - 96
 ~ formula.top == page.top + 120

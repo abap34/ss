@@ -10,6 +10,7 @@ const project = await mkdtemp(path.join(parent, "run-"));
 const slide = path.join(project, "slide.ss");
 const run = (args) => execFileSync(ssBin, args, { cwd: project, encoding: "utf8", timeout: 60000 });
 const source = (attributes, content = "Custom meaning") => `
+import std:text as { TextSemantics, SemanticRole }
 type Custom { content: String }
 fn display(self: Placed<Custom>) -> Text
   return text(self.value.content) with { semantics = TextSemantics { ${attributes} } }

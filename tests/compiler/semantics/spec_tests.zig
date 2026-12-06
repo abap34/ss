@@ -404,9 +404,9 @@ test "compiler semantics: composition type diagnostics identify the operand" {
     const expected_origin = try std.fmt.allocPrint(allocator, "bytes:{d}-{d}", .{ start, start + 3 });
     try compiler_semantics.expectDiagnostic(testing.io, allocator, path, source, expected_origin, "InvalidGroupInput");
     const typed_source =
-        \\import std:text as { Text, TextContent }
+        \\import std:text as { Text }
         \\page example
-        \\  let a = Text { content = TextContent { source = "A" } }
+        \\  let a = text("A")
         \\  let row = a || (a // 123)
         \\end
     ;
@@ -507,9 +507,9 @@ test "compiler semantics: paired placement calls preserve nominal input types" {
 
 test "compiler semantics: core prelude is implicitly open" {
     try buildSource(
-        \\import std:text as { Text, TextContent }
+        \\import std:text as { Text }
         \\page ok
-        \\  place!(Text { content = TextContent { source = "prelude" } })
+        \\  place!(text("prelude"))
         \\end
         \\
     );
@@ -646,7 +646,7 @@ test "compiler semantics: stdlib core components build when called directly" {
         \\  code!("print('x')", "python")
         \\  code_file!("snippet.zig", "zig")
         \\  text!("note")
-        \\  pageno!()
+        \\  page_number!()
         \\end
         \\
         \\page asset_components
@@ -662,12 +662,11 @@ test "compiler semantics: stdlib core components build when called directly" {
     );
 }
 
-test "compiler semantics: math and latex are public" {
+test "compiler semantics: latex is public" {
     try buildSource(
         \\import std:themes/default as *
         \\
         \\page formulas
-        \\  math!("x + y")
         \\  latex!("$x + y$")
         \\end
         \\
@@ -681,15 +680,15 @@ test "compiler semantics: stdlib display values build with explicit default them
         \\page main
         \\  heading!("Heading", 1, theme.text)
         \\  text!("Body", theme.text)
-        \\  code!("print(1)", "python", theme.text)
+        \\  code!("print(1)", "python", theme.code)
         \\end
         \\page assets
         \\  image!("image.svg", theme.image)
-        \\  pdf!("doc.pdf", theme.image)
+        \\  pdf!("doc.pdf", style = theme.image)
         \\end
         \\page contents
-        \\  toc!("Contents", TocStyle { entries = theme.text })
-        \\  let number = pageno!(theme.text)
+        \\  toc!("Contents", with { entry = theme.text })
+        \\  let number = page_number!(style = theme.text)
         \\  ~ number.bottom == page.bottom + 20
         \\  ~ number.right == page.right - 24
         \\end
@@ -727,19 +726,19 @@ test "compiler semantics: import as star introduces bare names" {
 
 test "compiler semantics: import alias does not introduce bare names" {
     try expectDiagnostic(
-        \\import std:markdown as base
+        \\import std:string as base
         \\
         \\page bad
-        \\  link("bare", "https://example.com")
+        \\  let found = contains("bare", "a")
         \\end
         \\
-    , "case.ss:bytes:", "UnknownFunction: unknown function: link");
+    , "case.ss:bytes:", "UnknownFunction: unknown function: contains");
 
     try buildSource(
-        \\import std:markdown as base
+        \\import std:string as base
         \\
         \\page ok
-        \\  base::link("qualified", "https://example.com")
+        \\  let found = base::contains("qualified", "a")
         \\end
         \\
     );
@@ -761,7 +760,7 @@ test "compiler semantics: qualified calls bypass local shadowing" {
         \\import std:text
         \\
         \\fn/! text(content: String) -> Text
-        \\  return Text { content = TextContent { source = "local" } }
+        \\  return text::text("local")
         \\end
         \\
         \\page ok
@@ -819,7 +818,7 @@ test "compiler semantics: implicit prelude does not propagate through bare-name 
     ,
         \\import std:layout as layout
         \\fn place!(obj: Text) -> Placed<Text>
-        \\  return layout::place!(obj with { style = default_text_style with { size = 41 } })
+        \\  return layout::place!(obj with { style = TextStyle {} with { size = 41 } })
         \\end
         \\
     );
@@ -1056,21 +1055,21 @@ test "compiler semantics: dynamically built text survives lowering" {
 test "compiler semantics: text alignment belongs to typed input styles" {
     try buildSource(
         \\page ok
-        \\  text!("Centered", default_text_style with { align = Align.center })
-        \\  text!("Right", default_text_style with { align = Align.right })
-        \\  text!("# Heading", default_text_style with {
-        \\    headings.h1 = TypographyOverride { align = Align.center }
+        \\  text!("Centered", TextStyle {} with { align = Align.center })
+        \\  text!("Right", TextStyle {} with { align = Align.right })
+        \\  text!("# Heading", TextStyle {} with {
+        \\    headings.h1 = with { align = Align.center }
         \\  })
         \\end
     );
     try expectDiagnostic(
         \\page bad
-        \\  text!("Text", default_text_style with { align = "center" })
+        \\  text!("Text", TextStyle {} with { align = "center" })
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Align, got String");
     try expectDiagnostic(
         \\page bad
-        \\  text!("Text", default_text_style with { align = Align.sideways })
+        \\  text!("Text", TextStyle {} with { align = Align.sideways })
         \\end
     , "case.ss:bytes:", "UnknownEnumCase: enum 'Align' has no case 'sideways'");
 }
@@ -1078,11 +1077,11 @@ test "compiler semantics: text alignment belongs to typed input styles" {
 test "compiler semantics: math alignment belongs to typed input styles" {
     try buildSource(
         \\import std:themes/default as *
-        \\import std:math as formulas
+        \\import std:latex as formulas
         \\
         \\page ok
-        \\  let body = text!("$$x^2$$", default_text_style with { math.align = Align.left })
-        \\  let formula = latex!("$x^2 + y^2 = z^2$", formulas::ImageStyle {} with { align = Align.right })
+        \\  let body = text!("$$x^2$$", TextStyle {} with { math.align = Align.left })
+        \\  let formula = latex!("$x^2 + y^2 = z^2$", ImageStyle {} with { align = Align.right })
         \\end
         \\
     );
@@ -1090,14 +1089,14 @@ test "compiler semantics: math alignment belongs to typed input styles" {
 
 test "compiler semantics: LaTeX configuration is an explicit immutable input" {
     try buildSource(
-        \\import std:math as formulas
+        \\import std:latex as formulas
         \\const config: formulas::LatexConfig = formulas::LatexConfig { engine = formulas::LatexEngine.lualatex preamble = "Shared" }
         \\page first
-        \\  let value = formulas::latex!("$x$", formulas::ImageStyle {}, config)
-        \\  let words = text!("Inline $x$", default_text_style, config)
+        \\  let value = formulas::latex!("$x$", ImageStyle {}, config)
+        \\  let words = text!("Inline $x$", TextStyle {}, latex = config)
         \\end
         \\page second
-        \\  let value = formulas::latex!("$x$", formulas::ImageStyle {}, config with { preamble = "Local" })
+        \\  let value = formulas::latex!("$x$", ImageStyle {}, config with { preamble = "Local" })
         \\end
     );
 }
@@ -1167,7 +1166,7 @@ test "compiler semantics: qualified type names resolve in annotations records an
         \\import std:text as classes
         \\import std:layout as layout_types
         \\
-        \\fn keep_style(style: classes::TextBlockStyle) -> classes::TextBlockStyle
+        \\fn keep_style(style: classes::TextStyle) -> classes::TextStyle
         \\  return style
         \\end
         \\
@@ -1176,9 +1175,9 @@ test "compiler semantics: qualified type names resolve in annotations records an
         \\end
         \\
         \\page ok
-        \\  let style = keep_style(classes::TextBlockStyle {
+        \\  let style = keep_style(classes::TextStyle {
         \\    size = 32
-        \\    math = classes::TextMathStyle { align = layout_types::Align.left }
+        \\    math = classes::MathStyle { align = layout_types::Align.left }
         \\  })
         \\  let align = keep_align(layout_types::Align.left)
         \\  let body = classes::text("qualified", style with { math.align = align })
@@ -1222,7 +1221,7 @@ test "compiler semantics: enum type names are not record constructors" {
     , "case.ss:bytes:", "InvalidTypeConstruction: Mode is an enum type; use Mode.<case>");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
+        \\import std:text as { FontStyle }
         \\
         \\page bad
         \\  let style = FontStyle {}
@@ -1437,7 +1436,7 @@ test "compiler semantics: Color is a static type" {
         \\end
         \\
         \\page ok
-        \\  let body = text!("ok", default_text_style with {
+        \\  let body = text!("ok", TextStyle {} with {
         \\    color = keep_color(c"0.1,0.2,0.3")
         \\  })
         \\end
@@ -1452,7 +1451,7 @@ test "compiler semantics: Color is a static type" {
         \\end
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    color = keep_color("0.1,0.2,0.3")
         \\  })
         \\end
@@ -1463,7 +1462,7 @@ test "compiler semantics: Color is a static type" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let body = text!("color", default_text_style with {
+        \\  let body = text!("color", TextStyle {} with {
         \\    color = c"#334455"
         \\  })
         \\end
@@ -1474,7 +1473,7 @@ test "compiler semantics: Color is a static type" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let body = text!("**bold**", default_text_style with {
+        \\  let body = text!("**bold**", TextStyle {} with {
         \\    markdown.bold.color = c"#884422"
         \\  })
         \\end
@@ -1485,7 +1484,7 @@ test "compiler semantics: Color is a static type" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    markdown.quote.color = "red"
         \\  })
         \\end
@@ -1496,7 +1495,7 @@ test "compiler semantics: Color is a static type" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    markdown.bold.color = "red"
         \\  })
         \\end
@@ -1509,10 +1508,10 @@ test "compiler semantics: structured style values expand to render properties" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let body = text!("style", default_text_style with {
+        \\  let body = text!("style", TextStyle {} with {
         \\    size = 33
         \\    color = c"#123456"
-        \\    font = FontFace { family = "Menlo", weight = 700 }
+        \\    font = Font { family = "Menlo", weight = 700 }
         \\  })
         \\end
         \\
@@ -1528,7 +1527,7 @@ test "compiler semantics: markdown underline uses a structured style" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let body = text!("plain _underlined_ text", default_text_style with {
+        \\  let body = text!("plain _underlined_ text", TextStyle {} with {
         \\    markdown.underline.stroke = Stroke { color = c"#cc3366" opacity = 0.35 width = 5 dash = "8,4" }
         \\    markdown.underline.offset = 3
         \\  })
@@ -1546,7 +1545,7 @@ test "compiler semantics: markdown underline uses a structured style" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("_bad_", default_text_style with {
+        \\  let body = text!("_bad_", TextStyle {} with {
         \\    markdown.underline.stroke.opacity = "opaque"
         \\  })
         \\end
@@ -1561,9 +1560,9 @@ test "compiler semantics: text carries themed markdown heading styles" {
 }
 
 test "compiler semantics: shared theme style application keeps text decoration and layout" {
-    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "layout", &.{"spacing_after"}, "37");
-    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "stroke", "color" }, "0.6313726,0.14901961,0.30980393");
-    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "stroke", "width" }, "3");
+    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "spacing_after", &.{}, "37");
+    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "box", &.{ "bottom_rule", "stroke", "color" }, "0.6313726,0.14901961,0.30980393");
+    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "box", &.{ "bottom_rule", "stroke", "width" }, "3");
 }
 
 test "compiler semantics: all themed text constructors apply their theme records" {
@@ -1577,25 +1576,25 @@ test "compiler semantics: all themed text constructors apply their theme records
 }
 
 test "compiler semantics: image chrome and typed toc text accept explicit styles" {
-    try expectFixtureObjectFieldPath("theme/image", "chrome", &.{ "stroke", "color" }, "0.19215687,0.36078432,0.65882355");
-    try expectFixtureObjectFieldPath("theme/image", "chrome", &.{"padding_x"}, "17");
+    try expectFixtureObjectFieldPath("theme/image", "box", &.{ "stroke", "color" }, "0.19215687,0.36078432,0.65882355");
+    try expectFixtureObjectFieldPath("theme/image", "box", &.{"padding_x"}, "17");
     try expectFixtureDumpContains("theme/toc-style", &.{ "\"font_size\":41.0", "\"font_size\":23.0" });
 }
 
 test "compiler semantics: nested style updates reach the placed text" {
     const source =
-        \\import std:themes/default as *
+        \\import std:text as { FontStyle, FontStretch }
         \\
         \\page ok
-        \\  let body = text!("style", default_text_style with {
+        \\  let body = text!("style", TextStyle {} with {
         \\    size = 33
         \\    color = c"#123456"
         \\    font.family = "Menlo"
         \\    font.weight = 650
         \\    font.style = FontStyle.italic
         \\    font.stretch = FontStretch.expanded
-        \\    layout.spacing_after = 23
-        \\    layout.wrap = WrapMode.off
+        \\    spacing_after = 23
+        \\    wrap = WrapMode.off
         \\  })
         \\
         \\end
@@ -1607,16 +1606,16 @@ test "compiler semantics: nested style updates reach the placed text" {
     try expectObjectFieldPath(source, "font", &.{"weight"}, "650");
     try expectObjectFieldPath(source, "font", &.{"style"}, "italic");
     try expectObjectFieldPath(source, "font", &.{"stretch"}, "expanded");
-    try expectObjectFieldPath(source, "layout", &.{"spacing_after"}, "23");
-    try expectObjectFieldPath(source, "layout", &.{"wrap"}, "off");
+    try expectObjectFieldPath(source, "spacing_after", &.{}, "23");
+    try expectObjectFieldPath(source, "wrap", &.{}, "off");
 }
 
 test "compiler semantics: nested style updates preserve sibling leaves" {
     const source =
-        \\import std:themes/default as *
+        \\import std:text as { FontStyle }
         \\
         \\page ok
-        \\  let body = text!("style", default_text_style with {
+        \\  let body = text!("style", TextStyle {} with {
         \\    size = 21
         \\    font.family = "Avenir"
         \\    font.weight = 600
@@ -1640,7 +1639,7 @@ test "compiler semantics: nested style updates accept explicit none" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let body = text!("style", default_text_style with {
+        \\  let body = text!("style", TextStyle {} with {
         \\    markdown.bold.color = none
         \\  })
         \\end
@@ -1654,18 +1653,18 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    missing = 1
         \\  })
         \\end
         \\
-    , "case.ss:bytes:", "UnknownField: type 'TextBlockStyle' has no field 'missing'");
+    , "case.ss:bytes:", "UnknownField: type 'TextStyle' has no field 'missing'");
 
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    size.value = 1
         \\  })
         \\end
@@ -1676,7 +1675,7 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    font.family.value = "id"
         \\  })
         \\end
@@ -1687,7 +1686,7 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
+        \\  let body = text!("bad", TextStyle {} with {
         \\    size = "large"
         \\  })
         \\end
@@ -1695,15 +1694,15 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
     , "case.ss:bytes:", "TypeMismatch: expected Number, got String");
 }
 
-test "compiler semantics: code theme helpers set code and markdown colors" {
+test "compiler semantics: code palette constants set code and markdown colors" {
     try buildSource(
         \\import std:themes/default as *
         \\import std:code as palettes
         \\
-        \\const theme: Theme = default_theme() with { text.code.colors = palettes::code_theme_one_dark().code }
+        \\const theme: Theme = default_theme() with { code with palettes::one_dark }
         \\
         \\page ok
-        \\  code!("fn demo() -> Void\nend", "ss", theme.text)
+        \\  code!("fn demo() -> Void\nend", "ss", theme.code)
         \\  text!("```ss\nfn demo() -> Void\nend\n```")
         \\end
         \\
@@ -1714,9 +1713,8 @@ test "compiler semantics: code theme helpers set code and markdown colors" {
         \\import std:code as palettes
         \\
         \\page ok
-        \\  let colors = palettes::code_theme_one_dark()
-        \\  let snippet = code!("fn demo() -> Void\nend", "ss", default_theme().text with { code.colors = colors.code })
-        \\  let body = text!("```ss\nfn demo() -> Void\nend\n```", default_text_style with { code.colors = colors.code })
+        \\  let snippet = code!("fn demo() -> Void\nend", "ss", default_theme().code with palettes::one_dark)
+        \\  let body = place!(text("```ss\nfn demo() -> Void\nend\n```") with { code = palettes::one_dark })
         \\end
         \\
     ;
@@ -1730,14 +1728,14 @@ test "compiler semantics: default theme applies code theme to code and markdown"
         \\
         \\page ok
         \\  code!("const value = demo(1)", "javascript")
-        \\  text!("```javascript\nconst value = demo(1)\n```", default_theme().text with { code.colors = default_theme().text.code.colors })
+        \\  place!(text("```javascript\nconst value = demo(1)\n```") with { code = default_theme().code })
         \\end
         \\
     ;
     try expectResolvedCodePaintIsColorful(source);
     try expectObjectFieldPath(source, "code", &.{ "colors", "plain" }, "0.14117648,0.16078432,0.18431373");
     try expectObjectFieldPath(source, "code", &.{ "colors", "keyword" }, "0.8117647,0.13333334,0.18039216");
-    try expectObjectFieldPath(source, "code", &.{ "chrome", "fill", "color" }, "0.9647059,0.972549,0.98039216");
+    try expectObjectFieldPath(source, "code", &.{ "box", "fill", "color" }, "0.9647059,0.972549,0.98039216");
 }
 
 test "compiler semantics: default code fonts use the generic monospace family" {
@@ -1767,8 +1765,8 @@ test "compiler semantics: structured style value members are typed" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let style = TextBlockStyle { size = 31 }
-        \\  let body = text!("style", default_text_style with { size = style.size })
+        \\  let style = TextStyle { size = 31 }
+        \\  let body = text!("style", TextStyle {} with { size = style.size })
         \\end
         \\
     , "size", &.{}, "31");
@@ -1777,12 +1775,12 @@ test "compiler semantics: structured style value members are typed" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let body = text!("bad", default_text_style with {
-        \\    font = TextBlockStyle {}
+        \\  let body = text!("bad", TextStyle {} with {
+        \\    font = TextStyle {}
         \\  })
         \\end
         \\
-    , "case.ss:bytes:", "TypeMismatch: expected FontFace, got TextBlockStyle");
+    , "case.ss:bytes:", "TypeMismatch: expected Font, got TextStyle");
 }
 
 test "compiler semantics: ordinary values reject direct and nested field assignment" {
@@ -1821,7 +1819,7 @@ test "compiler semantics: ordinary value updates copy nested fields" {
         \\  let changed = base with {
         \\    body.size = 33
         \\  }
-        \\  let body = text!("changed", default_text_style with {
+        \\  let body = text!("changed", TextStyle {} with {
         \\    size = changed.body.size
         \\    color = changed.body.color
         \\  })
@@ -1845,7 +1843,7 @@ test "compiler semantics: ordinary value updates copy nested fields" {
         \\  let changed = base with {
         \\    body.size = 33
         \\  }
-        \\  let body = text!("base", default_text_style with {
+        \\  let body = text!("base", TextStyle {} with {
         \\    size = base.body.size
         \\  })
         \\end
@@ -1934,7 +1932,7 @@ test "compiler semantics: record update makes updated style leaves explicit" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let style = TextBlockStyle {} with {
+        \\  let style = TextStyle {} with {
         \\    size = 31
         \\  }
         \\  text!("style", style)
@@ -1948,18 +1946,18 @@ test "compiler semantics: record update rejects invalid paths and values" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with {
+        \\  let style = TextStyle {} with {
         \\    missing = 1
         \\  }
         \\end
         \\
-    , "case.ss:bytes:", "UnknownField: type 'TextBlockStyle' has no field 'missing'");
+    , "case.ss:bytes:", "UnknownField: type 'TextStyle' has no field 'missing'");
 
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with {
+        \\  let style = TextStyle {} with {
         \\    font.family.name = "bad"
         \\  }
         \\end
@@ -1970,7 +1968,7 @@ test "compiler semantics: record update rejects invalid paths and values" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with {
+        \\  let style = TextStyle {} with {
         \\    size = "large"
         \\  }
         \\end
@@ -1981,8 +1979,8 @@ test "compiler semantics: record update rejects invalid paths and values" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with {
-        \\    font = FontFace {}
+        \\  let style = TextStyle {} with {
+        \\    font = Font {}
         \\    font.family = "Menlo"
         \\  }
         \\end
@@ -1997,7 +1995,7 @@ test "compiler semantics: theme values customize imported defaults and local sty
         \\
         \\const presentation: Theme = default_theme() with {
         \\    text.size = 22
-        \\    text.headings.h1.color = c"#123456"
+        \\    text.headings.h1 with { color = c"#123456" }
         \\  }
         \\
         \\fn/! h1(text_value: String, theme: Theme = presentation) -> Text
@@ -2050,7 +2048,7 @@ test "compiler semantics: user record declarations define typed record values" {
         \\end
         \\page main
         \\  let style = large(CaptionStyle { size = 20 })
-        \\  text!("caption", default_text_style with { size = style.size color = style.color })
+        \\  text!("caption", TextStyle {} with { size = style.size color = style.color })
         \\end
     , "size", &.{}, "24");
 }
@@ -2064,7 +2062,7 @@ test "compiler semantics: optional fields accept none and coalesce" {
         \\end
         \\
         \\page ok
-        \\  let style = default_text_style with { markdown.quote.color = none }
+        \\  let style = TextStyle {} with { markdown.quote.color = none }
         \\  text!("ok", style with { color = fallback(style.markdown.quote.color) })
         \\end
         \\
@@ -2087,7 +2085,7 @@ test "compiler semantics: optional fields accept none and coalesce" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with { color = none }
+        \\  let style = TextStyle {} with { color = none }
         \\end
         \\
     , "case.ss:bytes:", "TypeMismatch: expected Color, got None");
@@ -2109,7 +2107,7 @@ test "compiler semantics: optional fields accept none and coalesce" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let style = default_text_style with { markdown.quote.color = none }
+        \\  let style = TextStyle {} with { markdown.quote.color = none }
         \\  if style.markdown.quote.color?
         \\    text!("still-set")
         \\  else
@@ -2164,7 +2162,7 @@ test "compiler semantics: optional values are checked at function boundaries" {
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {}
+        \\  let style = TextStyle {}
         \\  let invalid = take_color(style.markdown.quote.color)
         \\end
         \\
@@ -2178,7 +2176,7 @@ test "compiler semantics: optional values are checked at function boundaries" {
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {}
+        \\  let style = TextStyle {}
         \\  let invalid = take_maybe("red")
         \\end
         \\
@@ -2245,7 +2243,7 @@ test "compiler semantics: optional values stay checked through multi-step flows"
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
-        \\fn may_be_none(target: TextBlockStyle, prefer_markup: Bool) -> Color?
+        \\fn may_be_none(target: TextStyle, prefer_markup: Bool) -> Color?
         \\  if prefer_markup
         \\    return target.markdown.quote.color
         \\  else
@@ -2262,10 +2260,10 @@ test "compiler semantics: optional values stay checked through multi-step flows"
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with { markdown.quote.color = none }
+        \\  let style = TextStyle {} with { markdown.quote.color = none }
         \\  let x = may_be_none(style, true)
         \\  let y = must_call_by_notnone(x)
-        \\  let invalid = TextBlockStyle {} with { color = y }
+        \\  let invalid = TextStyle {} with { color = y }
         \\end
         \\
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
@@ -2299,7 +2297,7 @@ test "compiler semantics: optional values stay checked through multi-step flows"
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
-        \\fn apply_palette(target: TextBlockStyle, primary: Color?, secondary: Color?) -> TextBlockStyle
+        \\fn apply_palette(target: TextStyle, primary: Color?, secondary: Color?) -> TextStyle
         \\  let chosen = primary
         \\  if target.line_height?
         \\    return target with { color = chosen }
@@ -2309,7 +2307,7 @@ test "compiler semantics: optional values stay checked through multi-step flows"
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {}
+        \\  let style = TextStyle {}
         \\  apply_palette(style, none, c"0.3,0.3,0.3")
         \\end
         \\
@@ -2393,7 +2391,7 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
-        \\fn maybe_accent(target: TextBlockStyle, use_saved: Bool, force_number: Bool) -> Color?
+        \\fn maybe_accent(target: TextStyle, use_saved: Bool, force_number: Bool) -> Color?
         \\  if use_saved
         \\    return target.markdown.quote.color
         \\  else
@@ -2414,7 +2412,7 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
-        \\fn choose_from_branch_local(target: TextBlockStyle, maybe_color: Color?, prefer_saved: Bool) -> Color
+        \\fn choose_from_branch_local(target: TextStyle, maybe_color: Color?, prefer_saved: Bool) -> Color
         \\  if prefer_saved
         \\    let chosen = maybe_color
         \\    return chosen
@@ -2433,7 +2431,7 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
-        \\fn paint_target(target: TextBlockStyle, maybe_color: Color?, use_optional: Bool) -> TextBlockStyle
+        \\fn paint_target(target: TextStyle, maybe_color: Color?, use_optional: Bool) -> TextStyle
         \\  if use_optional
         \\    return target with { color = maybe_color }
         \\  else
@@ -2442,7 +2440,7 @@ test "compiler semantics: mismatched if branches are rejected statically" {
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {}
+        \\  let style = TextStyle {}
         \\  paint_target(style, none, true)
         \\end
         \\
@@ -2548,7 +2546,7 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
-        \\fn configure_text(target: TextBlockStyle, compact: Bool) -> TextBlockStyle
+        \\fn configure_text(target: TextStyle, compact: Bool) -> TextStyle
         \\  if compact
         \\    return target with { size = "small" }
         \\  else
@@ -2557,7 +2555,7 @@ test "compiler semantics: if branch checks do not depend on optional types" {
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {}
+        \\  let style = TextStyle {}
         \\  configure_text(style, true)
         \\end
         \\
@@ -2752,7 +2750,7 @@ test "compiler semantics: typed settings and value updates reject incompatible v
 
     try expectDiagnostic(
         \\page main
-        \\  let style = TextBlockStyle {} with { markdown.quote.color = 1 }
+        \\  let style = TextStyle {} with { markdown.quote.color = 1 }
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Color?, got Number");
 }
@@ -2903,7 +2901,7 @@ test "compiler semantics: resource settings and immutable styles retain declared
 
     try expectDiagnostic(
         \\page main
-        \\  let style = TextLayout {} with { wrap = "off" }
+        \\  let style = TextStyle {} with { wrap = "off" }
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected WrapMode, got String");
 }
@@ -2911,12 +2909,12 @@ test "compiler semantics: resource settings and immutable styles retain declared
 test "compiler semantics: math alignment rejects unknown literals" {
     try expectDiagnostic(
         \\page bad
-        \\  text!("$$x^2$$", default_text_style with { math.align = "sideways" })
+        \\  text!("$$x^2$$", TextStyle {} with { math.align = "sideways" })
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Align, got String");
     try expectDiagnostic(
         \\page bad
-        \\  text!("$$x^2$$", default_text_style with { math.align = Align.sideways })
+        \\  text!("$$x^2$$", TextStyle {} with { math.align = Align.sideways })
         \\end
     , "case.ss:bytes:", "UnknownEnumCase: enum 'Align' has no case 'sideways'");
 }
@@ -2963,15 +2961,15 @@ test "compiler semantics: nested value fields preserve resource references for a
 
 test "compiler semantics: member reads preserve concrete field types" {
     try expectObjectContent(
-        \\type Label { content: String style: TextBlockStyle }
+        \\type Label { content: String style: TextStyle }
         \\fn wrap_label(value: WrapMode) -> String = "wrap"
         \\fn link_label(value: String) -> String = value
         \\page main
         \\  let target = Label {
         \\    content = "custom"
-        \\    style = default_text_style with { layout.wrap = WrapMode.off size = 24 }
+        \\    style = TextStyle {} with { wrap = WrapMode.off size = 24 }
         \\  }
-        \\  text!(wrap_label(target.style.layout.wrap) ++ ":" ++ to_string(target.style.size) ++ ":" ++ link_label(target.content))
+        \\  text!(wrap_label(target.style.wrap) ++ ":" ++ to_string(target.style.size) ++ ":" ++ link_label(target.content))
         \\end
     , "wrap:24:custom");
 }
@@ -2980,7 +2978,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
     try expectObjectContent(
         \\import std:themes/default as *
         \\
-        \\fn optional_color_label(target: TextBlockStyle) -> String
+        \\fn optional_color_label(target: TextStyle) -> String
         \\  if not target.markdown.quote.color?
         \\    return "none"
         \\  else
@@ -2989,8 +2987,8 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\end
         \\
         \\page ok
-        \\  let unset = TextBlockStyle {} with { markdown.quote.color = none }
-        \\  let set = TextBlockStyle {} with { markdown.quote.color = c"0.1,0.2,0.3" }
+        \\  let unset = TextStyle {} with { markdown.quote.color = none }
+        \\  let set = TextStyle {} with { markdown.quote.color = c"0.1,0.2,0.3" }
         \\  text!(optional_color_label(unset) ++ ":" ++ optional_color_label(set))
         \\end
         \\
@@ -3045,7 +3043,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
 test "compiler semantics: page numbers accept default and custom format functions" {
     try expectObjectContent(
         \\document
-        \\  foreach(pages(), (p: Page) |-> place!(pageno(), target = p))
+        \\  foreach(pages(), (p: Page) |-> place!(page_number(), target = p))
         \\end
         \\page one
         \\end
@@ -3053,9 +3051,9 @@ test "compiler semantics: page numbers accept default and custom format function
         \\end
     , "1/2");
     try expectObjectContent(
-        \\fn label(p: Page, d: Document) -> String = to_string(page_index(p)) ++ " of " ++ to_string(page_count())
+        \\fn label(p: Page) -> String = to_string(page_index(p)) ++ " of " ++ to_string(page_count())
         \\document
-        \\  foreach(pages(), (p: Page) |-> place!(pageno(TextBlockStyle {}, label), target = p))
+        \\  foreach(pages(), (p: Page) |-> place!(page_number(label, TextStyle {}), target = p))
         \\end
         \\page one
         \\end
@@ -3064,10 +3062,41 @@ test "compiler semantics: page numbers accept default and custom format function
     , "1 of 2");
 }
 
+test "compiler semantics: toc entries use the theme's separator unless the call patches it" {
+    const sections =
+        \\page overview
+        \\  toc!()
+        \\end
+        \\page body
+        \\  heading!("Section")
+        \\end
+        \\
+    ;
+    try expectObjectContent(sections, "Section ... 2/2");
+    try expectObjectContent(
+        \\document
+        \\  theme(with { toc.separator = " / " })
+        \\end
+        \\
+    ++ sections, "Section / 2/2");
+    try expectObjectContent(
+        \\document
+        \\  theme(with { toc.separator = " / " })
+        \\end
+        \\page overview
+        \\  toc!(style = with { separator = ": " })
+        \\end
+        \\page body
+        \\  heading!("Section")
+        \\end
+        \\
+    , "Section: 2/2");
+}
+
 test "compiler semantics: page number display reads the completed page graph" {
     try expectObjectContent(
         \\page one
-        \\  pageno!()
+        \\  page_number!()
         \\end
         \\page two
         \\end
@@ -3169,7 +3198,7 @@ test "compiler semantics: immutable claim inputs combine with construction order
         \\type Claim { title: String suffix: String = "" }
         \\fn display(self: Placed<Claim>) -> Text = text(self.value.title ++ self.value.suffix)
         \\fn claim_text(item: Placed<Claim>) -> String
-        \\  let index = number_of(item, select<Claim>(item.document)) ?? 0
+        \\  let index = index_of(item, select<Claim>(item.document)) ?? 0
         \\  return to_string(index) ++ ":" ++ item.value.title ++ item.value.suffix
         \\end
         \\page summary
@@ -3753,18 +3782,18 @@ const numbered_claim_source =
     \\  series: Number = 1
     \\  label: String = "Claim"
     \\  title: String
-    \\  style: TextBlockStyle = default_text_style
+    \\  style: TextStyle = TextStyle {}
     \\}
     \\fn display(self: Placed<Claim>) -> Text
     \\  let series = self.value.series
     \\  let items = filter(select<Claim>(self.document), (item: Placed<Claim>) |-> item.value.series == series)
-    \\  return text(self.value.label ++ " " ++ to_string(number_of(self, items) ?? 0) ++ ": " ++ self.value.title, self.value.style)
+    \\  return text(self.value.label ++ " " ++ to_string(index_of(self, items) ?? 0) ++ ": " ++ self.value.title, self.value.style)
     \\end
     \\fn/! claim(title: String) -> Claim = Claim { title = title }
     \\
 ;
 
-test "compiler semantics: number_of formats typed placements across pages" {
+test "compiler semantics: index_of formats typed placements across pages" {
     try expectObjectContent(numbered_claim_source ++
         \\page one
         \\  claim!("A")
@@ -3775,10 +3804,10 @@ test "compiler semantics: number_of formats typed placements across pages" {
     , "Claim 2: B");
 }
 
-test "compiler semantics: number_of includes inputs returned by user constructors" {
+test "compiler semantics: index_of includes inputs returned by user constructors" {
     try expectObjectContent(numbered_claim_source ++
         \\fn/! captioned(title: String) -> Claim
-        \\  return claim(title) with { style = default_text_style with { size = 12 } }
+        \\  return claim(title) with { style = TextStyle {} with { size = 12 } }
         \\end
         \\page one
         \\  captioned!("A")
@@ -3789,7 +3818,7 @@ test "compiler semantics: number_of includes inputs returned by user constructor
     , "Claim 2: B");
 }
 
-test "compiler semantics: number_of includes explicitly placed inputs" {
+test "compiler semantics: index_of includes explicitly placed inputs" {
     try expectObjectContent(numbered_claim_source ++
         \\page one
         \\  let item = claim("A")
@@ -3816,19 +3845,19 @@ test "compiler semantics: document object counts wait for titles on any page" {
     , "102");
 }
 
-test "compiler semantics: number_of can be read repeatedly without mutating the input" {
+test "compiler semantics: index_of can be read repeatedly without mutating the input" {
     try expectObjectContent(numbered_claim_source ++
         \\page one
         \\  let item = claim!("A")
         \\  let items = select<Claim>(current_document())
-        \\  let first = number_of(item, items) ?? 0
-        \\  let again = number_of(item, items) ?? 0
+        \\  let first = index_of(item, items) ?? 0
+        \\  let again = index_of(item, items) ?? 0
         \\  text!(to_string(first) ++ ":" ++ to_string(again) ++ ":" ++ item.value.title)
         \\end
     , "1:1:A");
 }
 
-test "compiler semantics: number_of keeps filtered series separate" {
+test "compiler semantics: index_of keeps filtered series separate" {
     const source = numbered_claim_source ++
         \\page one
         \\  claim!("A")
@@ -4980,8 +5009,8 @@ test "compiler semantics: unplaced values do not expose layout anchors" {
 test "compiler semantics: placed nested groups expose layout anchors" {
     try buildSource(
         \\page main
-        \\  let left = text("left", default_text_style with { layout.wrap = WrapMode.off })
-        \\  let detail = text("detail", default_text_style with { layout.wrap = WrapMode.off })
+        \\  let left = text("left", TextStyle {} with { wrap = WrapMode.off })
+        \\  let detail = text("detail", TextStyle {} with { wrap = WrapMode.off })
         \\  let right = text("right")
         \\  let root = place!(group(left, detail) || right)
         \\  ~ root.left == page.left + 72
@@ -5059,7 +5088,7 @@ test "compiler semantics: page overflow points at generated object call site" {
         \\import std:themes/default as *
         \\
         \\fn make_box() -> Text
-        \\  return text("wide", default_text_style with { layout.wrap = WrapMode.off })
+        \\  return text("wide", TextStyle {} with { wrap = WrapMode.off })
         \\end
         \\
         \\page overflow
@@ -5179,11 +5208,11 @@ test "compiler semantics: paired placement functions desugar through existing ch
 
 test "compiler semantics: constructing a function value has no placement effect" {
     try buildSource(
-        \\import std:text/content as native
+        \\import std:text as native
         \\fn delayed() -> Page -> Placed<native::Text>
-        \\  return (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)
+        \\  return (target: Page) |-> place!(native::text("Visible"), target = target)
         \\end
-        \\type Action { run: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Default" } }, target = target) }
+        \\type Action { run: Page -> Placed<native::Text> = (target: Page) |-> place!(native::text("Default"), target = target) }
         \\fn value() -> Action = Action {}
         \\page main
         \\  let action = delayed()
@@ -5195,8 +5224,8 @@ test "compiler semantics: constructing a function value has no placement effect"
 
 test "compiler semantics: returning a constant function value has no placement effect" {
     try buildSource(
-        \\import std:text/content as native
-        \\const delayed_place: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)
+        \\import std:text as native
+        \\const delayed_place: Page -> Placed<native::Text> = (target: Page) |-> place!(native::text("Visible"), target = target)
         \\fn delayed() -> Page -> Placed<native::Text> = delayed_place
         \\page main
         \\  delayed()(current_page())
@@ -6646,8 +6675,8 @@ test "compiler semantics: nested record anchors wait for both delayed root bindi
         \\type Inner { item: Placed<Text> }
         \\type Outer { inner: Inner }
         \\page main
-        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().horizontal_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
-        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().vertical_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().horizontal_center_offset), TextStyle {} with { wrap = WrapMode.off }) } }
+        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().vertical_center_offset), TextStyle {} with { wrap = WrapMode.off }) } }
         \\  ~ target.inner.item.left == source.inner.item.right + 24
         \\end
         \\document
@@ -6661,8 +6690,8 @@ test "compiler semantics: generic anchor paths retain nested arguments and delay
     try buildSource(
         \\type Box<T> { value: T }
         \\page main
-        \\  let target = Box { value = Box { value = text!(to_string(current_document().horizontal_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
-        \\  let source = Box { value = Box { value = text!(to_string(current_document().vertical_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let target = Box { value = Box { value = text!(to_string(current_document().horizontal_center_offset), TextStyle {} with { wrap = WrapMode.off }) } }
+        \\  let source = Box { value = Box { value = text!(to_string(current_document().vertical_center_offset), TextStyle {} with { wrap = WrapMode.off }) } }
         \\  ~ target.value.value.left == source.value.value.right + 24
         \\end
         \\document
@@ -6836,16 +6865,16 @@ test "compiler semantics: document and page settings take repeated definitions i
 
 test "compiler semantics: ordinary values reject overlapping writes in both orders" {
     const definitions = [_][]const u8{
-        "a.layout.spacing_after = 100\na.layout.spacing_after = 200",
-        "a.layout = TextLayout { spacing_after = 100 }\na.layout.spacing_after = 200",
-        "a.layout.spacing_after = 100\na.layout = TextLayout { spacing_after = 200 }",
-        "a.font = FontFace {}\na.font.family = \"Avenir\"",
+        "a.style.spacing_after = 100\na.style.spacing_after = 200",
+        "a.style = TextStyle { spacing_after = 100 }\na.style.spacing_after = 200",
+        "a.style.spacing_after = 100\na.style = TextStyle { spacing_after = 200 }",
+        "a.font = Font {}\na.font.family = \"Avenir\"",
         "a.markdown.bold.color = none\na.markdown.bold.color = none",
     };
     for (definitions) |definition| {
         const source = try std.fmt.allocPrint(
             testing.allocator,
-            "type Card {{ layout: TextLayout = TextLayout {{}} font: FontFace = FontFace {{}} markdown: MarkdownAppearance = MarkdownAppearance {{}} }}\npage main\nlet a = Card {{}}\n{s}\nend\n",
+            "import std:text as {{ MarkdownStyle }}\ntype Card {{ style: TextStyle = TextStyle {{}} font: Font = Font {{}} markdown: MarkdownStyle = MarkdownStyle {{}} }}\npage main\nlet a = Card {{}}\n{s}\nend\n",
             .{definition},
         );
         defer testing.allocator.free(source);
@@ -6925,7 +6954,7 @@ test "compiler semantics: property paths order writes through value aliases of a
 test "compiler semantics: fresh value construction satisfies subsequent local reads" {
     try expectObjectContent(
         \\fn make_label() -> String
-        \\  let style = TextBlockStyle { size = 123 }
+        \\  let style = TextStyle { size = 123 }
         \\  return "x=" ++ to_string(style.size)
         \\end
         \\page main
@@ -6937,7 +6966,7 @@ test "compiler semantics: fresh value construction satisfies subsequent local re
 test "compiler semantics: fresh value updates preserve prior local reads" {
     try expectObjectContent(
         \\fn make_label() -> String
-        \\  let original = TextBlockStyle { size = 0 }
+        \\  let original = TextStyle { size = 0 }
         \\  let before = original.size
         \\  let changed = original with { size = 123 }
         \\  return to_string(before) ++ ":" ++ to_string(changed.size)
@@ -6986,8 +7015,8 @@ test "compiler semantics: returned initialized values retain fields derived from
     try expectObjectContent(
         \\type Item { input: Text label: String }
         \\fn make() -> Item
-        \\  let input = text("A", default_text_style with { size = 123 })
-        \\  return Item { input = input label = to_string((default_text_style with input.style).size) }
+        \\  let input = text("A", TextStyle {} with { size = 123 })
+        \\  return Item { input = input label = to_string((TextStyle {} with input.style).size) }
         \\end
         \\page main
         \\  let result = make()
@@ -7175,7 +7204,7 @@ test "compiler semantics: optional fallback preserves an optional result" {
         \\  return primary ?? fallback
         \\end
         \\page main
-        \\  let style = default_text_style with { color = choose(none, c"#123456") ?? c"#000000" }
+        \\  let style = TextStyle {} with { color = choose(none, c"#123456") ?? c"#000000" }
         \\  text!("Optional colors", style)
         \\end
     );
@@ -7396,7 +7425,7 @@ test "compiler semantics: numbers stay finite" {
     , "DivisionByZero: division by zero");
     try expectLoweringErrorDiagnostic(
         \\page main
-        \\  text!("Size", default_text_style with { size = 0 / 0 })
+        \\  text!("Size", TextStyle {} with { size = 0 / 0 })
         \\end
     , "DivisionByZero");
     try expectLoweringErrorDiagnostic(
@@ -7618,15 +7647,15 @@ test "compiler semantics: generic operator results are checked after substitutio
 
 test "compiler semantics: generic optional values and generated placing calls" {
     try buildSource(
-        \\import std:text/content as native
+        \\import std:text as native
         \\fn unwrap<T>(value: T?, fallback: T) -> T = value ?? fallback
         \\fn/! wrapped<T>(value: T) -> T = value
         \\page main
         \\  let missing: Number? = none
         \\  let n: Number = unwrap(missing, 2)
         \\  let s: String = unwrap<String>(none, "Fallback")
-        \\  let first: Placed<native::Text> = wrapped!<native::Text>(native::Text { content = native::TextContent { source = s } })
-        \\  let second = wrapped!(native::Text { content = native::TextContent { source = "Created" } })
+        \\  let first: Placed<native::Text> = wrapped!<native::Text>(native::text(s))
+        \\  let second = wrapped!(native::text("Created"))
         \\end
     );
 }
@@ -7640,7 +7669,7 @@ test "compiler semantics: paired typed constructors validate display and placeme
         \\end
     , "case.ss:bytes:", "MissingDisplay");
     try expectDiagnostic(
-        \\import std:text/content as native
+        \\import std:text as native
         \\fn/! already(value: Placed<native::Text>) -> Placed<native::Text> = value
         \\page main
         \\end
@@ -7984,7 +8013,6 @@ test "compiler semantics: public display type names agree with constructors and 
             \\const picture: Image = image("unused.svg")
             \\const sheet: Pdf = pdf("unused.pdf")
             \\const symbol: Icon = icon("unused")
-            \\const formula: Math = math("unused")
             \\const latex_body: Latex = latex("unused")
             \\const shape: Shape = rectangle()
             \\page example
@@ -7993,7 +8021,6 @@ test "compiler semantics: public display type names agree with constructors and 
             \\  let pictures = select<Image>(current_page())
             \\  let sheets = select<Pdf>(current_page())
             \\  let symbols = select<Icon>(current_page())
-            \\  let formulas = select<Math>(current_page())
             \\  let latex_bodies = select<Latex>(current_page())
             \\  let shapes = select<Shape>(current_page())
             \\end
@@ -8023,7 +8050,7 @@ test "compiler semantics: qualified constants preserve nominal values updates an
         \\import std:text as text
         \\import std:layout as layout
         \\page main
-        \\  layout::place!(text::text("Styled", text::default_text_style with { size = 24 }))
+        \\  layout::place!(text::text("Styled", text::TextStyle {} with { size = 24 }))
         \\end
     );
 }
@@ -8092,32 +8119,32 @@ test "compiler semantics: qualified values cannot bypass display purity" {
 test "compiler semantics: placement effects follow invoked function values and defaults" {
     for ([_][]const u8{
         \\fn bad(target: Page) -> Placed<native::Text>
-        \\  return ((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target))(target)
+        \\  return ((target: Page) |-> place!(native::text("Bad"), target = target))(target)
         \\end
         ,
-        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)
+        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place!(native::text("Bad"), target = target)
         \\fn bad(target: Page) -> Placed<native::Text> = action(target)
         ,
         \\type Action { run: Page -> Placed<native::Text> }
         \\fn bad(target: Page) -> Placed<native::Text>
-        \\  let action = Action { run = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target) }
+        \\  let action = Action { run = (target: Page) |-> place!(native::text("Bad"), target = target) }
         \\  return action.run(target)
         \\end
         ,
-        \\fn emit!(target: Page) -> Placed<native::Text> = place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)
+        \\fn emit!(target: Page) -> Placed<native::Text> = place!(native::text("Bad"), target = target)
         \\fn bad(target: Page) -> Placed<native::Text> = emit!(target)
         ,
         \\fn apply<T>(action: Page -> T, target: Page) -> T = action(target)
-        \\fn bad(target: Page) -> Placed<native::Text> = apply((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target), target)
+        \\fn bad(target: Page) -> Placed<native::Text> = apply((target: Page) |-> place!(native::text("Bad"), target = target), target)
         ,
     }) |declarations| {
-        const source = try std.fmt.allocPrint(testing.allocator, "import std:text/content as native\n{s}\npage main\nbad(current_page())\nend\n", .{declarations});
+        const source = try std.fmt.allocPrint(testing.allocator, "import std:text as native\n{s}\npage main\nbad(current_page())\nend\n", .{declarations});
         defer testing.allocator.free(source);
         try expectDiagnostic(source, "case.ss:bytes:", "PlacementEffect: function 'bad' calls a placing operation and must end with '!'");
     }
     try expectDiagnostic(
-        \\import std:text/content as native
-        \\fn bad(target: Page, value: Placed<native::Text> = place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)) -> Placed<native::Text> = value
+        \\import std:text as native
+        \\fn bad(target: Page, value: Placed<native::Text> = place!(native::text("Bad"), target = target)) -> Placed<native::Text> = value
         \\page main
         \\  bad(current_page())
         \\end
@@ -8126,30 +8153,30 @@ test "compiler semantics: placement effects follow invoked function values and d
 
 test "compiler semantics: higher order functions forward placement effects from their arguments" {
     try buildSource(
-        \\import std:text/content as native
+        \\import std:text as native
         \\fn execute(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
-        \\  execute((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target), current_page())
+        \\  execute((target: Page) |-> place!(native::text("Visible"), target = target), current_page())
         \\end
     );
     // Applying a callback it receives is not a function's own placement.
     try expectDiagnostic(
-        \\import std:text/content as native
+        \\import std:text as native
         \\fn execute!(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
-        \\  execute!((target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target), current_page())
+        \\  execute!((target: Page) |-> place!(native::text("Visible"), target = target), current_page())
         \\end
     , "case.ss:bytes:", "UnusedPlacementMarker: function 'execute!' never places objects itself");
 }
 
 test "compiler semantics: display may construct an unused placing callback" {
     try buildSource(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Badge {}
-        \\fn delayed() -> Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Unused" } }, target = target)
+        \\fn delayed() -> Page -> Placed<native::Text> = (target: Page) |-> place!(native::text("Unused"), target = target)
         \\fn display(self: Placed<Badge>) -> native::Text
         \\  let action = delayed()
-        \\  return native::Text { content = native::TextContent { source = "Visible" } }
+        \\  return native::text("Visible")
         \\end
         \\page main
         \\  place!(Badge {})
@@ -8171,13 +8198,13 @@ test "compiler semantics: placement effects follow callback fields and returned 
         \\end
     );
     try buildSource(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Action { run: Page -> Placed<native::Text> }
         \\fn execute(action: Action, target: Page) -> Placed<native::Text> = action.run(target)
         \\fn forward(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text>
         \\  return execute(Action { run = (target: Page) |-> action(target) }, target)
         \\end
-        \\fn factory() -> Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)
+        \\fn factory() -> Page -> Placed<native::Text> = (target: Page) |-> place!(native::text("Visible"), target = target)
         \\fn create(make: () -> Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = make()(target)
         \\page main
         \\  forward(factory(), current_page())
@@ -8185,11 +8212,11 @@ test "compiler semantics: placement effects follow callback fields and returned 
         \\end
     );
     try expectDiagnostic(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Action { run: Page -> Placed<native::Text> }
         \\fn execute(action: Action, target: Page) -> Placed<native::Text> = action.run(target)
         \\fn bad(target: Page) -> Placed<native::Text>
-        \\  return execute(Action { run = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target) }, target)
+        \\  return execute(Action { run = (target: Page) |-> place!(native::text("Bad"), target = target) }, target)
         \\end
         \\page main
         \\  bad(current_page())
@@ -8199,8 +8226,8 @@ test "compiler semantics: placement effects follow callback fields and returned 
 
 test "compiler semantics: forwarded effects remain visible to callers and displays" {
     const declarations =
-        \\import std:text/content as native
-        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place!(native::Text { content = native::TextContent { source = "Bad" } }, target = target)
+        \\import std:text as native
+        \\const action: Page -> Placed<native::Text> = (target: Page) |-> place!(native::text("Bad"), target = target)
         \\fn execute(run: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = run(target)
         \\fn warmup!(target: Page) -> Placed<native::Text> = execute(action, target)
         \\
@@ -8220,7 +8247,7 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
         \\type Badge {}
         \\fn display(self: Placed<Badge>) -> native::Text
         \\  execute(action, self.page)
-        \\  return native::Text { content = native::TextContent { source = "Visible" } }
+        \\  return native::text("Visible")
         \\end
         \\page main
         \\  warmup!(current_page())
@@ -8233,8 +8260,8 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
 
 test "compiler semantics: function defaults cannot place and recursive defaults are rejected" {
     try expectDiagnostic(
-        \\import std:text/content as native
-        \\fn value!(target: Page, value: Placed<native::Text> = place!(native::Text { content = native::TextContent { source = "Visible" } }, target = target)) -> Placed<native::Text> = value
+        \\import std:text as native
+        \\fn value!(target: Page, value: Placed<native::Text> = place!(native::text("Visible"), target = target)) -> Placed<native::Text> = value
         \\page main
         \\  value!(current_page())
         \\end

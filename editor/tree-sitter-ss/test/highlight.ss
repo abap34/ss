@@ -1,6 +1,6 @@
 import std:text as *
 import std:text as text_module
-import std:text/types as { TextStyle }
+import std:text as { TextStyle }
 
 fn/! label(text_value: String) -> Text
   return text(text_value)

@@ -9,20 +9,20 @@ fn display(self: Placed<Sheet>) -> assets::Pdf = self.value.content
 
 const content: assets::Pdf = assets::Pdf {
   path = "asset.pdf"
-  pdf_page = 2
+  page = 2
   style = assets::ImageStyle {} with {
     scale = 0.8
-    chrome.padding_x = 8
-    chrome.padding_y = 8
-    chrome.stroke = solid_stroke(c"#334155", 1)
+    box.padding_x = 8
+    box.padding_y = 8
+    box.stroke = solid_stroke(c"#334155", 1)
   }
 }
 
 page boxes
   let unused = assets::Pdf { path = "unplaced.pdf" }
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# PDF crop and media boxes" } })
+  let title = place!(text_api::text("# PDF crop and media boxes"))
   let crop = place!(content)
-  let media = place!(content with { pdf_box = assets::PdfPageBox.media })
+  let media = place!(content with { box = assets::PdfBox.media })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ crop.left == title.left
@@ -32,8 +32,8 @@ page boxes
 end
 
 page first_sheet
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# First PDF page returned by a display" } })
-  let wrapped = place!(Sheet { content = content with { pdf_page = 1 } })
+  let title = place!(text_api::text("# First PDF page returned by a display"))
+  let wrapped = place!(Sheet { content = content with { page = 1 } })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ wrapped.left == title.left

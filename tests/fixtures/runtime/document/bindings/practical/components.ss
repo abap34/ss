@@ -4,7 +4,7 @@ type Claim { title: String }
 
 fn display(self: Placed<Claim>) -> Text
   let claims = select<Claim>(self.document)
-  return text("Claim " ++ to_string(number_of(self, claims) ?? 0) ++ ": " ++ self.value.title)
+  return text("Claim " ++ to_string(index_of(self, claims) ?? 0) ++ ": " ++ self.value.title)
 end
 
 fn footnote!(content: String) -> Placed<Text>
@@ -15,7 +15,7 @@ fn footnote!(content: String) -> Placed<Text>
 end
 
 fn add_page_number!(target: Page) -> Void
-  let item = place!(pageno(), target = target)
+  let item = place!(page_number(), target = target)
   ~ item.right == target.right - 32
   ~ item.bottom == target.bottom + 32
 end

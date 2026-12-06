@@ -125,7 +125,7 @@ async function testFrameDiagnosticsRespectOverflowPolicy() {
   for (const policy of [null, "ignore", "error"]) {
     const frameSource = `page example
 ${policy ? `current_page().overflow = OverflowPolicy.${policy}` : ""}
-let body = text!("SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious", default_text_style with {
+let body = text!("SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious", TextStyle {} with {
   size = 24
   line_height = 30
 })

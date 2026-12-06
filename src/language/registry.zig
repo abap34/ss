@@ -168,7 +168,7 @@ const primitive_descriptors = [_]PrimitiveDescriptor{
     .{ .op = .constraints, .name = "constraints", .min_arity = 0, .max_arity = 255, .arg_names = &.{"rules"}, .arg_types = &.{Type.constraints}, .result_type = Type.constraints, .summary = "Bundle constraint relations into one Constraints value" },
     .{ .op = .report_error, .name = "report_error", .min_arity = 1, .max_arity = 1, .arg_names = &.{"message"}, .arg_types = &.{Type.string}, .result_type = Type.void_type, .effects = .{ .reports_diagnostics = true }, .summary = "Report an error diagnostic from a user-defined check" },
     .{ .op = .report_warning, .name = "report_warning", .min_arity = 1, .max_arity = 1, .arg_names = &.{"message"}, .arg_types = &.{Type.string}, .result_type = Type.void_type, .effects = .{ .reports_diagnostics = true }, .summary = "Report a warning diagnostic from a user-defined check" },
-    .{ .op = .path, .name = "path", .min_arity = 1, .max_arity = 255, .arg_names = &.{"commands"}, .arg_types = &.{Type.recordType("PathCommand")}, .type_module = "std:graphics/path", .result_type = Type.path, .summary = "Build an immutable vector path from path commands" },
+    .{ .op = .path, .name = "path", .min_arity = 1, .max_arity = 255, .arg_names = &.{"commands"}, .arg_types = &.{Type.recordType("PathCommand")}, .type_module = "std:internal/style", .result_type = Type.path, .summary = "Build an immutable vector path from path commands" },
 };
 
 // These operations are reached only through elaborated syntax, never value names.

@@ -49,8 +49,18 @@ pub fn codeFont(node: *const Node) Face {
     return faceAt(node, "code", &.{"font"}, .{ .family = default_code_family, .weight = default_weight, .style = .normal, .stretch = .normal });
 }
 
-pub fn headingFont(node: *const Node, level: []const u8, base: Face) Face {
-    return faceAt(node, "headings", &.{ level, "font" }, base);
+/// The font of `base with patch`, for a `Patch<TextStyle>` value.
+pub fn patchedFont(patch: model.Value, base: Face) Face {
+    return .{
+        .family = cleanFamily(patchRead(patch, "family", .text) orelse base.family),
+        .weight = fontWeightNumber(patchRead(patch, "weight", .number)) orelse base.weight,
+        .style = parseStyle(patchRead(patch, "style", .text) orelse "") orelse base.style,
+        .stretch = parseStretch(patchRead(patch, "stretch", .text) orelse "") orelse base.stretch,
+    };
+}
+
+fn patchRead(patch: model.Value, comptime key: []const u8, comptime as: fields.ReadAs) ?fields.ReadResult(as) {
+    return fields.readValue(fields.patchPathValue(patch, &.{ "font", key }) orelse return null, as);
 }
 
 pub fn boldWeight(state: anytype, node: *const Node) u16 {

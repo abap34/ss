@@ -154,6 +154,17 @@ pub fn expectObjectProperty(io: std.Io, allocator: std.mem.Allocator, path: []co
     return error.ExpectedObjectPropertyMissing;
 }
 
+/// Reads a field path through records and the patches stored in them, such
+/// as the heading patches of a text style.
+fn fieldPathValue(root: core.Value, path: []const []const u8) ?core.Value {
+    var value = root;
+    for (path, 0..) |name, index| {
+        if (value == .patch) return core.fields.patchPathValue(value, path[index..]);
+        value = core.fields.pathValue(value, &.{name}) orelse return null;
+    }
+    return value;
+}
+
 pub fn expectObjectFieldPath(
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -169,7 +180,7 @@ pub fn expectObjectFieldPath(
     for (state.graph.nodes.items) |node| {
         if (node.kind != .object) continue;
         const root = core.nodeField(&node, root_key) orelse continue;
-        const value_at_path = core.fields.pathValue(root, field_path) orelse continue;
+        const value_at_path = fieldPathValue(root, field_path) orelse continue;
         const actual = core.value_text.propertyString(allocator, value_at_path) catch |err| switch (err) {
             error.ExpectedStringArgument => continue,
             else => return err,
@@ -194,7 +205,7 @@ pub fn expectObjectFieldPathNone(
     for (state.graph.nodes.items) |node| {
         if (node.kind != .object) continue;
         const root = core.nodeField(&node, root_key) orelse continue;
-        const value_at_path = core.fields.pathValue(root, field_path) orelse continue;
+        const value_at_path = fieldPathValue(root, field_path) orelse continue;
         if (value_at_path == .none) return;
     }
     return error.ExpectedObjectPropertyMissing;
@@ -216,7 +227,7 @@ pub fn expectObjectFieldPathWithOverlays(
     for (state.graph.nodes.items) |node| {
         if (node.kind != .object) continue;
         const root = core.nodeField(&node, root_key) orelse continue;
-        const value_at_path = core.fields.pathValue(root, field_path) orelse continue;
+        const value_at_path = fieldPathValue(root, field_path) orelse continue;
         const actual = try core.value_text.propertyString(allocator, value_at_path);
         defer if (core.value_text.propertyStringNeedsFree(value_at_path)) allocator.free(actual);
         if (std.mem.eql(u8, actual, expected)) return;

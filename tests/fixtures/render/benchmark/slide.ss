@@ -1,5 +1,5 @@
 import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 
 page overview
 let heading = heading!("Rendering benchmark", 1, default_theme().text)
@@ -55,7 +55,7 @@ end
 
 page latex_math
 let heading = heading!("LaTeX mathematics", 1, default_theme().text)
-let formula = latex!("$x_1^2 + \frac{a+b}{\sqrt{c}} = y^{n+1}$", formulas::ImageStyle {} with { scale = 1.5 })
+let formula = latex!("$x_1^2 + \frac{a+b}{\sqrt{c}} = y^{n+1}$", ImageStyle {} with { scale = 1.5 })
 let body = text! <<
 Inline mathematics keeps $x_1^2 + \alpha$ on the surrounding baseline．
 
@@ -112,7 +112,7 @@ end
 
 page pdf_asset
 let heading = heading!("Embedded PDF page", 1, default_theme().text)
-let asset = pdf!("asset.pdf", ImageStyle {} with { scale = 0.62 }, 2)
+let asset = pdf!("asset.pdf", 2, style = ImageStyle {} with { scale = 0.62 })
 ~ heading.left == page.left + 88
 ~ heading.top == page.top - 64
 ~ asset.left == page.left + 356

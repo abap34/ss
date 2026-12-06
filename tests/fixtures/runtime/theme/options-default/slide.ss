@@ -25,7 +25,7 @@ SettingsBody with `inline code`.", deck_theme.text)
   ~ body.top == heading.bottom - 24
   ~ original.top == body.bottom - 24
   ~ font_only.top == original.bottom - 24
-  let number = pageno!()
+  let number = page_number!()
   ~ number.right == page.right - 24
   ~ number.bottom == page.bottom + 20
 end

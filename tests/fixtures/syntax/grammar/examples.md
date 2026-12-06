@@ -3,14 +3,14 @@
 These parser fixtures remain available without the local design notes.
 
 Quoted strings preserve backslashes and literal line feeds. Block text uses
-`<<` and `>>`. The `std:text` constant `NEWLINE` contains exactly one line feed
+`<<` and `>>`. The `std:text` constant `newline` contains exactly one line feed
 and is also available through `std:prelude`.
 
 <!-- syntax: accept module -->
 ```ss
-import std:text as { NEWLINE }
+import std:text as { newline }
 const formula: String = "$L \to L$"
-const lines: String = "First" ++ NEWLINE ++ "Second"
+const lines: String = "First" ++ newline ++ "Second"
 ```
 
 <!-- syntax: accept expression -->

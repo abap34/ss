@@ -138,19 +138,20 @@ fn contract(kind: Kind) Contract {
             },
         },
         .text => .{
-            .module = "std:text/content",
+            .module = "std:internal/content",
             .name = "Text",
             .record_fields = &.{
-                .{ .field = "content", .module = "std:text/content", .name = "TextContent" },
-                .{ .field = "style", .module = "std:text/style", .name = "TextBlockStyle", .presence = .resolved },
+                .{ .field = "content", .module = "std:internal/content", .name = "TextContent" },
+                .{ .field = "style", .module = "std:internal/style", .name = "TextStyle", .presence = .resolved },
+                .{ .field = "code", .module = "std:internal/style", .name = "CodeStyle", .presence = .resolved },
             },
         },
         .image => .{
-            .module = "std:assets/content",
+            .module = "std:internal/content",
             .name = "Image",
             .record_fields = &.{
-                .{ .field = "source", .module = "std:assets/content", .name = "ImageSource" },
-                .{ .field = "style", .module = "std:assets/style", .name = "ImageStyle", .presence = .resolved },
+                .{ .field = "source", .module = "std:internal/content", .name = "ImageSource" },
+                .{ .field = "style", .module = "std:internal/style", .name = "ImageStyle", .presence = .resolved },
             },
         },
     };
@@ -216,8 +217,8 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
         const input_kind = tag.enum_case.case_name;
         if (kind == .text) {
             const content_kind = std.meta.stringToEnum(model.TextContentKind, input_kind) orelse return error.InvalidNativeDisplay;
-            const config = input.field("config") orelse return error.InvalidNativeDisplay;
-            if (config != .record or !isLibraryType(state, config.record.ty, "std:math/types", "LatexConfig")) return error.InvalidNativeDisplay;
+            const latex = input.field("latex") orelse return error.InvalidNativeDisplay;
+            if (latex != .record or !isLibraryType(state, latex.record.ty, "std:internal/style", "LatexConfig")) return error.InvalidNativeDisplay;
             if (content_kind == .code) {
                 const language = input.field("language") orelse return error.InvalidNativeDisplay;
                 if (language != .string) return error.InvalidNativeDisplay;
@@ -238,7 +239,7 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
             if (source_kind == .latex) {
                 try validateNumber(input, "min_height", false);
                 const config = input.field("config") orelse return error.InvalidNativeDisplay;
-                if (config != .record or !isLibraryType(state, config.record.ty, "std:math/types", "LatexConfig")) return error.InvalidNativeDisplay;
+                if (config != .record or !isLibraryType(state, config.record.ty, "std:internal/style", "LatexConfig")) return error.InvalidNativeDisplay;
             }
         }
         if (kind == .image and std.mem.eql(u8, input_kind, "icon")) {
@@ -246,13 +247,17 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
             if (!fontawesome.contains(spec)) return error.InvalidFontAwesomeIcon;
         }
         const style = record.field("style").?.record;
-        if (style.field("chrome")) |chrome| {
-            if (chrome != .record) return error.InvalidNativeDisplay;
-            try validateNumber(chrome.record, "padding_x", true);
-            try validateNumber(chrome.record, "padding_y", true);
-        }
+        try validateBox(style);
+        if (kind == .text) try validateBox(record.field("code").?.record);
         if (kind == .image) try validateNumber(style, "scale", false);
     }
+}
+
+fn validateBox(style: model.RecordValue) !void {
+    const box = style.field("box") orelse return error.InvalidNativeDisplay;
+    if (box != .record) return error.InvalidNativeDisplay;
+    try validateNumber(box.record, "padding_x", true);
+    try validateNumber(box.record, "padding_y", true);
 }
 
 fn validateNumber(record: model.RecordValue, key: []const u8, zero_allowed: bool) !void {

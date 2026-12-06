@@ -57,8 +57,8 @@ Repeated updates continue along the same edge after the older state is processed
   let body = text!(body_content, default_theme().text with {
     size = 16
     line_height = 22
-    markdown.table.cell_pad_x = 7
-    markdown.table.cell_pad_y = 5
+    markdown.table.cell_padding_x = 7
+    markdown.table.cell_padding_y = 5
     markdown.table.grid.width = 0.8
   })
 
@@ -85,10 +85,10 @@ async function testChromeStrokeStaysInsideFrameForDiagnostics() {
       `import std:themes/default as *
 
 page chrome_ok
-  let panel = code!("", "plain", TextBlockStyle {} with {
-    chrome.fill = solid_fill(c"0.97,0.98,1")
-    chrome.stroke = solid_stroke(c"0.80,0.84,0.90", 2)
-    chrome.radius = 12
+  let panel = code!("", "plain", CodeStyle {} with {
+    box.fill = solid_fill(c"0.97,0.98,1")
+    box.stroke = solid_stroke(c"0.80,0.84,0.90", 2)
+    box.radius = 12
   })
   ~ panel.left == page.left + 52
   ~ panel.right == page.right - 52

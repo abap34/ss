@@ -1,7 +1,7 @@
 import std:themes/default as { default_theme }
 import std:text as native_text
-import std:text/style as { TextBlockStyle }
-import std:math/types as { LatexConfig }
+import std:text as { TextStyle }
+import std:latex as { LatexConfig }
 import std:assets as { read_text }
 
 const accent: Color = c"#4682b4"
@@ -19,48 +19,45 @@ fn item061() -> Theme
     text.size = 28
     text.line_height = 36
     text.markdown.bold.color = c"#000009"
-    text.headings.h1.size = 44
-    text.headings.h1.line_height = 52
-    text.headings.h2.size = 34
-    text.headings.h2.line_height = 42
-    text.headings.h3.size = 28
-    text.headings.h3.line_height = 36
-    image.chrome.stroke = solid_stroke(c"#ffffff", 1)
+    text.headings.h1 with { size = 44 line_height = 52 }
+    text.headings.h2 with { size = 34 line_height = 42 }
+    text.headings.h3 with { size = 28 line_height = 36 }
+    image.box.stroke = solid_stroke(c"#ffffff", 1)
   }
   return value
 end
 
-const head_style: TextBlockStyle = theme.text with {
+const head_style: TextStyle = theme.text with {
   size = 40
   line_height = 48
   color = accent
-  layout.spacing_after = 34
+  spacing_after = 34
 }
 
-const item063: TextBlockStyle = theme.text with {
+const item063: TextStyle = theme.text with {
   size = 60
   line_height = 68
   font.weight = 400
   color = accent
-  layout.spacing_after = 26
+  spacing_after = 26
 }
 
-const item064: TextBlockStyle = theme.text with {
+const item064: TextStyle = theme.text with {
   size = 34
   line_height = 42
   font.weight = 700
   color = accent
-  layout.spacing_after = 24
+  spacing_after = 24
 }
 
-const item065: TextBlockStyle = theme.text with {
+const item065: TextStyle = theme.text with {
   size = 22
   line_height = 28
   color = accent
 }
 
-fn/! text(content: String, style: TextBlockStyle = theme.text, config: LatexConfig = latex_config) -> Text
-  return native_text::text(content, style, config)
+fn/! text(content: String, style: TextStyle = theme.text, config: LatexConfig = latex_config) -> Text
+  return native_text::text(content, style, latex = config)
 end
 
 fn item066!(title: String, level: Number = 3) -> Placed<Group<Heading, Shape>>
@@ -110,12 +107,12 @@ fn item074!(content: String) -> Placed<Text>
 end
 
 fn item076!(target: Page) -> Void
-  let item075 = place!(pageno(theme.text), target = target)
+  let item075 = place!(page_number(style = theme.text), target = target)
   ~ item075.right == target.right - 24
   ~ item075.bottom == target.bottom + 20
 end
 
-fn/! item077(content: String, style: TextBlockStyle = theme.text, config: LatexConfig = latex_config) -> Text
+fn/! item077(content: String, style: TextStyle = theme.text, config: LatexConfig = latex_config) -> Text
   let item078 = style with { color = c"#ff0000" }
-  return native_text::text(content, item078, config)
+  return native_text::text(content, item078, latex = config)
 end

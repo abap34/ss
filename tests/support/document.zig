@@ -21,21 +21,22 @@ pub fn native(state: *core.DocumentState, page: core.NodeId, name: []const u8, k
     try put(state.allocator, &source.record, "kind", .{ .enum_case = .{ .enum_name = if (native_kind == .text) "TextContentKind" else "ImageSourceKind", .case_name = if (kind == .image) "file" else @tagName(kind) } });
     if (native_kind == .image) {
         try put(state.allocator, &source.record, "pdf_page", .{ .number = 1 });
-        try put(state.allocator, &source.record, "pdf_box", .{ .enum_case = .{ .enum_name = "PdfPageBox", .case_name = "crop" } });
+        try put(state.allocator, &source.record, "pdf_box", .{ .enum_case = .{ .enum_name = "PdfBox", .case_name = "crop" } });
         try put(state.allocator, &source.record, "min_height", .{ .number = 30 });
     }
-    try input.record.fields.append(state.allocator, .{ .name = "style", .value = .{ .record = .init(ast.Type.recordType("BlockStyle")) } });
-    if (kind == .code) {
-        const style = &input.record.fields.items[input.record.fields.items.len - 1].value.record;
-        const layout = try ensureRecord(state.allocator, style, "layout");
-        try put(state.allocator, layout, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "off" } });
+    try input.record.fields.append(state.allocator, .{ .name = "style", .value = .{ .record = .init(ast.Type.recordType(if (native_kind == .text) "TextStyle" else "ImageStyle")) } });
+    if (native_kind == .text) {
+        var code_style = core.Value{ .record = .init(ast.Type.recordType("CodeStyle")) };
+        defer code_style.deinit(state.allocator);
+        if (kind == .code) try put(state.allocator, &code_style.record, "wrap", .{ .enum_case = .{ .enum_name = "WrapMode", .case_name = "off" } });
+        try put(state.allocator, &input.record, "code", code_style);
     }
     if (native_kind == .text or kind == .latex) {
         var config = core.Value{ .record = .init(ast.Type.recordType("LatexConfig")) };
         defer config.deinit(state.allocator);
         try put(state.allocator, &config.record, "engine", .{ .enum_case = .{ .enum_name = "LatexEngine", .case_name = "pdflatex" } });
         try put(state.allocator, &config.record, "preamble", .{ .string = "" });
-        try put(state.allocator, &source.record, "config", config);
+        try put(state.allocator, &source.record, if (native_kind == .text) "latex" else "config", config);
     }
     try put(state.allocator, &input.record, if (native_kind == .text) "content" else "source", source);
     const id = try state.registerPlacement(page, input, null);
@@ -56,7 +57,9 @@ pub fn setField(state: *core.DocumentState, id: core.NodeId, key: []const u8, va
     const placement = if (node.placement) |*p| p else return setStoredField(state, id, key, value);
     if (placement.display != .native) return setStoredField(state, id, key, value);
     const input = &placement.value.record;
-    if (placement.display.native == .text and (std.mem.eql(u8, key, "content") or std.mem.eql(u8, key, "semantics"))) return put(state.allocator, input, key, value);
+    if (placement.display.native == .text) {
+        for ([_][]const u8{ "content", "code", "semantics" }) |own| if (std.mem.eql(u8, key, own)) return put(state.allocator, input, key, value);
+    }
     if (placement.display.native == .image) {
         if (std.mem.eql(u8, key, "image")) return put(state.allocator, input, "style", value);
         if (std.mem.eql(u8, key, "image_source")) return put(state.allocator, input, "source", value);

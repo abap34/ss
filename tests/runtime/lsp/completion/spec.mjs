@@ -26,7 +26,7 @@ const fixture = path.join(fixtureDirectory, "slide.ss");
 const partsFixture = path.join(fixtureDirectory, "parts.ss");
 const themeTempFixture = path.join(fixtureDirectory, "theme-temp.ss");
 const defaultTheme = path.join(root, "stdlib", "text.ss");
-const baseTheme = path.join(root, "stdlib", "theme", "types.ss");
+const baseTheme = path.join(root, "stdlib", "internal", "style.ss");
 const uri = pathToFileURL(fixture).toString();
 const partsUri = pathToFileURL(partsFixture).toString();
 const themeTempUri = pathToFileURL(themeTempFixture).toString();
@@ -38,8 +38,8 @@ const baseThemeSource = await readFile(baseTheme, "utf8");
 const defaultThemeTextDefinition = functionDefinitionLocation(defaultThemeUri, defaultThemeSource, "text");
 const baseThemeThemeDefinition = declarationDefinitionLocation(baseThemeUri, baseThemeSource, "type", "Theme");
 const themeTextFieldDefinition = recordFieldDefinitionLocation(baseThemeUri, baseThemeSource, "Theme", "text");
-const textStylePath = path.join(root, "stdlib", "text", "style.ss");
-const textSizeDefinition = recordFieldDefinitionLocation(pathToFileURL(textStylePath).toString(), await readFile(textStylePath, "utf8"), "TextBlockStyle", "size");
+const textStylePath = path.join(root, "stdlib", "internal", "style.ss");
+const textSizeDefinition = recordFieldDefinitionLocation(pathToFileURL(textStylePath).toString(), await readFile(textStylePath, "utf8"), "TextStyle", "size");
 const styleTypes = path.join(root, "stdlib", "internal", "style.ss");
 const alignCenterDefinition = enumCaseDefinitionLocation(pathToFileURL(styleTypes).toString(), await readFile(styleTypes, "utf8"), "Align", "center");
 
@@ -84,7 +84,7 @@ end
 
 fn/! ultra_big(content: String) -> Text
   let t = default::text(content)
-  let styled = t with { style = default_text_style with { size = 64 } }
+  let styled = t with { style = TextStyle {} with { size = 64 } }
   return styled
 end
 `;
@@ -93,7 +93,7 @@ end
     const libraryDiagnostics = await libraryDiagnosticsPromise;
     assert(libraryDiagnostics.params.diagnostics.length === 0, `library valid diagnostics: ${JSON.stringify(libraryDiagnostics.params.diagnostics)}`);
 
-    const libraryBrokenSource = libraryValidSource.replace('let styled = t with { style = default_text_style with { size = 64 } }', "t.");
+    const libraryBrokenSource = libraryValidSource.replace('let styled = t with { style = TextStyle {} with { size = 64 } }', "t.");
     const libraryBrokenDiagnostics = client.waitForDiagnostics(partsUri);
     client.changeDocument({ uri: partsUri, version: 2, text: libraryBrokenSource });
     const libraryMemberCompletion = await requestCompleteCompletion(client, {
@@ -141,16 +141,16 @@ end
     assert(libraryRestoredDiagnostics.params.diagnostics.length === 0, `library restored diagnostics: ${JSON.stringify(libraryRestoredDiagnostics.params.diagnostics)}`);
 
     const updates = libraryValidSource
-      .replace("t with { style = default_text_style with { size = 64 } }", "t with {}")
+      .replace("t with { style = TextStyle {} with { size = 64 } }", "t with {}")
       .replace("    size = 24\n    color = color_name", "    ") + `
-fn/! very_small_text(content: String, style: TextBlockStyle = default_theme().text) -> Text
+fn/! very_small_text(content: String, style: TextStyle = default_theme().text) -> Text
   return default::text(content, style with { size = 16 line_height = 18  })
 end
 `;
     client.changeDocument({ uri: partsUri, version: 6, text: updates });
-    const blockFields = ["size", "line_height", "font", "color", "align", "emoji_spacing", "layout", "chrome", "headings", "code", "markdown", "math"];
+    const blockFields = ["font", "size", "line_height", "color", "align", "emoji_spacing", "wrap", "spacing_after", "box", "headings", "markdown", "math"];
     for (const [cursor, fields] of [
-      ["let styled = t with {", ["content", "style", "semantics"]],
+      ["let styled = t with {", ["content", "style", "code", "semantics"]],
       ["default_theme().text with {\n    ", blockFields],
       ["size = 16 ", blockFields],
       ["line_height = 18", blockFields],
@@ -170,7 +170,7 @@ end
 
 fn/! ultra_big(content: String) -> Text
   let t = default::text(content)
-  let styled = t with { style = default_text_style with { size = 64 } }
+  let styled = t with { style = TextStyle {} with { size = 64 } }
   return styled
 end
 `;
@@ -179,7 +179,7 @@ end
     const unimportedDiagnostics = await unimportedDiagnosticsPromise;
     assert(unimportedDiagnostics.params.diagnostics.length === 0, `unimported library valid diagnostics: ${JSON.stringify(unimportedDiagnostics.params.diagnostics)}`);
 
-    const unimportedLibraryBrokenSource = unimportedLibraryValidSource.replace('let styled = t with { style = default_text_style with { size = 64 } }', "t.");
+    const unimportedLibraryBrokenSource = unimportedLibraryValidSource.replace('let styled = t with { style = TextStyle {} with { size = 64 } }', "t.");
     const unimportedBrokenDiagnostics = client.waitForDiagnostics(themeTempUri);
     client.changeDocument({ uri: themeTempUri, version: 2, text: unimportedLibraryBrokenSource });
     const unimportedBrokenCompletion = await requestCompleteCompletion(client, {
@@ -272,7 +272,7 @@ end
       position: positionAt(memberValidSource, "text(", 1),
     });
     assert(
-      textHover?.contents?.value?.includes("text(content: String, style: Patch<TextBlockStyle> = with {  }, config: LatexConfig = LatexConfig {  }, parse: TextParseMode = TextParseMode.block) -> Text"),
+      textHover?.contents?.value?.includes("text(content: String, style: Patch<TextStyle> = with {  }, markup: TextMarkup = TextMarkup.block, latex: LatexConfig = LatexConfig {  }) -> Text"),
       `text hover did not show themed signature: ${JSON.stringify(textHover)}`,
     );
 
@@ -311,7 +311,7 @@ end
     const enumBrokenSource = `import std:text as *
 
 page ok
-  let style = TextBlockStyle {} with { math.align = Align. }
+  let style = TextStyle {} with { math.align = Align. }
 end
 `;
     const enumDiagnosticsPromise = client.waitForDiagnostics(
@@ -536,7 +536,7 @@ end
       assert(updateSizeDefinition.length === 1, `record update size definition was not unique: ${JSON.stringify(updateSizeDefinition)}`);
       assert(
         isDefinitionLocation(updateSizeDefinition[0], textSizeDefinition),
-        `record update size definition did not jump to TextBlockStyle.size: ${JSON.stringify(updateSizeDefinition)}`,
+        `record update size definition did not jump to TextStyle.size: ${JSON.stringify(updateSizeDefinition)}`,
       );
 
       const enumCaseDefinition = await client.request("textDocument/definition", {
@@ -606,7 +606,7 @@ import std:text as *
 
 fn/! ultra_big(content: String) -> Text
   let t = default::text(content)
-  let styled = t with { style = default_text_style with { size = 64 } }
+  let styled = t with { style = TextStyle {} with { size = 64 } }
   return styled
 end
 
@@ -658,7 +658,7 @@ asset_base_dir = "."
 
 function assertTextInputCompletion(completion, label) {
   assertUniqueCompletionLabels(completion, label);
-  for (const field of ["content", "style", "semantics"]) {
+  for (const field of ["content", "style", "code", "semantics"]) {
     assertCompletionHas(completion, field, label);
     assertCompletionKind(completion, field, 10, label);
   }
@@ -678,7 +678,7 @@ function assertTextBlockCompletion(completion, label) {
   assertUniqueCompletionLabels(completion, label);
   assert(completion.items.every(item => item.kind === 10), `${label}: expected only properties`);
   assertCompletionHas(completion, "size", label);
-  assertCompletionHas(completion, "layout", label);
+  assertCompletionHas(completion, "spacing_after", label);
   assertCompletionHas(completion, "headings", label);
   assertCompletionMissing(completion, ["page", "String", "typography"], label);
 }

@@ -16,7 +16,7 @@ const offline = { ...process.env, GIT_ALLOW_PROTOCOL: "file" };
 const shapes = ["straight", "curve", "elbow", "bend", "arc", "u_turn", "loop", "wave", "zigzag", "step", "block", "double_block", "chevron", "taper", "swoosh", "bent_block"];
 const source = `import pkg:arrows as a
 page gallery
-${shapes.map((name, i) => `  let label_${i} = text!("${name}", default_text_style with { size = 20 line_height = 24 })
+${shapes.map((name, i) => `  let label_${i} = text!("${name}", TextStyle {} with { size = 20 line_height = 24 })
   ~ label_${i}.left == page.left + ${40 + i % 4 * 310}
   ~ label_${i}.top == page.top - ${35 + Math.floor(i / 4) * 165}
   let arrow_${i} = a::${name}!(${name === "straight" ? "180" : "180, 65"})

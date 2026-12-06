@@ -1,6 +1,6 @@
-import std:text/content as content
-import std:text/style as { TextBlockStyle }
-import std:layout/types as { TextLayout, WrapMode }
+import std:text as content
+import std:text as { TextStyle }
+import std:layout as { WrapMode }
 
 type Heading {
   title: String
@@ -9,10 +9,7 @@ type Heading {
 fn/! heading(title: String) -> Heading = Heading { title = title }
 
 fn display(self: Placed<Heading>) -> content::Text
-  return content::Text {
-    content = content::TextContent { source = self.value.title ++ " / page " ++ to_string(page_index(self.page)) }
-    style = TextBlockStyle { layout = TextLayout { wrap = WrapMode.off } }
-  }
+  return content::text(self.value.title ++ " / page " ++ to_string(page_index(self.page)), TextStyle { wrap = WrapMode.off })
 end
 
 page first

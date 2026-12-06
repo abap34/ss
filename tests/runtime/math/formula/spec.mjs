@@ -26,22 +26,18 @@ try {
     const dump = JSON.parse(await readFile(path.join(project, "dump.json"), "utf8"));
     assert.deepEqual(dump.diagnostics, []);
     assert.equal(dump.page_order.length, 3);
-    const formulas = dump.nodes.filter(node => node.placement?.input.type?.name === "Math");
+    const formulas = dump.nodes.filter(node => node.placement?.input.type?.name === "Latex");
     const bodies = dump.nodes.filter(node => imageSourceIs(node, "latex"));
     assert.equal(formulas.length, 5);
     assert.equal(bodies.length, 5);
     assert(dump.nodes.some(node => node.content === "Formulas: 2"));
     for (const formula of formulas) {
-      assert.equal(formula.placement.children.length, 1);
-      const latex = dump.nodes.find(node => node.id === formula.placement.children[0]);
-      assert.equal(latex.placement.input.type.name, "Latex");
-      assert.equal(latex.placement.parent, formula.id);
-      const child = displayLeaf(dump.nodes, latex);
+      const child = displayLeaf(dump.nodes, formula);
       assert(bodies.includes(child));
-      assert.equal(child.placement.parent, latex.id);
+      assert.equal(child.placement.parent, formula.id);
       assert.equal(child.placement.page, formula.placement.page);
       const source = formula.placement.input.fields.find(field => field.name === "source").value.value;
-      assert.equal(child.content, "$\\displaystyle " + source + "\n$");
+      assert.equal(child.content, source);
       assert.equal(child.blocks, null);
       assert.equal(child.inline_lines, null);
     }

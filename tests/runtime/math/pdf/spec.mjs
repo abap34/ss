@@ -40,14 +40,14 @@ async function testLuaLaTeXRendersJapaneseText() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 
 const config: LatexConfig = LatexConfig {
-  engine = LatexEngine.lualatex
+  engine = formulas::LatexEngine.lualatex
   preamble = "\\usepackage{luatexja-fontspec}\\setmainjfont{HaranoAjiMincho-Regular}"
 }
 page formula
-latex!("\u65e5\u672c\u8a9e\u3092\u542b\u3080\u6570\u5f0f $x^2$", formulas::ImageStyle {}, config)
+latex!("\u65e5\u672c\u8a9e\u3092\u542b\u3080\u6570\u5f0f $x^2$", ImageStyle {}, config)
 end
 `,
       "utf8",
@@ -72,7 +72,7 @@ async function testMarkdownMathUsesPreambleFallback() {
 import std:assets as { read_text }
 
 page formula
-text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = read_text("preamble.tex") })
+text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex = LatexConfig { preamble = read_text("preamble.tex") })
 end
 
 `,
@@ -157,7 +157,7 @@ async function testAlgorithm2eRemainsSelectable() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 import std:assets as { read_text }
 
 page algorithm
@@ -169,7 +169,7 @@ let source = <<
   \\While{condition}{update state\\;}
 \\end{algorithm}
 >>
-let algorithm = latex!(source, formulas::ImageStyle {}, LatexConfig { preamble = read_text("preamble.tex") })
+let algorithm = latex!(source, ImageStyle {}, LatexConfig { preamble = read_text("preamble.tex") })
 ~ algorithm.left == page.left + 120
 ~ algorithm.right == page.right - 120
 ~ algorithm.top == page.top - 100
@@ -249,14 +249,14 @@ async function testLatexConfigurationsCreateSeparateEngineProcesses() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 
 page first
-latex!("$\\ScopedToken$", formulas::ImageStyle {}, LatexConfig { preamble = "\\newcommand{\\ScopedToken}{First}" })
+latex!("$\\ScopedToken$", ImageStyle {}, LatexConfig { preamble = "\\newcommand{\\ScopedToken}{First}" })
 end
 
 page second
-latex!("$\\ScopedToken$", formulas::ImageStyle {}, LatexConfig { preamble = "\\newcommand{\\ScopedToken}{Second}" })
+latex!("$\\ScopedToken$", ImageStyle {}, LatexConfig { preamble = "\\newcommand{\\ScopedToken}{Second}" })
 end
 `,
       "utf8",
@@ -279,14 +279,14 @@ async function testLatexArtifactCacheIsReusedAndInvalidated() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:themes/default as *
-import std:math as formulas
+import std:latex as formulas
 import std:assets as { read_text }
 
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 
 page formula
-text!("Markdown $\\CacheToken$", default_text_style, config)
-latex!("$\\CacheToken$", formulas::ImageStyle {}, config)
+text!("Markdown $\\CacheToken$", TextStyle {}, latex = config)
+latex!("$\\CacheToken$", ImageStyle {}, config)
 end
 `,
       "utf8",

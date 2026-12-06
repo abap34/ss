@@ -1,9 +1,57 @@
 import std:internal/kernel
 import std:internal/kernel as { path }
-import std:internal/style as { LineCap, LineJoin, FillRule, PaintSpace, GradientSpread, FillKind, Stroke, Fill, Pattern, GradientDirection, Marker, Rule, BoxStyle, ShapeStyle }
+import std:internal/style as { LineCap, LineJoin, FillRule, PaintSpace, GradientSpread, FillKind, Stroke, Fill, Pattern, GradientDirection, Marker, Rule, BoxStyle, ShapeStyle, PathVerb, PathCommand }
 import std:internal/content as { Shape }
 import std:internal/content as content
-import std:graphics/path as { PathVerb, PathCommand, move_to, line_to, quadratic_to, cubic_to, arc_to, close_path }
+
+;; Path commands. Coordinates span the unit square of the shape's box.
+
+fn move_to(x: Number, y: Number) -> PathCommand
+  return PathCommand { verb = PathVerb.move x = x y = y }
+end
+
+fn line_to(x: Number, y: Number) -> PathCommand
+  return PathCommand { verb = PathVerb.line x = x y = y }
+end
+
+fn quadratic_to(control_x: Number, control_y: Number, x: Number, y: Number) -> PathCommand
+  return PathCommand {
+    verb = PathVerb.quadratic
+    control_x = control_x
+    control_y = control_y
+    x = x
+    y = y
+  }
+end
+
+fn cubic_to(control1_x: Number, control1_y: Number, control2_x: Number, control2_y: Number, x: Number, y: Number) -> PathCommand
+  return PathCommand {
+    verb = PathVerb.cubic
+    control_x = control1_x
+    control_y = control1_y
+    control2_x = control2_x
+    control2_y = control2_y
+    x = x
+    y = y
+  }
+end
+
+fn arc_to(radius_x: Number, radius_y: Number, rotation: Number, large_arc: Bool, clockwise: Bool, x: Number, y: Number) -> PathCommand
+  return PathCommand {
+    verb = PathVerb.arc
+    radius_x = radius_x
+    radius_y = radius_y
+    rotation = rotation
+    large_arc = large_arc
+    clockwise = clockwise
+    x = x
+    y = y
+  }
+end
+
+fn close_path() -> PathCommand
+  return PathCommand { verb = PathVerb.close }
+end
 
 ;; Shapes. A shape draws its path in a `width` x `height` box; the style
 ;; patch applies to the theme's shape style.

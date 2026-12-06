@@ -1,4 +1,4 @@
-import std:math as formulas
+import std:latex as formulas
 import std:text as text_api
 
 const config: formulas::LatexConfig = formulas::LatexConfig {
@@ -6,12 +6,13 @@ const config: formulas::LatexConfig = formulas::LatexConfig {
 \newcommand{\Example}[1]{f(#1)}
 >>
 }
-const shared: Math = formulas::math("\Example{x} = x^2", formulas::ImageStyle {}, config)
+const shared: formulas::Latex = formulas::latex("$\displaystyle \Example{x} = x^2$", ImageStyle {}, config)
 
 page normal
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Mathematical expressions" } })
+  let title = place!(text_api::text("# Mathematical expressions"))
   let first = place!(shared)
-  let fraction = math!("\frac{a+b}{c} % trailing comment")
+  ;; A newline keeps the closing delimiter out of the trailing comment.
+  let fraction = latex!("$\displaystyle \frac{a+b}{c} % trailing comment" ++ newline ++ "$")
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ first.left == title.left
@@ -21,7 +22,7 @@ page normal
 end
 
 page enlarged
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Independent scaling" } })
+  let title = place!(text_api::text("# Independent scaling"))
   let formula = place!(shared with { style with { scale = 2 } })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
@@ -30,8 +31,8 @@ page enlarged
 end
 
 page combined
-  let title = place!(text_api::Text { content = text_api::TextContent { source = "# Reusable formula composition" } })
-  let summary = place!(text_api::Text { content = text_api::TextContent { source = "Formulas: " ++ to_string(count(select<Math>(current_page()))) } })
+  let title = place!(text_api::text("# Reusable formula composition"))
+  let summary = place!(text_api::text("Formulas: " ++ to_string(count(select<formulas::Latex>(current_page())))))
   let row = place!((shared || shared) with { gap = 64 })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48

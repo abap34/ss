@@ -27,7 +27,7 @@ let body_content = <<
 | Wide left text | 9 |
 >>
 let body = text!(body_content, default_theme().text with {
-  layout.wrap = WrapMode.on
+  wrap = WrapMode.on
 })
 ~ body.top == page.top - 80
 end

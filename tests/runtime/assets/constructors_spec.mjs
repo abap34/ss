@@ -105,7 +105,7 @@ end
 
   await writeFile(path.join(project, "options.ss"), `import std:assets as a
 page options
-  let sheet = a::pdf!("asset.pdf", a::ImageStyle {} with { scale = 0.5 }, 2, a::PdfPageBox.media)
+  let sheet = a::pdf!("asset.pdf", 2, a::PdfBox.media, style = a::ImageStyle {} with { scale = 0.5 })
   let symbol = a::icon!("fa-solid:heart", a::ImageStyle {} with { tint = c"#2563eb" })
   ~ sheet.left == page.left + 64
   ~ sheet.top == page.top - 64

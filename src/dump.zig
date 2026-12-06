@@ -16,7 +16,7 @@ pub fn toOwnedString(allocator: std.mem.Allocator, state: *core.DocumentState, l
 
     var root = try json.Object.beginBuffer(allocator, &buffer);
     // Version 2: values of `Patch<T>` appear as `{ kind = "patch", type, entries }`.
-    try root.intField("context_version", 3);
+    try root.intField("context_version", 4);
     try root.stringField("stage", "finalized_context");
     try root.stringField("project_path", state.projectPath());
     try root.intField("projectModuleId", state.modules.project_id);

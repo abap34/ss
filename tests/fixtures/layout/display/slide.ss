@@ -1,15 +1,15 @@
 import std:prelude as *
-import std:text/style as { TextBlockStyle, default_text_style }
+import std:text as { TextStyle }
 
-const body: TextBlockStyle = default_text_style with {
+const body: TextStyle = TextStyle {} with {
   size = 28
   line_height = 36
-  layout.spacing_after = 28
+  spacing_after = 28
 }
 const asset: ImageStyle = ImageStyle {} with {
-  chrome.fill = solid_fill(c"1,1,1")
-  chrome.padding_x = 12
-  chrome.padding_y = 10
+  box.fill = solid_fill(c"1,1,1")
+  box.padding_x = 12
+  box.padding_y = 10
 }
 
 fn head!(title: String) -> Placed<Group<Heading, Shape>>
@@ -33,7 +33,7 @@ page list_and_pdf
    - Conditions for analysis inside one procedure can be extended to analysis across procedure boundaries.
 >>, body)
   |=|
-  pdf!("list.pdf", asset with { scale = 0.75 })
+  pdf!("list.pdf", style = asset with { scale = 0.75 })
 end
 
 page code_and_pdf
@@ -53,5 +53,5 @@ log(b->f);   // Leak
 ```
 >>, body)
   |=|
-  pdf!("code.pdf", asset)
+  pdf!("code.pdf", style = asset)
 end

@@ -390,14 +390,11 @@ test "native display: exactly three kinds validate structured text and image inp
 
 test "native text display: a user display reaches Markdown preparation through immutable Text input" {
     var state = try documentWithModules(
-        \\import std:text/content as native
-        \\import std:text/style as block
+        \\import std:text as native
+        \\import std:text as block
         \\type Message { content: String }
         \\fn display(self: Placed<Message>) -> native::Text
-        \\  return native::Text {
-        \\    content = native::TextContent { source = self.value.content }
-        \\    style = block::TextBlockStyle { size = 31 }
-        \\  }
+        \\  return native::text(self.value.content, block::TextStyle { size = 31 })
         \\end
     );
     defer state.deinit();
@@ -448,10 +445,10 @@ test "native image display: immutable inputs retain asset styles and independent
         \\import std:assets as assets
         \\type Picture { image: assets::Image }
         \\fn display(self: Placed<Picture>) -> assets::Image = self.value.image
-        \\const picture: assets::Image = assets::Image {
-        \\  source = assets::image_source("tests/fixtures/layout/practical/diagram.svg")
-        \\  style = assets::ImageStyle {} with { scale = 0.5 chrome.padding_x = 8 chrome.padding_y = 6 }
-        \\}
+        \\const picture: assets::Image = assets::image(
+        \\  "tests/fixtures/layout/practical/diagram.svg",
+        \\  assets::ImageStyle {} with { scale = 0.5 box.padding_x = 8 box.padding_y = 6 }
+        \\)
         \\page first
         \\  let first = place!(picture)
         \\  let second = place!(picture with { style with { scale = 0.25 } })
@@ -505,15 +502,15 @@ test "native code display: source, language and styles remain immutable across p
         \\const sample: code_api::Code = code_api::Code {
         \\  source = "**Literal** $x$ ![image](missing.png)"
         \\  language = "python"
-        \\  style = code_api::TextBlockStyle {} with {
-        \\    code.size = 18
-        \\    code.colors = code_api::CodeColors { plain = c"#123456" }
-        \\    code.chrome.padding_x = 16
+        \\  style = code_api::CodeStyle {} with {
+        \\    size = 18
+        \\    colors = code_api::SyntaxColors { plain = c"#123456" }
+        \\    box.padding_x = 16
         \\  }
         \\}
         \\page first
         \\  let highlighted = place!(sample)
-        \\  let plain = place!(sample with { language = "plain" style with { code.size = 22 } })
+        \\  let plain = place!(sample with { language = "plain" style with { size = 22 } })
         \\end
         \\page second
         \\  let wrapped = place!(Example { code = sample })
@@ -561,10 +558,10 @@ test "code constructors: values allocate only at placement and defaults are inde
         \\  let unused: c::Code = c::code("Unused")
         \\end
         \\page used
-        \\  let custom = default_theme() with { text.code.size = 99 }
+        \\  let custom = default_theme() with { code.size = 99 }
         \\  let value: c::Code = c::code("return 1", "python")
         \\  let direct: Placed<c::Code> = c::code!("return 1", "python")
-        \\  let changed = place!(value with { style = custom.text })
+        \\  let changed = place!(value with { style = custom.code })
         \\  let copies = place!(duplicate(value))
         \\  let total = count(select<c::Code>(current_page()))
         \\  ~ direct.width == total * 40
@@ -603,7 +600,7 @@ test "native code display: nominal identity and language input are required" {
     const local = Type.recordType("Code").inModule(0);
     try testing.expect(core.native_display.kindForType(&state, local) == null);
     try testing.expectError(error.InvalidType, prepareTarget(&state, local));
-    const module = state.moduleByPathOrSpec("std:code/content").?;
+    const module = state.moduleByPathOrSpec("std:code").?;
     const native_type = Type.recordType("Code").inModule(module.id);
     try testing.expect((try prepareTarget(&state, native_type)) == .function);
     var value = core.Value{ .record = .init(native_type) };
@@ -631,7 +628,7 @@ test "native asset display: local names and incomplete inputs cannot impersonate
         const local = Type.recordType(case.name).inModule(0);
         try testing.expect(core.native_display.kindForType(&state, local) == null);
         try testing.expectError(error.InvalidType, prepareTarget(&state, local));
-        const native_module = state.moduleByPathOrSpec("std:assets/content").?;
+        const native_module = state.moduleByPathOrSpec(if (std.mem.eql(u8, case.name, "Image")) "std:internal/content" else "std:assets").?;
         const native_type = Type.recordType(case.name).inModule(native_module.id);
         const target = try prepareTarget(&state, native_type);
         if (std.mem.eql(u8, case.name, "Image")) {
@@ -639,7 +636,7 @@ test "native asset display: local names and incomplete inputs cannot impersonate
         } else try testing.expect(target == .function);
         var value = core.Value{ .record = .init(native_type) };
         defer value.deinit(testing.allocator);
-        try value.record.fields.append(testing.allocator, .{ .name = if (std.mem.eql(u8, case.name, "Icon")) "source" else "path", .value = .{ .string = "Missing style" } });
+        try value.record.fields.append(testing.allocator, .{ .name = if (std.mem.eql(u8, case.name, "Icon")) "name" else "path", .value = .{ .string = "Missing style" } });
         try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, case.kind));
         try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("ImageStyle").inModule(0)) } });
         try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, case.kind));
@@ -670,7 +667,7 @@ test "native image display: missing assets report their placement and page befor
 
 test "native text display: nominal identity and complete input are required" {
     var state = try documentWithModules(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Text { content: String }
     );
     defer state.deinit();
@@ -678,35 +675,36 @@ test "native text display: nominal identity and complete input are required" {
     const local = Type.recordType("Text").inModule(0);
     try testing.expect(core.native_display.kindForType(&state, local) == null);
     try testing.expectError(error.InvalidType, prepareTarget(&state, local));
-    const native_module = state.moduleByPathOrSpec("std:text/content").?;
+    const native_module = state.moduleByPathOrSpec("std:internal/content").?;
     const native_type = Type.recordType("Text").inModule(native_module.id);
     try testing.expectEqual(core.native_display.Kind.text, (try prepareTarget(&state, native_type)).native.kind);
     var value = core.Value{ .record = .init(native_type) };
     defer value.deinit(testing.allocator);
     try value.record.fields.append(testing.allocator, .{ .name = "content", .value = .{ .string = "Missing style" } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .text));
-    try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("TextBlockStyle").inModule(0)) } });
+    try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("TextStyle").inModule(0)) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .text));
 }
 
 test "native text display: public Text preserves complete block styles without mutable properties" {
     var state = try documentWithModules(
         \\import std:text as text_api
-        \\import std:layout/types as layout
+        \\import std:layout as layout
         \\import std:graphics as graphics
-        \\fn/! styled(content: String, style: text_api::TextBlockStyle) -> text_api::Text
-        \\  return text_api::Text { content = text_api::TextContent { source = content } style = style }
+        \\fn/! styled(content: String, style: text_api::TextStyle) -> text_api::Text
+        \\  return text_api::text(content, style)
         \\end
         \\page main
-        \\  let original = text_api::TextBlockStyle {
+        \\  let original = text_api::TextStyle {
         \\    size = 23
-        \\    layout = layout::TextLayout { spacing_after = 19 wrap = layout::WrapMode.off }
-        \\    chrome = graphics::BoxStyle {} with { bottom_rule.stroke = Stroke { color = c"#ff0000" width = 3 } bottom_rule.offset = -4 }
-        \\    headings = text_api::HeadingLevels {
-        \\      h1 = text_api::TypographyOverride { size = 37 line_height = 43 }
+        \\    spacing_after = 19
+        \\    wrap = layout::WrapMode.off
+        \\    box = graphics::BoxStyle {} with { bottom_rule.stroke = Stroke { color = c"#ff0000" width = 3 } bottom_rule.offset = -4 }
+        \\    headings = text_api::HeadingStyles {
+        \\      h1 = with { size = 37 line_height = 43 }
         \\    }
         \\  }
-        \\  let changed = original with { size = 29 layout.wrap = layout::WrapMode.on headings.h2 = text_api::TypographyOverride { size = 31 } }
+        \\  let changed = original with { size = 29 wrap = layout::WrapMode.on headings.h2 = with { size = 31 } }
         \\  let first: Placed<text_api::Text> = styled!("# First", original)
         \\  let second: Placed<text_api::Text> = styled!("## Second", changed)
         \\end
@@ -729,8 +727,7 @@ test "native text display: public Text preserves complete block styles without m
         try testing.expectEqual(@as(f32, 3), paint.chrome.bottom_rule.stroke.?.width);
         try testing.expectEqual(@as(f32, -4), paint.chrome.bottom_rule.offset);
         try testing.expectEqual(@as(f32, 1), paint.chrome.bottom_rule.stroke.?.color.r);
-        const layout = core.nodeField(node, "layout").?.record;
-        try testing.expectEqual(@as(f32, 19), layout.field("spacing_after").?.number);
+        try testing.expectEqual(@as(f32, 19), core.nodeField(node, "spacing_after").?.number);
         var prepared = try core.prepared.prepareObjectWithRender(testing.allocator, &state, node, paint);
         defer prepared.deinit(testing.allocator);
         try testing.expectEqual(core.markdown.ParseMode.block, prepared.parse_mode);
@@ -741,8 +738,7 @@ test "native text display: public Text preserves complete block styles without m
 test "native text display: an immutable theme block can be used directly and updated independently" {
     var state = try documentWithModules(
         \\import std:themes/default as base
-        \\import std:text as { Text, TextContent }
-        \\fn/! styled(content: String, style: TextBlockStyle) -> Text = Text { content = TextContent { source = content } style = style }
+        \\fn/! styled(content: String, style: TextStyle) -> Text = text(content, style)
         \\page main
         \\  let theme = base::default_theme()
         \\  styled!("Original", theme.text)
@@ -761,7 +757,7 @@ test "native text display: an immutable theme block can be used directly and upd
         const paint = core.render_policy.resolve(&state, node);
         try testing.expectEqual(size, paint.content.text.typography.font_size);
         try testing.expectEqual(@as(f32, 31), paint.content.text.typography.line_height);
-        try testing.expectEqual(@as(f32, 28), core.nodeField(node, "layout").?.record.field("spacing_after").?.number);
+        try testing.expectEqual(@as(f32, 28), core.nodeField(node, "spacing_after").?.number);
         try testing.expectEqual(@as(usize, 0), node.fields.items.len);
     }
 }
@@ -770,8 +766,7 @@ test "native text display: every bundled theme resolves the same text paint from
     for ([_][]const u8{"default"}) |name| {
         const source = try std.fmt.allocPrint(testing.allocator,
             \\import std:themes/{s} as theme_api
-            \\import std:text as {{ Text, TextContent }}
-            \\fn/! styled(content: String, style: TextBlockStyle) -> Text = Text {{ content = TextContent {{ source = content }} style = style }}
+            \\fn/! styled(content: String, style: TextStyle) -> Text = text(content, style)
             \\page main
             \\  let theme = theme_api::default_theme()
             \\  text!("# Theme", theme.text)
@@ -814,12 +809,12 @@ fn preparePlanWithAllocator(allocator: std.mem.Allocator, state: *core.DocumentS
 
 test "display plan: nested generic wrappers terminate at the native Text type" {
     var state = try documentWithModules(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Wrapper<T> { value: T }
         \\type Message { content: String }
         \\fn display<T>(self: Placed<Wrapper<T>>) -> T = self.value.value
         \\fn display(self: Placed<Message>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.content } }
+        \\  return native::text(self.value.content)
         \\end
     );
     defer state.deinit();
@@ -955,7 +950,7 @@ test "typed placement: source calls schedule distinct display units and preserve
 
 test "typed placement: display dependencies wait for page creation and retain callback captures" {
     var state = try documentWithModules(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Input { value: () -> String }
         \\type Callback { value: () -> String }
         \\fn display(self: Placed<Input>) -> Callback
@@ -963,7 +958,7 @@ test "typed placement: display dependencies wait for page creation and retain ca
         \\  return Callback { value = () |-> format() }
         \\end
         \\fn display(self: Placed<Callback>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.value() } }
+        \\  return native::text(self.value.value())
         \\end
         \\document
         \\  let page = new_page("First")
@@ -997,8 +992,8 @@ test "typed placement: display dependencies wait for page creation and retain ca
 test "page numbers: standard display waits for all pages and retains custom format captures" {
     var state = try documentWithModules(
         \\import std:document as document_api
-        \\fn body_numbering(prefix: String, excluded: Number) -> (Page, Document) -> String
-        \\  return (page: Page, document: Document) |-> prefix ++ to_string(page_index(page) - excluded) ++ " of " ++ to_string(page_count() - excluded)
+        \\fn body_numbering(prefix: String, excluded: Number) -> Page -> String
+        \\  return (page: Page) |-> prefix ++ to_string(page_index(page) - excluded) ++ " of " ++ to_string(page_count() - excluded)
         \\end
         \\document
         \\  let first = new_page("First")
@@ -1033,7 +1028,7 @@ test "page numbers: standard display waits for all pages and retains custom form
 test "page numbers: formatting callbacks cannot modify the document" {
     var state = try documentWithModules(
         \\import std:document as document_api
-        \\fn mutate(page: Page, document: Document) -> String
+        \\fn mutate(page: Page) -> String
         \\  new_page("Unexpected")
         \\  return "bad"
         \\end
@@ -1048,14 +1043,14 @@ test "page numbers: formatting callbacks cannot modify the document" {
 
 test "typed placement: indirect display writes are rejected with the concrete input callback" {
     var state = try documentWithModules(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Input { value: () -> String }
         \\fn mutate() -> String
         \\  new_page("Unexpected")
         \\  return "bad"
         \\end
         \\fn display(self: Placed<Input>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.value() } }
+        \\  return native::text(self.value.value())
         \\end
         \\page first
         \\  place!(Input { value = mutate })
@@ -1094,10 +1089,10 @@ fn buildDisplayGraph(allocator: std.mem.Allocator, state: *core.DocumentState) !
 
 test "typed placement: authored root order survives dependency ordering and graph allocation failure" {
     var state = try documentWithModules(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Label { title: String }
         \\fn display(self: Placed<Label>) -> native::Text
-        \\  return native::Text { content = native::TextContent { source = self.value.title } }
+        \\  return native::text(self.value.title)
         \\end
         \\document
         \\  let page = new_page("First")
@@ -1121,11 +1116,11 @@ test "typed placement: authored root order survives dependency ordering and grap
 
 test "typed placement: generic displays run each concrete stage through the execution graph" {
     var state = try documentWithModules(
-        \\import std:text/content as native
+        \\import std:text as native
         \\type Wrapper<T> { value: T }
         \\fn display<T>(self: Placed<Wrapper<T>>) -> T = self.value.value
         \\page first
-        \\  let text = native::Text { content = native::TextContent { source = "Nested" } }
+        \\  let text = native::text("Nested")
         \\  let input = Wrapper<Wrapper<native::Text>> { value = Wrapper<native::Text> { value = text } }
         \\  place!(input)
         \\end
@@ -1196,7 +1191,7 @@ test "public placement: inferred explicit and forwarded type arguments preserve 
         \\import std:text as text_api
         \\type Label { title: String }
         \\fn display(self: Placed<Label>) -> text_api::Text
-        \\  return text_api::Text { content = text_api::TextContent { source = self.value.title ++ ":" ++ to_string(page_index(self.page)) } }
+        \\  return text_api::text(self.value.title ++ ":" ++ to_string(page_index(self.page)))
         \\end
         \\fn forward!<T>(value: T) -> Placed<T>
         \\  return layout::place!<T>(value)
@@ -1207,7 +1202,7 @@ test "public placement: inferred explicit and forwarded type arguments preserve 
         \\  let b: Placed<Label> = layout::place!<Label>(shared)
         \\  let alias = a
         \\  ~ b.left == alias.right + 24
-        \\  let plain: Placed<text_api::Text> = place!(text_api::Text { content = text_api::TextContent { source = "Native" } })
+        \\  let plain: Placed<text_api::Text> = place!(text_api::text("Native"))
         \\end
         \\page second
         \\  let c: Placed<Label> = forward!(shared)
@@ -1276,13 +1271,13 @@ test "public placement: non-displayable values and placed references fail before
 
 test "native latex display: immutable body and configuration survive reuse and display expansion" {
     var state = try documentWithModules(
-        \\import std:math as math
+        \\import std:latex as math
         \\type Formula { body: math::Latex }
         \\fn display(self: Placed<Formula>) -> math::Latex = math::latex(self.value.body.source, self.value.body.style, self.value.body.config)
         \\const body: math::Latex = math::Latex {
         \\  source = "Raw **body** $x$"
         \\  config = math::LatexConfig { preamble = "Custom preamble" }
-        \\  style = math::ImageStyle {} with { chrome.padding_x = 12 }
+        \\  style = ImageStyle {} with { box.padding_x = 12 }
         \\}
         \\page first
         \\  let normal: Placed<math::Latex> = math::latex!(body.source, body.style, body.config)
@@ -1323,64 +1318,6 @@ test "native latex display: immutable body and configuration survive reuse and d
     }
 }
 
-test "math display: public constructors preserve source, configuration and typed queries" {
-    var state = try documentWithModules(
-        \\import std:math as formulas
-        \\import std:text as t
-        \\type Formula { value: Math }
-        \\fn display(self: Placed<Formula>) -> Math = self.value.value
-        \\const shared: Math = math("x^2", formulas::ImageStyle {} with { chrome.padding_x = 8 }, formulas::LatexConfig { preamble = "Original preamble" })
-        \\page first
-        \\  let original: Placed<Math> = place!(shared)
-        \\  let updated = place!(shared with {
-        \\    style = shared.style with { scale = 2 }
-        \\    config.engine = formulas::LatexEngine.lualatex
-        \\    config.preamble = "Other preamble"
-        \\  })
-        \\  let direct: Placed<Math> = math!("y^2")
-        \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<Math>(current_page()))) ++ ":" ++ to_string(count(select<formulas::Latex>(current_page()))) } })
-        \\end
-        \\page second
-        \\  place!(Formula { value = shared })
-        \\end
-    );
-    defer state.deinit();
-    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)).?;
-    defer graph.deinit();
-    try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
-    const pages = state.graph.page_order.items;
-    const roots = state.placementRootsOf(pages[0]);
-    try testing.expectEqual(@as(usize, 4), roots.len);
-    try testing.expectEqualStrings("3:3", core.nodeDisplayContent(state.getNode(roots[3]).?));
-    const wrapper = state.placementRootsOf(pages[1])[0];
-    const wrapped = state.childrenOf(wrapper).?[0];
-    for ([_]core.NodeId{ roots[0], roots[1], roots[2], wrapped }, 0..) |id, index| {
-        const input = state.getNode(id).?.placement.?;
-        try testing.expectEqualStrings("Math", input.value.record.ty.type_name.?);
-        try testing.expectEqualStrings(if (index == 2) "y^2" else "x^2", input.value.record.field("source").?.string);
-        try testing.expectEqual(if (index == 3) pages[1] else pages[0], input.page_id);
-        const children = state.childrenOf(id).?;
-        try testing.expectEqual(@as(usize, 1), children.len);
-        const leaf = try nativeLeaf(&state, children[0]);
-        try testing.expectEqual(core.native_display.Kind.image, leaf.placement.?.display.native);
-        try testing.expectEqual(input.page_id, leaf.placement.?.page_id);
-        const paint = core.render_policy.resolve(&state, leaf);
-        try testing.expectEqual(@as(f32, if (index == 1) 2 else 1), paint.content.latex.scale);
-        try testing.expectEqual(@as(f32, if (index == 2) 0 else 8), paint.chrome.pad_x);
-        var prepared = try core.prepared.prepareObject(testing.allocator, &state, leaf);
-        defer prepared.deinit(testing.allocator);
-        try testing.expectEqualStrings(if (index == 2) "$\\displaystyle y^2\n$" else "$\\displaystyle x^2\n$", prepared.content);
-        try testing.expectEqual(core.markdown.ParseMode.none, prepared.parse_mode);
-        try testing.expectEqual(if (index == 1) core.latex_config.LatexEngine.lualatex else .pdflatex, prepared.latex_engine);
-        if (index == 2) {
-            try testing.expectEqual(@as(usize, 0), prepared.latex_preamble.len);
-        } else {
-            try testing.expectEqualStrings(if (index == 1) "Other preamble" else "Original preamble", prepared.latex_preamble);
-        }
-    }
-    try testing.expect(state.childrenOf(roots[0]).?[0] != state.childrenOf(wrapped).?[0]);
-}
-
 test "math display: complete formula and Latex examples evaluate without external tools" {
     for ([_][]const u8{ "math", "latex" }) |name| {
         const path = try std.fmt.allocPrint(testing.allocator, "tests/fixtures/display/{s}.ss", .{name});
@@ -1409,19 +1346,19 @@ test "math display: complete formula and Latex examples evaluate without externa
 
 test "native latex display: configuration must have the declared nominal type" {
     var state = try documentWithModules(
-        \\import std:math as math
+        \\import std:latex as math
         \\type Latex { source: String }
     );
     defer state.deinit();
     try compiler.analysis.analyzeDocumentState(testing.allocator, &state);
     const local = Type.recordType("Latex").inModule(0);
     try testing.expect(core.native_display.kindForType(&state, local) == null);
-    const native_type = Type.recordType("Latex").inModule(state.moduleByPathOrSpec("std:math/content").?.id);
+    const native_type = Type.recordType("Latex").inModule(state.moduleByPathOrSpec("std:latex").?.id);
     try testing.expect((try prepareTarget(&state, native_type)) == .function);
     var value = core.Value{ .record = .init(native_type) };
     defer value.deinit(testing.allocator);
     try value.record.fields.append(testing.allocator, .{ .name = "source", .value = .{ .string = "Body" } });
-    const style_type = Type.recordType("ImageStyle").inModule(state.moduleByPathOrSpec("std:assets/style").?.id);
+    const style_type = Type.recordType("ImageStyle").inModule(state.moduleByPathOrSpec("std:internal/style").?.id);
     try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(style_type) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .image));
     try value.record.fields.append(testing.allocator, .{ .name = "config", .value = .{ .record = .init(Type.recordType("LatexConfig").inModule(0)) } });
@@ -1433,7 +1370,7 @@ test "typed groups: heterogeneous inputs preserve nesting, duplicates and placem
         \\import std:text as text_api
         \\import std:code as code_api
         \\type Label { title: String }
-        \\fn display(self: Placed<Label>) -> text_api::Text = text_api::Text { content = text_api::TextContent { source = self.value.title } }
+        \\fn display(self: Placed<Label>) -> text_api::Text = text_api::text(self.value.title)
         \\fn pair<T, U>(a: T, b: U) -> Group<T, U> = group(a, b)
         \\type Panel { title: String }
         \\fn display(self: Placed<Panel>) -> Group<Label, code_api::Code>
@@ -1483,7 +1420,7 @@ test "typed groups: child callbacks retain captures and reject document mutation
     const source =
         \\import std:text as text_api
         \\type Label { format: () -> String }
-        \\fn display(self: Placed<Label>) -> text_api::Text = text_api::Text { content = text_api::TextContent { source = self.value.format() } }
+        \\fn display(self: Placed<Label>) -> text_api::Text = text_api::text(self.value.format())
         \\fn label(prefix: String) -> Label = Label { format = () |-> prefix }
         \\fn content(a: Label, b: Label) -> Group<Label, Label> = group(a, b)
         \\page first
@@ -1503,7 +1440,7 @@ test "typed groups: child callbacks retain captures and reject document mutation
     var invalid = try documentWithModules(
         \\import std:text as text_api
         \\type Label { format: () -> String }
-        \\fn display(self: Placed<Label>) -> text_api::Text = text_api::Text { content = text_api::TextContent { source = self.value.format() } }
+        \\fn display(self: Placed<Label>) -> text_api::Text = text_api::text(self.value.format())
         \\fn mutate() -> String
         \\  new_page("Unexpected")
         \\  return "bad"
@@ -1539,7 +1476,7 @@ test "typed groups: construction alone does not allocate placements" {
     var state = try documentWithModules(
         \\import std:text as text_api
         \\page first
-        \\  let content = group(text_api::Text { content = text_api::TextContent { source = "Unused" } }, text_api::Text { content = text_api::TextContent { source = "Unused" } })
+        \\  let content = group(text_api::text("Unused"), text_api::text("Unused"))
         \\end
     );
     defer state.deinit();
@@ -1555,7 +1492,7 @@ test "typed groups: paired generic constructors retain group input types" {
         \\import std:text as t
         \\fn/! pair<T, U>(a: T, b: U) -> Group<T, U> = group(a, b)
         \\page first
-        \\  let placed: Placed<Group<t::Text, t::Text>> = pair!(t::Text { content = t::TextContent { source = "First" } }, t::Text { content = t::TextContent { source = "Second" } })
+        \\  let placed: Placed<Group<t::Text, t::Text>> = pair!(t::text("First"), t::text("Second"))
         \\end
     );
     defer state.deinit();
@@ -1577,7 +1514,7 @@ test "typed groups: unused displays reject placed children" {
         \\type Wrapper { item: Placed<t::Text> }
         \\fn display(self: Placed<Wrapper>) -> t::Text
         \\  let invalid = group(self.value.item)
-        \\  return t::Text { content = t::TextContent { source = "Unused" } }
+        \\  return t::text("Unused")
         \\end
     );
     defer state.deinit();
@@ -1593,16 +1530,16 @@ test "typed groups: invalid children and mismatched signatures are diagnosed sta
     for ([_][]const u8{
         \\import std:text as t
         \\page first
-        \\  let placed = place!(t::Text { content = t::TextContent { source = "Already placed" } })
-        \\  let invalid = group(t::Text { content = t::TextContent { source = "Value" } }, placed)
+        \\  let placed = place!(t::text("Already placed"))
+        \\  let invalid = group(t::text("Value"), placed)
         \\end
         ,
         \\import std:text as t
         \\import std:code as c
-        \\fn invalid() -> Group<c::Code, t::Text> = group(t::Text { content = t::TextContent { source = "Text" } }, c::Code { source = "Code" })
+        \\fn invalid() -> Group<c::Code, t::Text> = group(t::text("Text"), c::Code { source = "Code" })
         ,
         \\import std:text as t
-        \\fn invalid() -> Group<t::Text> = group(t::Text { content = t::TextContent { source = "Text" } }, t::Text { content = t::TextContent { source = "Text" } })
+        \\fn invalid() -> Group<t::Text> = group(t::text("Text"), t::text("Text"))
         ,
     }) |source| {
         var state = try documentWithModules(source);
@@ -1619,15 +1556,15 @@ test "typed compositions: operators preserve inputs, nested structure and immuta
         \\fn group(a: t::Text, b: t::Text) -> Number = 0
         \\type Row { content: Group<t::Text, t::Text> }
         \\fn display(self: Placed<Row>) -> Group<t::Text, t::Text> = self.value.content
-        \\const a: t::Text = t::Text { content = t::TextContent { source = "A" } }
-        \\const b: t::Text = t::Text { content = t::TextContent { source = "B" } }
+        \\const a: t::Text = t::text("A")
+        \\const b: t::Text = t::text("B")
         \\page first
         \\  let original = Row { content = a || b }
         \\  let updated = original with { content.gap = 48 }
         \\  place!(original)
         \\  place!(updated)
         \\  place!(updated)
-        \\  place!(t::Text { content = t::TextContent { source = to_string(original.content.gap) ++ "/" ++ to_string(updated.content.gap) } })
+        \\  place!(t::text(to_string(original.content.gap) ++ "/" ++ to_string(updated.content.gap)))
         \\  place!(a |=| b |=| a)
         \\  place!((a |=| b) |=| a)
         \\  place!((a // b) with { gap = 12 })
@@ -1661,27 +1598,27 @@ test "typed compositions: invalid updates and mixed placement operands fail befo
     for ([_][]const u8{
         \\import std:text as t
         \\page first
-        \\  let a = t::Text { content = t::TextContent { source = "A" } }
+        \\  let a = t::text("A")
         \\  let invalid = (a || a) with { gap = "wide" }
         \\end
         ,
         \\import std:text as t
         \\page first
-        \\  let a = t::Text { content = t::TextContent { source = "A" } }
+        \\  let a = t::text("A")
         \\  let invalid = (a || a) with { missing = 3 }
         \\end
         ,
         \\import std:text as t
         \\page first
-        \\  let a = t::Text { content = t::TextContent { source = "A" } }
+        \\  let a = t::text("A")
         \\  let group = a || a
         \\  group.gap = 4
         \\end
         ,
         \\import std:text as t
         \\page first
-        \\  let a = place!(t::Text { content = t::TextContent { source = "A" } })
-        \\  let invalid = a || t::Text { content = t::TextContent { source = "B" } }
+        \\  let a = place!(t::text("A"))
+        \\  let invalid = a || t::text("B")
         \\end
         ,
     }) |source| {
@@ -1696,7 +1633,7 @@ test "typed compositions: invalid updates and mixed placement operands fail befo
 test "native path display: immutable geometry, paint and markers survive reuse and queries" {
     var state = try documentWithModules(
         \\import std:graphics as g
-        \\import std:graphics/path as p
+        \\import std:graphics as p
         \\import std:text as t
         \\type Diagram { shape: g::Shape }
         \\fn display(self: Placed<Diagram>) -> g::Shape = self.value.shape
@@ -1706,7 +1643,7 @@ test "native path display: immutable geometry, paint and markers survive reuse a
         \\  end_marker = g::open_arrow_marker()
         \\}
         \\page first
-        \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<g::Shape>(current_page()))) } })
+        \\  place!(t::text(to_string(count(select<g::Shape>(current_page())))))
         \\  place!(input)
         \\  place!(input with { width = 240 style = with { stroke.width = 4 } start_marker = g::Marker { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) } })
         \\end
@@ -1745,7 +1682,7 @@ test "native path display: immutable geometry, paint and markers survive reuse a
 test "native path display: nominal contracts and finite positive dimensions are required" {
     var state = try documentWithModules(
         \\import std:graphics as g
-        \\import std:graphics/path as p
+        \\import std:graphics as p
         \\type Shape { path: Path }
         \\page first
         \\  place!(g::Shape { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) })
@@ -1800,7 +1737,7 @@ test "native icon display: immutable inputs preserve identity, paint and bundled
     var pages = try core.prepared.prepare(testing.allocator, &state);
     defer pages.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 0), inputs.items().len);
-    const ty = Type.recordType("Icon").inModule(state.moduleByPathOrSpec("std:assets/content").?.id);
+    const ty = Type.recordType("Icon").inModule(state.moduleByPathOrSpec("std:assets").?.id);
     var selected = try state.selectTypedPlacements(testing.allocator, .{ .document = state.graph.document_id }, ty);
     defer selected.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 5), selected.ids.items.len);
@@ -1829,7 +1766,7 @@ test "native icon display: catalog names are validated without treating them as 
         const text = try std.fmt.allocPrint(testing.allocator,
             \\import std:assets as assets
             \\page icons
-            \\  let item = place!(assets::Icon {{ source = "{s}" }})
+            \\  let item = place!(assets::Icon {{ name = "{s}" }})
             \\end
         , .{source});
         defer testing.allocator.free(text);
@@ -1909,8 +1846,8 @@ test "asset constructors: reused paths retain their source through helpers and d
 
 test "latex constructor: unused bodies do not allocate placements or require external tools" {
     var state = try documentWithModules(
-        \\import std:math as formulas
-        \\const body: formulas::Latex = formulas::latex("Unknown TeX command", formulas::ImageStyle {}, formulas::LatexConfig { engine = formulas::LatexEngine.lualatex })
+        \\import std:latex as formulas
+        \\const body: formulas::Latex = formulas::latex("Unknown TeX command", ImageStyle {}, formulas::LatexConfig { engine = formulas::LatexEngine.lualatex })
         \\page unused
         \\  let pair = group(body, body)
         \\end
@@ -1926,9 +1863,10 @@ test "latex constructor: unused bodies do not allocate placements or require ext
 test "native text display: public constructors preserve explicit TeX configuration and input independence" {
     var state = try documentWithModules(
         \\import std:text as words
+        \\import std:latex as { LatexEngine }
         \\const config: LatexConfig = LatexConfig { engine = LatexEngine.lualatex preamble = "explicit" }
-        \\const original: words::Text = words::text("**Shared**", default_text_style, config)
-        \\const changed: words::Text = original with { content.config.preamble = "changed" style = default_text_style with { size = 31 } }
+        \\const original: words::Text = words::text("**Shared**", TextStyle {}, latex = config)
+        \\const changed: words::Text = original with { content.latex.preamble = "changed" style = TextStyle {} with { size = 31 } }
         \\page main
         \\  let first: Placed<words::Text> = place!(original)
         \\  let second: Placed<words::Text> = place!(changed)
@@ -1955,9 +1893,9 @@ test "native text display: public constructors preserve explicit TeX configurati
 test "document constructors: unused metadata does not allocate placements or run callbacks" {
     var state = try documentWithModules(
         \\import std:document as doc
-        \\import std:components/toc as contents
+        \\import std:toc as contents
         \\const heading: doc::Heading = doc::heading("Unplaced")
-        \\const number: doc::PageNumber = doc::pageno()
+        \\const number: doc::PageNumber = doc::page_number()
         \\const toc: contents::Toc = contents::toc("Unplaced")
         \\page unused
         \\  let copies = group(heading, number, toc)
@@ -2026,9 +1964,9 @@ test "paired placement: generated references bypass shadowing without changing d
 test "display analysis: plans are prepared after inference and missing displays join body diagnostics" {
     {
         var state = try documentWithModules(
-            \\import std:text/content as native
+            \\import std:text as native
             \\type Note { title: String }
-            \\fn display(self: Placed<Note>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
+            \\fn display(self: Placed<Note>) -> native::Text = native::text(self.value.title)
             \\page main
             \\  let a = place!(Note { title = "A" })
             \\  let b = place!(Note { title = "B" })

@@ -278,6 +278,7 @@ fn writeMarkdownQuotePaint(object: *json.Object, quote: core.render_paint.Markdo
     try value.floatField("pad_x", quote.pad_x, "{d:.1}");
     try value.floatField("pad_y", quote.pad_y, "{d:.1}");
     try writeFillPaint(&value, "fill", quote.fill);
+    try writeStrokePaint(&value, "stroke", quote.stroke);
     try value.floatField("radius", quote.radius, "{d:.1}");
     try writeStrokePaint(&value, "bar", quote.bar);
     try value.end();

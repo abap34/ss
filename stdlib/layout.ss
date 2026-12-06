@@ -1,7 +1,6 @@
 import std:internal/kernel as { group, enclose!, constraints }
 import std:internal/kernel
-import std:layout/types as { HorizontalFlow, VerticalFlow, OverflowPolicy, TextLayout, BlockLayout }
-import std:internal/style as { Align, WrapMode, Insets }
+import std:internal/style as { Align, WrapMode, Insets, HorizontalFlow, VerticalFlow, OverflowPolicy }
 import std:internal/settings as settings
 
 ;; Layout settings apply to the page or document block that calls them, or

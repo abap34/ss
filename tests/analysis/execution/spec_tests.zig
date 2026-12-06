@@ -446,7 +446,7 @@ test "validation diagnostics own messages independently of analysis storage" {
     try expectOwnedDiagnostic(
         \\import std:assets as { read_text }
         \\type Label {}
-        \\fn display(self: Placed<Label>) -> Text = Text { content = TextContent { source = read_text("missing.txt") } }
+        \\fn display(self: Placed<Label>) -> Text = text(read_text("missing.txt"))
         \\page main
         \\  place!(Label {})
         \\end
@@ -460,7 +460,7 @@ test "validation diagnostics own messages independently of analysis storage" {
     try expectOwnedDiagnostic(
         \\type Label {}
         \\fn label() -> String = label()
-        \\fn display(self: Placed<Label>) -> Text = Text { content = TextContent { source = label() } }
+        \\fn display(self: Placed<Label>) -> Text = text(label())
         \\page main
         \\  place!(Label {})
         \\end
@@ -524,7 +524,7 @@ test "execution graph owns typed display summaries after temporary analysis stor
         var state = try document(
             \\type Label {}
             \\fn display(self: Placed<Label>) -> Text
-            \\  return Text { content = TextContent { source = to_string(self.document.horizontal_center_offset) } }
+            \\  return text(to_string(self.document.horizontal_center_offset))
             \\end
             \\page main
             \\  place!(Label {})
@@ -631,7 +631,7 @@ test "recursive constants terminate without a value" {
 test "a closure applied on another page reads the variables of the page that made it" {
     var state = try document(
         \\type Action { run: () -> String }
-        \\fn display(self: Placed<Action>) -> Text = Text { content = TextContent { source = "Action" } }
+        \\fn display(self: Placed<Action>) -> Text = text("Action")
         \\page first
         \\  let title = "A"
         \\  place!(Action { run = () |-> title })

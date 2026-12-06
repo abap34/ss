@@ -56,7 +56,7 @@ try {
 
   const smallSource = path.join(output, "small.ss");
   await writeFile(smallSource, `import std:graphics as g
-import std:graphics/path as p
+import std:graphics as p
 page small
   let item = place!(g::Shape {
     path = g::path(p::move_to(0, 0), p::line_to(1, 0), p::line_to(1, 1), p::close_path())

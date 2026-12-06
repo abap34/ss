@@ -1,5 +1,5 @@
 fn/! label(content: String, color: Color = c"#2563eb") -> Text
-  return text(content, default_text_style with {
+  return text(content, TextStyle {} with {
     color = color
     size = 28
   })

@@ -28,7 +28,7 @@ pub fn resolve(state: anytype, node: *const Node) paint.ResolvedRender {
             .vector_path => if (resolveVectorPath(node)) |path| .{ .vector_path = path } else .chrome_only,
             .chrome_only => .chrome_only,
         },
-        .chrome = if (kind == .code) resolveChrome(state, node, "code", &.{"chrome"}) else resolveChrome(state, node, "chrome", &.{}),
+        .chrome = if (kind == .code) resolveChrome(state, node, "code", &.{"box"}) else resolveChrome(state, node, "box", &.{}),
     };
 }
 
@@ -58,19 +58,25 @@ pub fn resolveTextForNode(state: anytype, node: *const Node) ?paint.TextPaint {
 
 const heading_keys = [_][]const u8{ "h1", "h2", "h3", "h4", "h5", "h6" };
 
+/// The line height of text and code whose style has none, per point of size.
+pub const line_height_factor: f32 = 1.45;
+
 fn typographyMetrics(state: anytype, node: *const Node) paint.TextMetrics {
     const size = positiveRecordFloatProperty(state, node, "size", &.{}) orelse 20;
-    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "line_height", &.{}) orelse size * 1.45 };
+    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "line_height", &.{}) orelse size * line_height_factor };
 }
 
-fn headingMetrics(state: anytype, node: *const Node, key: []const u8, base: paint.TextMetrics) paint.TextMetrics {
-    const size = positiveRecordFloatProperty(state, node, "headings", &.{ key, "size" }) orelse base.font_size;
-    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "headings", &.{ key, "line_height" }) orelse base.line_height * (size / base.font_size) };
+/// A heading patch over the text's metrics. A patch that keeps the line
+/// height scales the text's line height with the size, as
+/// `std:internal/content::heading_style` does for heading objects.
+fn headingMetrics(heading: model.Value, base: paint.TextMetrics) paint.TextMetrics {
+    const size = positiveNumber(patchNumber(heading, &.{"size"})) orelse base.font_size;
+    return .{ .font_size = size, .line_height = positiveNumber(patchNumber(heading, &.{"line_height"})) orelse base.line_height * (size / base.font_size) };
 }
 
 fn codeMetrics(state: anytype, node: *const Node) paint.TextMetrics {
     const size = positiveRecordFloatProperty(state, node, "code", &.{"size"}) orelse 16;
-    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "code", &.{"line_height"}) orelse size * 1.45 };
+    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "code", &.{"line_height"}) orelse size * line_height_factor };
 }
 
 fn textEmojiSpacing(state: anytype, node: *const Node) f32 {
@@ -89,7 +95,11 @@ pub fn shouldWrapText(state: anytype, node: *const Node) bool {
         .image_ref, .pdf_ref => return false,
         else => {},
     }
-    if (fields.read(state.allocator, state, node, "layout", &.{"wrap"}, .text)) |wrap_mode| {
+    const wrap = if (model.nodeTextContentKind(node) == .code)
+        fields.read(state.allocator, state, node, "code", &.{"wrap"}, .text)
+    else
+        fields.read(state.allocator, state, node, "wrap", &.{}, .text);
+    if (wrap) |wrap_mode| {
         if (std.mem.eql(u8, wrap_mode, "on")) return true;
         if (std.mem.eql(u8, wrap_mode, "off")) return false;
     }
@@ -128,7 +138,7 @@ fn resolveText(state: anytype, node: *const Node) paint.TextPaint {
         .typography = typography,
         .headings = @splat(null),
         .markdown = resolveMarkdown(state, node, typography.font_size),
-        .code = .{ .style = resolveCodeStyle(state, node), .chrome = resolveChrome(state, node, "code", &.{"chrome"}) },
+        .code = .{ .style = resolveCodeStyle(state, node), .chrome = resolveChrome(state, node, "code", &.{"box"}) },
         .math = .{
             .scale = positiveRecordFloatProperty(state, node, "math", &.{"scale"}) orelse 1,
             .inline_spacing = nonNegativeRecordFloatProperty(state, node, "math", &.{"inline_spacing"}) orelse 0,
@@ -139,24 +149,39 @@ fn resolveText(state: anytype, node: *const Node) paint.TextPaint {
         .wrap = shouldWrapText(state, node),
     };
     for (heading_keys, 0..) |key, i| {
-        base.headings[i] = resolveHeading(state, node, key, typography);
+        base.headings[i] = resolveHeading(node, key, typography);
     }
     return base;
 }
 
-fn resolveHeading(state: anytype, node: *const Node, key: []const u8, base: paint.Typography) ?paint.Typography {
+/// The typography of a Markdown heading: the text's typography with the
+/// patch the style's `headings` give its level, read without applying it.
+fn resolveHeading(node: *const Node, key: []const u8, base: paint.Typography) ?paint.Typography {
     const levels = model.nodeField(node, "headings") orelse return null;
-    const patch = fields.pathValue(levels, &.{key}) orelse return null;
-    if (patch != .record) return null;
-    const metrics = headingMetrics(state, node, key, .{ .font_size = base.font_size, .line_height = base.line_height });
+    const heading = fields.pathValue(levels, &.{key}) orelse return null;
+    if (heading != .record and heading != .patch) return null;
+    const metrics = headingMetrics(heading, .{ .font_size = base.font_size, .line_height = base.line_height });
     return .{
-        .font = font_model.headingFont(node, key, base.font),
+        .font = font_model.patchedFont(heading, base.font),
         .font_size = metrics.font_size,
         .line_height = metrics.line_height,
-        .horizontal_align = parseRecordHorizontalAlign(state, node, "headings", &.{ key, "align" }) orelse base.horizontal_align,
-        .color = recordColor(patch.record, "color") orelse base.color,
-        .emoji_spacing = nonNegativeRecordFloatProperty(state, node, "headings", &.{ key, "emoji_spacing" }) orelse base.emoji_spacing,
+        .horizontal_align = parseEnum(paint.HorizontalAlign, patchText(heading, &.{"align"})) orelse base.horizontal_align,
+        .color = parseColor(patchText(heading, &.{"color"}) orelse "") orelse base.color,
+        .emoji_spacing = nonNegativeNumber(patchNumber(heading, &.{"emoji_spacing"})) orelse base.emoji_spacing,
     };
+}
+
+fn patchNumber(patch: model.Value, path: []const []const u8) ?f32 {
+    return fields.readValue(fields.patchPathValue(patch, path) orelse return null, .number);
+}
+
+fn patchText(patch: model.Value, path: []const []const u8) ?[]const u8 {
+    return fields.readValue(fields.patchPathValue(patch, path) orelse return null, .text);
+}
+
+fn positiveNumber(value: ?f32) ?f32 {
+    const number = value orelse return null;
+    return if (number > 0) number else null;
 }
 
 fn resolveMarkdown(state: anytype, node: *const Node, font_size: f32) paint.MarkdownPaint {
@@ -164,19 +189,19 @@ fn resolveMarkdown(state: anytype, node: *const Node, font_size: f32) paint.Mark
         .emphasis = .{
             .bold_color = parseRecordColorProperty(state, node, "markdown", &.{ "bold", "color" }),
             .link_color = parseRecordColorProperty(state, node, "markdown", &.{ "link", "color" }) orelse FALLBACK_LINK_COLOR,
-            .code_color = parseRecordColorProperty(state, node, "markdown", &.{ "code", "color" }),
-            .code_fill = fillProperty(state, node, "markdown", &.{ "code", "fill" }),
-            .highlight_fill = fillProperty(state, node, "markdown", &.{"highlight_fill"}),
+            .code_color = parseRecordColorProperty(state, node, "markdown", &.{ "inline_code", "color" }),
+            .code_fill = fillProperty(state, node, "markdown", &.{ "inline_code", "fill" }),
+            .highlight_fill = fillProperty(state, node, "markdown", &.{"highlight"}),
             .underline = resolveMarkdownUnderline(state, node),
             .bold_weight = font_model.boldWeight(state, node),
             .italic_style = font_model.italicStyle(state, node),
         },
         .table = .{
-            .cell_pad_x = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "cell_pad_x" }) orelse @max(@as(f32, 6.0), font_size * 0.55),
-            .cell_pad_y = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "cell_pad_y" }) orelse @max(@as(f32, 4.0), font_size * 0.32),
+            .cell_pad_x = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "cell_padding_x" }) orelse @max(@as(f32, 6.0), font_size * 0.55),
+            .cell_pad_y = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "cell_padding_y" }) orelse @max(@as(f32, 4.0), font_size * 0.32),
             .grid = strokeProperty(state, node, "markdown", &.{ "table", "grid" }),
             .header_fill = fillProperty(state, node, "markdown", &.{ "table", "header_fill" }),
-            .alt_row_fill = fillProperty(state, node, "markdown", &.{ "table", "alt_row_fill" }),
+            .alt_row_fill = fillProperty(state, node, "markdown", &.{ "table", "alternate_row_fill" }),
         },
         .quote = resolveMarkdownQuote(state, node),
         .list = .{
@@ -207,7 +232,7 @@ fn resolveCodeStyle(state: anytype, node: *const Node) paint.CodeStyle {
         .font = font_model.codeFont(node),
         .font_size = metrics.font_size,
         .line_height = metrics.line_height,
-        .line_highlight_fill = fillProperty(state, node, "code", &.{"line_highlight_fill"}),
+        .line_highlight_fill = fillProperty(state, node, "code", &.{"line_highlight"}),
         .colors = colors,
         .backgrounds = backgrounds,
     };
@@ -229,13 +254,15 @@ fn resolveMarkdownUnderline(state: anytype, node: *const Node) paint.MarkdownUnd
 }
 
 fn resolveMarkdownQuote(state: anytype, node: *const Node) paint.MarkdownQuotePaint {
+    const box = resolveChrome(state, node, "markdown", &.{ "quote", "box" });
     return .{
         .color = parseRecordColorProperty(state, node, "markdown", &.{ "quote", "color" }),
-        .inset = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "inset" }) orelse 0,
-        .pad_x = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "pad_x" }) orelse 0,
-        .pad_y = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "pad_y" }) orelse 0,
-        .fill = fillProperty(state, node, "markdown", &.{ "quote", "fill" }),
-        .radius = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "radius" }) orelse 0,
+        .inset = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "indent" }) orelse 0,
+        .pad_x = box.pad_x,
+        .pad_y = box.pad_y,
+        .fill = box.fill,
+        .stroke = box.stroke,
+        .radius = box.radius,
         .bar = strokeProperty(state, node, "markdown", &.{ "quote", "bar" }),
     };
 }

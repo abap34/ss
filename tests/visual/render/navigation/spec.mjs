@@ -178,7 +178,7 @@ async function runStandalone() {
 
 function navigationFixture() {
   return `import std:themes/default as *
-import std:assets as { pdf!, PdfPageBox }
+import std:assets as { pdf!, PdfBox }
 import std:graphics as { BoxStyle }
 
 page first
@@ -194,7 +194,7 @@ let title = heading!("Second page", 1, default_theme().text)
 end
 
 page third
-let picture = pdf!("asset.pdf", with { scale = 0.72 chrome = BoxStyle {} }, 2, PdfPageBox.crop)
+let picture = pdf!("asset.pdf", 2, PdfBox.crop, style = with { scale = 0.72 box = BoxStyle {} })
 ~ picture.left == page.left + 312
 ~ picture.top == page.top - 168
 end
