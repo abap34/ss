@@ -37,6 +37,11 @@ const cases = [
     node: "if_statement",
   },
   {
+    name: "patch-expressions",
+    source: 'fn styled(style: Patch<Style> = with {}) -> Style\n  return Style {} with style with { size = 2 }\nend\npage Patches\n  let a = styled(with { size = 24\n    font with { weight = 700 }\n    color with local.color })\nend\n',
+    node: "patch_expression",
+  },
+  {
     name: "builtin-type-names",
     source: "fn types(a: Document, b: Page, c: Anchor, d: String, e: Color, f: Number, g: Bool, h: Constraints, i: Path, j: None, k: Selection<Page>, l: Group<Text, Image>, m: Placed<Text>, n: Ref<Placed<Text>>) -> Void\n  return\nend\n",
     typeNames: ["Document", "Page", "Anchor", "String", "Color", "Number", "Bool", "Constraints", "Path", "None", "Selection", "Page", "Group", "Text", "Image", "Placed", "Text", "Ref", "Placed", "Text", "Void"],

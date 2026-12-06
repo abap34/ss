@@ -192,9 +192,10 @@ end
       (identifier)
       (value_update_expression
         (qualified_identifier (identifier) (identifier))
-        (value_update_field
-          (value_field_path (identifier) (identifier))
-          (number))))
+        (patch_body
+          (value_update_field
+            (value_field_path (identifier) (identifier))
+            (number)))))
     (let_statement
       (identifier)
       (member_expression
@@ -202,8 +203,9 @@ end
           (parenthesized_expression
             (value_update_expression
               (qualified_identifier (identifier) (identifier))
-              (value_update_field
-                (value_field_path (identifier) (identifier))
-                (number))))
+              (patch_body
+                (value_update_field
+                  (value_field_path (identifier) (identifier))
+                  (number)))))
           (identifier))
         (identifier)))))

@@ -150,12 +150,13 @@ end
       (identifier)
       (value_update_expression
         (identifier)
-        (value_update_field
-          (value_field_path
-            (identifier)
-            (identifier)
-            (identifier))
-          (color_string))))
+        (patch_body
+          (value_update_field
+            (value_field_path
+              (identifier)
+              (identifier)
+              (identifier))
+            (color_string)))))
     (let_statement
       (identifier)
       (type

@@ -11,7 +11,7 @@
   (stages_declaration)
   (selected_imports)
   (value_construction)
-  (value_update_expression)
+  (patch_body)
   (type_parameters)
   (type_arguments)
 ] @rainbow.scope

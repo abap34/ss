@@ -9,7 +9,7 @@
   (stages_declaration)
   (selected_imports)
   (value_construction)
-  (value_update_expression)
+  (patch_body)
 ] @indent
 
 [

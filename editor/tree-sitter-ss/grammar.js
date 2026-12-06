@@ -222,6 +222,7 @@ module.exports = grammar({
       $.call_expression,
       $.value_construction,
       $.value_update_expression,
+      $.patch_expression,
       $.member_expression,
       $.identifier,
       $.qualified_identifier,
@@ -288,15 +289,31 @@ module.exports = grammar({
       repeat(seq($.value_field, optional(","), repeat($._terminator))),
       "}",
     )),
-    value_update_expression: $ => prec.left(PREC.call, seq(
-      field("value", choice($.identifier, $.qualified_identifier, $.value_construction, $.value_update_expression, $.member_expression, $.call_expression, $.parenthesized_expression)),
-      "with",
+    // `base with { entries }` or `base with patch`. The patch operand keeps
+    // its own members and calls but stops before the next `with`, so
+    // `t with p.q with r` is `(t with (p.q)) with r`.
+    value_update_expression: $ => choice(
+      prec.left(PREC.call, seq(field("value", $._update_base), "with", $.patch_body)),
+      prec.right(PREC.call, seq(
+        field("value", $._update_base),
+        "with",
+        field("patch", choice($.identifier, $.qualified_identifier, $.value_construction, $.patch_expression, $.member_expression, $.call_expression, $.parenthesized_expression)),
+      )),
+    ),
+    _update_base: $ => choice($.identifier, $.qualified_identifier, $.value_construction, $.value_update_expression, $.patch_expression, $.member_expression, $.call_expression, $.parenthesized_expression),
+    // A base-less `with { entries }`: a Patch<T> whose T the context gives.
+    patch_expression: $ => prec(PREC.call, seq("with", $.patch_body)),
+    patch_body: $ => seq(
       "{",
       repeat($._terminator),
       repeat(seq($.value_update_field, optional(","), repeat($._terminator))),
       "}",
+    ),
+    // `path = value` sets the field; `path with patch` patches its value.
+    value_update_field: $ => seq(field("path", $.value_field_path), choice(
+      seq("=", field("value", $._expression)),
+      seq("with", field("patch", choice($.patch_body, $._expression))),
     )),
-    value_update_field: $ => seq(field("path", $.value_field_path), "=", field("value", $._expression)),
     value_field_path: $ => seq($.identifier, repeat(seq(".", $.identifier))),
     value_field: $ => seq(field("name", $.identifier), "=", field("value", $._expression)),
     member_expression: $ => prec.left(PREC.call, seq(

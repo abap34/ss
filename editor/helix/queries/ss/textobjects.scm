@@ -14,7 +14,7 @@
   (type_field) @entry.inside)
 (value_construction
   (value_field) @entry.inside)
-(value_update_expression
+(patch_body
   (value_update_field) @entry.inside)
 
 (comment) @comment.inside
