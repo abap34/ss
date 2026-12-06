@@ -38,7 +38,7 @@ pub const Context = struct {
     failure: ?FailureSink = null,
 };
 
-pub const Size = struct { width: f32, height: f32 };
+pub const Size = core.placement.Size;
 
 // Production results own their paths; geometry queries return only dimensions.
 pub const SvgAsset = struct {

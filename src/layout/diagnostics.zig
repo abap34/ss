@@ -5,12 +5,12 @@ const fields = @import("../core/fields.zig");
 const settings = @import("../core/settings.zig");
 const render_policy = @import("../core/render_policy.zig");
 const render_paint = @import("../core/render_paint.zig");
+const placement = @import("../core/placement.zig");
 const graph = @import("graph.zig");
 const metrics = @import("metrics.zig");
 
 const Node = model.Node;
 const NodeId = model.NodeId;
-const Defaults = @import("document.zig").Defaults;
 const Axis = model.Axis;
 
 const OverflowDiagnostic = struct {
@@ -45,6 +45,8 @@ fn collectPageDiagnosticsWithCache(state: *Workspace, page_id: NodeId, child_ids
     var overflows = std.ArrayList(OverflowDiagnostic).empty;
     defer overflows.deinit(state.allocator);
 
+    // Overflow is measured against the solved page frame.
+    const page = state.frame(page_id).*;
     for (child_ids) |child_id| {
         const node = state.source.getNode(child_id) orelse return error.UnknownNode;
 
@@ -58,10 +60,10 @@ fn collectPageDiagnosticsWithCache(state: *Workspace, page_id: NodeId, child_ids
             const visual_top = visual.y + visual.height;
             const visual_bottom = visual.y;
 
-            const overflow_left = @max(@as(f32, 0.0), -visual.x);
-            const overflow_right = @max(@as(f32, 0.0), visual.x + visual.width - Defaults.width);
-            const overflow_bottom = @max(@as(f32, 0.0), -visual_bottom);
-            const overflow_top = @max(@as(f32, 0.0), visual_top - Defaults.height);
+            const overflow_left = @max(@as(f32, 0.0), page.x - visual.x);
+            const overflow_right = @max(@as(f32, 0.0), visual.x + visual.width - (page.x + page.width));
+            const overflow_bottom = @max(@as(f32, 0.0), page.y - visual_bottom);
+            const overflow_top = @max(@as(f32, 0.0), visual_top - (page.y + page.height));
 
             if (overflow_left > graph.ConstraintTolerance or overflow_right > graph.ConstraintTolerance or overflow_bottom > graph.ConstraintTolerance or overflow_top > graph.ConstraintTolerance) {
                 const policy = overflowPolicy(state, page_id);
@@ -209,50 +211,29 @@ fn frameToVisual(frame: model.Frame) VisualFrame {
     };
 }
 
+/// The renderer's measurement carries the ink it draws. Without ink
+/// geometry, the measured content is placed in the content frame as the
+/// renderer places it.
 fn contentVisualFrame(state: *Workspace, node: *const Node, render: render_paint.ResolvedRender, requirement: ?FrameRequirement) ?VisualFrame {
+    const frame = state.frame(node.id).*;
     const measured = requirement orelse return switch (render.kind()) {
         .chrome_only => null,
-        else => frameToVisual(state.frame(node.id).*),
+        else => frameToVisual(frame),
     };
     if (measured.ink_bounds) |ink| {
         if (ink.width <= 0 or ink.height <= 0) return null;
-        return frameToVisual(ink.inFrame(state.frame(node.id).*));
+        return frameToVisual(ink.inFrame(frame));
     }
-    const content_frame = metrics.contentFrame(state, node, state.frame(node.id).*);
-    const content_width = @max(@as(f32, 1.0), measured.width - 2.0 * metrics.chromePadX(state, node));
-    const content_height = @max(@as(f32, 1.0), measured.height - 2.0 * metrics.chromePadY(state, node));
-
+    const content_frame = placement.contentFrame(frame, render);
+    const size = placement.Size{
+        .width = @max(@as(f32, 1.0), measured.width - 2.0 * render.chrome.pad_x),
+        .height = @max(@as(f32, 1.0), measured.height - 2.0 * render.chrome.pad_y),
+    };
     return switch (render.content) {
-        .latex => |latex| latexContentVisualFrame(content_frame, content_width, content_height, latex),
-        .vector_asset, .raster_asset, .text, .code => topAnchoredContentVisualFrame(content_frame, content_width, content_height),
+        .latex => |latex| frameToVisual(placement.fittedFrame(content_frame, size, latex.horizontal_align)),
+        .vector_asset, .raster_asset => |asset| frameToVisual(placement.fittedFrame(content_frame, size, asset.horizontal_align)),
+        .text, .code => frameToVisual(placement.topAnchoredFrame(content_frame, size)),
         .vector_path, .chrome_only => null,
-    };
-}
-
-fn topAnchoredContentVisualFrame(frame: model.Frame, width: f32, height: f32) VisualFrame {
-    return .{
-        .x = frame.x,
-        .y = frame.y + frame.height - height,
-        .width = width,
-        .height = height,
-    };
-}
-
-fn latexContentVisualFrame(frame: model.Frame, width: f32, height: f32, latex: render_paint.LatexPaint) VisualFrame {
-    return .{
-        .x = alignedX(frame.x, frame.width, width, latex.horizontal_align),
-        .y = frame.y + frame.height - height,
-        .width = width,
-        .height = height,
-    };
-}
-
-fn alignedX(x: f32, width: f32, content_width: f32, horizontal_align: render_paint.HorizontalAlign) f32 {
-    const slack = @max(width - content_width, 0);
-    return switch (horizontal_align) {
-        .left => x,
-        .center => x + slack / 2.0,
-        .right => x + slack,
     };
 }
 

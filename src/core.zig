@@ -78,6 +78,7 @@ pub const font = @import("core/font.zig");
 pub const fontawesome = @import("core/fontawesome.zig");
 pub const render_paint = @import("core/render_paint.zig");
 pub const render_policy = @import("core/render_policy.zig");
+pub const placement = @import("core/placement.zig");
 pub const settings = @import("core/settings.zig");
 pub const latex_config = @import("core/latex_config.zig");
 pub const markdown = @import("core/markdown.zig");

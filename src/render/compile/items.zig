@@ -39,6 +39,7 @@ const RenderKind = core.render_paint.RenderKind;
 const HorizontalAlign = core.render_paint.HorizontalAlign;
 const FontFace = core.font.Face;
 const ResolvedRender = core.render_paint.ResolvedRender;
+const content_placement = core.placement;
 const TextPaint = core.render_paint.TextPaint;
 const CodeBlockPaint = core.render_paint.CodeBlockPaint;
 const CodePaint = struct {
@@ -1717,9 +1718,9 @@ fn isPdfAssetOp(command: *const ObjectCommand) bool {
 }
 
 fn pdfAssetPlacement(ctx: *DrawContext, command: *const ObjectCommand, source: []const u8) !Frame {
-    const content_frame = contentFrameForRender(command.frame, command.render);
+    const content_frame = content_placement.contentFrame(command.frame, command.render);
     const size = try artifacts.pdfAssetSize(artifactContext(ctx), source, command.render.content.asset(), .pdf);
-    return fittedImageFrame(content_frame, scaledAssetSize(size, command.render.content.asset()), assetAlignment(command.render.content.asset()));
+    return content_placement.fittedFrame(content_frame, scaledAssetSize(size, command.render.content.asset()), assetAlignment(command.render.content.asset()));
 }
 
 fn deinitLinkAnnotations(allocator: Allocator, links: []const LinkAnnotation) void {
@@ -1770,7 +1771,7 @@ fn drawObjectCommand(ctx: *DrawContext, command: *const ObjectCommand) !void {
 }
 
 fn drawObjectContent(ctx: *DrawContext, command: *const ObjectCommand) !void {
-    const content_frame = contentFrameForRender(command.frame, command.render);
+    const content_frame = content_placement.contentFrame(command.frame, command.render);
     switch (command.render.content) {
         .text => |style| try drawTextCommand(ctx, command, content_frame, style),
         .code => |code| _ = try layoutCodeBlock(ctx, content_frame, command.content, code),
@@ -1959,7 +1960,7 @@ fn measureObjectCommandIntrinsic(ctx: *DrawContext, command: *const ObjectComman
         return try measureFrameIntrinsic(ctx, command, Frame{ .x = 0, .y = 0, .width = frame_width, .height = 1 });
     }
     const frame = Frame{ .x = 0, .y = 0, .width = if (outer_width > 0) outer_width else 1, .height = if (command.frame.height > 0) command.frame.height else 2 * render.chrome.pad_y + 1 };
-    const content_frame = contentFrameForRender(frame, render);
+    const content_frame = content_placement.contentFrame(frame, render);
     const content_measure = switch (render.content) {
         .text => |style| try measureTextIntrinsic(ctx, command, content_frame.width, style, mode),
         .code => |code| try measureCodeIntrinsic(ctx, command, content_frame.width, code),
@@ -1983,7 +1984,7 @@ fn measureFrameIntrinsic(ctx: *DrawContext, command: *const ObjectCommand, frame
     defer measurement.deinit();
 
     try drawObjectChrome(ctx, frame, command.render);
-    const content_frame = contentFrameForRender(frame, command.render);
+    const content_frame = content_placement.contentFrame(frame, command.render);
     switch (command.render.content) {
         .vector_path => |path| try drawVectorPathOp(ctx, content_frame, path),
         .chrome_only => {},
@@ -2095,9 +2096,9 @@ fn measureLatexIntrinsic(ctx: *DrawContext, command: *const ObjectCommand, width
     const paint = command.render.content.latex;
     const styled_scale = @max(@as(f32, 1), paint.min_height / latex.height) * paint.scale;
     const styled = Size{ .width = latex.width * styled_scale, .height = latex.height * styled_scale };
-    const fitted = if (mode == .natural) styled else fitImageSize(styled, width, if (command.frame.height > 0) height else null);
+    const fitted = if (mode == .natural) styled else content_placement.fitSize(styled, width, if (command.frame.height > 0) height else null);
     const ink = core.LayoutBounds{
-        .x = if (mode == .natural) 0 else alignedX(0, width, fitted.width, paint.horizontal_align),
+        .x = if (mode == .natural) 0 else content_placement.alignedX(0, width, fitted.width, paint.horizontal_align),
         .y = 0,
         .width = fitted.width,
         .height = fitted.height,
@@ -2138,11 +2139,11 @@ fn measureAssetIntrinsic(
     }
     if (!std.math.isFinite(natural.width) or !std.math.isFinite(natural.height) or natural.width <= 0 or natural.height <= 0) return error.InvalidImageDimensions;
     const scaled = scaledAssetSize(natural, asset);
-    const fitted = if (mode == .natural) scaled else fitImageSize(scaled, width, if (command.frame.height > 0) height else null);
+    const fitted = if (mode == .natural) scaled else content_placement.fitSize(scaled, width, if (command.frame.height > 0) height else null);
     return .{
         .width = fitted.width,
         .height = fitted.height,
-        .ink_bounds = .{ .x = if (mode == .natural) 0 else alignedX(0, width, fitted.width, assetAlignment(asset)), .width = fitted.width, .height = fitted.height },
+        .ink_bounds = .{ .x = if (mode == .natural) 0 else content_placement.alignedX(0, width, fitted.width, assetAlignment(asset)), .width = fitted.width, .height = fitted.height },
     };
 }
 
@@ -2284,18 +2285,6 @@ fn addDestination(ctx: *DrawContext, maybe_link_id: ?[]const u8, frame: Frame) !
         .x = x,
         .y = y,
     });
-}
-
-fn contentFrameForRender(frame: Frame, render: ResolvedRender) Frame {
-    if (render.content == .vector_path and render.content.vector_path.natural_size != null) return frame;
-    return .{
-        .x = frame.x + render.chrome.pad_x,
-        .y = frame.y + render.chrome.pad_y,
-        .width = @max(@as(f32, 0), frame.width - 2.0 * render.chrome.pad_x),
-        .height = @max(@as(f32, 0), frame.height - 2.0 * render.chrome.pad_y),
-        .x_set = frame.x_set,
-        .y_set = frame.y_set,
-    };
 }
 
 fn drawVectorPathOp(ctx: *DrawContext, frame: Frame, paint: VectorPathPaint) !void {
@@ -3101,7 +3090,7 @@ fn drawPreparedInlineBlock(ctx: *DrawContext, x: f32, top_bl: f32, width: f32, b
                 _ = try drawPreparedParagraph(ctx, x, baseline, width, paragraph.spans, block.paint, &paragraph.prepared, alignment);
             },
             .display_math => |math| {
-                const frame = Frame{ .x = alignedX(x, width, math.size.width, alignment), .y = top_bl - segment.top - math.size.height, .width = math.size.width, .height = math.size.height };
+                const frame = Frame{ .x = content_placement.alignedX(x, width, math.size.width, alignment), .y = top_bl - segment.top - math.size.height, .width = math.size.width, .height = math.size.height };
                 try placeLatexPdf(ctx, frame, math.asset.path, math.asset.page_index);
             },
         }
@@ -3323,7 +3312,7 @@ fn drawDisplayMathBlockAligned(ctx: *DrawContext, x: f32, baseline_bl: f32, widt
     const block_top = baseline_bl + baseline_from_top;
     const block_bottom = block_top - block_height;
     const draw_frame = Frame{
-        .x = alignedX(x, width, draw_width, horizontal_align),
+        .x = content_placement.alignedX(x, width, draw_width, horizontal_align),
         .y = block_bottom + vertical_pad,
         .width = draw_width,
         .height = draw_height,
@@ -3371,7 +3360,7 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
         // fragments cannot cover each other's ink.
         for (layout.native.lines[0..layout.native.line_count]) |line| {
             try std.Io.checkCancel(ctx.io);
-            const line_x = alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
+            const line_x = content_placement.alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
             for (line.run_start..line.run_start + line.run_count) |run_index| {
                 var fragments = inline_layout.Fragments.init(prepared, run_index);
                 while (fragments.next()) |fragment| {
@@ -3393,14 +3382,14 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
             background_object += 1;
             if (span.background) |fill| {
                 const line = layout.native.lines[position.line_index];
-                const line_x = alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
+                const line_x = content_placement.alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
                 try drawParagraphBackground(ctx, .{ .x = line_x + position.x, .y = top_y + line.logical_bounds.y, .width = span.width, .height = line.logical_bounds.height }, fill);
             }
         }
     }
     for (layout.native.lines[0..layout.native.line_count]) |line| {
         try std.Io.checkCancel(ctx.io);
-        const line_x = alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
+        const line_x = content_placement.alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
         for (line.run_start..line.run_start + line.run_count) |run_index| {
             var fragments = inline_layout.Fragments.init(prepared, run_index);
             while (fragments.next()) |fragment| {
@@ -3415,7 +3404,7 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
             const position = layout.objects[object_index];
             object_index += 1;
             const line = layout.native.lines[position.line_index];
-            const line_x = alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
+            const line_x = content_placement.alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
             const frame = Frame{
                 .x = line_x + @as(f32, @floatCast(position.x)),
                 .y = Defaults.height - @as(f32, @floatCast(top_y + position.baseline_y)) - span.baseline_from_bottom,
@@ -3726,7 +3715,7 @@ fn drawLatexCommand(ctx: *DrawContext, command: *const ObjectCommand, frame: Fra
     const asset = try artifacts.renderLatexToPdf(artifactContext(ctx), command.content, command.latex_preamble, command.latex_engine, command.latex_kind);
     defer ctx.allocator.free(asset.path);
     const scale = @max(@as(f32, 1), latex.min_height / asset.height) * latex.scale;
-    const draw_frame = fittedImageFrame(frame, .{ .width = asset.width * scale, .height = asset.height * scale }, latex.horizontal_align);
+    const draw_frame = content_placement.fittedFrame(frame, .{ .width = asset.width * scale, .height = asset.height * scale }, latex.horizontal_align);
     try placeLatexPdf(ctx, draw_frame, asset.path, asset.page_index);
 }
 
@@ -3735,7 +3724,7 @@ fn drawVectorAsset(ctx: *DrawContext, frame: Frame, content: []const u8, asset: 
     if (!is_pdf and core.fontawesome.parseSource(content) != null) {
         const icon = try artifacts.renderIconToSvg(artifactContext(ctx), content);
         defer ctx.allocator.free(icon.path);
-        const fitted = fittedImageFrame(frame, scaledAssetSize(.{ .width = default_icon_size, .height = default_icon_size }, asset), assetAlignment(asset));
+        const fitted = content_placement.fittedFrame(frame, scaledAssetSize(.{ .width = default_icon_size, .height = default_icon_size }, asset), assetAlignment(asset));
         try drawSvgFrame(ctx, fitted, icon.path, if (asset) |paint| paint.tint else null);
         return;
     }
@@ -3748,7 +3737,7 @@ fn drawVectorAsset(ctx: *DrawContext, frame: Frame, content: []const u8, asset: 
     }
     if (is_pdf) {
         const size = try artifacts.pdfAssetSize(artifactContext(ctx), source, asset, .pdf);
-        const fitted = fittedImageFrame(frame, scaledAssetSize(size, asset), assetAlignment(asset));
+        const fitted = content_placement.fittedFrame(frame, scaledAssetSize(size, asset), assetAlignment(asset));
         const paint = asset.?;
         const rect = render_ir.Rect{ .x = fitted.x, .y = topOf(fitted), .width = fitted.width, .height = fitted.height };
         if (ctx.measurement_bounds) |bounds| {
@@ -3844,7 +3833,7 @@ fn listMarker(allocator: Allocator, kind: core.markdown.BlockKind, depth: usize,
 
 fn drawRasterNatural(ctx: *DrawContext, frame: Frame, source: []const u8, asset: ?core.render_paint.AssetPaint) !void {
     const size = try artifacts.rasterAssetSize(artifactContext(ctx), source);
-    const fitted = fittedImageFrame(frame, scaledAssetSize(size, asset), assetAlignment(asset));
+    const fitted = content_placement.fittedFrame(frame, scaledAssetSize(size, asset), assetAlignment(asset));
     const rect = render_ir.Rect{ .x = fitted.x, .y = topOf(fitted), .width = fitted.width, .height = fitted.height };
     if (ctx.measurement_bounds) |bounds| {
         bounds.include(rect);
@@ -3855,7 +3844,7 @@ fn drawRasterNatural(ctx: *DrawContext, frame: Frame, source: []const u8, asset:
 
 fn drawSvgNatural(ctx: *DrawContext, frame: Frame, svg_path: []const u8, asset: ?core.render_paint.AssetPaint) !void {
     const svg = try artifacts.svgAsset(artifactContext(ctx), svg_path);
-    const fitted = fittedImageFrame(frame, scaledAssetSize(.{ .width = svg.width, .height = svg.height }, asset), assetAlignment(asset));
+    const fitted = content_placement.fittedFrame(frame, scaledAssetSize(.{ .width = svg.width, .height = svg.height }, asset), assetAlignment(asset));
     const rect = render_ir.Rect{ .x = fitted.x, .y = topOf(fitted), .width = fitted.width, .height = fitted.height };
     if (ctx.measurement_bounds) |bounds| {
         bounds.include(rect);
@@ -3893,24 +3882,8 @@ fn placeLatexPdf(
 
 const Size = artifacts.Size;
 
-fn fitImageSize(size: Size, width: f32, height: ?f32) Size {
-    var scale = @min(@as(f32, 1), width / size.width);
-    if (height) |available| scale = @min(scale, available / size.height);
-    return .{ .width = size.width * scale, .height = size.height * scale };
-}
-
 fn assetAlignment(asset: ?core.render_paint.AssetPaint) HorizontalAlign {
     return if (asset) |paint| paint.horizontal_align else .left;
-}
-
-fn fittedImageFrame(frame: Frame, size: Size, alignment: HorizontalAlign) Frame {
-    const fitted = fitImageSize(size, frame.width, frame.height);
-    return .{
-        .x = alignedX(frame.x, frame.width, fitted.width, alignment),
-        .y = frame.y + frame.height - fitted.height,
-        .width = fitted.width,
-        .height = fitted.height,
-    };
 }
 
 fn assetScale(asset: ?core.render_paint.AssetPaint) f32 {
@@ -3937,15 +3910,6 @@ fn fitLatexObjectSize(source_width: f32, source_height: f32, max_width: f32, max
     const styled_width = source_width * style_scale;
     const fit_scale = @min(@as(f32, 1.0), @min(max_width / styled_width, max_height / styled_height));
     return .{ .width = styled_width * fit_scale, .height = styled_height * fit_scale };
-}
-
-fn alignedX(x: f32, width: f32, content_width: f32, horizontal_align: HorizontalAlign) f32 {
-    const slack = @max(width - content_width, 0);
-    return switch (horizontal_align) {
-        .left => x,
-        .center => x + slack / 2,
-        .right => x + slack,
-    };
 }
 
 fn latexDocumentEntries(allocator: Allocator, entries: []const LatexBatchEntry) ![]latex_document.Entry {

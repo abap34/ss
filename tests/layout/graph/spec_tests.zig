@@ -2911,6 +2911,24 @@ test "layout diagnostics: formulas stay at the top of larger frames without ink 
     try expectFloat(20, diagnostics[0].data.page_overflow.overflow_top);
 }
 
+test "layout diagnostics: formulas wider than their frame are fitted as the renderer draws them" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var fixture = LayoutFixture.init(&state);
+    defer fixture.deinit();
+    const page = try state.addPage("Fitted formula");
+    const formula = try document_testing.native(&state, page, "formula", .latex, "formula");
+    try addFixedSize(&state, formula, 200, 100);
+    // The measured formula is 300 wide; drawn unfitted it would end at 1300.
+    try state.constraints.addAnchor(state.allocator, formula, .left, .{ .page = .left }, 1000, null);
+    try state.constraints.addAnchor(state.allocator, formula, .top, .{ .page = .top }, -100, null);
+    var context: u8 = 0;
+    try solveDocumentStateWithOptions(&fixture, null, .{ .measurement_provider = .{ .context = &context, .measure = FormulaMeasurement.measure } });
+    for (fixture.result.pages[0].diagnostics) |diagnostic| {
+        try testing.expect(diagnostic.data != .page_overflow);
+    }
+}
+
 test "layout allocation: nested empty groups accept zero-width frames" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
