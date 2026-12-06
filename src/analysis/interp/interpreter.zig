@@ -85,6 +85,10 @@ pub const EffectFrame = struct {
     needs_page: bool = false,
     parameter_functions: ?LabelMap = null,
     forwarding_depth: usize = 0,
+    /// The module of the activated function or closure, and the source
+    /// position of its caller when it was entered.
+    module_id: ?core.SourceModuleId = null,
+    entry_origin: ?core.SourceOrigin = null,
 
     pub fn places(self: EffectFrame) bool {
         return self.places_own or self.places_forwarded;
@@ -384,10 +388,35 @@ pub const Interpreter = struct {
     }
 
     pub fn rejectDisplayWrite(self: *Interpreter) anyerror {
-        try self.state.addValidationDiagnostic(.@"error", null, null, self.current_origin, .{
+        try self.state.addValidationDiagnostic(.@"error", null, null, self.displayWriteOrigin(), .{
             .user_report = .{ .code = "ImpureDisplayFunction", .message = try self.state.allocator.dupe(u8, "display functions must be pure and read-only, including indirect calls") },
         });
         return error.ImpureDisplayFunction;
+    }
+
+    /// Where a display reaches a write: the innermost position, below the
+    /// outermost display on the stack, that lies in a source file rather
+    /// than in an embedded standard-library module. Whether a callee's
+    /// summary is already cached decides how deep the analysis is when it
+    /// finds the write, so the report must not name a library internal.
+    fn displayWriteOrigin(self: *const Interpreter) ?core.SourceOrigin {
+        const frames = self.effect_frames.items;
+        const display = for (frames, 0..) |frame, index| {
+            const key = frame.function orelse continue;
+            const function = self.sema.functions.get(key) orelse continue;
+            if (function.isDisplay()) break index;
+        } else return self.current_origin;
+        // The position inside the innermost frame is the current origin;
+        // inside each enclosing frame, it is where the next one was entered.
+        var origin = self.current_origin;
+        var index = frames.len;
+        while (index > display) {
+            index -= 1;
+            const frame = frames[index];
+            if (frame.module_id) |module_id| if (self.state.moduleById(module_id)) |module| if (module.path != null) return origin;
+            origin = frame.entry_origin orelse origin;
+        }
+        return origin;
     }
 
     pub fn analysisLimit(self: *Interpreter, origin: ?core.SourceOrigin, message: []const u8) anyerror {
@@ -536,7 +565,9 @@ pub const Interpreter = struct {
         const key = try self.keys.encode(label, &env, self.context());
         defer self.keys.free(key);
         const frame_index = self.effect_frames.items.len;
-        const frame = if (label == .function) try self.functionFrame(label.function, &env) else EffectFrame{};
+        var frame = if (label == .function) try self.functionFrame(label.function, &env) else EffectFrame{};
+        frame.module_id = label.moduleId();
+        frame.entry_origin = self.current_origin;
         try self.effect_frames.append(self.allocator, frame);
         defer _ = self.effect_frames.pop();
         const memoize = self.memoizes();
