@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, Middleware, ServerOptions, Trace } from "vscode-languageclient/node";
 import { PageGuideDecorations, PageRangesResponse } from "./pageGuide";
 import { provideCurrentCodeLenses } from "./codeLens";
-import { initializeProjectSettings, onDidChangeProjectSettings, projectSettings, ProjectSettingsResponse, setProjectSettingsProvider } from "./projectConfig";
+import { initializeProjectSettings, onDidChangeProjectSettings, ProjectSettingsResponse, setProjectSettingsProvider } from "./projectConfig";
 import { EditorController } from "./editor/controller";
 import { PageSourceTarget } from "./editor/protocol";
 import { ServerProcess } from "./serverProcess";
@@ -191,31 +191,10 @@ function applyTraceSetting(active: LanguageClient): void {
   active.setTrace(trace);
 }
 
+// The language server decides whether ss.toml enables its features
+// ([editor.lsp] enabled); the client forwards every request.
 function createMiddleware(): Middleware {
   return {
     provideCodeLenses: provideCurrentCodeLenses,
-    provideCompletionItem: async (document, position, context, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, position, context, token) : undefined,
-    provideHover: async (document, position, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, position, token) : null,
-    provideDefinition: async (document, position, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, position, token) : null,
-    provideDocumentSymbols: async (document, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, token) : [],
-    provideFoldingRanges: async (document, context, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, context, token) : [],
-    provideDocumentSemanticTokens: async (document, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, token) : undefined,
-    provideDocumentSemanticTokensEdits: async (document, previousResultId, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, previousResultId, token) : undefined,
-    provideDocumentColors: async (document, token, next) =>
-      (await featureEnabled(document, token)) ? next(document, token) : [],
-    provideColorPresentations: async (color, context, token, next) =>
-      (await featureEnabled(context.document, token)) ? next(color, context, token) : [],
   };
-}
-
-async function featureEnabled(document: vscode.TextDocument, token: vscode.CancellationToken): Promise<boolean> {
-  const settings = (await projectSettings(document.uri))?.lsp;
-  return !token.isCancellationRequested && Boolean(settings?.enabled);
 }

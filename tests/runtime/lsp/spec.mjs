@@ -236,6 +236,47 @@ pag broken
     });
     assert(disabled.diagnostics.length === 0, `disabled diagnostics still published entries: ${JSON.stringify(disabled.diagnostics)}`);
     assert(disabled.completion.items?.length === 0, `disabled completion still returned entries: ${JSON.stringify(disabled.completion)}`);
+
+    // The server alone applies the setting: every editor feature is empty.
+    const featureSource = `fn label() -> String = "x"
+
+page one
+  text!(label())
+end
+`;
+    await writeFile(slide, featureSource, "utf8");
+    const uri = pathToFileURL(slide).toString();
+    const responses = async () => withLspClient({ cwd: project }, async (client) => {
+      await client.initialize();
+      const diagnostics = client.waitForDiagnostics(uri);
+      client.openDocument({ uri, text: featureSource });
+      await diagnostics;
+      const textDocument = { uri };
+      const call = positionAt(featureSource, "label()", 1, 1);
+      return {
+        hover: await client.request("textDocument/hover", { textDocument, position: call }),
+        definition: await client.request("textDocument/definition", { textDocument, position: call }),
+        symbols: await client.request("textDocument/documentSymbol", { textDocument }),
+        folding: await client.request("textDocument/foldingRange", { textDocument }),
+        tokens: await client.request("textDocument/semanticTokens/full", { textDocument }),
+        colors: await client.request("textDocument/documentColor", { textDocument }),
+      };
+    });
+    const off = await responses();
+    assert(off.hover === null, `disabled hover answered: ${JSON.stringify(off.hover)}`);
+    assert(off.definition === null, `disabled definition answered: ${JSON.stringify(off.definition)}`);
+    assert(off.symbols.length === 0, `disabled symbols answered: ${JSON.stringify(off.symbols)}`);
+    assert(off.folding.length === 0, `disabled folding answered: ${JSON.stringify(off.folding)}`);
+    assert(off.tokens.data.length === 0, `disabled semantic tokens answered: ${JSON.stringify(off.tokens)}`);
+    assert(off.colors.length === 0, `disabled colors answered: ${JSON.stringify(off.colors)}`);
+    await writeFile(path.join(project, "ss.toml"), `[project]
+entry = "slide.ss"
+asset_base_dir = "."
+`, "utf8");
+    const on = await responses();
+    assert(on.hover !== null, "enabled hover did not answer");
+    assert(on.symbols.length > 0, "enabled symbols did not answer");
+    assert(on.tokens.data.length > 0, "enabled semantic tokens did not answer");
   } finally {
     await rm(project, { recursive: true, force: true });
   }
