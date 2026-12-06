@@ -149,7 +149,7 @@ end
     const payload = JSON.parse(await readFile(diagnosticsPath, "utf8"));
     const overflows = payload.diagnostics.filter((diagnostic) => diagnostic.code === "PageOverflow");
     assert(overflows.length === 1, `expected only the oversized frame to overflow: ${JSON.stringify(payload.diagnostics)}`);
-    assert(/extends above page by 120\.0\b/.test(overflows[0].message),
+    assert(overflows[0].message === "the placement extends above the page by 120",
       `LaTeX content should stay at the top of the oversized frame: ${JSON.stringify(overflows[0])}`);
   } finally {
     await rm(project, { recursive: true, force: true });
