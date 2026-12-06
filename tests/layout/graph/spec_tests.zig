@@ -2604,7 +2604,8 @@ test "render policy: markdown underline style resolves as text paint" {
     try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "opacity" }, .{ .number = 0.35 });
     try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "width" }, .{ .number = 5 });
     try setRecordPathValue(&state, object, "markdown", &.{ "underline", "offset" }, .{ .number = 3 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "dash" }, .{ .string = "8,4" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "dash" }, .{ .string = "8,4,2,4" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "dash_offset" }, .{ .number = 1 });
 
     const resolved = core.render_policy.resolve(&state, state.getNode(object).?);
     const underline = resolved.content.text.markdown.emphasis.underline;
@@ -2612,8 +2613,9 @@ test "render policy: markdown underline style resolves as text paint" {
     try expectFloat(0.35, underline.opacity);
     try expectFloat(5, underline.width.?);
     try expectFloat(3, underline.offset);
-    try expectFloat(8, underline.dash.?.on);
-    try expectFloat(4, underline.dash.?.off);
+    // The underline keeps its stroke's whole dash pattern, as other strokes do.
+    try testing.expectEqualSlices(f32, &.{ 8, 4, 2, 4 }, underline.dash.slice());
+    try expectFloat(1, underline.dash.offset);
 }
 
 test "render policy: markdown quote style resolves as text paint" {
