@@ -12,7 +12,10 @@ const cache = properties.cache.properties;
 const editor = properties.editor.properties;
 const wysiwyg = editor.wysiwyg.properties;
 
-assert.strictEqual(schema.$schema, "http://json-schema.org/draft-04/schema#");
+// $id names the schema, so the draft must be 06 or later.
+assert.strictEqual(schema.$schema, "http://json-schema.org/draft-07/schema#");
+assert.strictEqual(typeof schema.$id, "string");
+assert.strictEqual(schema.id, undefined);
 assert.deepStrictEqual(properties.project.required, ["entry"]);
 assert.strictEqual(properties.project.properties.entry.type, "string");
 assert.deepStrictEqual(cli.diagnostic_level.enum, ["warning", "error", "off"]);

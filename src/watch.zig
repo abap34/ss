@@ -10,6 +10,7 @@ pub const Options = struct {
     output_path: []const u8,
     format: app.RenderFormat = .pdf,
     cache: utils.render_cache.Config = .{},
+    /// The polling interval; the CLI accepts no less than 50 ms.
     interval_ms: u64 = 500,
     quiet: bool = false,
     diagnostics_json_path: ?[]const u8 = null,
@@ -162,7 +163,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, initial_options: Options) !
     var inspection_arena = std.heap.ArenaAllocator.init(allocator);
     defer inspection_arena.deinit();
     const scratch = inspection_arena.allocator();
-    const interval_ms = @max(options.interval_ms, 50);
+    const interval_ms = options.interval_ms;
     var initial_inspection = inspectFingerprintWithCache(io, scratch, options, &imports) catch |err| {
         printUnlocatedFingerprintFailure(options, err);
         return error.DiagnosticsFailed;
@@ -243,7 +244,7 @@ const InspectionDiagnostics = struct {
 };
 
 fn sleep(io: std.Io, interval_ms: u64) !void {
-    const sleep_ms: i64 = @intCast(@min(@max(interval_ms, 50), @as(u64, std.math.maxInt(i64))));
+    const sleep_ms: i64 = @intCast(@min(interval_ms, @as(u64, std.math.maxInt(i64))));
     try std.Io.sleep(io, std.Io.Duration.fromMilliseconds(sleep_ms), .awake);
 }
 

@@ -572,9 +572,7 @@ fn runWatchCommand(
             if (watchRecoverableProjectError(options, err)) {
                 if (last_error == null or last_error.? != err) {
                     try printWatchProjectError(io, generation_allocator, failure.config_path, err);
-                    std.debug.print("project configuration is unavailable; waiting every {d}ms\n", .{
-                        @max(watch_options.interval_ms, 50),
-                    });
+                    std.debug.print("project configuration is unavailable; waiting every {d}ms\n", .{watch_options.interval_ms});
                 }
                 last_error = err;
                 try configuration.waitForChange(io, watch_options.interval_ms);

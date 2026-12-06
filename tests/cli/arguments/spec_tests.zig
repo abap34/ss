@@ -90,7 +90,10 @@ test "CLI dependencies and exclusive options are checked consistently" {
     try reject(&.{ "completion", "unknown" }, .invalid_value, "shell");
     try testing.expect((try parse(&.{ "init", "--package", "--no-git" })).flag(.no_git));
     try testing.expect((try parse(&.{ "doctor", "--strict" })).flag(.strict));
-    try reject(&.{ "render", "--interval-ms", "10" }, .required, "--interval-ms");
+    try reject(&.{ "render", "--interval-ms", "100" }, .required, "--interval-ms");
+    // The declared minimum is the shortest interval watching uses.
+    try reject(&.{ "render", "--watch", "--interval-ms", "49" }, .invalid_value, "--interval-ms");
+    try testing.expectEqual(@as(u64, 50), (try parse(&.{ "render", "--watch", "--interval-ms", "50" })).number(.interval_ms, 0));
     try reject(&.{ "cache", "clear", "--scope", "global", "--force" }, .conflict, "--force");
     try reject(&.{ "cache", "stats", "--scope", "unknown" }, .invalid_value, "--scope");
 }
@@ -113,6 +116,13 @@ test "every debug command writes to stdout without --output" {
     try testing.expect(cli.accepts(.debug_layout_trace, .jobs));
     try testing.expect(cli.accepts(.debug_layout_conflicts, .jobs));
     try testing.expect(!cli.accepts(.debug_schedule, .jobs));
+}
+
+test "--force describes what it overrides in each command" {
+    try testing.expect(std.mem.indexOf(u8, cli.optionDescription(.init, .force), "generated files") != null);
+    try testing.expect(std.mem.indexOf(u8, cli.optionDescription(.cache_clear, .force), "cache") != null);
+    try testing.expect(std.mem.indexOf(u8, cli.optionDescription(.init, .force), "cache") == null);
+    try testing.expect(std.mem.indexOf(u8, cli.optionDescription(.cache_clear, .force), "generated") == null);
 }
 
 test "CLI command metadata is complete and unambiguous" {

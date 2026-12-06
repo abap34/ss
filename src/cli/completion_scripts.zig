@@ -134,7 +134,7 @@ fn fishRules(writer: *std.Io.Writer) !void {
                 .flag => {},
             }
             try writer.writeAll(" -d ");
-            try fishQuote(writer, option.description);
+            try fishQuote(writer, arguments.optionDescription(command.id, option.id));
             try writer.writeByte('\n');
         }
     }

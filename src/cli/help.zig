@@ -42,7 +42,7 @@ pub fn show(io: std.Io, output: Output, id: arguments.Command) !void {
         try utils.io.print(io, output, "  {s}{s}{s}", .{ bold, opt.name, reset });
         if (opt.short) |short| try utils.io.print(io, output, ", -{c}", .{short});
         if (opt.kind != .flag) try utils.io.print(io, output, " {s}", .{opt.metavar});
-        try utils.io.print(io, output, "\n      {s}", .{opt.description});
+        try utils.io.print(io, output, "\n      {s}", .{arguments.optionDescription(id, opt.id)});
         const values = opt.choices;
         if (values.len > 0) {
             try utils.io.writeAll(io, output, "; values: ");

@@ -94,13 +94,13 @@ pub const options = [_]OptionSpec{
     .{ .id = .quiet, .name = "--quiet", .description = "Hide progress and warning diagnostics; errors remain visible" },
     .{ .id = .measure_profile, .name = "--measure-profile", .description = "Print detailed timing counters on stderr" },
     .{ .id = .watch, .name = "--watch", .description = "Re-render when inputs change" },
-    .{ .id = .interval_ms, .name = "--interval-ms", .kind = .integer, .minimum = 1, .metavar = "N", .description = "Watch polling interval in milliseconds (default: 500)", .requires = .watch },
+    .{ .id = .interval_ms, .name = "--interval-ms", .kind = .integer, .minimum = 50, .metavar = "N", .description = "Watch polling interval in milliseconds, at least 50 (default: 500)", .requires = .watch },
     .{ .id = .no_open, .name = "--no-open", .description = "Print the presentation URL without opening a browser" },
     .{ .id = .profile, .name = "--profile", .kind = .directory, .metavar = "DIR", .description = "Save a Perfetto recording in a new directory", .profiling = true },
     .{ .id = .profile_buffer_kb, .name = "--profile-buffer-kb", .kind = .integer, .minimum = 64, .maximum = 1048576, .metavar = "N", .description = "Recording buffer in KiB (default: 32768)", .requires = .profile, .profiling = true },
     .{ .id = .package, .name = "--package", .description = "Create a reusable package" },
     .{ .id = .entry, .name = "--entry", .kind = .file, .metavar = "FILE", .description = "Entry file (deck: slide.ss; package: lib.ss)" },
-    .{ .id = .force, .name = "--force", .description = "Replace generated files, or wait to clear a project cache held by WYSIWYG" },
+    .{ .id = .force, .name = "--force", .description = "Proceed where the command would stop; see its help" },
     .{ .id = .user, .name = "--user", .kind = .text, .metavar = "NAME", .description = "Repository owner", .requires = .package, .excludes = &.{.no_git} },
     .{ .id = .host, .name = "--host", .kind = .text, .metavar = "HOST", .description = "Git host (default: github.com)", .requires = .package, .excludes = &.{.no_git} },
     .{ .id = .no_git, .name = "--no-git", .description = "Skip Git initialization and origin setup", .requires = .package, .excludes = &.{ .user, .host } },
@@ -176,6 +176,19 @@ pub fn child(parent: Command, name: []const u8) ?Command {
 pub fn hasChildren(id: Command) bool {
     for (commands) |spec| if (spec.parent == id) return true;
     return false;
+}
+
+/// What an option does for a command: the option's description, unless its
+/// meaning depends on the command.
+pub fn optionDescription(id: Command, opt: Option) []const u8 {
+    return switch (opt) {
+        .force => switch (id) {
+            .init => "Overwrite existing generated files",
+            .cache_clear => "Wait for WYSIWYG previews to release the project cache, then clear it",
+            else => option(opt).description,
+        },
+        else => option(opt).description,
+    };
 }
 
 pub fn accepts(id: Command, opt: Option) bool {
