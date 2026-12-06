@@ -25,10 +25,10 @@ try {
   run("debug", "dump", "--quiet", "slide.ss", "dump.json");
   const dump = JSON.parse(await readFile(path.join(directory, "dump.json"), "utf8"));
   const pages = dump.modules.find(module => module.kind === "project").program.pages;
-  assert.deepEqual(pages.map(page => page.stageValue), [7, 5, 3, 1, 2, 1]);
-  assert.deepEqual(pages.map(page => page.stageIndex), [0, 1, 2, 3, 0, 1]);
+  assert.deepEqual(pages.map(page => page.stage_value), [7, 5, 3, 1, 2, 1]);
+  assert.deepEqual(pages.map(page => page.stage_index), [0, 1, 2, 3, 0, 1]);
   assert.deepEqual(pages.map(page => page.name), ["Frames / 7", "Frames / 5", "Frames / 3", "Frames / 1", "Appendix / 2", "Appendix / 1"]);
-  assert(pages.every(page => page.stageName === null));
+  assert(pages.every(page => page.stage_name === null));
   assert.equal(dump.page_order.length, 6);
   assert.deepEqual(dump.diagnostics, []);
   const images = dump.nodes.filter(node => imageSourceIs(node, "file"));

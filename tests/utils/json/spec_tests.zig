@@ -39,13 +39,30 @@ test "utils json spec: float writers refuse non-finite numbers" {
     var out = std.ArrayList(u8).empty;
     defer out.deinit(allocator);
     var object = try json.Object.beginBuffer(allocator, &out);
-    try testing.expectError(error.NonFiniteJsonNumber, object.floatField("inf", std.math.inf(f32), "{d}"));
-    try testing.expectError(error.NonFiniteJsonNumber, object.optionalFloatField("nan", @as(?f32, std.math.nan(f32)), "{d}"));
+    try testing.expectError(error.NonFiniteJsonNumber, object.floatField("inf", std.math.inf(f32)));
+    try testing.expectError(error.NonFiniteJsonNumber, object.optionalFloatField("nan", @as(?f32, std.math.nan(f32))));
     var items = std.ArrayList(u8).empty;
     defer items.deinit(allocator);
-    try testing.expectError(error.NonFiniteJsonNumber, json.appendFloat(allocator, &items, -std.math.inf(f64), "{d}"));
-    try json.appendFloat(allocator, &items, @as(f32, 1.5), "{d}");
+    try testing.expectError(error.NonFiniteJsonNumber, json.appendFloat(allocator, &items, -std.math.inf(f64)));
+    try json.appendFloat(allocator, &items, @as(f32, 1.5));
     try testing.expectEqualStrings("1.5", items.items);
+}
+
+test "utils json spec: numbers have four decimals without trailing zeros" {
+    const allocator = testing.allocator;
+    var out = std.ArrayList(u8).empty;
+    defer out.deinit(allocator);
+    var array = try json.Array.beginBuffer(allocator, &out);
+    try array.floatItem(@as(f32, 80));
+    try array.floatItem(@as(f32, 592.8));
+    try array.floatItem(@as(f64, 1.0 / 3.0));
+    try array.floatItem(@as(f64, 2.00004));
+    try array.floatItem(@as(f64, 2.00006));
+    try array.floatItem(@as(f64, -0.00001));
+    try array.floatItem(@as(f64, -12.5));
+    try array.floatItem(@as(f64, 1e20));
+    try array.end();
+    try testing.expectEqualStrings("[80,592.8,0.3333,2,2.0001,0,-12.5,100000000000000000000]", out.items);
 }
 
 test "utils json spec: field readers expose nested values" {

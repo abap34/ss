@@ -543,6 +543,7 @@ fn displayJson(allocator: std.mem.Allocator, html: []const u8, css: []const u8, 
     errdefer buffer.deinit(allocator);
     var root = try json.Object.beginBuffer(allocator, &buffer);
     try root.intField("schema", display_schema_version);
+    try root.stringField("kind", "display");
     try root.stringField("html", html);
     try root.stringField("css", css);
     try root.boolField("has_pdf", has_pdf);
@@ -577,8 +578,8 @@ fn translationPatchJson(allocator: std.mem.Allocator, base_snapshot_id: []const 
     for (translations) |translation| {
         var value = try values.objectItem();
         try value.intField("node_id", translation.node_id);
-        try value.floatField("x", translation.x, "{d:.4}");
-        try value.floatField("y", translation.y, "{d:.4}");
+        try value.floatField("x", translation.x);
+        try value.floatField("y", translation.y);
         try value.end();
     }
     try values.end();
@@ -693,7 +694,7 @@ fn editingJson(allocator: std.mem.Allocator, editing: []const EditingTarget) ![]
         try item.stringField("page_name", target.page_name);
         try item.stringField("binding", target.binding);
         try item.boolField("binding_required", target.binding_required);
-        try item.floatField("minimum_width", target.minimum_width, "{d:.4}");
+        try item.floatField("minimum_width", target.minimum_width);
         try item.intField("statement_start", target.statement.start);
         try item.intField("statement_end", target.statement.end);
         try item.stringField("path", target.path);
@@ -736,19 +737,19 @@ fn shapeEditingJson(allocator: std.mem.Allocator, targets: []const ShapeEditingT
             var fill = try item.objectField("fill");
             try fill.boolField("enabled", fill_value.enabled);
             try fill.stringField("color", fill_value.color);
-            try fill.floatField("opacity", fill_value.opacity, "{d:.4}");
+            try fill.floatField("opacity", fill_value.opacity);
             try fill.end();
         }
         if (target.start) |start_value| {
             var start = try item.objectField("start");
-            try start.floatField("x", start_value.x, "{d:.6}");
-            try start.floatField("y", start_value.y, "{d:.6}");
+            try start.floatField("x", start_value.x);
+            try start.floatField("y", start_value.y);
             try start.end();
         }
         if (target.end) |end_value| {
             var end = try item.objectField("end");
-            try end.floatField("x", end_value.x, "{d:.6}");
-            try end.floatField("y", end_value.y, "{d:.6}");
+            try end.floatField("x", end_value.x);
+            try end.floatField("y", end_value.y);
             try end.end();
         }
         if (target.line_route) |route| {
@@ -759,7 +760,7 @@ fn shapeEditingJson(allocator: std.mem.Allocator, targets: []const ShapeEditingT
         var stroke = try item.objectField("stroke");
         try stroke.boolField("enabled", target.stroke.enabled);
         try stroke.stringField("color", target.stroke.color);
-        try stroke.floatField("width", target.stroke.width, "{d:.4}");
+        try stroke.floatField("width", target.stroke.width);
         try stroke.stringField("style", @tagName(target.stroke.style));
         try stroke.end();
         try item.end();

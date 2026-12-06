@@ -958,16 +958,13 @@ pub const Diagnostic = struct {
         asset_not_found: struct {
             requested_path: []const u8,
             resolved_path: []const u8,
-            payload_kind: ?PayloadKind = null,
         },
         asset_invalid: struct {
             reason: []const u8,
-            payload_kind: ?PayloadKind = null,
         },
         render_failed: struct {
             reason: []const u8,
             cause_code: ?[]const u8 = null,
-            payload_kind: ?PayloadKind = null,
         },
         recursive_function: struct {
             function_name: []const u8,
@@ -1065,20 +1062,17 @@ fn cloneDiagnosticData(allocator: Allocator, data: Diagnostic.Data) !Diagnostic.
                 .asset_not_found = .{
                     .requested_path = requested_path,
                     .resolved_path = resolved_path,
-                    .payload_kind = value.payload_kind,
                 },
             };
         },
         .asset_invalid => |value| .{
             .asset_invalid = .{
                 .reason = try allocator.dupe(u8, value.reason),
-                .payload_kind = value.payload_kind,
             },
         },
         .render_failed => |value| .{
             .render_failed = .{
                 .reason = try allocator.dupe(u8, value.reason),
-                .payload_kind = value.payload_kind,
                 .cause_code = value.cause_code,
             },
         },

@@ -273,12 +273,12 @@ test "dump records the names of named arguments" {
     var parsed = try json.parseValue(testing.allocator, text, .{});
     defer parsed.deinit();
     const call = findCall(parsed.value, "label") orelse return error.MissingCall;
-    const names = (try field(call, "argNames")).array.items;
+    const names = (try field(call, "arg_names")).array.items;
     try testing.expectEqual(@as(usize, 2), names.len);
     try testing.expect(names[0] == .null);
     try testing.expectEqualStrings("suffix", names[1].string);
     const text_call = findCall(parsed.value, "text!") orelse return error.MissingCall;
-    try testing.expectError(error.MissingField, field(text_call, "argNames"));
+    try testing.expectError(error.MissingField, field(text_call, "arg_names"));
 }
 
 test "dump writes patch inputs as flattened entries in declaration order" {
@@ -299,7 +299,8 @@ test "dump writes patch inputs as flattened entries in declaration order" {
     defer testing.allocator.free(text);
     var parsed = try json.parseValue(testing.allocator, text, .{});
     defer parsed.deinit();
-    try testing.expectEqual(@as(i64, 4), (try field(parsed.value, "context_version")).integer);
+    try testing.expectEqual(@as(i64, 5), (try field(parsed.value, "schema")).integer);
+    try testing.expectEqualStrings("ss-dump", (try field(parsed.value, "kind")).string);
     const roots = state.placementRootsOf(state.graph.page_order.items[0]);
     try testing.expectEqual(@as(usize, 3), roots.len);
     const empty = try inputField(try field(try field(try nodeById(parsed.value, roots[0]), "placement"), "input"), "style");

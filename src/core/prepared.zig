@@ -33,7 +33,6 @@ pub const PreparedObject = struct {
     latex_preamble: []const u8,
     latex_engine: latex_config.LatexEngine,
     origin: ?model.SourceOrigin,
-    payload_kind: ?model.PayloadKind,
     attached: bool,
 
     pub fn deinit(self: *PreparedObject, allocator: std.mem.Allocator) void {
@@ -286,7 +285,6 @@ pub fn prepareObjectWithRender(
         .latex_preamble = latex_preamble,
         .latex_engine = config.engine,
         .origin = node.origin,
-        .payload_kind = model.nodePayloadKind(node),
         .attached = node.attached,
     };
 }

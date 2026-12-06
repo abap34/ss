@@ -23,7 +23,6 @@ fn preloadAssets(
         .latex_preamble = "\\usepackage{amsmath}",
         .latex_engine = .pdflatex,
         .origin = null,
-        .payload_kind = null,
         .attached = true,
     });
     objects[1].node_id = 2;

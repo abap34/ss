@@ -13,7 +13,7 @@ pub fn writeField(root: *json.Object, allocator: std.mem.Allocator, state: *core
         var item = try enums.objectItem();
         try item.stringField("name", descriptor.name);
         try writeEnumCasesField(&item, "cases", descriptor.cases);
-        try item.intField("moduleId", descriptor.module_id);
+        try item.intField("module_id", descriptor.module_id);
         try item.end();
     }
     try enums.end();
@@ -22,12 +22,12 @@ pub fn writeField(root: *json.Object, allocator: std.mem.Allocator, state: *core
     for (index.records.items) |record| {
         var item = try records.objectItem();
         try item.stringField("name", record.name);
-        try item.intField("moduleId", record.module_id);
+        try item.intField("module_id", record.module_id);
         try item.end();
     }
     try records.end();
 
-    var record_fields = try object.arrayField("recordFields");
+    var record_fields = try object.arrayField("record_fields");
     for (index.record_fields.items) |field| {
         var item = try record_fields.objectItem();
         const type_label = try field.value_type.formatAlloc(allocator);
@@ -35,7 +35,7 @@ pub fn writeField(root: *json.Object, allocator: std.mem.Allocator, state: *core
         try item.stringField("name", field.name);
         try item.stringField("record", field.record_name);
         try item.stringField("type", type_label);
-        try item.intField("moduleId", field.module_id);
+        try item.intField("module_id", field.module_id);
         try item.end();
     }
     try record_fields.end();

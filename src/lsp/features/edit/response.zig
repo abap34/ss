@@ -11,7 +11,7 @@ pub const Status = enum { ok, stale, unsupported, rejected };
 fn appendHeader(allocator: std.mem.Allocator, out: *std.ArrayList(u8), status: Status) !void {
     try out.appendSlice(allocator, "{\"schema\":");
     try protocol.appendInt(allocator, out, schema_version);
-    try out.appendSlice(allocator, ",\"status\":");
+    try out.appendSlice(allocator, ",\"kind\":\"ss-edit-result\",\"status\":");
     try protocol.appendJsonString(allocator, out, @tagName(status));
 }
 

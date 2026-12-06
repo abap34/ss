@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+import { deepEqual, equal } from "node:assert/strict";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { assert, ssBin } from "../../harness.mjs";
 
+await testDebugDumpFormat();
 await testDebugScheduleJson();
 await testDebugLayoutTraceJson();
 await testDebugLayoutTraceJsonAfterLayoutFailure();
@@ -12,6 +14,73 @@ await testDebugLayoutTracePreservesPreambleReadFailure();
 await testDebugOutputWriteFailures();
 await testDebugLayoutConflictsJson();
 await testDebugLayoutConflictsDerivedCurrentPath();
+
+async function testDebugDumpFormat() {
+  const project = await mkdtempProject("ss-debug-dump-format-");
+  try {
+    await writeFile(
+      path.join(project, "slide.ss"),
+      `fn shout(content: String) -> String = content ++ "!"
+fn quiet(content: String) -> String = content
+const title_text: String = "HH"
+const closing: String = "end"
+page one
+let pair = place!(group(text("a"), text("b")))
+text!(title_text)
+end
+page two
+text!(shout(quiet(closing)))
+end
+`,
+      "utf8",
+    );
+    const output = path.join(project, "dump.json");
+    await runSs(["debug", "dump", "slide.ss", output], project);
+    const dump = JSON.parse(await readFile(output, "utf8"));
+
+    deepEqual(Object.keys(dump).slice(0, 2), ["schema", "kind"]);
+    equal(dump.schema, 5);
+    equal(dump.kind, "ss-dump");
+    visitJson(dump, (key) => assert(/^[a-z][a-z0-9_]*$/.test(key), `dump key is not snake_case: ${key}`),
+      (number) => assert(Math.abs(number * 1e4 - Math.round(number * 1e4)) < 1e-3, `dump number has more than four decimals: ${number}`));
+    assert(dump.nodes.every((node) => !("payload_kind" in node)), "dump nodes still carry payload_kind");
+
+    const pages = dump.page_order.map((id) => dump.nodes.find((node) => node.id === id));
+    deepEqual(pages.map((page) => page.page_index), [1, 2], "page_index is one-based in page order");
+    const parents = dump.contains.map((entry) => entry.parent);
+    deepEqual(parents, [...parents].sort((a, b) => a - b), `contains is not sorted by parent: ${parents}`);
+    assert(parents.length > 2, `expected containment under several parents: ${parents}`);
+    const rootPages = dump.placement_roots.map((entry) => entry.page);
+    deepEqual(rootPages, [...rootPages].sort((a, b) => a - b), `placement_roots is not sorted by page: ${rootPages}`);
+    const user = dump.functions.filter((item) => item.module_id === dump.project_module_id).map((item) => item.name);
+    deepEqual(user, ["quiet", "shout"], "user functions are sorted by name");
+    deepEqual(dump.constants.filter((item) => item.module_id === dump.project_module_id).map((item) => item.name), ["closing", "title_text"]);
+
+    // Measurements use the page's convention: y grows upwards from the
+    // bottom of the measured box. "HH" has no descenders, so its ink starts
+    // at the baseline.
+    const heading = dump.nodes.find((node) => node.content === "HH");
+    const measurement = heading.measurement;
+    assert(measurement.first_baseline > 0 && measurement.first_baseline < measurement.logical_bounds.height,
+      `baseline outside the measured box: ${JSON.stringify(measurement)}`);
+    assert(Math.abs(measurement.ink_bounds.y - measurement.first_baseline) < 1,
+      `ink bounds are not measured upwards from the bottom: ${JSON.stringify(measurement)}`);
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+}
+
+function visitJson(value, onKey, onNumber) {
+  if (typeof value === "number") onNumber(value);
+  if (Array.isArray(value)) {
+    for (const item of value) visitJson(item, onKey, onNumber);
+  } else if (value !== null && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      onKey(key);
+      visitJson(item, onKey, onNumber);
+    }
+  }
+}
 
 async function testDebugScheduleJson() {
   const project = await mkdtempProject("ss-debug-schedule-");
@@ -47,7 +116,7 @@ async function testDebugLayoutTraceJson() {
     await runSs(["debug", "layout", "trace", "slide.ss", "--output", output], project);
 
     const payload = JSON.parse(await readFile(output, "utf8"));
-    assert(payload.schema === 1, `unexpected layout trace schema: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 2, `unexpected layout trace schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-layout-trace", `unexpected layout trace kind: ${JSON.stringify(payload)}`);
     assert(Array.isArray(payload.events), "layout trace should include events");
     assert(payload.events.length > 0, "layout trace should include at least one event");
@@ -67,7 +136,7 @@ async function testDebugLayoutTraceJsonAfterLayoutFailure() {
     assert(diagnostic.includes("ConstraintConflict:"), `layout failure omitted its primary diagnostic:\n${diagnostic}`);
 
     const payload = JSON.parse(await readFile(output, "utf8"));
-    assert(payload.schema === 1, `unexpected failed layout trace schema: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 2, `unexpected failed layout trace schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-layout-trace", `unexpected failed layout trace kind: ${JSON.stringify(payload)}`);
     assert(Array.isArray(payload.events), "failed layout trace should include an events array");
   } finally {
@@ -156,7 +225,7 @@ async function testDebugLayoutConflictsJson() {
     await runSs(["debug", "layout", "conflicts", "slide.ss", "--output", output], project);
 
     const payload = JSON.parse(await readFile(output, "utf8"));
-    assert(payload.schema === 1, `unexpected conflict schema: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 2, `unexpected conflict schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-layout-conflicts", `unexpected conflict kind: ${JSON.stringify(payload)}`);
     assert(Array.isArray(payload.pages), "conflict report should include pages");
     assert(Array.isArray(payload.objects), "conflict report should include objects");

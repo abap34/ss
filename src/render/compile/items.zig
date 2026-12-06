@@ -219,7 +219,6 @@ const RenderDiagnosticTarget = struct {
     page_id: ?core.NodeId = null,
     node_id: ?core.NodeId = null,
     origin: ?core.SourceOrigin = null,
-    payload_kind: ?core.PayloadKind = null,
     content_provenance: []const core.ContentProvenance = &.{},
     content_start: ?usize = null,
     content_end: ?usize = null,
@@ -276,7 +275,6 @@ const ObjectCommand = struct {
     latex_engine: LatexEngine,
     latex_kind: LatexFragmentKind = .body,
     origin: ?core.SourceOrigin = null,
-    payload_kind: ?core.PayloadKind = null,
 };
 
 fn commandUsesLatex(command: ObjectCommand) bool {
@@ -557,7 +555,6 @@ pub const LayoutMeasurementScope = struct {
             .latex_engine = object.latex_engine,
             .latex_kind = .body,
             .origin = object.origin,
-            .payload_kind = object.payload_kind,
         };
     }
 
@@ -910,7 +907,6 @@ fn initObjectCommand(
         .latex_engine = object.latex_engine,
         .latex_kind = .body,
         .origin = object.origin,
-        .payload_kind = object.payload_kind,
     };
 }
 
@@ -1000,7 +996,6 @@ fn preparedObjectDiagnosticTarget(page_id: core.NodeId, object: *const core.prep
         .page_id = page_id,
         .node_id = object.node_id,
         .origin = object.origin,
-        .payload_kind = object.payload_kind,
         .content_provenance = object.content_provenance,
     };
 }
@@ -1107,7 +1102,6 @@ fn objectDiagnosticTarget(command: *const ObjectCommand) RenderDiagnosticTarget 
         .page_id = command.page_id,
         .node_id = command.node_id,
         .origin = command.origin,
-        .payload_kind = command.payload_kind,
         .content_provenance = command.content_provenance,
     };
 }
@@ -1186,7 +1180,6 @@ fn addTargetedRenderDiagnostic(
         .render_failed = .{
             .reason = reason,
             .cause_code = if (font_diagnostic) |code| @tagName(code) else if (core.catalog.renderError(err)) |render_error| @tagName(render_error.code) else @errorName(err),
-            .payload_kind = resolved_target.payload_kind,
         },
     });
 }

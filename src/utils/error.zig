@@ -293,6 +293,10 @@ pub fn formatDiagnosticDetails(allocator: std.mem.Allocator, diagnostic: model.D
     return try out.toOwnedSlice(allocator);
 }
 
+/// Version 2 added `cause_code` to render failures; messages no longer
+/// repeat the code.
+pub const diagnostics_schema_version = 2;
+
 pub const DiagnosticsJsonOptions = struct {
     phase: ?[]const u8 = null,
 };
@@ -309,7 +313,7 @@ pub fn irDiagnosticsJson(
     errdefer buffer.deinit(allocator);
 
     var root = try json.Object.beginBuffer(allocator, &buffer);
-    try root.intField("schema", 1);
+    try root.intField("schema", diagnostics_schema_version);
     try root.stringField("kind", "ss-diagnostics");
     var diagnostics = try root.arrayField("diagnostics");
     for (state.diagnostics.entries.items) |diagnostic| {

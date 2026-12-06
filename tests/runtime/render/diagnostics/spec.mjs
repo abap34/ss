@@ -153,7 +153,7 @@ end
     assert(output.includes("RenderFailed:"), `render failure did not print a render diagnostic:\n${output}`);
 
     const payload = JSON.parse(await readFile(diagnosticsPath, "utf8"));
-    assert(payload.schema === 1, `unexpected diagnostics schema: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 2, `unexpected diagnostics schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-diagnostics", `unexpected diagnostics kind: ${JSON.stringify(payload)}`);
     assert(payload.diagnostics.length === 1, `unexpected diagnostics count: ${JSON.stringify(payload)}`);
     const diagnostic = payload.diagnostics[0];
@@ -337,7 +337,7 @@ end
     assert(output.includes("/dev/full"), `HTML output failure omitted its path:\n${output}`);
 
     const payload = JSON.parse(await readFile(diagnosticsPath, "utf8"));
-    assert(payload.schema === 1, `unexpected diagnostics schema after HTML output failure: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 2, `unexpected diagnostics schema after HTML output failure: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-diagnostics", `unexpected diagnostics kind after HTML output failure: ${JSON.stringify(payload)}`);
   } finally {
     await rm(project, { recursive: true, force: true });

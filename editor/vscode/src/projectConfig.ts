@@ -29,6 +29,7 @@ export interface PasteImageSettings {
 
 export interface ProjectSettingsResponse {
   readonly schema: 1;
+  readonly kind: "ss-project-settings";
   readonly entryPath: string | null;
   readonly settings: ProjectSettings;
   readonly error?: { readonly code: string; readonly message: string };

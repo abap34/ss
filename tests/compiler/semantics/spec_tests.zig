@@ -541,7 +541,7 @@ test "compiler semantics: theme text size override keeps automatic line height" 
         \\end
         \\
     , &.{
-        "\"font_size\":64.0,\"line_height\":83.2",
+        "\"font_size\":64,\"line_height\":83.2",
         "\"height\":166.4",
     });
 }
@@ -1498,7 +1498,7 @@ test "compiler semantics: all themed text constructors apply their theme records
 test "compiler semantics: image chrome and typed toc text accept explicit styles" {
     try expectFixtureObjectFieldPath("theme/image", "box", &.{ "stroke", "color" }, "0.19215687,0.36078432,0.65882355");
     try expectFixtureObjectFieldPath("theme/image", "box", &.{"padding_x"}, "17");
-    try expectFixtureDumpContains("theme/toc-style", &.{ "\"font_size\":41.0", "\"font_size\":23.0" });
+    try expectFixtureDumpContains("theme/toc-style", &.{ "\"font_size\":41", "\"font_size\":23" });
 }
 
 test "compiler semantics: nested style updates reach the placed text" {
@@ -5118,7 +5118,7 @@ test "compiler semantics: size constraint updates replace inherited dimensions" 
     try buildFixture("constraints/update/size");
     try expectFixtureDumpContains("constraints/update/size", &.{
         "\"target_anchor\":\"right\"",
-        "\"offset\":320.0",
+        "\"offset\":320",
         "\"role\":\"size\"",
         "\"from_update\":true",
     });

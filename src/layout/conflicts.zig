@@ -295,7 +295,9 @@ fn findStatementInList(statements: []const ast.Statement, span: ast.Span) ?*cons
     return null;
 }
 
-pub const schema_version = 1;
+/// Version 2 added `message` to failures and writes numbers with
+/// `utils.json.decimals` decimal places.
+pub const schema_version = 2;
 
 pub fn emptyJson(allocator: std.mem.Allocator) ![]u8 {
     return toJson(allocator, null, &.{});
@@ -326,8 +328,8 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
             try item.boolField("converged", solved.converged);
             const failure: ?[]const u8 = if (solved.validate()) |_| null else |err| @errorName(err);
             try item.optionalStringField("error", failure);
-            try item.floatField("width", frame.width, "{d:.4}");
-            try item.floatField("height", frame.height, "{d:.4}");
+            try item.floatField("width", frame.width);
+            try item.floatField("height", frame.height);
             try appendOriginObject(&item, "location", state, page.origin);
             try item.end();
         }
@@ -345,10 +347,10 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
             try item.intField("page_id", page_id);
             try item.stringField("name", node.name);
             try item.boolField("drawn", state.isDrawn(node.id));
-            try item.floatField("x", frame.x, "{d:.4}");
-            try item.floatField("y", frame.y, "{d:.4}");
-            try item.floatField("width", frame.width, "{d:.4}");
-            try item.floatField("height", frame.height, "{d:.4}");
+            try item.floatField("x", frame.x);
+            try item.floatField("y", frame.y);
+            try item.floatField("width", frame.width);
+            try item.floatField("height", frame.height);
             try item.boolField("group", graph.isGroupNode(node));
             try appendOriginObject(&item, "location", state, node.origin);
             try item.end();
@@ -386,8 +388,8 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
                 try item.enumTagField("reason", failure.reason);
                 try item.intField("page_id", failure.page_id);
                 try item.optionalEnumTagField("axis", failure.axis);
-                try item.optionalFloatField("actual", failure.actual, "{d:.4}");
-                try item.optionalFloatField("expected", failure.expected, "{d:.4}");
+                try item.optionalFloatField("actual", failure.actual);
+                try item.optionalFloatField("expected", failure.expected);
                 try item.optionalIntField("constraint_index", constraintIndex(state, failure.constraint));
                 try item.optionalIntField("existing_constraint_index", if (failure.existing_constraint) |c| constraintIndex(state, c) else null);
                 try appendConstraintObject(&item, "constraint", state, failure.constraint);
@@ -418,7 +420,7 @@ fn appendRelation(relations: *json.Array, state: anytype, index: usize, kind: []
     try item.stringField("kind", kind);
     try item.enumTagField("axis", graph.anchorAxis(constraint.target_anchor));
     try appendOriginObject(&item, "location", state, constraint.origin);
-    try item.floatField("offset", constraint.offset, "{d:.4}");
+    try item.floatField("offset", constraint.offset);
     try appendConstraintExpression(&item, "expression", state, constraint);
     var target = try item.objectField("target");
     try appendNodeEndpoint(&target, state, constraint.target_node, constraint.target_anchor);
@@ -437,7 +439,7 @@ fn appendConstraintObject(object: *json.Object, field_name: []const u8, state: a
     try child.enumTagField("axis", graph.anchorAxis(constraint.target_anchor));
     try child.enumTagField("role", constraint.role);
     try child.boolField("from_update", constraint.from_update);
-    try child.floatField("offset", constraint.offset, "{d:.4}");
+    try child.floatField("offset", constraint.offset);
     try appendConstraintExpression(&child, "expression", state, constraint);
     var target = try child.objectField("target");
     try appendNodeEndpoint(&target, state, constraint.target_node, constraint.target_anchor);

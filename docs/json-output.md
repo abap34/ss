@@ -1,0 +1,64 @@
+# JSON output
+
+`ss` writes JSON documents for inspection and tooling. They share the
+conventions below.
+
+| Command | `kind` | `schema` |
+| --- | --- | --- |
+| `ss debug dump input.ss output.json` | `ss-dump` | 5 |
+| `ss render input.ss out.pdf --diagnostics-json diagnostics.json` | `ss-diagnostics` | 2 |
+| `ss debug schedule input.ss --output schedule.json` | `ss-schedule-trace` | 1 |
+| `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 2 |
+| `ss debug layout trace input.ss --output trace.json` | `ss-layout-trace` | 2 |
+
+The editor payloads that the language server sends to the VS Code extension
+(`ss-editor-snapshot`, `ss-icon-catalog`, `ss-edit-result`,
+`ss-project-settings`) use the same header.
+
+## Header
+
+Every document is an object whose first two members are `schema`, an integer
+version of the format, and `kind`, the name of the format. A change that
+removes, renames or reinterprets a member increases `schema`.
+
+## Keys
+
+Keys are `snake_case`. Members that hold node ids end in `_id` or are named
+after the node they refer to (`parent`, `page`, `target_node`). Objects whose
+keys are data, such as a node's `fields`, use the names from the program.
+
+The parameters of the language server's `ss/…` requests follow the Language
+Server Protocol and are not covered here.
+
+## Coordinates
+
+Lengths are in points. Positions use the page's coordinate system: the origin
+is the bottom-left corner of the page and y increases upwards. A frame's `x`
+and `y` are its bottom-left corner.
+
+In a dump, `measurement.logical_bounds` and `measurement.ink_bounds` are
+relative to the bottom-left corner of the measured box, and
+`measurement.first_baseline` is the height of the first baseline above that
+corner.
+
+The editor snapshot declares its own coordinate space in `coordinate_space`.
+
+## Indices
+
+Page numbers are one-based, as `page_index()` is in the language: a page
+node's `page_index` in a dump and `pages[].index` in a conflict report count
+pages from 1. Other indices are positions in an array of the same document
+and count from 0, such as `constraint_index` in a conflict report or the unit
+numbers of a schedule.
+
+## Numbers
+
+Numbers are rounded to four decimal places, finer than the layout tolerance of
+0.01pt, and written without trailing zeros (`72`, `12.5`, `0.3333`).
+
+## Order
+
+Arrays keep document order: pages in page order, nodes in creation order,
+constraints in registration order. Collections without an order of their own
+are sorted: `contains` by parent id, `placement_roots` by page id, and
+user-defined `functions` and `constants` by module, then name.

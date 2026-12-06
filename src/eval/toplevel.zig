@@ -246,10 +246,9 @@ pub const EvalContext = struct {
                 const input = if (kind == .image) output.record.field("source").?.record else null;
                 const image_kind = if (input) |source| std.meta.stringToEnum(core.ImageSourceKind, source.field("kind").?.enum_case.case_name) orelse return error.InvalidNativeDisplay else null;
                 if (image_kind == .file or image_kind == .pdf) {
-                    const payload_kind: core.PayloadKind = if (image_kind == .pdf) .pdf_ref else .image_ref;
                     const path = input.?.field("source").?.string;
                     const origin = core.ContentProvenance.originForSpan(self.state.stringProvenance(path), 0, path.len) orelse node.origin;
-                    try validateAssetPath(self.state, placement.page_id, id, path, payload_kind, origin);
+                    try validateAssetPath(self.state, placement.page_id, id, path, origin);
                 }
                 if (image_kind == .pdf) {
                     const page = input.?.field("pdf_page").?.number;
@@ -1394,7 +1393,6 @@ fn validateAssetPath(
     page_id: core.NodeId,
     object_id: core.NodeId,
     requested: []const u8,
-    payload_kind: ?core.PayloadKind,
     origin: ?core.SourceOrigin,
 ) !void {
     if (state.file_inputs) |inputs| try inputs.record(state.asset_base_dir, requested, .file);
@@ -1408,7 +1406,6 @@ fn validateAssetPath(
             .asset_not_found = .{
                 .requested_path = requested_path,
                 .resolved_path = resolved,
-                .payload_kind = payload_kind,
             },
         });
         return;

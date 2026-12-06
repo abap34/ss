@@ -48,7 +48,6 @@ try {
     assert(Math.abs(node.height - want.height) < 0.01, `PDF ${index} height: ${node.height}`);
     assert.equal(node.placement.page, want.owner);
     assert.equal(node.content, "asset.pdf");
-    assert.equal(node.payload_kind, "pdf_ref");
     assert.deepEqual(node.fields, {});
     assert.equal(node.render.kind, "vector_asset");
     const asset = field(node.placement.input, "source");

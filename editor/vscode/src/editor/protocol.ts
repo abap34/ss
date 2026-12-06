@@ -99,6 +99,7 @@ export type DisplaySnapshot = FullDisplaySnapshot | TranslationDisplayPatch;
 
 export interface FullDisplaySnapshot {
   schema: 2;
+  kind: "display";
   html: string;
   css: string;
   has_pdf: boolean;
@@ -186,6 +187,7 @@ export interface IconCategory {
 
 export interface IconCatalogResult {
   schema: 1;
+  kind: "ss-icon-catalog";
   collection: string;
   version: string;
   query: string;
@@ -250,6 +252,7 @@ export interface WorkspaceEditValue {
 
 export interface LayoutEditResult {
   schema: 1;
+  kind: "ss-edit-result";
   status: "ok" | "stale" | "unsupported" | "rejected";
   message?: string;
   workspaceEdit?: WorkspaceEditValue;

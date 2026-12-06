@@ -16,7 +16,7 @@ fn writeModule(allocator: std.mem.Allocator, modules: *json.Array, module: core.
     try item.enumTagField("kind", module.kind);
     try item.stringField("spec", module.spec);
     try item.optionalStringField("path", module.path);
-    var implicit_imports = try item.arrayField("implicitImports");
+    var implicit_imports = try item.arrayField("implicit_imports");
     for (module.implicit_import_ids.items) |module_id| {
         var import_item = try implicit_imports.objectItem();
         try import_item.intField("module_id", module_id);
@@ -43,13 +43,13 @@ fn writeModule(allocator: std.mem.Allocator, modules: *json.Array, module: core.
     }
     try imports.end();
     try item.stringField("source", module.source);
-    var source_files = try item.arrayField("sourceFiles");
+    var source_files = try item.arrayField("source_files");
     for (module.syntax.source_files.items) |file| {
         var physical = try source_files.objectItem();
         try physical.stringField("path", file.path);
         try physical.stringField("source", file.source);
         try physical.intField("offset", file.offset);
-        try physical.intField("includedAt", file.included_at);
+        try physical.intField("included_at", file.included_at);
         try physical.end();
     }
     try source_files.end();
@@ -77,7 +77,7 @@ fn writeModuleSyntax(allocator: std.mem.Allocator, object: *json.Object, program
     }
     try imports.end();
 
-    var top_level_items = try program_object.arrayField("topLevelItems");
+    var top_level_items = try program_object.arrayField("top_level_items");
     for (program.top_level_items.items) |top_level_item| {
         var item = try top_level_items.objectItem();
         switch (top_level_item) {
@@ -132,7 +132,7 @@ fn writeModuleSyntax(allocator: std.mem.Allocator, object: *json.Object, program
         try writeSpan(&item, func.span);
         const result_label = try func.result_type.formatAlloc(allocator);
         defer allocator.free(result_label);
-        try item.stringField("resultType", result_label);
+        try item.stringField("result_type", result_label);
         var params = try item.arrayField("params");
         for (func.params.items) |param| {
             var param_item = try params.objectItem();
@@ -150,15 +150,15 @@ fn writeModuleSyntax(allocator: std.mem.Allocator, object: *json.Object, program
     }
     try functions.end();
 
-    var document_statements = try program_object.arrayField("documentStatements");
+    var document_statements = try program_object.arrayField("document_statements");
     for (program.document_statements.items) |stmt| try writeStatement(allocator, &document_statements, stmt);
     try document_statements.end();
 
-    var document_blocks = try program_object.arrayField("documentBlocks");
+    var document_blocks = try program_object.arrayField("document_blocks");
     for (program.document_blocks.items) |block| {
         var item = try document_blocks.objectItem();
-        try item.intField("statementStart", block.statement_start);
-        try item.intField("statementCount", block.statement_count);
+        try item.intField("statement_start", block.statement_start);
+        try item.intField("statement_count", block.statement_count);
         try writeSpan(&item, block.span);
         try item.end();
     }
@@ -168,10 +168,10 @@ fn writeModuleSyntax(allocator: std.mem.Allocator, object: *json.Object, program
     for (program.pages.items) |page| {
         var item = try pages.objectItem();
         try item.stringField("name", page.name);
-        try item.optionalStringField("sourceName", page.source_name);
-        try item.optionalIntField("stageIndex", page.stage_index);
-        try item.optionalStringField("stageName", if (page.stage_index) |index| page.stages.?.stageName(index) else null);
-        try item.optionalFloatField("stageValue", @as(?f32, if (page.stage_index) |index| page.stages.?.value(index) else null), "{d}");
+        try item.optionalStringField("source_name", page.source_name);
+        try item.optionalIntField("stage_index", page.stage_index);
+        try item.optionalStringField("stage_name", if (page.stage_index) |index| page.stages.?.stageName(index) else null);
+        try item.optionalFloatField("stage_value", @as(?f32, if (page.stage_index) |index| page.stages.?.value(index) else null));
         try writeSpan(&item, page.span);
         var statements = try item.arrayField("statements");
         for (page.statements.items) |stmt| try writeStatement(allocator, &statements, stmt);
@@ -232,82 +232,82 @@ fn writeEnumCasesField(object: *json.Object, name: []const u8, values: anytype) 
 fn writeExprValue(object: *json.Object, expr: ast.Expr) !void {
     switch (expr) {
         .hole => |id| {
-            try object.stringField("exprKind", "hole");
-            try object.intField("holeId", id);
+            try object.stringField("expr_kind", "hole");
+            try object.intField("hole_id", id);
         },
         .ident => |ident| {
-            try object.stringField("exprKind", "ident");
+            try object.stringField("expr_kind", "ident");
             try object.stringField("value", ident.name);
         },
         .string => |literal| {
-            try object.stringField("exprKind", "string");
+            try object.stringField("expr_kind", "string");
             try object.stringField("value", literal.text);
         },
         .color => |text| {
-            try object.stringField("exprKind", "color");
+            try object.stringField("expr_kind", "color");
             try object.stringField("value", text);
         },
         .number => |number| {
-            try object.stringField("exprKind", "number");
-            try object.floatField("value", number, "{d:.4}");
+            try object.stringField("expr_kind", "number");
+            try object.floatField("value", number);
         },
         .boolean => |boolean| {
-            try object.stringField("exprKind", "boolean");
+            try object.stringField("expr_kind", "boolean");
             try object.boolField("value", boolean);
         },
         .none => {
-            try object.stringField("exprKind", "none");
+            try object.stringField("expr_kind", "none");
         },
         .call => |call| {
-            try object.stringField("exprKind", "call");
+            try object.stringField("expr_kind", "call");
             try object.stringField("name", call.callee.name);
             try object.optionalStringField("qualifier", call.callee.qualifier);
             try object.optionalEnumTagField("composition", call.callee.composition);
-            if (call.callee.name_hole) |id| try object.intField("nameHoleId", id);
+            if (call.callee.name_hole) |id| try object.intField("name_hole_id", id);
         },
         .apply => |apply| {
-            try object.stringField("exprKind", "apply");
+            try object.stringField("expr_kind", "apply");
             var callee = try object.objectField("callee");
             try writeExprValue(&callee, apply.callee.*);
             try callee.end();
         },
         .lambda => |lambda| {
-            try object.stringField("exprKind", "lambda");
-            try object.intField("paramCount", lambda.params.items.len);
+            try object.stringField("expr_kind", "lambda");
+            try object.intField("param_count", lambda.params.items.len);
         },
         .record => |record| {
-            try object.stringField("exprKind", "record");
+            try object.stringField("expr_kind", "record");
             try object.stringField("type", record.type_name);
-            try object.intField("fieldCount", record.fields.items.len);
+            try object.intField("field_count", record.fields.items.len);
         },
         .record_update => |update| {
-            try object.stringField("exprKind", "record_update");
-            try object.intField("fieldCount", update.fields.items.len);
+            try object.stringField("expr_kind", "record_update");
+            try object.intField("field_count", update.fields.items.len);
         },
         .patch => |literal| {
-            try object.stringField("exprKind", "patch");
-            try object.intField("fieldCount", literal.fields.items.len);
+            try object.stringField("expr_kind", "patch");
+            try object.intField("field_count", literal.fields.items.len);
         },
         .member => |member| {
-            try object.stringField("exprKind", "member");
+            try object.stringField("expr_kind", "member");
             try object.stringField("name", member.name);
             try object.boolField("optional", member.optional);
         },
         .enum_case => |case| {
-            try object.stringField("exprKind", "enum_case");
+            try object.stringField("expr_kind", "enum_case");
             try object.stringField("enum", case.enum_name);
             try object.stringField("case", case.case_name);
         },
         .binding_ref => |ref| {
-            try object.stringField("exprKind", "binding_ref");
+            try object.stringField("expr_kind", "binding_ref");
             try object.stringField("name", ref.ident.name);
         },
-        .dereference => try object.stringField("exprKind", "dereference"),
+        .dereference => try object.stringField("expr_kind", "dereference"),
         .optional_check => {
-            try object.stringField("exprKind", "optional_check");
+            try object.stringField("expr_kind", "optional_check");
         },
         .coalesce => {
-            try object.stringField("exprKind", "coalesce");
+            try object.stringField("expr_kind", "coalesce");
         },
     }
 }
@@ -316,7 +316,7 @@ fn writeExprValue(object: *json.Object, expr: ast.Expr) !void {
 /// when every argument is positional.
 fn writeArgumentNames(item: *json.Object, names: ast.ArgumentNames, count: usize) !void {
     if (!names.any()) return;
-    var list = try item.arrayField("argNames");
+    var list = try item.arrayField("arg_names");
     for (0..count) |index| {
         if (names.get(index)) |name| try list.stringItem(name.name) else try list.nullItem();
     }
@@ -336,7 +336,7 @@ fn writeStatement(allocator: std.mem.Allocator, statements: *json.Array, stmt: a
     switch (stmt.kind) {
         .hole => |id| {
             try item.stringField("kind", "hole");
-            try item.intField("holeId", id);
+            try item.intField("hole_id", id);
         },
         .let_binding => |binding| {
             try item.stringField("kind", "let_binding");
@@ -421,7 +421,7 @@ fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.E
     switch (expr) {
         .hole => |id| {
             try item.stringField("kind", "hole");
-            try item.intField("holeId", id);
+            try item.intField("hole_id", id);
         },
         .ident => |ident| {
             try item.stringField("kind", "ident");
@@ -437,7 +437,7 @@ fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.E
         },
         .number => |value| {
             try item.stringField("kind", "number");
-            try item.floatField("value", value, "{d:.4}");
+            try item.floatField("value", value);
         },
         .boolean => |value| {
             try item.stringField("kind", "boolean");
@@ -451,7 +451,7 @@ fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.E
             try item.stringField("name", call.callee.name);
             try item.optionalStringField("qualifier", call.callee.qualifier);
             try item.optionalEnumTagField("composition", call.callee.composition);
-            if (call.callee.name_hole) |id| try item.intField("nameHoleId", id);
+            if (call.callee.name_hole) |id| try item.intField("name_hole_id", id);
             var args = try item.arrayField("args");
             for (call.args.items) |arg| try writeExprItem(allocator, &args, arg);
             try args.end();

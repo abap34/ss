@@ -237,10 +237,10 @@ pub const Session = struct {
         var object = try json.Object.beginBuffer(allocator, buffer);
         try object.stringField("event", event.name);
         try object.intField("run", event.run_id);
-        try object.intField("page", workspace.graph.page_id);
+        try object.intField("page_id", workspace.graph.page_id);
         try object.stringField("axis", axisName(workspace.axis));
-        try object.floatField("page_width", Defaults.width, "{d:.4}");
-        try object.floatField("page_height", Defaults.height, "{d:.4}");
+        try object.floatField("page_width", Defaults.width);
+        try object.floatField("page_height", Defaults.height);
         try object.intField("nodes", workspace.states.len);
         try object.intField("soft_constraints", workspace.soft_constraints.len);
         var placement_roots = try object.arrayField("placement_roots");
@@ -394,10 +394,10 @@ fn appendTraceMessage(object: *json.Object, state: *Workspace, message: TraceMes
 }
 
 fn appendAxisState(object: *json.Object, state: AxisState) !void {
-    try object.optionalFloatField("start", state.start, "{d:.4}");
-    try object.optionalFloatField("size", state.size, "{d:.4}");
-    try object.optionalFloatField("end", state.end, "{d:.4}");
-    try object.optionalFloatField("center", state.center, "{d:.4}");
+    try object.optionalFloatField("start", state.start);
+    try object.optionalFloatField("size", state.size);
+    try object.optionalFloatField("end", state.end);
+    try object.optionalFloatField("center", state.center);
     try object.boolField("complete", state.start != null and state.size != null and state.end != null and state.center != null);
     try object.boolField("default_size", state.size_is_default);
 }
@@ -436,7 +436,7 @@ fn affectedAnchor(message: TraceMessage) model.Anchor {
 fn appendConstraint(object: *json.Object, state: *Workspace, constraint: Constraint) !void {
     try utils.err.writeOriginField(object, "origin", constraint.origin);
     try object.stringField("target_anchor", anchorName(constraint.target_anchor));
-    try object.floatField("offset", constraint.offset, "{d:.4}");
+    try object.floatField("offset", constraint.offset);
 
     var target = try object.objectField("target");
     try appendNodeEndpoint(&target, state, constraint.target_node, constraint.target_anchor);
@@ -575,7 +575,7 @@ fn openPath(path: [*:0]const u8, flags: std.c.O) !std.c.fd_t {
 }
 
 const JsonPrefix =
-    \\{"schema":1,"kind":"ss-layout-trace","events":[
+    \\{"schema":2,"kind":"ss-layout-trace","events":[
 ;
 
 const JsonSuffix =

@@ -13,13 +13,13 @@ pub fn writeVariablesField(allocator: std.mem.Allocator, root: *json.Object, sta
         const type_label = try info.ty.formatAlloc(allocator);
         defer allocator.free(type_label);
         try item.stringField("type", type_label);
-        try item.intField("moduleId", definition.module_id);
-        try item.enumTagField("scopeKind", definition.scope_kind);
-        try item.optionalStringField("scopeName", definition.scope_name);
-        try item.intField("spanStart", definition.span_start);
-        try item.intField("spanEnd", definition.span_end);
-        try item.intField("visibleStart", definition.visible_start);
-        try item.intField("visibleEnd", definition.visible_end);
+        try item.intField("module_id", definition.module_id);
+        try item.enumTagField("scope_kind", definition.scope_kind);
+        try item.optionalStringField("scope_name", definition.scope_name);
+        try item.intField("span_start", definition.span_start);
+        try item.intField("span_end", definition.span_end);
+        try item.intField("visible_start", definition.visible_start);
+        try item.intField("visible_end", definition.visible_end);
         try item.end();
     }
     try variables.end();
@@ -34,21 +34,21 @@ pub fn writeDefinitionsField(root: *json.Object, state: *core.DocumentState) !vo
         try item.intField("line", definition.line);
         try item.intField("column", definition.column);
         try item.intField("length", definition.length);
-        try item.intField("spanStart", definition.span_start);
-        try item.intField("spanEnd", definition.span_end);
-        try item.intField("visibleStart", definition.visible_start);
-        try item.intField("visibleEnd", definition.visible_end);
-        try item.intField("moduleId", definition.module_id);
+        try item.intField("span_start", definition.span_start);
+        try item.intField("span_end", definition.span_end);
+        try item.intField("visible_start", definition.visible_start);
+        try item.intField("visible_end", definition.visible_end);
+        try item.intField("module_id", definition.module_id);
         if (state.moduleById(definition.module_id)) |module| {
-            try item.stringField("moduleSpec", module.spec);
-            try item.enumTagField("moduleKind", module.kind);
+            try item.stringField("module_spec", module.spec);
+            try item.enumTagField("module_kind", module.kind);
         } else {
-            try item.nullField("moduleSpec");
-            try item.stringField("moduleKind", "unknown");
+            try item.nullField("module_spec");
+            try item.stringField("module_kind", "unknown");
         }
         try item.optionalStringField("file", definition.file);
-        try item.enumTagField("scopeKind", definition.scope_kind);
-        try item.optionalStringField("scopeName", definition.scope_name);
+        try item.enumTagField("scope_kind", definition.scope_kind);
+        try item.optionalStringField("scope_name", definition.scope_name);
         try item.end();
     }
     try definitions.end();

@@ -52,9 +52,9 @@ pub const Object = struct {
         try int(self.allocator, self.sink, value);
     }
 
-    pub fn floatField(self: *Object, key: []const u8, value: anytype, comptime fmt: []const u8) !void {
+    pub fn floatField(self: *Object, key: []const u8, value: anytype) !void {
         try self.fieldName(key);
-        try float(self.allocator, self.sink, value, fmt);
+        try float(self.allocator, self.sink, value);
     }
 
     pub fn boolField(self: *Object, key: []const u8, value: bool) !void {
@@ -103,10 +103,10 @@ pub const Object = struct {
         }
     }
 
-    pub fn optionalFloatField(self: *Object, key: []const u8, value: anytype, comptime fmt: []const u8) !void {
+    pub fn optionalFloatField(self: *Object, key: []const u8, value: anytype) !void {
         try self.fieldName(key);
         if (value) |number| {
-            try float(self.allocator, self.sink, number, fmt);
+            try float(self.allocator, self.sink, number);
         } else {
             try writeBytes(self.sink, "null");
         }
@@ -164,9 +164,9 @@ pub const Array = struct {
         try int(self.allocator, self.sink, value);
     }
 
-    pub fn floatItem(self: *Array, value: anytype, comptime fmt: []const u8) !void {
+    pub fn floatItem(self: *Array, value: anytype) !void {
         try self.comma();
-        try float(self.allocator, self.sink, value, fmt);
+        try float(self.allocator, self.sink, value);
     }
 
     pub fn nullItem(self: *Array) !void {
@@ -207,12 +207,8 @@ pub fn appendBool(allocator: std.mem.Allocator, buffer: *std.ArrayList(u8), valu
     try writeBytes(bufferSink(allocator, buffer), if (value) "true" else "false");
 }
 
-pub fn appendFloat(allocator: std.mem.Allocator, buffer: *std.ArrayList(u8), value: anytype, comptime fmt: []const u8) !void {
-    try float(allocator, bufferSink(allocator, buffer), value, fmt);
-}
-
-pub fn appendFloat4(allocator: std.mem.Allocator, buffer: *std.ArrayList(u8), value: anytype) !void {
-    try appendFloat(allocator, buffer, value, "{d:.4}");
+pub fn appendFloat(allocator: std.mem.Allocator, buffer: *std.ArrayList(u8), value: anytype) !void {
+    try float(allocator, bufferSink(allocator, buffer), value);
 }
 
 pub fn fieldValue(object: *const ObjectMap, key: []const u8) ?*const Value {
@@ -310,16 +306,32 @@ fn int(allocator: std.mem.Allocator, sink: Sink, value: anytype) !void {
 
 /// JSON has no infinities or NaN. Numbers are validated where they are
 /// produced, so a non-finite value here is an internal error, not `null`.
-fn float(allocator: std.mem.Allocator, sink: Sink, value: anytype, comptime fmt: []const u8) !void {
+/// Every number ss writes as JSON is rounded to this many decimal places,
+/// finer than the layout tolerance of 0.01pt. Trailing zeros are omitted.
+pub const decimals = 4;
+
+fn float(allocator: std.mem.Allocator, sink: Sink, value: anytype) !void {
     if (!std.math.isFinite(value)) return error.NonFiniteJsonNumber;
+    const fmt = std.fmt.comptimePrint("{{d:.{d}}}", .{decimals});
     var buf: [64]u8 = undefined;
     if (std.fmt.bufPrint(&buf, fmt, .{value})) |text| {
-        try writeBytes(sink, text);
+        try writeBytes(sink, trimDecimals(text));
     } else |_| {
         const text = try std.fmt.allocPrint(allocator, fmt, .{value});
         defer allocator.free(text);
-        try writeBytes(sink, text);
+        try writeBytes(sink, trimDecimals(text));
     }
+}
+
+/// `12.5000` -> `12.5`, `80.0000` -> `80`, `-0.0000` -> `0`.
+pub fn trimDecimals(text: []const u8) []const u8 {
+    var result = text;
+    if (std.mem.indexOfScalar(u8, result, '.') != null) {
+        result = std.mem.trimEnd(u8, result, "0");
+        if (result.len > 0 and result[result.len - 1] == '.') result = result[0 .. result.len - 1];
+    }
+    if (std.mem.eql(u8, result, "-0")) return "0";
+    return result;
 }
 
 fn writeByte(sink: Sink, byte: u8) !void {

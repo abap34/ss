@@ -10,14 +10,28 @@ pub fn writePageOrderField(root: *json.Object, page_order: []const core.NodeId) 
     try array.end();
 }
 
-pub fn writeContainsField(root: *json.Object, contains_map: *std.AutoHashMap(core.NodeId, std.ArrayList(core.NodeId))) !void {
+const NodeListMap = std.AutoHashMap(core.NodeId, std.ArrayList(core.NodeId));
+
+/// The keys of a node map in ascending order, so the output does not depend
+/// on the hash map's iteration order.
+fn sortedKeys(allocator: std.mem.Allocator, map: *const NodeListMap) ![]core.NodeId {
+    const keys = try allocator.alloc(core.NodeId, map.count());
+    var iterator = map.keyIterator();
+    var index: usize = 0;
+    while (iterator.next()) |key| : (index += 1) keys[index] = key.*;
+    std.mem.sort(core.NodeId, keys, {}, std.sort.asc(core.NodeId));
+    return keys;
+}
+
+pub fn writeContainsField(allocator: std.mem.Allocator, root: *json.Object, contains_map: *const NodeListMap) !void {
+    const parents = try sortedKeys(allocator, contains_map);
+    defer allocator.free(parents);
     var contains = try root.arrayField("contains");
-    var contains_iterator = contains_map.iterator();
-    while (contains_iterator.next()) |entry| {
+    for (parents) |parent| {
         var item = try contains.objectItem();
-        try item.intField("parent", entry.key_ptr.*);
+        try item.intField("parent", parent);
         var children = try item.arrayField("children");
-        for (entry.value_ptr.items) |child_id| try children.intItem(child_id);
+        for (contains_map.get(parent).?.items) |child_id| try children.intItem(child_id);
         try children.end();
         try item.end();
     }
@@ -25,17 +39,19 @@ pub fn writeContainsField(root: *json.Object, contains_map: *std.AutoHashMap(cor
 }
 
 pub fn writePlacementRootsField(
+    allocator: std.mem.Allocator,
     root: *json.Object,
     field_name: []const u8,
-    roots_map: *std.AutoHashMap(core.NodeId, std.ArrayList(core.NodeId)),
+    roots_map: *const NodeListMap,
 ) !void {
+    const pages = try sortedKeys(allocator, roots_map);
+    defer allocator.free(pages);
     var placements = try root.arrayField(field_name);
-    var roots_iterator = roots_map.iterator();
-    while (roots_iterator.next()) |entry| {
+    for (pages) |page| {
         var item = try placements.objectItem();
-        try item.intField("page", entry.key_ptr.*);
+        try item.intField("page", page);
         var roots = try item.arrayField("roots");
-        for (entry.value_ptr.items) |node_id| try roots.intItem(node_id);
+        for (roots_map.get(page).?.items) |node_id| try roots.intItem(node_id);
         try roots.end();
         try item.end();
     }
@@ -103,8 +119,8 @@ fn writeConstraintFields(
             try item.intField(source_key, source.node_id);
         },
     }
-    try item.floatField("offset", constraint.offset, "{d:.1}");
-    try item.floatField("source_extent_factor", constraint.source_extent_factor, "{d}");
+    try item.floatField("offset", constraint.offset);
+    try item.floatField("source_extent_factor", constraint.source_extent_factor);
     try item.optionalIntField("extent_node", constraint.extent_node);
     try utils.err.writeOriginField(item, "origin", constraint.origin);
     try item.enumTagField("role", constraint.role);

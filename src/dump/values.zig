@@ -19,7 +19,7 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
     switch (value) {
         .none, .void => {},
         .string => |text| try object.stringField("value", text),
-        .number => |number| try object.floatField("value", number, "{d}"),
+        .number => |number| try object.floatField("value", number),
         .boolean => |boolean| try object.boolField("value", boolean),
         .binding_ref => |id| try object.intField("binding", id),
         .document, .page, .object => |id| try object.intField("id", id),
@@ -57,7 +57,7 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
         .group => |group| {
             try core.type_json.writeField(object, "type", group.ty);
             try object.enumTagField("composition", group.composition);
-            try object.floatField("gap", group.gap, "{d}");
+            try object.floatField("gap", group.gap);
             var children = try object.arrayField("children");
             for (group.children.items) |child| {
                 var item = try children.objectItem();
@@ -89,14 +89,14 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
                     try object.enumTagField("anchor", target.anchor);
                 },
             }
-            try object.floatField("offset", anchor.offset(), "{d}");
+            try object.floatField("offset", anchor.offset());
         },
         .dimension => |dimension| {
             try object.stringField("target_kind", if (dimension.page) "page" else "node");
             try object.intField("id", dimension.node_id);
             try object.enumTagField("axis", dimension.axis);
-            try object.floatField("scale", dimension.scale, "{d}");
-            try object.floatField("offset", dimension.offset, "{d}");
+            try object.floatField("scale", dimension.scale);
+            try object.floatField("offset", dimension.offset);
         },
         .constraints => |constraints| try layout.writeConstraintsField(object, constraints.items.items),
         .path => |path| {
@@ -122,7 +122,7 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
 
 fn writePoint(object: *json.Object, key: []const u8, point: core.PathPoint) !void {
     var field = try object.objectField(key);
-    try field.floatField("x", point.x, "{d}");
-    try field.floatField("y", point.y, "{d}");
+    try field.floatField("x", point.x);
+    try field.floatField("y", point.y);
     try field.end();
 }

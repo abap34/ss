@@ -362,8 +362,8 @@ fn dumpVariableTypeMatches(variables: *const utils.json.ValueArray, expected: Va
         if (value != .object) continue;
         const object = &value.object;
         if (!std.mem.eql(u8, utils.json.stringField(object, "name") orelse "", expected.name)) continue;
-        if (!std.mem.eql(u8, utils.json.stringField(object, "scopeKind") orelse "", expected.scope_kind)) continue;
-        if (!optionalStringEql(utils.json.stringField(object, "scopeName"), expected.scope_name)) continue;
+        if (!std.mem.eql(u8, utils.json.stringField(object, "scope_kind") orelse "", expected.scope_kind)) continue;
+        if (!optionalStringEql(utils.json.stringField(object, "scope_name"), expected.scope_name)) continue;
         if (!std.mem.eql(u8, utils.json.stringField(object, "type") orelse "", expected.type_label)) continue;
         return true;
     }

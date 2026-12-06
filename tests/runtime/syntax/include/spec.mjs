@@ -47,8 +47,8 @@ try {
   run(["debug", "dump", "--quiet", main, "dump.json"]);
   const dump = JSON.parse(await readFile(path.join(directory, "dump.json"), "utf8"));
   const project = dump.modules.find((module) => module.kind === "project");
-  assert.equal(project.sourceFiles[0].path, child);
-  assert.equal(project.sourceFiles[0].source, body);
+  assert.equal(project.source_files[0].path, child);
+  assert.equal(project.source_files[0].source, body);
   run(["render", "--quiet", main, "render.pdf"]);
   assert.equal((await readFile(path.join(directory, "render.pdf"))).subarray(0, 4).toString(), "%PDF");
   const expanded = run(["debug", "expand", main]).stdout;

@@ -213,6 +213,7 @@ pub const Session = struct {
         self.checkpoint_count += 1;
         const bytes = try std.json.Stringify.valueAlloc(self.allocator, .{
             .schema = 2,
+            .kind = "ss-profile-manifest",
             .ss = self.metadata,
             .sdk = @import("profiling_options").sdk,
             .zig = builtin.zig_version_string,

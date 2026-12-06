@@ -9,17 +9,20 @@ const dump_source = @import("dump/source.zig");
 const utils = @import("utils");
 const json = utils.json;
 
+/// The version of the dump format described in docs/json-output.md.
+/// Version 5 replaced `context_version` and `stage` with this header.
+pub const schema_version = 5;
+
 pub fn toOwnedString(allocator: std.mem.Allocator, state: *core.DocumentState, layouts: *const core.layout.Document) ![]u8 {
     try @import("analysis/index.zig").indexDefinitions(state);
     var buffer = std.ArrayList(u8).empty;
     errdefer buffer.deinit(allocator);
 
     var root = try json.Object.beginBuffer(allocator, &buffer);
-    // Version 2: values of `Patch<T>` appear as `{ kind = "patch", type, entries }`.
-    try root.intField("context_version", 4);
-    try root.stringField("stage", "finalized_context");
+    try root.intField("schema", schema_version);
+    try root.stringField("kind", "ss-dump");
     try root.stringField("project_path", state.projectPath());
-    try root.intField("projectModuleId", state.modules.project_id);
+    try root.intField("project_module_id", state.modules.project_id);
     try root.stringField("asset_base_dir", state.asset_base_dir);
 
     try dump_source.writeModulesField(allocator, &root, state.modules.entries.items);
@@ -32,8 +35,8 @@ pub fn toOwnedString(allocator: std.mem.Allocator, state: *core.DocumentState, l
     try root.intField("document_id", state.graph.document_id);
     try dump_layout.writePageOrderField(&root, state.graph.page_order.items);
     try dump_core_graph.writeNodesField(allocator, &root, state, layouts);
-    try dump_layout.writeContainsField(&root, &state.graph.contains);
-    try dump_layout.writePlacementRootsField(&root, "placement_roots", &state.graph.page_placement_roots);
+    try dump_layout.writeContainsField(allocator, &root, &state.graph.contains);
+    try dump_layout.writePlacementRootsField(allocator, &root, "placement_roots", &state.graph.page_placement_roots);
     try dump_layout.writeConstraintsField(&root, state.constraints.active.items);
     try dump_layout.writeConstraintUpdatesField(&root, state.constraints.updates.items);
     try dump_layout.writeOverriddenConstraintsField(&root, state.constraints.overridden.items);
@@ -66,33 +69,28 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
         .asset_not_found => |data| {
             try item.stringField("requested_path", data.requested_path);
             try item.stringField("resolved_path", data.resolved_path);
-            try item.optionalEnumTagField("payload_kind", data.payload_kind);
         },
-        .asset_invalid => |data| {
-            try item.stringField("reason", data.reason);
-            try item.optionalEnumTagField("payload_kind", data.payload_kind);
-        },
+        .asset_invalid => |data| try item.stringField("reason", data.reason),
         .render_failed => |data| {
             try item.stringField("reason", data.reason);
             try item.optionalStringField("cause_code", data.cause_code);
-            try item.optionalEnumTagField("payload_kind", data.payload_kind);
         },
         .recursive_function => |data| {
             try item.stringField("function_name", data.function_name);
         },
         .page_overflow => |data| {
-            try item.floatField("overflow_left", data.overflow_left, "{d:.1}");
-            try item.floatField("overflow_right", data.overflow_right, "{d:.1}");
-            try item.floatField("overflow_top", data.overflow_top, "{d:.1}");
-            try item.floatField("overflow_bottom", data.overflow_bottom, "{d:.1}");
+            try item.floatField("overflow_left", data.overflow_left);
+            try item.floatField("overflow_right", data.overflow_right);
+            try item.floatField("overflow_top", data.overflow_top);
+            try item.floatField("overflow_bottom", data.overflow_bottom);
         },
         .content_overflow => |data| {
-            try item.floatField("required_width", data.required_width, "{d:.1}");
-            try item.floatField("frame_width", data.frame_width, "{d:.1}");
-            try item.floatField("overflow_width", data.overflow_width, "{d:.1}");
-            try item.floatField("required_height", data.required_height, "{d:.1}");
-            try item.floatField("frame_height", data.frame_height, "{d:.1}");
-            try item.floatField("overflow_height", data.overflow_height, "{d:.1}");
+            try item.floatField("required_width", data.required_width);
+            try item.floatField("frame_width", data.frame_width);
+            try item.floatField("overflow_width", data.overflow_width);
+            try item.floatField("required_height", data.required_height);
+            try item.floatField("frame_height", data.frame_height);
+            try item.floatField("overflow_height", data.overflow_height);
         },
         .layout_nonconvergence => |data| {
             try item.enumTagField("axis", data.axis);
@@ -103,8 +101,8 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
         .constraint_failure => |failure| {
             try item.enumTagField("reason", failure.reason);
             try item.optionalEnumTagField("axis", failure.axis);
-            if (failure.actual) |value| try item.floatField("actual", value, "{d:.1}") else try item.nullField("actual");
-            if (failure.expected) |value| try item.floatField("expected", value, "{d:.1}") else try item.nullField("expected");
+            if (failure.actual) |value| try item.floatField("actual", value) else try item.nullField("actual");
+            if (failure.expected) |value| try item.floatField("expected", value) else try item.nullField("expected");
         },
     }
     try item.end();

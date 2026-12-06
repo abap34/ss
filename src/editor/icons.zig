@@ -60,6 +60,7 @@ pub fn catalogJson(
     errdefer buffer.deinit(allocator);
     var root = try json.Object.beginBuffer(allocator, &buffer);
     try root.intField("schema", 1);
+    try root.stringField("kind", "ss-icon-catalog");
     try root.stringField("collection", core.fontawesome.collection);
     try root.stringField("version", core.fontawesome.version);
     try root.stringField("query", query_text);

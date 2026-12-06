@@ -12,18 +12,49 @@ pub fn writeFunctionsField(allocator: std.mem.Allocator, root: *json.Object, sta
         if (userValueNameExists(state, descriptor.name)) continue;
         try writePrimitiveFunction(allocator, &functions, descriptor);
     }
-    var function_iterator = state.functions.iterator();
-    while (function_iterator.next()) |entry| {
-        try writeUserFunction(allocator, &functions, state, entry.value_ptr.name, entry.value_ptr.*, entry.key_ptr.module_id);
+    const function_keys = try sortedKeys(allocator, &state.functions);
+    defer allocator.free(function_keys);
+    for (function_keys) |key| {
+        const function = state.functions.get(key).?;
+        try writeUserFunction(allocator, &functions, state, function.name, function, key.module_id);
     }
     try functions.end();
 
     var constants = try root.arrayField("constants");
-    var const_iterator = state.constants.declarations.iterator();
-    while (const_iterator.next()) |entry| {
-        try writeUserConst(allocator, &constants, state, entry.value_ptr.name, entry.value_ptr.*, entry.key_ptr.module_id);
+    const constant_keys = try sortedKeys(allocator, &state.constants.declarations);
+    defer allocator.free(constant_keys);
+    for (constant_keys) |key| {
+        const constant = state.constants.declarations.get(key).?;
+        try writeUserConst(allocator, &constants, state, constant.name, constant, key.module_id);
     }
     try constants.end();
+}
+
+/// The keys of a declaration map ordered by module, name, instance and
+/// declaration position, so the output does not depend on the hash map's
+/// iteration order.
+fn sortedKeys(allocator: std.mem.Allocator, map: anytype) ![]core.FunctionKey {
+    const keys = try allocator.alloc(core.FunctionKey, map.count());
+    var iterator = map.keyIterator();
+    var index: usize = 0;
+    while (iterator.next()) |key| : (index += 1) keys[index] = key.*;
+    std.mem.sort(core.FunctionKey, keys, {}, functionKeyLessThan);
+    return keys;
+}
+
+fn functionKeyLessThan(_: void, left: core.FunctionKey, right: core.FunctionKey) bool {
+    if (left.module_id != right.module_id) return left.module_id < right.module_id;
+    switch (std.mem.order(u8, left.name, right.name)) {
+        .lt => return true,
+        .gt => return false,
+        .eq => {},
+    }
+    const left_instance = if (left.instance_id) |id| @as(u64, id) + 1 else 0;
+    const right_instance = if (right.instance_id) |id| @as(u64, id) + 1 else 0;
+    if (left_instance != right_instance) return left_instance < right_instance;
+    const left_start = if (left.declaration_start) |start| @as(u64, start) + 1 else 0;
+    const right_start = if (right.declaration_start) |start| @as(u64, start) + 1 else 0;
+    return left_start < right_start;
 }
 
 fn userValueNameExists(state: *const core.DocumentState, name: []const u8) bool {
@@ -48,9 +79,9 @@ fn writePrimitiveFunction(allocator: std.mem.Allocator, functions: *json.Array, 
     if (registry.primitiveResultType(descriptor)) |result_type| {
         const result_label = try result_type.formatAlloc(allocator);
         defer allocator.free(result_label);
-        try item.stringField("resultType", result_label);
+        try item.stringField("result_type", result_label);
     } else {
-        try item.stringField("resultType", "dependent");
+        try item.stringField("result_type", "dependent");
     }
     try item.stringField("source", "primitive");
     try item.stringField("summary", descriptor.summary);
@@ -81,15 +112,15 @@ fn writeUserFunction(
     try item.stringField("signature", signature);
     const result_label = try func.result_type.formatAlloc(allocator);
     defer allocator.free(result_label);
-    try item.stringField("resultType", result_label);
+    try item.stringField("result_type", result_label);
     if (state.moduleById(module_id)) |module| {
         try item.enumTagField("source", module.kind);
-        try item.intField("moduleId", module.id);
-        try item.stringField("moduleSpec", module.spec);
+        try item.intField("module_id", module.id);
+        try item.stringField("module_spec", module.spec);
         try item.optionalStringField("file", module.path);
     } else {
         try item.stringField("source", "unknown");
-        try item.intField("moduleId", module_id);
+        try item.intField("module_id", module_id);
         try item.nullField("file");
     }
     try item.stringField("summary", "");
@@ -120,15 +151,15 @@ fn writeUserConst(
     try item.stringField("signature", signature);
     const result_label = try constant_decl.value_type.formatAlloc(allocator);
     defer allocator.free(result_label);
-    try item.stringField("resultType", result_label);
+    try item.stringField("result_type", result_label);
     if (state.moduleById(module_id)) |module| {
         try item.enumTagField("source", module.kind);
-        try item.intField("moduleId", module.id);
-        try item.stringField("moduleSpec", module.spec);
+        try item.intField("module_id", module.id);
+        try item.stringField("module_spec", module.spec);
         try item.optionalStringField("file", module.path);
     } else {
         try item.stringField("source", "unknown");
-        try item.intField("moduleId", module_id);
+        try item.intField("module_id", module_id);
         try item.nullField("file");
     }
     try item.stringField("summary", "");

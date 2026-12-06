@@ -70,7 +70,7 @@ pub fn settingsResult(allocator: std.mem.Allocator, io: std.Io, params: ?protoco
     }
     var out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "{\"schema\":1,\"entryPath\":");
+    try out.appendSlice(allocator, "{\"schema\":1,\"kind\":\"ss-project-settings\",\"entryPath\":");
     if (config) |value| try protocol.appendJsonString(allocator, &out, value.entry) else try out.appendSlice(allocator, "null");
     try out.appendSlice(allocator, ",\"settings\":");
     try appendSettings(

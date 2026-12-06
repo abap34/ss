@@ -48,7 +48,6 @@ fn writeNode(allocator: std.mem.Allocator, nodes: *json.Array, state: *core.Docu
     try item.enumTagField("kind", node.kind);
     try item.stringField("name", node.name);
     try item.boolField("drawn", state.isDrawn(node.id));
-    try item.optionalEnumTagField("payload_kind", core.nodePayloadKind(&node));
     try item.optionalStringField("content", content);
     try writePlacement(&item, state, &node);
     if (should_parse_blocks) {
@@ -65,25 +64,23 @@ fn writeNode(allocator: std.mem.Allocator, nodes: *json.Array, state: *core.Docu
     try item.optionalIntField("page_index", node.page_index);
     try utils.err.writeOriginField(&item, "origin", node.origin);
     const frame = layouts.nodeFrame(node.id) orelse core.Frame{};
-    try item.floatField("x", frame.x, "{d:.1}");
-    try item.floatField("y", frame.y, "{d:.1}");
-    try item.floatField("width", frame.width, "{d:.1}");
-    try item.floatField("height", frame.height, "{d:.1}");
+    try item.floatField("x", frame.x);
+    try item.floatField("y", frame.y);
+    try item.floatField("width", frame.width);
+    try item.floatField("height", frame.height);
     if (layouts.measurementOf(node.id)) |measured| {
         var measurement = try item.objectField("measurement");
-        try writeMeasurementBounds(&measurement, "logical_bounds", measured.logicalBounds());
+        try writeMeasurementBounds(&measurement, "logical_bounds", measured.logicalBounds(), measured.height);
         if (measured.ink_bounds) |ink| {
-            try writeMeasurementBounds(&measurement, "ink_bounds", ink);
+            try writeMeasurementBounds(&measurement, "ink_bounds", ink, measured.height);
         } else {
             try measurement.nullField("ink_bounds");
         }
-        if (measured.first_baseline) |baseline| {
-            try measurement.floatField("first_baseline", baseline, "{d}");
-        } else {
-            try measurement.nullField("first_baseline");
-        }
+        // The measurement stores the distance below the top edge; the dump
+        // gives the baseline's y above the bottom edge, like every other y.
+        try measurement.optionalFloatField("first_baseline", if (measured.first_baseline) |baseline| measured.height - baseline else null);
         if (measured.measured_width) |width| {
-            try measurement.floatField("measured_width", width, "{d}");
+            try measurement.floatField("measured_width", width);
         } else {
             try measurement.nullField("measured_width");
         }
@@ -127,12 +124,15 @@ fn writePlacement(item: *json.Object, state: *core.DocumentState, node: *const c
     try out.end();
 }
 
-fn writeMeasurementBounds(parent: *json.Object, key: []const u8, bounds: core.LayoutBounds) !void {
+/// Writes measured bounds relative to the bottom-left corner of the measured
+/// box, with y increasing upwards. Measurements store them from the top-left
+/// corner with y increasing downwards.
+fn writeMeasurementBounds(parent: *json.Object, key: []const u8, bounds: core.LayoutBounds, box_height: f32) !void {
     var object = try parent.objectField(key);
-    try object.floatField("x", bounds.x, "{d}");
-    try object.floatField("y", bounds.y, "{d}");
-    try object.floatField("width", bounds.width, "{d}");
-    try object.floatField("height", bounds.height, "{d}");
+    try object.floatField("x", bounds.x);
+    try object.floatField("y", box_height - bounds.y - bounds.height);
+    try object.floatField("width", bounds.width);
+    try object.floatField("height", bounds.height);
     try object.end();
 }
 
@@ -248,22 +248,22 @@ fn writeOptionalTextPaint(object: *json.Object, maybe_text: ?*const core.render_
         try writeOptionalMarkdownHeadingPaint(&headings, name, text_spec.*, heading);
     }
     try headings.end();
-    try text.floatField("markdown_block_gap", text_spec.markdown.block_gap, "{d:.4}");
-    try text.floatField("markdown_list_inset", text_spec.markdown.list.inset, "{d:.4}");
-    try text.floatField("markdown_list_indent", text_spec.markdown.list.indent, "{d:.4}");
-    try text.floatField("markdown_code_font_size", text_spec.code.style.font_size, "{d:.1}");
-    try text.floatField("markdown_code_line_height", text_spec.code.style.line_height, "{d:.1}");
-    try text.floatField("markdown_code_pad_x", text_spec.code.chrome.pad_x, "{d:.1}");
-    try text.floatField("markdown_code_pad_y", text_spec.code.chrome.pad_y, "{d:.1}");
+    try text.floatField("markdown_block_gap", text_spec.markdown.block_gap);
+    try text.floatField("markdown_list_inset", text_spec.markdown.list.inset);
+    try text.floatField("markdown_list_indent", text_spec.markdown.list.indent);
+    try text.floatField("markdown_code_font_size", text_spec.code.style.font_size);
+    try text.floatField("markdown_code_line_height", text_spec.code.style.line_height);
+    try text.floatField("markdown_code_pad_x", text_spec.code.chrome.pad_x);
+    try text.floatField("markdown_code_pad_y", text_spec.code.chrome.pad_y);
     try writeRulePaint(&text, "markdown_code_bottom_rule", text_spec.code.chrome.bottom_rule);
     try writeFillPaint(&text, "markdown_code_highlight_fill", text_spec.code.style.line_highlight_fill);
     try writeFillPaint(&text, "markdown_code_fill", text_spec.code.chrome.fill);
     try writeStrokePaint(&text, "markdown_code_stroke", text_spec.code.chrome.stroke);
-    try text.floatField("markdown_code_radius", text_spec.code.chrome.radius, "{d:.1}");
+    try text.floatField("markdown_code_radius", text_spec.code.chrome.radius);
     inline for (comptime std.meta.tags(core.render_paint.CodeRole)) |role| try writeColor(&text, "markdown_code_" ++ @tagName(role) ++ "_color", text_spec.code.style.colors.get(role));
     inline for (.{ .addition, .deletion, .change }) |role| try writeOptionalColor(&text, "markdown_code_" ++ @tagName(role) ++ "_fill", text_spec.code.style.backgrounds.get(role));
-    try text.floatField("markdown_table_cell_pad_x", text_spec.markdown.table.cell_pad_x, "{d:.1}");
-    try text.floatField("markdown_table_cell_pad_y", text_spec.markdown.table.cell_pad_y, "{d:.1}");
+    try text.floatField("markdown_table_cell_pad_x", text_spec.markdown.table.cell_pad_x);
+    try text.floatField("markdown_table_cell_pad_y", text_spec.markdown.table.cell_pad_y);
     try writeStrokePaint(&text, "markdown_table_grid", text_spec.markdown.table.grid);
     try writeFillPaint(&text, "markdown_table_header_fill", text_spec.markdown.table.header_fill);
     try writeFillPaint(&text, "markdown_table_alt_row_fill", text_spec.markdown.table.alt_row_fill);
@@ -274,12 +274,12 @@ fn writeOptionalTextPaint(object: *json.Object, maybe_text: ?*const core.render_
 fn writeMarkdownQuotePaint(object: *json.Object, quote: core.render_paint.MarkdownQuotePaint) !void {
     var value = try object.objectField("markdown_quote");
     try writeOptionalColor(&value, "color", quote.color);
-    try value.floatField("inset", quote.inset, "{d:.1}");
-    try value.floatField("pad_x", quote.pad_x, "{d:.1}");
-    try value.floatField("pad_y", quote.pad_y, "{d:.1}");
+    try value.floatField("inset", quote.inset);
+    try value.floatField("pad_x", quote.pad_x);
+    try value.floatField("pad_y", quote.pad_y);
     try writeFillPaint(&value, "fill", quote.fill);
     try writeStrokePaint(&value, "stroke", quote.stroke);
-    try value.floatField("radius", quote.radius, "{d:.1}");
+    try value.floatField("radius", quote.radius);
     try writeStrokePaint(&value, "bar", quote.bar);
     try value.end();
 }
@@ -289,8 +289,8 @@ fn writeInlineTextPaint(object: *json.Object, spec: core.render_paint.TextPaint)
     try writeFontFace(object, "bold_font", spec.boldFont());
     try writeFontFace(object, "italic_font", spec.italicFont());
     try writeFontFace(object, "code_font", spec.code.style.font);
-    try object.floatField("font_size", spec.typography.font_size, "{d:.1}");
-    try object.floatField("line_height", spec.typography.line_height, "{d:.1}");
+    try object.floatField("font_size", spec.typography.font_size);
+    try object.floatField("line_height", spec.typography.line_height);
     try object.enumTagField("align", spec.typography.horizontal_align);
     try writeColor(object, "color", spec.typography.color);
     try writeColor(object, "link_color", spec.markdown.emphasis.link_color);
@@ -299,24 +299,24 @@ fn writeInlineTextPaint(object: *json.Object, spec: core.render_paint.TextPaint)
     try writeFillPaint(object, "markdown_inline_code_fill", spec.markdown.emphasis.code_fill);
     try writeFillPaint(object, "markdown_highlight_fill", spec.markdown.emphasis.highlight_fill);
     try writeMarkdownUnderlinePaint(object, spec.markdown.emphasis.underline);
-    try object.floatField("math_scale", spec.math.scale, "{d:.4}");
-    try object.floatField("inline_math_spacing", spec.math.inline_spacing, "{d:.4}");
-    try object.floatField("display_math_gap", spec.math.display_gap, "{d:.4}");
+    try object.floatField("math_scale", spec.math.scale);
+    try object.floatField("inline_math_spacing", spec.math.inline_spacing);
+    try object.floatField("display_math_gap", spec.math.display_gap);
     try object.enumTagField("display_math_fit", spec.math.display_fit);
     try object.enumTagField("math_align", spec.math.horizontal_align);
-    try object.floatField("emoji_spacing", spec.typography.emoji_spacing, "{d:.4}");
+    try object.floatField("emoji_spacing", spec.typography.emoji_spacing);
 }
 
 fn writeMarkdownUnderlinePaint(object: *json.Object, spec: core.render_paint.MarkdownUnderlinePaint) !void {
     var underline = try object.objectField("markdown_underline");
     try writeOptionalColor(&underline, "color", spec.color);
-    try underline.floatField("opacity", spec.opacity, "{d:.4}");
-    try underline.optionalFloatField("width", spec.width, "{d:.4}");
-    try underline.floatField("offset", spec.offset, "{d:.4}");
+    try underline.floatField("opacity", spec.opacity);
+    try underline.optionalFloatField("width", spec.width);
+    try underline.floatField("offset", spec.offset);
     if (spec.dash) |dash| {
         var dash_array = try underline.arrayField("dash");
-        try dash_array.floatItem(dash.on, "{d:.4}");
-        try dash_array.floatItem(dash.off, "{d:.4}");
+        try dash_array.floatItem(dash.on);
+        try dash_array.floatItem(dash.off);
         try dash_array.end();
     } else {
         try underline.nullField("dash");
@@ -358,8 +358,8 @@ fn writeOptionalLatexPaint(object: *json.Object, maybe_latex: ?core.render_paint
     };
 
     var latex = try object.objectField("latex");
-    try latex.floatField("min_height", latex_spec.min_height, "{d:.1}");
-    try latex.floatField("scale", latex_spec.scale, "{d:.4}");
+    try latex.floatField("min_height", latex_spec.min_height);
+    try latex.floatField("scale", latex_spec.scale);
     try latex.enumTagField("align", latex_spec.horizontal_align);
     try latex.end();
 }
@@ -370,8 +370,8 @@ fn writeOptionalCodePaint(object: *json.Object, maybe_code: ?*const core.render_
     try code.optionalStringField("language", spec.language);
     try code.stringField("highlight_lines", spec.highlight_lines);
     try writeFontFace(&code, "font", spec.style.font);
-    try code.floatField("font_size", spec.style.font_size, "{d:.1}");
-    try code.floatField("line_height", spec.style.line_height, "{d:.1}");
+    try code.floatField("font_size", spec.style.font_size);
+    try code.floatField("line_height", spec.style.line_height);
     try code.boolField("wrap", spec.wrap);
     inline for (comptime std.meta.tags(core.render_paint.CodeRole)) |role| try writeColor(&code, @tagName(role) ++ "_color", spec.style.colors.get(role));
     inline for (.{ .addition, .deletion, .change }) |role| try writeOptionalColor(&code, @tagName(role) ++ "_fill", spec.style.backgrounds.get(role));
@@ -382,16 +382,16 @@ fn writeChromePaint(object: *json.Object, chrome_spec: core.render_paint.ChromeP
     var chrome = try object.objectField("chrome");
     try writeFillPaint(&chrome, "fill", chrome_spec.fill);
     try writeStrokePaint(&chrome, "stroke", chrome_spec.stroke);
-    try chrome.floatField("radius", chrome_spec.radius, "{d:.1}");
-    try chrome.floatField("pad_x", chrome_spec.pad_x, "{d:.1}");
-    try chrome.floatField("pad_y", chrome_spec.pad_y, "{d:.1}");
+    try chrome.floatField("radius", chrome_spec.radius);
+    try chrome.floatField("pad_x", chrome_spec.pad_x);
+    try chrome.floatField("pad_y", chrome_spec.pad_y);
     try chrome.end();
 }
 
 fn writeRulePaint(object: *json.Object, name: []const u8, rule_spec: core.render_paint.RulePaint) !void {
     var rule = try object.objectField(name);
     try writeStrokePaint(&rule, "stroke", rule_spec.stroke);
-    try rule.floatField("offset", rule_spec.offset, "{d:.1}");
+    try rule.floatField("offset", rule_spec.offset);
     try rule.end();
 }
 
@@ -418,7 +418,7 @@ fn writeFillPaint(object: *json.Object, key: []const u8, fill_spec: core.render_
             try writeColor(&fill, "end_color", radial.gradient.colors[1]);
         },
     }
-    try fill.floatField("opacity", fill_spec.opacity, "{d:.4}");
+    try fill.floatField("opacity", fill_spec.opacity);
     try fill.boolField("pattern", fill_spec.pattern != null);
     try fill.end();
 }
@@ -428,13 +428,13 @@ fn writeStrokePaint(object: *json.Object, key: []const u8, maybe_stroke: ?core.r
     const stroke_spec = maybe_stroke orelse return object.nullField(key);
     var stroke = try object.objectField(key);
     try writeColor(&stroke, "color", stroke_spec.color);
-    try stroke.floatField("width", stroke_spec.width, "{d:.4}");
-    try stroke.floatField("opacity", stroke_spec.opacity, "{d:.4}");
+    try stroke.floatField("width", stroke_spec.width);
+    try stroke.floatField("opacity", stroke_spec.opacity);
     try stroke.enumTagField("cap", stroke_spec.cap);
     try stroke.enumTagField("join", stroke_spec.join);
     if (stroke_spec.dash.count > 0) {
         var dash = try stroke.arrayField("dash");
-        for (stroke_spec.dash.slice()) |length| try dash.floatItem(length, "{d:.4}");
+        for (stroke_spec.dash.slice()) |length| try dash.floatItem(length);
         try dash.end();
     } else {
         try stroke.nullField("dash");
@@ -444,9 +444,9 @@ fn writeStrokePaint(object: *json.Object, key: []const u8, maybe_stroke: ?core.r
 
 fn writeColor(object: *json.Object, key: []const u8, color: core.render_paint.Color) !void {
     var array = try object.arrayField(key);
-    try array.floatItem(color.r, "{d:.4}");
-    try array.floatItem(color.g, "{d:.4}");
-    try array.floatItem(color.b, "{d:.4}");
+    try array.floatItem(color.r);
+    try array.floatItem(color.g);
+    try array.floatItem(color.b);
     try array.end();
 }
 
