@@ -36,4 +36,8 @@ pub fn register(ctx: project.Context, modules: project.ProjectModules, build_opt
     const diagnostics = steps.node(b, &checks.node.step, "tests/build/dependencies/spec.mjs", checks.executable.getEmittedBin());
     diagnostics.addFileArg(.zig_exe);
     steps.focused(b, "test-build-dependencies", "Check friendly build dependency diagnostics", &diagnostics.step);
+
+    const layering = steps.node(b, &checks.node.step, "tests/build/layering/spec.mjs", null);
+    all.dependOn(&layering.step);
+    steps.focused(b, "test-layering", "Check that utils, layout and core import only lower layers", &layering.step);
 }
