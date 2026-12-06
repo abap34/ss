@@ -616,6 +616,7 @@ pub const Node = struct {
     attached: bool = false,
     draw_enabled: bool = true,
     placement: ?Placement = null,
+    /// The one-based position of a page in the document.
     page_index: ?usize = null,
     composition_order: ?CompositionOrder = null,
     origin: ?SourceOrigin = null,

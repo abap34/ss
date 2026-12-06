@@ -19,6 +19,7 @@ async function testDiagnosticLevelControlsWarningDisplay() {
     const defaultOutput = combinedOutput(defaultRender);
     assert(defaultRender.code === 0, `default render failed:\n${defaultOutput}`);
     assert(defaultOutput.includes("PageOverflow"), `default render should print the warning:\n${defaultOutput}`);
+    assert(/page\s+#\d+ page 1\n/.test(defaultOutput), `the overflow box should number the only page 1:\n${defaultOutput}`);
 
     const suppressed = await runSs([
       "render",

@@ -656,7 +656,7 @@ fn printDiagnosticPageField(state: anytype, page_id: anytype) void {
     const page = state.getNode(id) orelse return;
     var buffer: [128]u8 = undefined;
     const label = if (page.page_index) |index|
-        std.fmt.bufPrint(&buffer, "#{d} page {d}", .{ id, index + 1 }) catch return
+        std.fmt.bufPrint(&buffer, "#{d} page {d}", .{ id, index }) catch return
     else
         std.fmt.bufPrint(&buffer, "#{d}", .{id}) catch return;
     printBoxField("page", label);
