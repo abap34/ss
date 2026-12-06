@@ -34,7 +34,7 @@ fn prepare(state: *core.DocumentState, input: Type) !core.FunctionKey {
     var context = compiler.analysis.infer.Context.init(state.allocator);
     defer context.deinit();
     const sema = compiler.semantic_env.SemanticEnv.init(state, state.declaration_index, &state.functions);
-    const target = try compiler.analysis.infer.prepareDisplay(state.allocator, state, &sema, input, state.sourceOrigin(0, .{ .start = 0, .end = 1 }), &context);
+    const target = try compiler.analysis.display.prepareTarget(state.allocator, state, &sema, input, state.sourceOrigin(0, .{ .start = 0, .end = 1 }), &context);
     return target.function;
 }
 
@@ -328,7 +328,7 @@ fn prepareTarget(state: *core.DocumentState, input: Type) !core.native_display.T
     var context = compiler.analysis.infer.Context.init(state.allocator);
     defer context.deinit();
     const sema = compiler.semantic_env.SemanticEnv.init(state, state.declaration_index, &state.functions);
-    return compiler.analysis.infer.prepareDisplay(state.allocator, state, &sema, input, state.sourceOrigin(0, .{ .start = 0, .end = 1 }), &context);
+    return compiler.analysis.display.prepareTarget(state.allocator, state, &sema, input, state.sourceOrigin(0, .{ .start = 0, .end = 1 }), &context);
 }
 
 fn nativeLeaf(state: *core.DocumentState, id: core.NodeId) !*const core.Node {

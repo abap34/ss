@@ -1,26 +1,33 @@
+//! Display preparation: the step after type checking that turns the
+//! placement inputs and adoptions checking recorded into the display plans
+//! and adoptions of `state.displays`. Inference only records these facts;
+//! nothing registers display plans while types are being inferred.
 const std = @import("std");
 const ast = @import("ast");
 const core = @import("core");
 const infer = @import("infer.zig");
+const addReport = @import("diagnostics.zig").addReport;
+const typeLabelAlloc = @import("types.zig").typeLabelAlloc;
 const SemanticEnv = @import("../language/env.zig").SemanticEnv;
 
 /// Each step describes a separate execution unit, not an eager recursive call.
 /// Input types predict the collections produced by expansion before evaluation.
 pub const Plan = core.native_display.Plan;
 
-/// Prepare the display plan of every placement input the checker recorded in
-/// `context`, after inference. Preparing a generic display checks its
-/// instance, which can record further inputs; they are prepared in turn.
-pub fn preparePlans(state: *core.DocumentState, sema: *const SemanticEnv, context: *infer.Context) !void {
+/// Prepare the display plan of every placement input checking recorded in
+/// `facts`, then publish the adoptions it recorded. Preparing a generic
+/// display checks its instance, which can record further inputs; they are
+/// prepared in turn.
+pub fn preparePlans(state: *core.DocumentState, sema: *const SemanticEnv, facts: *infer.Context) !void {
     var failed = false;
     var index: usize = 0;
-    while (index < context.placement_inputs.items.len) : (index += 1) {
+    while (index < facts.placement_inputs.items.len) : (index += 1) {
         try state.checkAnalysisCanceled();
-        const placement = context.placement_inputs.items[index];
+        const placement = facts.placement_inputs.items[index];
         const plan_index = state.displays.find(placement.input) orelse create: {
             const module_sema = sema.forModule(placement.module_id);
             const diagnostic_count = state.diagnostics.entries.items.len;
-            var plan = prepare(state.allocator, state, &module_sema, placement.input, placement.origin, context) catch |err| {
+            var plan = prepare(state.allocator, state, &module_sema, placement.input, placement.origin, facts) catch |err| {
                 try @import("check.zig").continueAfterDiagnostic(state, diagnostic_count, err);
                 failed = true;
                 continue;
@@ -32,7 +39,51 @@ pub fn preparePlans(state: *core.DocumentState, sema: *const SemanticEnv, contex
         };
         if (placement.call) |id| try state.displays.call_targets.put(id, plan_index);
     }
+    try publishAdoptions(state, facts);
     if (failed) return error.DiagnosticsFailed;
+}
+
+/// The first adoption recorded for a call is the one checking used.
+fn publishAdoptions(state: *core.DocumentState, facts: *const infer.Context) !void {
+    for (facts.adoptions.items) |adoption| {
+        if (state.displays.adoptions.contains(adoption.call)) continue;
+        var owned = try adoption.group.clone(state.allocator);
+        errdefer owned.deinit(state.allocator);
+        try state.displays.adoptions.put(adoption.call, owned);
+    }
+}
+
+/// The target of one display step for a concrete input type: the group
+/// expansion, a native leaf (with its optional finalizing display), or the
+/// display function that applies to it.
+pub fn prepareTarget(
+    allocator: std.mem.Allocator,
+    state: *core.DocumentState,
+    sema: *const SemanticEnv,
+    input: ast.Type,
+    origin: core.SourceOrigin,
+    facts: *infer.Context,
+) anyerror!core.native_display.Target {
+    try state.checkAnalysisCanceled();
+    if (input.kind == .group) return .group;
+    if (core.native_display.kindForType(state, input)) |kind| {
+        core.native_display.validateType(state, input, kind) catch |err| {
+            const label = try typeLabelAlloc(allocator, input);
+            defer allocator.free(label);
+            try addReport(state, origin, .InvalidNativeDisplay, "native display type '{s}' does not satisfy its rendering contract", .{label});
+            return err;
+        };
+        const resolve = if (sema.displayForType(input) != null) blk: {
+            const function = try infer.displayFunction(allocator, state, sema, input, origin, facts);
+            if (!ast.Type.eql(input, function.decl.result_type)) {
+                try addReport(state, origin, .InvalidNativeDisplay, "a native display must return its own input type", .{});
+                return error.InvalidNativeDisplay;
+            }
+            break :blk function.key;
+        } else null;
+        return .{ .native = .{ .kind = kind, .resolve = resolve } };
+    }
+    return .{ .function = (try infer.displayFunction(allocator, state, sema, input, origin, facts)).key };
 }
 
 pub fn prepare(
@@ -41,7 +92,7 @@ pub fn prepare(
     sema: *const SemanticEnv,
     input: ast.Type,
     origin: core.SourceOrigin,
-    context: *infer.Context,
+    facts: *infer.Context,
 ) !Plan {
     var plan = Plan{ .allocator = allocator };
     errdefer plan.deinit();
@@ -81,7 +132,7 @@ pub fn prepare(
                 break;
             }
         }
-        const target = try infer.prepareDisplay(allocator, state, sema, current, current_origin, context);
+        const target = try prepareTarget(allocator, state, sema, current, current_origin, facts);
         const index = try plan.append(current, target, parent);
         switch (target) {
             .native => {},

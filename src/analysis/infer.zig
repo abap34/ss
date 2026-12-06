@@ -1175,39 +1175,12 @@ fn relocateDiagnostics(state: *core.DocumentState, start: usize, origin: core.So
     }
 }
 
-/// Prepares a display call from a concrete placement input, without synthesizing
-/// a source-level call or erasing the receiver's type arguments.
-pub fn prepareDisplay(
-    allocator: std.mem.Allocator,
-    state: *core.DocumentState,
-    sema: *const SemanticEnv,
-    input: Type,
-    origin: core.SourceOrigin,
-    context: *Context,
-) anyerror!core.native_display.Target {
-    try state.checkAnalysisCanceled();
-    if (input.kind == .group) return .group;
-    if (core.native_display.kindForType(state, input)) |kind| {
-        core.native_display.validateType(state, input, kind) catch |err| {
-            const label = try typeLabelAlloc(allocator, input);
-            defer allocator.free(label);
-            try addReport(state, origin, .InvalidNativeDisplay, "native display type '{s}' does not satisfy its rendering contract", .{label});
-            return err;
-        };
-        const resolve = if (sema.displayForType(input) != null) blk: {
-            const function = try prepareDisplayFunction(allocator, state, sema, input, origin, context);
-            if (!Type.eql(input, function.decl.result_type)) {
-                try addReport(state, origin, .InvalidNativeDisplay, "a native display must return its own input type", .{});
-                return error.InvalidNativeDisplay;
-            }
-            break :blk function.key;
-        } else null;
-        return .{ .native = .{ .kind = kind, .resolve = resolve } };
-    }
-    return .{ .function = (try prepareDisplayFunction(allocator, state, sema, input, origin, context)).key };
-}
-
-fn prepareDisplayFunction(
+/// The display declaration that applies to the concrete input type,
+/// instantiated for it and checked: the typing judgment behind a display
+/// plan. It neither synthesizes a source-level call nor erases the
+/// receiver's type arguments. Plans themselves are built by
+/// `display.zig` after checking.
+pub fn displayFunction(
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
@@ -1565,12 +1538,8 @@ fn inferPrimitiveCallInfo(
         }
         const group_type = try (Type{ .kind = .group }).withArguments(allocator, if (selection) &.{} else children);
         if (!placed) return infoFromType(group_type);
-        if (state) |owner| if (options.validate_contracts) if (call.callee.call_id) |id| {
-            if (!owner.displays.adoptions.contains(id)) {
-                var owned = try group_type.clone(owner.allocator);
-                errdefer owned.deinit(owner.allocator);
-                try owner.displays.adoptions.put(id, owned);
-            }
+        if (state != null and options.validate_contracts) if (call.callee.call_id) |id| {
+            try options.context.recordAdoption(id, group_type);
         };
         return infoFromType(try Type.placedOf(allocator, group_type));
     }

@@ -30,33 +30,33 @@ pub fn checkFunctionDefinitions(
     functions: *const core.FunctionMap,
 ) !void {
     const sema = SemanticEnv.init(state, state.declaration_index, functions);
-    var inference_context = infer.Context.init(allocator);
-    defer inference_context.deinit();
-    try checkBodiesAndDisplays(&inference_context, allocator, state, &sema, checkFunctionDefinitionsWithEnv);
+    var facts = infer.Context.init(allocator);
+    defer facts.deinit();
+    var outcome = StepOutcome{};
+    try outcome.record(checkFunctionDefinitionsWithEnv(&facts, allocator, state, &sema));
+    try outcome.record(display.preparePlans(state, &sema, &facts));
+    try outcome.finish();
     try interp.checkDeclarations(allocator, state, &sema);
 }
 
-/// Check bodies, then prepare the display plans of the placements they
-/// contain. Plans are prepared even when some bodies failed, so both kinds
-/// of diagnostics are reported together.
-fn checkBodiesAndDisplays(
-    inference_context: *infer.Context,
-    allocator: std.mem.Allocator,
-    state: *core.DocumentState,
-    sema: *const SemanticEnv,
-    comptime checkBodies: anytype,
-) !void {
-    var failed = false;
-    checkBodies(inference_context, allocator, state, sema) catch |err| {
-        if (err != error.DiagnosticsFailed) return err;
-        failed = true;
-    };
-    display.preparePlans(state, sema, inference_context) catch |err| {
-        if (err != error.DiagnosticsFailed) return err;
-        failed = true;
-    };
-    if (failed) return error.DiagnosticsFailed;
-}
+/// The outcome of pipeline steps that all run even when an earlier one
+/// reported diagnostics, so their diagnostics are reported together: display
+/// plans are prepared from the facts of the bodies that checked even when
+/// others failed. Any error other than `DiagnosticsFailed` stops at once.
+const StepOutcome = struct {
+    failed: bool = false,
+
+    fn record(self: *StepOutcome, result: anyerror!void) !void {
+        result catch |err| {
+            if (err != error.DiagnosticsFailed) return err;
+            self.failed = true;
+        };
+    }
+
+    fn finish(self: StepOutcome) !void {
+        if (self.failed) return error.DiagnosticsFailed;
+    }
+};
 
 fn checkFunctionDefinitionsWithEnv(
     inference_context: *infer.Context,
@@ -147,11 +147,16 @@ fn analyzeDocumentStateSemantics(
 ) !*const declarations.DeclarationIndex {
     const declaration_index = state.declaration_index;
     const sema = SemanticEnv.init(state, declaration_index, &state.functions);
-    var inference_context = infer.Context.init(allocator);
-    defer inference_context.deinit();
+    // Checking records placement inputs and adoptions in `facts`; display
+    // preparation, a separate step, turns them into `state.displays`.
+    var facts = infer.Context.init(allocator);
+    defer facts.deinit();
 
-    try checkDocumentDeclarations(&inference_context, allocator, state, &sema);
-    try checkBodiesAndDisplays(&inference_context, allocator, state, &sema, checkDocumentBodies);
+    try checkDocumentDeclarations(&facts, allocator, state, &sema);
+    var outcome = StepOutcome{};
+    try outcome.record(checkDocumentBodies(&facts, allocator, state, &sema));
+    try outcome.record(display.preparePlans(state, &sema, &facts));
+    try outcome.finish();
     // Effects of overloaded constructors require the checked argument types.
     const call_start = utils.profile.start();
     defer utils.profile.recordAnalysis(.semantics_call_graph, call_start);
