@@ -46,19 +46,6 @@ pub const DiagnosticSet = struct {
         message: []const u8,
         span: ?source.ByteSpan,
     ) !void {
-        try self.addWithRelated(path, text, severity, code, message, span, &.{});
-    }
-
-    fn addWithRelated(
-        self: *DiagnosticSet,
-        path: []const u8,
-        text: []const u8,
-        severity: core.DiagnosticSeverity,
-        code: []const u8,
-        message: []const u8,
-        span: ?source.ByteSpan,
-        related: []const LspRelatedInput,
-    ) !void {
         const primary_span = span orelse source.ByteSpan{ .start = 0, .end = 0 };
         const uri = try protocol.uriFromPath(self.allocator, path);
         const range = protocol.rangeFromSpan(text, primary_span);
@@ -79,23 +66,6 @@ pub const DiagnosticSet = struct {
             .message = message_copy,
         };
         errdefer diagnostic.deinit(self.allocator);
-        for (related) |item| {
-            const related_span = item.span orelse continue;
-            const related_uri = try protocol.uriFromPath(self.allocator, item.path);
-            const related_message = self.allocator.dupe(u8, item.message) catch |err| {
-                self.allocator.free(related_uri);
-                return err;
-            };
-            diagnostic.related_information.append(self.allocator, .{
-                .uri = related_uri,
-                .range = protocol.rangeFromSpan(item.source, related_span),
-                .message = related_message,
-            }) catch |err| {
-                self.allocator.free(related_uri);
-                self.allocator.free(related_message);
-                return err;
-            };
-        }
         try self.items.append(self.allocator, diagnostic);
     }
 
@@ -132,60 +102,6 @@ pub const DiagnosticSet = struct {
         try out.append(allocator, ']');
     }
 
-    pub fn addConstraintFailure(self: *DiagnosticSet, state: *core.DocumentState, layouts: *const core.layout.Document, err: anyerror) !void {
-        if (err == error.Canceled) return err;
-        for (layouts.pages) |page| {
-            if (page.constraint_failures.len > 0) {
-                try self.addConstraintFailureItem(state, page.constraint_failures[0]);
-                return;
-            }
-        }
-
-        var message_buf: [512]u8 = undefined;
-        try self.add(
-            state.projectPath(),
-            state.projectSource(),
-            .@"error",
-            "BuildFailed",
-            utils.err.formatBuildFailure(&message_buf, err),
-            null,
-        );
-    }
-
-    fn addConstraintFailureItem(self: *DiagnosticSet, state: *core.DocumentState, failure: core.ConstraintFailure) !void {
-        const kind_text = constraintFailureText(failure);
-        const message = try formatConstraintFailureMessage(self.allocator, failure, kind_text);
-        defer self.allocator.free(message);
-
-        const primary = constraintFailureLocation(state, constraintFailureOrigin(failure));
-        var related = std.ArrayList(LspRelatedInput).empty;
-        defer related.deinit(self.allocator);
-        if (failure.existing_constraint) |constraint| {
-            const location = constraintFailureLocation(state, constraint.origin);
-            if (location.span != null) {
-                try related.append(self.allocator, .{
-                    .path = location.path,
-                    .source = location.source,
-                    .span = location.span,
-                    .message = "current value source",
-                });
-            }
-        }
-        if (failure.constraint.origin != null and failure.existing_constraint == null) {
-            const location = constraintFailureLocation(state, failure.constraint.origin);
-            if (location.span != null and (primary.span == null or !spanEq(primary.span.?, location.span.?))) {
-                try related.append(self.allocator, .{
-                    .path = location.path,
-                    .source = location.source,
-                    .span = location.span,
-                    .message = "propagating value source",
-                });
-            }
-        }
-
-        try self.addWithRelated(primary.path, primary.source, .@"error", constraintFailureCode(failure), message, primary.span, related.items);
-    }
-
     fn addAnalysisDiagnostic(self: *DiagnosticSet, item: analysis_diagnostics.Diagnostic, source_index: source.LineIndex) !void {
         // The analysis snapshot collects layout diagnostics only when layout
         // runs. Preserve its measured warnings and object-level fit policy here.
@@ -195,136 +111,33 @@ pub const DiagnosticSet = struct {
         const code = try self.allocator.dupe(u8, item.code);
         errdefer self.allocator.free(code);
         const message = try self.allocator.dupe(u8, item.message);
-        errdefer self.allocator.free(message);
-        try self.items.append(self.allocator, .{
+        var diagnostic = LspDiagnostic{
             .uri = uri,
             .range = protocol.rangeFromIndex(source_index, span),
             .severity = item.severity,
             .code = code,
             .message = message,
-        });
+        };
+        errdefer diagnostic.deinit(self.allocator);
+        for (item.related) |related| {
+            const related_uri = try protocol.uriFromPath(self.allocator, related.path);
+            const related_message = self.allocator.dupe(u8, related.message) catch |err| {
+                self.allocator.free(related_uri);
+                return err;
+            };
+            diagnostic.related_information.append(self.allocator, .{
+                .uri = related_uri,
+                .range = protocol.rangeFromSpan(related.source, related.span),
+                .message = related_message,
+            }) catch |err| {
+                self.allocator.free(related_uri);
+                self.allocator.free(related_message);
+                return err;
+            };
+        }
+        try self.items.append(self.allocator, diagnostic);
     }
 };
-
-const LspRelatedInput = struct {
-    path: []const u8,
-    source: []const u8,
-    span: ?source.ByteSpan,
-    message: []const u8,
-};
-
-fn constraintFailureCode(failure: core.ConstraintFailure) []const u8 {
-    return switch (failure.kind) {
-        .conflict => "ConstraintConflict",
-        .negative_frame_size => "NegativeFrameSize",
-    };
-}
-
-fn constraintFailureText(failure: core.ConstraintFailure) []const u8 {
-    return switch (failure.kind) {
-        .conflict => "ConstraintConflict: constraint conflict",
-        .negative_frame_size => "NegativeFrameSize: negative frame size from constraints",
-    };
-}
-
-fn constraintFailureOrigin(failure: core.ConstraintFailure) ?core.SourceOrigin {
-    if (failure.constraint.origin) |origin| return origin;
-    if (failure.existing_constraint) |constraint| return constraint.origin;
-    return null;
-}
-
-const ConstraintFailureLocation = struct {
-    path: []const u8,
-    source: []const u8,
-    span: ?source.ByteSpan,
-};
-
-fn constraintFailureLocation(state: *core.DocumentState, origin: ?core.SourceOrigin) ConstraintFailureLocation {
-    var report_path = state.projectPath();
-    const report_source = state.projectSource();
-    var span: ?source.ByteSpan = null;
-    if (origin) |origin_text| {
-        if (origin_text.location()) |located| {
-            span = located.span;
-            if (located.path) |origin_path| {
-                if (state.moduleByPathOrSpec(origin_path)) |module| {
-                    const location = module.location(located.span);
-                    return .{ .path = location.path, .source = location.source, .span = location.span };
-                } else {
-                    report_path = origin_path;
-                }
-            }
-        }
-    }
-    return .{ .path = report_path, .source = report_source, .span = span };
-}
-
-fn spanEq(left: source.ByteSpan, right: source.ByteSpan) bool {
-    return left.start == right.start and left.end == right.end;
-}
-
-fn formatConstraintFailureMessage(
-    allocator: std.mem.Allocator,
-    failure: core.ConstraintFailure,
-    kind_text: []const u8,
-) ![]u8 {
-    var message = std.ArrayList(u8).empty;
-    errdefer message.deinit(allocator);
-    try message.appendSlice(allocator, kind_text);
-    try message.appendSlice(allocator, "\nreason: ");
-    try message.appendSlice(allocator, @tagName(failure.reason));
-    if (failure.axis) |axis| {
-        try message.appendSlice(allocator, "\naxis: ");
-        try message.appendSlice(allocator, @tagName(axis));
-    }
-    if (failure.actual) |actual| {
-        const value = try std.fmt.allocPrint(allocator, "\nactual: {d:.1}", .{actual});
-        defer allocator.free(value);
-        try message.appendSlice(allocator, value);
-    }
-    if (failure.expected) |expected| {
-        const value = try std.fmt.allocPrint(allocator, "\nexpected: {d:.1}", .{expected});
-        defer allocator.free(value);
-        try message.appendSlice(allocator, value);
-    }
-    if (failure.propagation) |propagation| {
-        try appendConstraintPropagationMessage(allocator, &message, propagation);
-    }
-
-    return try message.toOwnedSlice(allocator);
-}
-
-fn appendConstraintPropagationMessage(
-    allocator: std.mem.Allocator,
-    message: *std.ArrayList(u8),
-    propagation: core.ConstraintPropagation,
-) !void {
-    if (propagation.target) |target| {
-        try message.appendSlice(allocator, "\ntarget: ");
-        try message.appendSlice(allocator, target);
-    }
-    for (propagation.paths) |path| {
-        try message.appendSlice(allocator, "\n\n");
-        try message.appendSlice(allocator, path.title);
-        try message.appendSlice(allocator, ":");
-        for (path.lines, 0..) |line, index| {
-            try message.appendSlice(allocator, "\n  ");
-            try message.appendSlice(allocator, line);
-            const origin_source = if (index < path.line_sources.len) path.line_sources[index] else null;
-            if (origin_source) |origin| {
-                try message.appendSlice(allocator, "  ");
-                try message.appendSlice(allocator, origin);
-            }
-        }
-    }
-    if (propagation.result.len > 0) {
-        try message.appendSlice(allocator, "\n\nresult:");
-        for (propagation.result) |line| {
-            try message.appendSlice(allocator, "\n  ");
-            try message.appendSlice(allocator, line);
-        }
-    }
-}
 
 const LspDiagnostic = struct {
     uri: []u8,

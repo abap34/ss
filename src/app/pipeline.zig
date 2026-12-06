@@ -247,7 +247,7 @@ pub fn solveLayouts(
     solve_options.progress = layout_progress;
     var layouts = render_layout.solvePreparedPages(io, state, pages, solve_options) catch |err| {
         if (progress) |p| p.abort();
-        try reportLayoutFailure(state, err);
+        try reportLayoutFailure(state);
         return err;
     };
     errdefer layouts.deinit(state.allocator);
@@ -282,7 +282,7 @@ pub fn solveLayoutsWithTracePath(
         .highlight_languages = highlight_languages,
     }) catch |err| {
         if (progress) |p| p.abort();
-        try reportLayoutFailure(state, err);
+        try reportLayoutFailure(state);
         return err;
     };
     errdefer layouts.deinit(state.allocator);
@@ -294,11 +294,18 @@ pub fn solveLayoutsWithTracePath(
     return layouts;
 }
 
+/// Layout diagnostics, constraint failures among them, are printed before
+/// validation; a failure without an error diagnostic is reported here.
 pub fn validateLayouts(state: *core.DocumentState, layouts: *const core.layout.Document) !void {
     layouts.validate() catch |err| {
-        if (layouts.failureCount() > 0) error_report.printConstraintFailure(state.projectPath(), state.projectSource(), state, layouts, err);
+        if (!layoutHasErrorDiagnostics(layouts)) error_report.printLayoutFailure(state.projectPath(), state.projectSource(), err);
         return error.DiagnosticsFailed;
     };
+}
+
+fn layoutHasErrorDiagnostics(layouts: *const core.layout.Document) bool {
+    for (layouts.pages) |page| for (page.diagnostics) |diagnostic| if (diagnostic.severity == .@"error") return true;
+    return false;
 }
 
 fn preloadLayoutArtifacts(
@@ -368,15 +375,7 @@ fn printImportReadFailureDiagnostic(
     });
 }
 
-fn reportLayoutFailure(state: *core.DocumentState, err: anyerror) !void {
-    switch (err) {
-        error.ConstraintConflict, error.NegativeFrameSize => {
-            error_report.printConstraintFailure(state.projectPath(), state.projectSource(), state, &core.layout.Document{}, err);
-            return error.DiagnosticsFailed;
-        },
-        else => {
-            error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-            if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
-        },
-    }
+fn reportLayoutFailure(state: *core.DocumentState) !void {
+    error_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+    if (error_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
 }

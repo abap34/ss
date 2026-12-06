@@ -58,6 +58,8 @@ pub const SourceReport = struct {
     line_index: ?source.LineIndex = null,
     severity: Severity,
     message: []const u8,
+    /// The label under the excerpt; the message when null.
+    label: ?[]const u8 = null,
     span: ?source.ByteSpan = null,
     context_lines: usize = 2,
 };
@@ -88,7 +90,7 @@ pub fn print(report: SourceReport) void {
         }
         printReset();
         std.debug.print("\n", .{});
-        printExcerpt(report.source, report.line_index, s, report.severity, report.message, report.context_lines);
+        printExcerpt(report.source, report.line_index, s, report.severity, report.label orelse report.message, report.context_lines);
     } else if (report.path.len != 0) {
         printColor(report.severity);
         std.debug.print("{s}: {s}", .{ report.path, report.message });
@@ -189,8 +191,12 @@ fn printDiagnostics(path: []const u8, text: []const u8, state: anytype, diagnost
             .line_index = resolved.line_index,
             .severity = resolved.report_severity,
             .message = resolved.message,
+            .label = diagnosticLabel(diagnostic),
             .span = resolved.span,
         });
+        if (diagnosticRelated(diagnostic)) |related| {
+            _ = printRustLocatedOrigin(path, text, state, resolved.report_severity, related.label, related.origin);
+        }
         printContextDiagnosticDetailsWithSource(path, text, state, diagnostic, layouts);
     }
 }
@@ -199,8 +205,73 @@ fn printContextDiagnosticDetailsWithSource(default_path: []const u8, default_sou
     switch (diagnostic.data) {
         .page_overflow => |data| printPageOverflowBox(state, diagnostic, data, layouts),
         .content_overflow => |data| printContentOverflowBox(default_path, default_source, state, diagnostic, data, layouts),
+        .constraint_failure => |failure| if (failure.propagation) |propagation| printConstraintPropagationBox(failure, propagation),
         else => {},
     }
+}
+
+/// The label under a diagnostic's source excerpt, when it is not the message.
+pub fn diagnosticLabel(diagnostic: model.Diagnostic) ?[]const u8 {
+    return switch (diagnostic.data) {
+        .constraint_failure => |failure| failure.label(),
+        else => null,
+    };
+}
+
+/// A second source location a diagnostic points at.
+pub const RelatedOrigin = struct {
+    label: []const u8,
+    origin: model.SourceOrigin,
+};
+
+/// The related location the CLI and the language server both report: for a
+/// constraint conflict, the earlier constraint that set the value.
+pub fn diagnosticRelated(diagnostic: model.Diagnostic) ?RelatedOrigin {
+    switch (diagnostic.data) {
+        .constraint_failure => |failure| {
+            const existing = failure.existing_constraint orelse return null;
+            const origin = existing.origin orelse return null;
+            if (origin.location() == null) return null;
+            if (diagnostic.origin) |primary| if (primary.eql(origin)) return null;
+            return .{ .label = model.ConstraintFailure.related_label, .origin = origin };
+        },
+        else => return null,
+    }
+}
+
+/// The propagation trace of a constraint failure as plain text, with the
+/// fields, paths and result the CLI prints in its propagation box.
+pub fn formatDiagnosticDetails(allocator: std.mem.Allocator, diagnostic: model.Diagnostic) !?[]u8 {
+    const failure = switch (diagnostic.data) {
+        .constraint_failure => |failure| failure,
+        else => return null,
+    };
+    const propagation = failure.propagation orelse return null;
+    var out = std.ArrayList(u8).empty;
+    errdefer out.deinit(allocator);
+    if (propagation.target) |target| try out.print(allocator, "target: {s}\n", .{target});
+    if (failure.axis) |axis| try out.print(allocator, "axis: {s}\n", .{@tagName(axis)});
+    for (propagation.paths) |path| {
+        try out.print(allocator, "\n{s}\n", .{path.title});
+        for (path.lines, 0..) |line, index| {
+            const origin_source = if (index < path.line_sources.len) path.line_sources[index] else null;
+            if (origin_source) |origin| {
+                try out.print(allocator, "  {s}  {s}\n", .{ line, origin });
+            } else {
+                try out.print(allocator, "  {s}\n", .{line});
+            }
+        }
+    }
+    if (propagation.result.len > 0) {
+        try out.appendSlice(allocator, "\nresult\n");
+        for (propagation.result) |line| try out.print(allocator, "  {s}\n", .{line});
+    }
+    while (out.items.len > 0 and out.items[out.items.len - 1] == '\n') out.items.len -= 1;
+    if (out.items.len == 0) {
+        out.deinit(allocator);
+        return null;
+    }
+    return try out.toOwnedSlice(allocator);
 }
 
 pub const DiagnosticsJsonOptions = struct {
@@ -269,7 +340,7 @@ fn resolveContextDiagnostic(
     state: anytype,
     diagnostic: anytype,
 ) !ResolvedContextDiagnostic {
-    const message = try formatContextDiagnostic(allocator, diagnostic);
+    const message = try formatContextDiagnostic(allocator, diagnostic, state);
     errdefer allocator.free(message);
     const location = resolveContextDiagnosticLocation(default_path, default_source, state, diagnostic);
     return .{
@@ -489,72 +560,17 @@ pub fn printCommandFailure(err: anyerror) void {
     std.debug.print("CommandFailed: {s}\n", .{formatErrorReason(&reason_buf, err)});
 }
 
-pub fn printConstraintFailure(path: []const u8, text: []const u8, state: anytype, layouts: anytype, err: anyerror) void {
-    if (layouts.failureCount() == 0) return printConstraintFailures(path, text, state, &.{}, err);
-    for (layouts.pages) |page| if (page.constraint_failures.len > 0) printConstraintFailures(path, text, state, page.constraint_failures, err);
-}
-
-fn printConstraintFailures(
-    path: []const u8,
-    text: []const u8,
-    state: anytype,
-    failures: []const model.ConstraintFailure,
-    err: anyerror,
-) void {
-    if (!shouldPrint(.@"error")) return;
-    if (failures.len == 0) {
-        var message_buf: [320]u8 = undefined;
-        var reason_buf: [256]u8 = undefined;
-        const reason = switch (err) {
-            error.ConstraintConflict => "the layout constraints are inconsistent",
-            error.NegativeFrameSize => "the layout constraints produce a negative frame size",
-            else => formatErrorReason(&reason_buf, err),
-        };
-        print(.{
-            .path = path,
-            .source = text,
-            .severity = .@"error",
-            .message = std.fmt.bufPrint(
-                &message_buf,
-                "LayoutFailed: {s}; no source constraint failure was recorded",
-                .{reason},
-            ) catch "LayoutFailed: no source constraint failure was recorded",
-            .span = null,
-        });
-        return;
-    }
-
-    const count = failures.len;
-    if (count > 1) {
-        printColor(.@"error");
-        std.debug.print("error: {d} layout constraint failures\n", .{count});
-        printReset();
-        printDim();
-        std.debug.print("  = showing first {d}; use `ss debug layout conflicts` for the full report\n", .{@min(count, 3)});
-        printReset();
-    }
-
-    const limit = @min(failures.len, 3);
-    for (failures[0..limit], 0..) |failure, index| {
-        if (index != 0 or count > 1) std.debug.print("\n", .{});
-        printConstraintFailureItem(path, text, state, failure);
-    }
-}
-
-fn printConstraintFailureItem(path: []const u8, text: []const u8, state: anytype, failure: anytype) void {
-    const code = constraintFailureCode(failure);
-    printColor(.@"error");
-    std.debug.print("error: {s}: {s}\n", .{ code, constraintFailureReasonLabel(failure) });
-    printReset();
-
-    const located = printRustLocatedOrigin(path, text, state, .@"error", constraintFailurePrimaryLabel(failure), failure.constraint.origin);
-    if (!located and path.len != 0) {
-        printDim();
-        std.debug.print("  --> {s}\n", .{path});
-        printReset();
-    }
-
-    printConstraintFailureBox(state, failure);
+/// Reports a layout that failed without an error diagnostic of its own.
+pub fn printLayoutFailure(path: []const u8, text: []const u8, err: anyerror) void {
+    var message_buf: [320]u8 = undefined;
+    var reason_buf: [256]u8 = undefined;
+    print(.{
+        .path = path,
+        .source = text,
+        .severity = .@"error",
+        .message = std.fmt.bufPrint(&message_buf, "LayoutFailed: {s}", .{formatErrorReason(&reason_buf, err)}) catch "LayoutFailed: the layout failed",
+        .span = null,
+    });
 }
 
 fn printRustLocatedOrigin(
@@ -575,28 +591,6 @@ fn printRustLocatedOrigin(
     printReset();
     printExcerpt(resolved.source, resolved.line_index, resolved.span, severity, label, 1);
     return true;
-}
-
-fn printConstraintFailureBox(state: anytype, failure: anytype) void {
-    if (failure.propagation) |propagation| {
-        printConstraintPropagationBox(failure, propagation);
-        return;
-    }
-
-    const target_text = constraintTargetLabel(state.allocator, state, failure.constraint) catch "";
-    defer if (target_text.len > 0) state.allocator.free(target_text);
-
-    printDim();
-    std.debug.print("╭─ propagation\n", .{});
-    printReset();
-    printBoxField("target", target_text);
-    printOptionalBoxField("axis", if (failure.axis) |axis| @tagName(axis) else null);
-    printOptionalFloatBoxField("actual", failure.actual);
-    printOptionalFloatBoxField("expected", failure.expected);
-    printBoxField("reason", @tagName(failure.reason));
-    printDim();
-    std.debug.print("╰─\n", .{});
-    printReset();
 }
 
 fn printPageOverflowBox(state: anytype, diagnostic: anytype, data: anytype, layouts: anytype) void {
@@ -695,7 +689,7 @@ fn printAxisFrameConstraints(
             printBoxHeading(heading);
             printed_heading = true;
         }
-        const line = formatConstraintLine(state.allocator, state, constraint) catch continue;
+        const line = constraint.formatExpression(state.allocator, state) catch continue;
         defer state.allocator.free(line);
         const origin = constraintOriginSnippet(state.allocator, default_path, default_source, state, constraint.origin) catch null;
         defer if (origin) |text| state.allocator.free(text);
@@ -710,27 +704,6 @@ fn anchorIsHorizontal(anchor: anytype) bool {
     };
 }
 
-fn formatConstraintLine(allocator: std.mem.Allocator, state: anytype, constraint: anytype) ![]const u8 {
-    const target = try constraintTargetLabel(allocator, state, constraint);
-    defer allocator.free(target);
-    const source_label = try constraintSourceLabel(allocator, state, constraint.source);
-    defer allocator.free(source_label);
-    if (@abs(constraint.offset) <= page_overflow_display_epsilon) {
-        return std.fmt.allocPrint(allocator, "{s} = {s}", .{ target, source_label });
-    }
-    return std.fmt.allocPrint(
-        allocator,
-        "{s} = {s} {s} {d:.1}",
-        .{ target, source_label, if (constraint.offset < 0) "-" else "+", @abs(constraint.offset) },
-    );
-}
-
-fn constraintSourceLabel(allocator: std.mem.Allocator, state: anytype, constraint_source: anytype) ![]const u8 {
-    return switch (constraint_source) {
-        .page => |anchor| std.fmt.allocPrint(allocator, "page.{s}", .{@tagName(anchor)}),
-        .node => |node_source| std.fmt.allocPrint(allocator, "{s}.{s}", .{ nodeLabel(state, node_source.node_id), @tagName(node_source.anchor) }),
-    };
-}
 
 fn constraintOriginSnippet(
     allocator: std.mem.Allocator,
@@ -846,13 +819,6 @@ fn printOptionalBoxField(name: []const u8, value: ?[]const u8) void {
     if (value) |text| printBoxField(name, text);
 }
 
-fn printOptionalFloatBoxField(name: []const u8, value: ?f32) void {
-    const number = value orelse return;
-    var buffer: [64]u8 = undefined;
-    const text = std.fmt.bufPrint(&buffer, "{d:.1}", .{number}) catch return;
-    printBoxField(name, text);
-}
-
 fn printBoxBlankLine() void {
     printDim();
     std.debug.print("│\n", .{});
@@ -883,39 +849,6 @@ fn printBoxIndentedLineWithSource(text: []const u8, origin_source: ?[]const u8) 
         }
     }
     std.debug.print("\n", .{});
-}
-
-fn constraintFailureCode(failure: anytype) []const u8 {
-    return switch (failure.kind) {
-        .conflict => "ConstraintConflict",
-        .negative_frame_size => "NegativeFrameSize",
-    };
-}
-
-fn constraintFailurePrimaryLabel(failure: anytype) []const u8 {
-    return switch (failure.kind) {
-        .conflict => "propagates a conflicting value",
-        .negative_frame_size => "propagates a negative frame size",
-    };
-}
-
-fn constraintFailureReasonLabel(failure: anytype) []const u8 {
-    return switch (failure.reason) {
-        .anchor_value_conflict => "constraint conflict",
-        .overconstrained_frame => "overconstrained frame",
-        .negative_frame_size => "negative frame size",
-        .constraint_cycle => "constraint cycle has no solution",
-        .group_size_conflict => "group size conflict",
-    };
-}
-
-fn constraintTargetLabel(allocator: std.mem.Allocator, state: anytype, constraint: anytype) ![]const u8 {
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ nodeLabel(state, constraint.target_node), @tagName(constraint.target_anchor) });
-}
-
-fn nodeLabel(state: anytype, node_id: anytype) []const u8 {
-    const node = state.getNode(node_id) orelse return "unknown";
-    return node.name;
 }
 
 pub fn formatParseDiagnostic(buf: []u8, diagnostic: anytype) []const u8 {
@@ -957,8 +890,10 @@ pub fn formatParseFailureWithoutDiagnostic(buf: []u8, err: anyerror) []const u8 
     ) catch "ParseFailed: parser failed without a source diagnostic";
 }
 
-pub fn formatContextDiagnostic(allocator: std.mem.Allocator, diagnostic: anytype) ![]const u8 {
-    const message = try formatContextDiagnosticMessage(allocator, diagnostic);
+/// Formats a diagnostic's message. `nodes` names the nodes a constraint
+/// failure mentions; it provides `getNode(id)`.
+pub fn formatContextDiagnostic(allocator: std.mem.Allocator, diagnostic: anytype, nodes: anytype) ![]const u8 {
+    const message = try formatContextDiagnosticMessage(allocator, diagnostic, nodes);
     errdefer allocator.free(message);
     if (diagnostic.origin) |origin| if (origin.label) |label| {
         const contextual = try std.fmt.allocPrint(allocator, "{s} [context: {s}]", .{ message, label });
@@ -968,7 +903,7 @@ pub fn formatContextDiagnostic(allocator: std.mem.Allocator, diagnostic: anytype
     return message;
 }
 
-fn formatContextDiagnosticMessage(allocator: std.mem.Allocator, diagnostic: anytype) ![]const u8 {
+fn formatContextDiagnosticMessage(allocator: std.mem.Allocator, diagnostic: anytype, nodes: anytype) ![]const u8 {
     return switch (diagnostic.data) {
         .user_report => |data| if (std.mem.eql(u8, data.code, "UserReport"))
             allocator.dupe(u8, data.message)
@@ -997,6 +932,11 @@ fn formatContextDiagnosticMessage(allocator: std.mem.Allocator, diagnostic: anyt
             "FrameTooSmall: frame is fixed by constraints but needs width={d:.1}, height={d:.1}; frame width={d:.1}, height={d:.1}; short by width={d:.1}, height={d:.1}",
             .{ data.required_width, data.required_height, data.frame_width, data.frame_height, data.overflow_width, data.overflow_height },
         ),
+        .constraint_failure => |failure| blk: {
+            const body = try failure.formatMessage(allocator, nodes);
+            defer allocator.free(body);
+            break :blk std.fmt.allocPrint(allocator, "{s}: {s}", .{ failure.code(), body });
+        },
     };
 }
 

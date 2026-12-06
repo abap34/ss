@@ -21,11 +21,32 @@ pub const Diagnostic = struct {
     message: []u8,
     span: ?source.ByteSpan = null,
     caused_by: ?ast.HoleId = null,
+    related: []Related = &.{},
 
     fn deinit(self: *Diagnostic, allocator: std.mem.Allocator) void {
         allocator.free(self.code);
         allocator.free(self.message);
+        for (self.related) |item| allocator.free(item.message);
+        allocator.free(self.related);
     }
+};
+
+/// A second location a diagnostic points at, such as the earlier
+/// constraint a conflicting constraint contradicts.
+pub const Related = struct {
+    source_id: SourceId,
+    // These views borrow storage from the owning bag's source table.
+    path: []const u8,
+    source: []const u8,
+    span: source.ByteSpan,
+    message: []u8,
+};
+
+pub const RelatedInput = struct {
+    path: []const u8,
+    text: []const u8,
+    span: source.ByteSpan,
+    message: []const u8,
 };
 
 pub const Bag = struct {
@@ -75,6 +96,10 @@ pub const Bag = struct {
     }
 
     pub fn addAt(self: *Bag, source_id: SourceId, severity: model.DiagnosticSeverity, code: []const u8, message: []const u8, span: ?source.ByteSpan, caused_by: ?ast.HoleId) !void {
+        try self.addRelatedAt(source_id, severity, code, message, span, caused_by, &.{});
+    }
+
+    pub fn addRelatedAt(self: *Bag, source_id: SourceId, severity: model.DiagnosticSeverity, code: []const u8, message: []const u8, span: ?source.ByteSpan, caused_by: ?ast.HoleId, related: []const RelatedInput) !void {
         if (caused_by) |hole| {
             for (self.items.items) |item| {
                 if (item.source_id == source_id and item.caused_by == hole) return;
@@ -84,6 +109,24 @@ pub const Bag = struct {
         errdefer self.allocator.free(code_copy);
         const message_copy = try self.allocator.dupe(u8, message);
         errdefer self.allocator.free(message_copy);
+        const related_copy = try self.allocator.alloc(Related, related.len);
+        var related_len: usize = 0;
+        errdefer {
+            for (related_copy[0..related_len]) |item| self.allocator.free(item.message);
+            self.allocator.free(related_copy);
+        }
+        for (related) |item| {
+            const related_id = try self.registerSource(item.path, item.text);
+            const related_source = self.sources.items[@intFromEnum(related_id)];
+            related_copy[related_len] = .{
+                .source_id = related_id,
+                .path = related_source.path,
+                .source = related_source.text,
+                .span = item.span,
+                .message = try self.allocator.dupe(u8, item.message),
+            };
+            related_len += 1;
+        }
         const text = self.sources.items[@intFromEnum(source_id)];
         try self.items.append(self.allocator, .{
             .source_id = source_id,
@@ -94,6 +137,7 @@ pub const Bag = struct {
             .message = message_copy,
             .span = span,
             .caused_by = caused_by,
+            .related = related_copy,
         });
     }
 
@@ -101,8 +145,17 @@ pub const Bag = struct {
         const ids = try self.allocator.alloc(SourceId, other.sources.items.len);
         defer self.allocator.free(ids);
         for (other.sources.items, ids) |entry, *id| id.* = try self.registerSource(entry.path, entry.text);
+        var related = std.ArrayList(RelatedInput).empty;
+        defer related.deinit(self.allocator);
         for (other.items.items) |item| {
-            try self.addAt(ids[@intFromEnum(item.source_id)], item.severity, item.code, item.message, item.span, item.caused_by);
+            related.clearRetainingCapacity();
+            for (item.related) |entry| try related.append(self.allocator, .{
+                .path = entry.path,
+                .text = entry.source,
+                .span = entry.span,
+                .message = entry.message,
+            });
+            try self.addRelatedAt(ids[@intFromEnum(item.source_id)], item.severity, item.code, item.message, item.span, item.caused_by, related.items);
         }
     }
 

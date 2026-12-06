@@ -100,6 +100,12 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
             try item.intField("iterations", data.iterations);
             try item.intField("limit", data.limit);
         },
+        .constraint_failure => |failure| {
+            try item.enumTagField("reason", failure.reason);
+            try item.optionalEnumTagField("axis", failure.axis);
+            if (failure.actual) |value| try item.floatField("actual", value, "{d:.1}") else try item.nullField("actual");
+            if (failure.expected) |value| try item.floatField("expected", value, "{d:.1}") else try item.nullField("expected");
+        },
     }
     try item.end();
 }

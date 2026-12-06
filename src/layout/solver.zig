@@ -294,24 +294,9 @@ fn clonePage(allocator: std.mem.Allocator, result: *const document.Page) !docume
         copied_diagnostics += 1;
     }
 
-    const failure_slice = try allocator.alloc(model.ConstraintFailure, result.constraint_failures.len);
-    var failures_transferred = false;
-    var copied_failures: usize = 0;
-    errdefer {
-        if (!failures_transferred) {
-            for (failure_slice[0..copied_failures]) |*failure| failure.deinit(allocator);
-            allocator.free(failure_slice);
-        }
-    }
-    for (result.constraint_failures, 0..) |failure, index| {
-        failure_slice[index] = try failure.clone(allocator);
-        copied_failures += 1;
-    }
-
     object_frames_transferred = true;
     fallback_constraints_transferred = true;
     diagnostics_transferred = true;
-    failures_transferred = true;
     return .{
         .page_id = result.page_id,
         .index = result.index,
@@ -321,7 +306,6 @@ fn clonePage(allocator: std.mem.Allocator, result: *const document.Page) !docume
         .object_frames = object_frames,
         .fallback_constraints = fallback_constraints,
         .diagnostics = diagnostics_slice,
-        .constraint_failures = failure_slice,
     };
 }
 
@@ -330,12 +314,7 @@ pub fn finalizeDocument(state: *DocumentState, trace_path: ?[]const u8, options:
     var results = try solveDocument(state, trace_path, options);
     errdefer results.deinit(state.allocator);
     try graph.checkCancellation(options);
-    var has_failures = false;
-    for (results.pages) |page| if (page.constraint_failures.len > 0) {
-        has_failures = true;
-        break;
-    };
-    if (!has_failures or options.record_propagation) return results;
+    if (results.failureCount() == 0 or options.record_propagation) return results;
     var detailed_options = options;
     detailed_options.record_propagation = true;
     const detailed = try solveDocument(state, trace_path, detailed_options);
@@ -512,14 +491,11 @@ fn collectPage(
     var frames = std.ArrayList(document.ObjectFrame).empty;
     var fallback_constraints = std.ArrayList(Constraint).empty;
     var diagnostics_out = std.ArrayList(model.Diagnostic).empty;
-    var failures_out = std.ArrayList(model.ConstraintFailure).empty;
     errdefer {
         frames.deinit(state.allocator);
         fallback_constraints.deinit(state.allocator);
         for (diagnostics_out.items) |*diagnostic| diagnostic.deinit(state.allocator);
         diagnostics_out.deinit(state.allocator);
-        for (failures_out.items) |*failure| failure.deinit(state.allocator);
-        failures_out.deinit(state.allocator);
     }
     try fallback_constraints.appendSlice(state.allocator, horizontal_fallback);
     try fallback_constraints.appendSlice(state.allocator, vertical_fallback);
@@ -542,13 +518,21 @@ fn collectPage(
         try diagnostics_out.append(state.allocator, cloned);
         cloned_transferred = true;
     }
+    // A failure is an error at the source of the constraint it could not satisfy.
     for (state.diagnostics.constraint_failures.items[constraint_failure_start..]) |failure| {
         try graph.checkCancellation(options);
         if (failure.page_id != page_id) continue;
-        var cloned = try failure.clone(state.allocator);
+        var cloned = model.Diagnostic{
+            .phase = .layout,
+            .severity = .@"error",
+            .page_id = page_id,
+            .node_id = failure.constraint.target_node,
+            .data = .{ .constraint_failure = try failure.clone(state.allocator) },
+        };
         var cloned_transferred = false;
         errdefer if (!cloned_transferred) cloned.deinit(state.allocator);
-        try failures_out.append(state.allocator, cloned);
+        if (failure.origin()) |origin| cloned.origin = try origin.clone(state.allocator);
+        try diagnostics_out.append(state.allocator, cloned);
         cloned_transferred = true;
     }
     try graph.checkCancellation(options);
@@ -566,18 +550,9 @@ fn collectPage(
             state.allocator.free(diagnostic_slice);
         }
     }
-    const failure_slice = try failures_out.toOwnedSlice(state.allocator);
-    var failure_slice_transferred = false;
-    errdefer {
-        if (!failure_slice_transferred) {
-            for (failure_slice) |*failure| failure.deinit(state.allocator);
-            state.allocator.free(failure_slice);
-        }
-    }
     frame_slice_transferred = true;
     fallback_slice_transferred = true;
     diagnostic_slice_transferred = true;
-    failure_slice_transferred = true;
     return .{
         .page_id = page_id,
         .index = page_index,
@@ -585,7 +560,6 @@ fn collectPage(
         .object_frames = frame_slice,
         .fallback_constraints = fallback_slice,
         .diagnostics = diagnostic_slice,
-        .constraint_failures = failure_slice,
     };
 }
 
@@ -1181,8 +1155,8 @@ fn recordDefaultSizePropagation(state: *Workspace, workspace: *graph.AxisWorkspa
     defer state.allocator.free(size_label);
     try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
         state.allocator,
-        "{s} = {d:.1}",
-        .{ size_label, value },
+        "{s} = {f}",
+        .{ size_label, model.length(value) },
     ));
     tracker.setTrace(index, .size, trace);
 }
@@ -1329,8 +1303,8 @@ fn traceForNodeAnchorOrSeed(state: *Workspace, workspace: *graph.AxisWorkspace, 
     defer state.allocator.free(label);
     try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
         state.allocator,
-        "{s} = {d:.1}",
-        .{ label, value },
+        "{s} = {f}",
+        .{ label, model.length(value) },
     ));
     return trace;
 }
@@ -1341,35 +1315,44 @@ fn pageAnchorTrace(state: *Workspace, workspace: *graph.AxisWorkspace, anchor: m
     const page = state.source.getNode(workspace.graph.page_id) orelse return error.UnknownNode;
     try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
         state.allocator,
-        "page.{s} = {d:.1}",
-        .{ @tagName(anchor), graph.anchorValue(state.frame(page.id).*, anchor) },
+        "page.{s} = {f}",
+        .{ @tagName(anchor), model.length(graph.anchorValue(state.frame(page.id).*, anchor)) },
     ));
     return trace;
 }
 
 fn appendConstraintLine(state: *Workspace, trace: *graph.PropagationTrace, constraint: Constraint, value: f32, reverse: bool) !void {
     const prefix = if (trace.lines.items.len == 0) "" else "→ ";
-    const target_label = if (reverse)
-        try reverseTargetLabel(state.allocator, state, constraint)
-    else
-        try nodeAnchorLabel(state.allocator, state, constraint.target_node, constraint.target_anchor);
-    defer state.allocator.free(target_label);
-    const source_label = if (reverse)
-        try nodeAnchorLabel(state.allocator, state, constraint.target_node, constraint.target_anchor)
-    else
-        try constraintSourceLabel(state.allocator, state, constraint);
-    defer state.allocator.free(source_label);
-    const offset = if (reverse) -constraint.offset else constraint.offset;
+    const shown = if (reverse) reversedConstraint(constraint) orelse constraint else constraint;
+    const expression = try shown.formatExpression(state.allocator, state.source);
+    defer state.allocator.free(expression);
     const source_text = try constraintOriginLabel(state.allocator, state, constraint);
     const line = std.fmt.allocPrint(
         state.allocator,
-        "{s}{s} = {s} {s} {d:.1} = {d:.1}",
-        .{ prefix, target_label, source_label, if (offset < 0) "-" else "+", @abs(offset), value },
+        "{s}{s} = {f}",
+        .{ prefix, expression, model.length(value) },
     ) catch |err| {
         state.allocator.free(source_text);
         return err;
     };
     try trace.appendOwnedLineWithSource(state.allocator, line, source_text);
+}
+
+/// `target = source + factor * extent + offset` solved for the source, as
+/// the trace shows a value propagated backwards through the constraint.
+fn reversedConstraint(constraint: Constraint) ?Constraint {
+    const source = switch (constraint.source) {
+        .page => return null,
+        .node => |node| node,
+    };
+    var reversed = constraint;
+    reversed.target_node = source.node_id;
+    reversed.target_anchor = source.anchor;
+    reversed.source = .{ .node = .{ .node_id = constraint.target_node, .anchor = constraint.target_anchor } };
+    reversed.source_extent_factor = -constraint.source_extent_factor;
+    reversed.extent_node = constraint.extent_node orelse source.node_id;
+    reversed.offset = -constraint.offset;
+    return reversed;
 }
 
 fn appendSizeLine(state: *Workspace, workspace: *graph.AxisWorkspace, trace: *graph.PropagationTrace, target_index: usize, constraint: Constraint, value: f32) !void {
@@ -1379,10 +1362,8 @@ fn appendSizeLine(state: *Workspace, workspace: *graph.AxisWorkspace, trace: *gr
     if (constraint.source == .node) {
         const source = constraint.source.node;
         if (source.node_id == constraint.target_node and graph.anchorAxis(source.anchor) == workspace.axis) {
-            const target_label = try nodeAnchorLabel(state.allocator, state, constraint.target_node, constraint.target_anchor);
-            defer state.allocator.free(target_label);
-            const source_label = try nodeAnchorLabel(state.allocator, state, source.node_id, source.anchor);
-            defer state.allocator.free(source_label);
+            const expression = try constraint.formatExpression(state.allocator, state.source);
+            defer state.allocator.free(expression);
             const start_label = try nodeSlotLabel(state.allocator, state, workspace, target_index, .start);
             defer state.allocator.free(start_label);
             const end_label = try nodeSlotLabel(state.allocator, state, workspace, target_index, .end);
@@ -1390,8 +1371,8 @@ fn appendSizeLine(state: *Workspace, workspace: *graph.AxisWorkspace, trace: *gr
             const source_text = try constraintOriginLabel(state.allocator, state, constraint);
             const constraint_line = std.fmt.allocPrint(
                 state.allocator,
-                "{s}{s} = {s} {s} {d:.1}",
-                .{ prefix, target_label, source_label, if (constraint.offset < 0) "-" else "+", @abs(constraint.offset) },
+                "{s}{s}",
+                .{ prefix, expression },
             ) catch |err| {
                 state.allocator.free(source_text);
                 return err;
@@ -1399,8 +1380,8 @@ fn appendSizeLine(state: *Workspace, workspace: *graph.AxisWorkspace, trace: *gr
             try trace.appendOwnedLineWithSource(state.allocator, constraint_line, source_text);
             try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
                 state.allocator,
-                "→ {s} = {s} - {s} = {d:.1}",
-                .{ size_label, end_label, start_label, value },
+                "→ {s} = {s} - {s} = {f}",
+                .{ size_label, end_label, start_label, model.length(value) },
             ));
             return;
         }
@@ -1408,8 +1389,8 @@ fn appendSizeLine(state: *Workspace, workspace: *graph.AxisWorkspace, trace: *gr
     const source_text = try constraintOriginLabel(state.allocator, state, constraint);
     const line = std.fmt.allocPrint(
         state.allocator,
-        "{s}{s} = {d:.1}",
-        .{ prefix, size_label, value },
+        "{s}{s} = {f}",
+        .{ prefix, size_label, model.length(value) },
     ) catch |err| {
         state.allocator.free(source_text);
         return err;
@@ -1426,8 +1407,8 @@ fn appendDerivedLine(state: *Workspace, workspace: *graph.AxisWorkspace, trace: 
     defer state.allocator.free(second_label);
     try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
         state.allocator,
-        "→ {s} = {s}, {s} = {d:.1}",
-        .{ target_label, first_label, second_label, value },
+        "→ {s} = {s}, {s} = {f}",
+        .{ target_label, first_label, second_label, model.length(value) },
     ));
 }
 
@@ -1468,37 +1449,11 @@ fn nodeSlotLabel(allocator: std.mem.Allocator, state: *Workspace, workspace: *co
         .center => if (workspace.axis == .horizontal) "center_x" else "center_y",
         .size => if (workspace.axis == .horizontal) "width" else "height",
     };
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ nodeLabel(state, node_id), suffix });
+    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ model.nodeLabel(state.source, node_id), suffix });
 }
 
 fn nodeAnchorLabel(allocator: std.mem.Allocator, state: *Workspace, node_id: NodeId, anchor: model.Anchor) ![]const u8 {
-    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ nodeLabel(state, node_id), @tagName(anchor) });
-}
-
-fn reverseTargetLabel(allocator: std.mem.Allocator, state: *Workspace, constraint: Constraint) ![]const u8 {
-    return switch (constraint.source) {
-        .page => std.fmt.allocPrint(allocator, "page.unknown", .{}),
-        .node => |source| nodeAnchorLabel(allocator, state, source.node_id, source.anchor),
-    };
-}
-
-fn constraintSourceLabel(allocator: std.mem.Allocator, state: *Workspace, constraint: Constraint) ![]const u8 {
-    const label = try switch (constraint.source) {
-        .page => |anchor| std.fmt.allocPrint(allocator, "page.{s}", .{@tagName(anchor)}),
-        .node => |node_source| nodeAnchorLabel(allocator, state, node_source.node_id, node_source.anchor),
-    };
-    if (constraint.source_extent_factor == 0) return label;
-    defer allocator.free(label);
-    const dimension = if (graph.anchorAxis(constraint.target_anchor) == .horizontal) "width" else "height";
-    if (constraint.extent_node) |extent| {
-        return std.fmt.allocPrint(allocator, "{s} + {d} * {s}.{s}", .{ label, constraint.source_extent_factor, nodeLabel(state, extent), dimension });
-    }
-    return std.fmt.allocPrint(allocator, "{s} + {d} * source.{s}", .{ label, constraint.source_extent_factor, dimension });
-}
-
-fn nodeLabel(state: *Workspace, node_id: NodeId) []const u8 {
-    const node = state.source.getNode(node_id) orelse return "unknown";
-    return node.name;
+    return std.fmt.allocPrint(allocator, "{s}.{s}", .{ model.nodeLabel(state.source, node_id), @tagName(anchor) });
 }
 
 fn anchorConflictPropagation(state: *Workspace, workspace: *graph.AxisWorkspace, target_index: usize, constraint: Constraint, incoming_value: f32) !?model.ConstraintPropagation {
@@ -1520,8 +1475,8 @@ fn anchorConflictPropagation(state: *Workspace, workspace: *graph.AxisWorkspace,
         &incoming,
         try std.fmt.allocPrint(
             state.allocator,
-            "{s} is already fixed at {d:.1}, but this propagation requires {d:.1}.",
-            .{ target_label, current_value, incoming_value },
+            "{s} is already fixed at {f}, but this propagation requires {f}.",
+            .{ target_label, model.length(current_value), model.length(incoming_value) },
         ),
         null,
     );
@@ -1551,8 +1506,8 @@ fn reverseAnchorConflictPropagation(state: *Workspace, workspace: *graph.AxisWor
         &incoming,
         try std.fmt.allocPrint(
             state.allocator,
-            "{s} is already fixed at {d:.1}, but this propagation requires {d:.1}.",
-            .{ target_label, current_value, incoming_value },
+            "{s} is already fixed at {f}, but this propagation requires {f}.",
+            .{ target_label, model.length(current_value), model.length(incoming_value) },
         ),
         null,
     );
@@ -1577,8 +1532,8 @@ fn sizeConflictPropagation(state: *Workspace, workspace: *graph.AxisWorkspace, t
         &incoming,
         try std.fmt.allocPrint(
             state.allocator,
-            "{s} is already fixed at {d:.1}, but this propagation requires {d:.1}.",
-            .{ target_label, current_size, incoming_value },
+            "{s} is already fixed at {f}, but this propagation requires {f}.",
+            .{ target_label, model.length(current_size), model.length(incoming_value) },
         ),
         null,
     );
@@ -1600,7 +1555,7 @@ fn negativeSizePropagation(state: *Workspace, workspace: *graph.AxisWorkspace, t
         target_label,
         if (workspace.axis == .horizontal) "width" else "height",
         &trace,
-        try std.fmt.allocPrint(state.allocator, "{s} = {d:.1}", .{ target_label, size }),
+        try std.fmt.allocPrint(state.allocator, "{s} = {f}", .{ target_label, model.length(size) }),
     );
 }
 
@@ -1640,8 +1595,8 @@ fn frameEdgePropagation(state: *Workspace, workspace: *graph.AxisWorkspace, inde
         &end_trace,
         try std.fmt.allocPrint(
             state.allocator,
-            "{s} = {s} - {s} = {d:.1} - {d:.1} = {d:.1}",
-            .{ size_label, end_label, start_label, end_value, start_value, end_value - start_value },
+            "{s} = {s} - {s} = {f} - {f} = {f}",
+            .{ size_label, end_label, start_label, model.length(end_value), model.length(start_value), model.length(end_value - start_value) },
         ),
         null,
     );
@@ -1655,7 +1610,7 @@ fn traceForSlotOrSeed(state: *Workspace, workspace: *graph.AxisWorkspace, index:
     errdefer trace.deinit(state.allocator);
     const label = try nodeSlotLabel(state.allocator, state, workspace, index, slot);
     defer state.allocator.free(label);
-    try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(state.allocator, "{s} = {d:.1}", .{ label, value }));
+    try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(state.allocator, "{s} = {f}", .{ label, model.length(value) }));
     return trace;
 }
 
@@ -1811,8 +1766,8 @@ fn constraintCyclePropagation(state: *Workspace, page_graph: *const graph.PageLa
                 &trace,
                 try std.fmt.allocPrint(
                     state.allocator,
-                    "{s} depends on itself; accumulated offset = {d:.1}",
-                    .{ target_label, accumulated_offset },
+                    "{s} depends on itself; accumulated offset = {f}",
+                    .{ target_label, model.length(accumulated_offset) },
                 ),
             );
         }
@@ -1841,8 +1796,8 @@ fn validationConflictPropagation(
     if (current.lines.items.len == 0) {
         try current.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
             state.allocator,
-            "{s} = {d:.1}",
-            .{ target_label, target_value },
+            "{s} = {f}",
+            .{ target_label, model.length(target_value) },
         ));
     }
 
@@ -1858,8 +1813,8 @@ fn validationConflictPropagation(
         &incoming,
         try std.fmt.allocPrint(
             state.allocator,
-            "{s} is already fixed at {d:.1}, but this propagation requires {d:.1}.",
-            .{ target_label, target_value, expected },
+            "{s} is already fixed at {f}, but this propagation requires {f}.",
+            .{ target_label, model.length(target_value), model.length(expected) },
         ),
         null,
     );
@@ -1896,8 +1851,8 @@ fn finalPageAnchorTrace(state: *Workspace, anchor: model.Anchor, value: f32) !gr
     errdefer trace.deinit(state.allocator);
     try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(
         state.allocator,
-        "page.{s} = {d:.1}",
-        .{ @tagName(anchor), value },
+        "page.{s} = {f}",
+        .{ @tagName(anchor), model.length(value) },
     ));
     return trace;
 }
@@ -1907,21 +1862,19 @@ fn finalNodeAnchorTrace(state: *Workspace, node_id: NodeId, anchor: model.Anchor
     errdefer trace.deinit(state.allocator);
     const label = try nodeAnchorLabel(state.allocator, state, node_id, anchor);
     defer state.allocator.free(label);
-    try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(state.allocator, "{s} = {d:.1}", .{ label, value }));
+    try trace.appendOwnedLine(state.allocator, try std.fmt.allocPrint(state.allocator, "{s} = {f}", .{ label, model.length(value) }));
     return trace;
 }
 
 fn appendCycleConstraintLine(state: *Workspace, trace: *graph.PropagationTrace, constraint: Constraint, accumulated_offset: f32) !void {
     const prefix = if (trace.lines.items.len == 0) "" else "→ ";
-    const target_label = try nodeAnchorLabel(state.allocator, state, constraint.target_node, constraint.target_anchor);
-    defer state.allocator.free(target_label);
-    const source_label = try constraintSourceLabel(state.allocator, state, constraint);
-    defer state.allocator.free(source_label);
+    const expression = try constraint.formatExpression(state.allocator, state.source);
+    defer state.allocator.free(expression);
     const source_text = try constraintOriginLabel(state.allocator, state, constraint);
     const line = std.fmt.allocPrint(
         state.allocator,
-        "{s}{s} = {s} {s} {d:.1}; accumulated offset = {d:.1}",
-        .{ prefix, target_label, source_label, if (constraint.offset < 0) "-" else "+", @abs(constraint.offset), accumulated_offset },
+        "{s}{s}; accumulated offset = {f}",
+        .{ prefix, expression, model.length(accumulated_offset) },
     ) catch |err| {
         state.allocator.free(source_text);
         return err;

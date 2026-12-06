@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,7 @@ import {
   positionAfter,
   positionAt,
   root,
+  ssBin,
   withLspClient,
 } from "../harness.mjs";
 
@@ -730,32 +732,43 @@ page broken
 let a = text!("A")
 ~ a.left == page.left + 10
 ~ a.left == page.left + 20
+let b = text!("B")
+~ b.width == 100
+~ b.width == 200
 end
 `;
     await writeFile(slide, source, "utf8");
+    const cli = spawnSync(ssBin, ["render", "slide.ss", "out.pdf", "--color", "never"], { cwd: project, encoding: "utf8", timeout: 60000 });
+    assert(cli.status !== 0, `CLI should reject conflicting constraints: ${cli.stdout}\n${cli.stderr}`);
+    const cliOutput = `${cli.stdout}\n${cli.stderr}`;
 
     await withLspClient({ cwd: project }, async (client) => {
       await client.initialize();
       const diagnosticsPromise = client.waitForDiagnostics(uri);
       client.openDocument({ uri, text: source });
       const diagnostics = (await diagnosticsPromise).params.diagnostics;
-      const conflict = diagnostics.find((diagnostic) => diagnostic.code === "ConstraintConflict");
-      assert(conflict, `constraint conflict diagnostic missing: ${JSON.stringify(diagnostics)}`);
+      const conflicts = diagnostics.filter((diagnostic) => diagnostic.code === "ConstraintConflict");
+      assert(conflicts.length === 2, `every constraint failure should be reported: ${JSON.stringify(diagnostics)}`);
+      for (const conflict of conflicts) {
+        const headline = conflict.message.split("\n")[0];
+        assert(cliOutput.includes(headline), `CLI did not report the LSP diagnostic ${JSON.stringify(headline)}:\n${cliOutput}`);
+      }
+      const conflict = conflicts.find((diagnostic) => diagnostic.range.start.line === 5);
+      assert(conflict, `constraint diagnostic pointed at the wrong line: ${JSON.stringify(conflicts)}`);
       assert(
-        conflict.message.includes("ConstraintConflict: constraint conflict"),
-        `constraint conflict message did not match CLI classification: ${JSON.stringify(conflict)}`,
+        conflict.message.includes("`placement.left = page.left + 20` conflicts with an earlier constraint"),
+        `constraint conflict message did not name the constraint: ${JSON.stringify(conflict)}`,
       );
-      assert(
-        conflict.message.includes("reason: anchor_value_conflict"),
-        `constraint conflict reason missing from LSP diagnostic: ${JSON.stringify(conflict)}`,
-      );
-      assert(conflict.message.includes("incoming value:"), `incoming propagation missing from LSP diagnostic: ${JSON.stringify(conflict)}`);
+      assert(conflict.message.includes("incoming value"), `incoming propagation missing from LSP diagnostic: ${JSON.stringify(conflict)}`);
       assert(conflict.message.includes("→"), `propagation arrow missing from LSP diagnostic: ${JSON.stringify(conflict)}`);
       assert(
-        conflict.relatedInformation?.some((item) => item.message === "current value source"),
-        `current value related information missing from LSP diagnostic: ${JSON.stringify(conflict)}`,
+        conflict.relatedInformation?.some((item) => item.message === "earlier constraint" && item.location.range.start.line === 4),
+        `earlier constraint missing from LSP diagnostic: ${JSON.stringify(conflict)}`,
       );
-      assert(conflict.range.start.line === 5, `constraint diagnostic pointed at the wrong line: ${JSON.stringify(conflict)}`);
+      assert(
+        conflicts.some((item) => item.range.start.line === 8 && item.message.includes("sets a width that other constraints already fix")),
+        `width conflict missing from LSP diagnostics: ${JSON.stringify(conflicts)}`,
+      );
 
       const unsaved = source.replace("page.left + 20", "page.left + 30");
       client.changeDocument({ uri, version: 2, text: unsaved });

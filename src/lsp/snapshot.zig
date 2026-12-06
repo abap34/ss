@@ -88,7 +88,6 @@ pub const LayoutHookOutput = struct {
 pub const LayoutHook = struct {
     context: *anyopaque,
     run: *const fn (context: *anyopaque, state: *core.DocumentState, graph: *const execution.ExecutionGraph) anyerror!LayoutHookOutput,
-    on_error: ?*const fn (context: *anyopaque, state: *core.DocumentState, layouts: *const core.layout.Document, err: anyerror) anyerror!void = null,
 };
 
 pub const Options = struct {
@@ -593,10 +592,7 @@ pub const AnalysisSnapshot = struct {
             if (reuse_inputs) |*value| {
                 try diagnostics.addLayoutResult(&self.diagnostics, &inputs.state, &value.layouts);
                 value.layouts.validate() catch |err| {
-                    if (hook.on_error) |on_error| {
-                        if (value.layouts.failureCount() > 0 or !self.diagnostics.hasErrors())
-                            try on_error(hook.context, &inputs.state, &value.layouts, err);
-                    } else if (!self.diagnostics.hasErrors()) {
+                    if (!self.diagnostics.hasErrors()) {
                         try addBuildFailureDiagnostic(&self.diagnostics, self.project.entry_path, inputs.state.projectSource(), err, null);
                     }
                 };
@@ -609,16 +605,6 @@ pub const AnalysisSnapshot = struct {
             }
         } else |err| switch (err) {
             error.Canceled => return error.Canceled,
-            error.ConstraintConflict,
-            error.NegativeFrameSize,
-            => {
-                if (hook.on_error) |on_error| {
-                    try on_error(hook.context, &inputs.state, &.{}, err);
-                    self.layout_output = try LayoutOutput.fromDocumentState(self.allocator, &inputs.state, &.{}, null, null);
-                } else {
-                    try addBuildFailureDiagnostic(&self.diagnostics, self.project.entry_path, inputs.state.projectSource(), err, null);
-                }
-            },
             else => {
                 try diagnostics.addDocumentStateFrom(&self.diagnostics, &inputs.state, inputs.diagnostic_count);
                 if (!self.diagnostics.hasErrors()) {
@@ -737,10 +723,7 @@ const SnapshotInputs = struct {
                         if (self.reuse_inputs) |*value| {
                             try diagnostics.addLayoutResult(diagnostic_bag, state, &value.layouts);
                             value.layouts.validate() catch |err| {
-                                if (hook.on_error) |on_error| {
-                                    if (value.layouts.failureCount() > 0 or !diagnostic_bag.hasErrors())
-                                        try on_error(hook.context, state, &value.layouts, err);
-                                } else if (!diagnostic_bag.hasErrors()) {
+                                if (!diagnostic_bag.hasErrors()) {
                                     try addBuildFailureDiagnostic(diagnostic_bag, state.projectPath(), state.projectSource(), err, null);
                                 }
                             };
@@ -748,16 +731,6 @@ const SnapshotInputs = struct {
                         try diagnostics.addDocumentStateFrom(diagnostic_bag, state, self.analyzed_diagnostic_count);
                     } else |err| switch (err) {
                         error.Canceled => return error.Canceled,
-                        error.ConstraintConflict,
-                        error.NegativeFrameSize,
-                        => {
-                            if (hook.on_error) |on_error| {
-                                try on_error(hook.context, state, &.{}, err);
-                                self.layout_output = try LayoutOutput.fromDocumentState(allocator, state, &.{}, null, null);
-                            } else {
-                                try addBuildFailureDiagnostic(diagnostic_bag, state.projectPath(), state.projectSource(), err, null);
-                            }
-                        },
                         else => {
                             try diagnostics.addDocumentStateFrom(diagnostic_bag, state, self.analyzed_diagnostic_count);
                             if (!diagnostic_bag.hasErrors()) {

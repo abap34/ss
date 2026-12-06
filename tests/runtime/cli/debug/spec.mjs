@@ -195,9 +195,9 @@ end
     assert(payload.failures.length === 1, `derived current conflict should be merged: ${JSON.stringify(payload.failures)}`);
     const current = payload.failures[0].propagation?.paths?.find((path) => path.title === "current value");
     assert(current, `current value propagation missing: ${JSON.stringify(payload.failures[0])}`);
-    assert(current.lines.some((line) => line.includes("page.left = 0.0")), `current propagation should start from page.left: ${JSON.stringify(current)}`);
-    const leftIndex = current.lines.findIndex((line) => line.includes(".left = page.left + 72.0"));
-    const rightIndex = current.lines.findIndex((line) => line.includes(".right =") && line.includes("+ 300.0"));
+    assert(current.lines.some((line) => line === "page.left = 0"), `current propagation should start from page.left: ${JSON.stringify(current)}`);
+    const leftIndex = current.lines.findIndex((line) => line.includes(".left = page.left + 72 = 72"));
+    const rightIndex = current.lines.findIndex((line) => line.includes(".right = placement.left + 300 = 372"));
     assert(leftIndex >= 0 && typeof current.sources?.[leftIndex] === "string", `current propagation should include left constraint source: ${JSON.stringify(current)}`);
     assert(rightIndex >= 0 && typeof current.sources?.[rightIndex] === "string", `current propagation should include width-derived right source: ${JSON.stringify(current)}`);
   } finally {

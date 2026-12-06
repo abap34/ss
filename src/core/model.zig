@@ -201,6 +201,47 @@ pub const Constraint = struct {
             a.extent_node == b.extent_node and
             lengthsEqual(a.offset, b.offset);
     }
+
+    /// Writes the relation as `target.anchor = source.anchor + factor *
+    /// extent.dimension + offset`, naming nodes by `Node.label`. Messages,
+    /// the propagation trace and the conflict report print constraints
+    /// with it. `nodes` provides `getNode(id)`.
+    pub fn formatExpression(self: Constraint, allocator: Allocator, nodes: anytype) ![]u8 {
+        var out = std.ArrayList(u8).empty;
+        errdefer out.deinit(allocator);
+        try out.print(allocator, "{s}.{s} = ", .{ nodeLabel(nodes, self.target_node), @tagName(self.target_anchor) });
+        try self.writeSource(allocator, &out, nodes);
+        return out.toOwnedSlice(allocator);
+    }
+
+    /// Writes the right side of `formatExpression`.
+    pub fn formatSource(self: Constraint, allocator: Allocator, nodes: anytype) ![]u8 {
+        var out = std.ArrayList(u8).empty;
+        errdefer out.deinit(allocator);
+        try self.writeSource(allocator, &out, nodes);
+        return out.toOwnedSlice(allocator);
+    }
+
+    fn writeSource(self: Constraint, allocator: Allocator, out: *std.ArrayList(u8), nodes: anytype) !void {
+        var buffer: [64]u8 = undefined;
+        switch (self.source) {
+            .page => |anchor| try out.print(allocator, "page.{s}", .{@tagName(anchor)}),
+            .node => |node| try out.print(allocator, "{s}.{s}", .{ nodeLabel(nodes, node.node_id), @tagName(node.anchor) }),
+        }
+        if (self.source_extent_factor != 0) {
+            // The factor scales the extent of `extent_node`, else of the source.
+            const extent = if (self.extent_node) |id| nodeLabel(nodes, id) else switch (self.source) {
+                .page => "page",
+                .node => |node| nodeLabel(nodes, node.node_id),
+            };
+            const dimension = if (anchorAxis(self.target_anchor) == .horizontal) "width" else "height";
+            const factor = std.fmt.bufPrint(&buffer, "{d}", .{@abs(self.source_extent_factor)}) catch "?";
+            try out.print(allocator, " {s} {s} * {s}.{s}", .{ if (self.source_extent_factor < 0) "-" else "+", factor, extent, dimension });
+        }
+        if (!lengthsEqual(self.offset, 0)) {
+            try out.print(allocator, " {s} {s}", .{ if (self.offset < 0) "-" else "+", formatLength(&buffer, @abs(self.offset)) });
+        }
+    }
 };
 
 /// Two layout lengths closer than this are equal. Constraint solving,
@@ -209,6 +250,37 @@ pub const ConstraintTolerance: f32 = 0.01;
 
 pub fn lengthsEqual(a: f32, b: f32) bool {
     return @abs(a - b) < ConstraintTolerance;
+}
+
+/// Messages print lengths with at most this many decimals, which resolves
+/// `ConstraintTolerance`, so every reported difference is visible.
+pub const message_length_decimals = 2;
+
+/// Formats a length for a message: rounded to `message_length_decimals`
+/// without trailing zeros, so 12.5 prints as `12.5` and 80 as `80`.
+pub fn formatLength(buffer: []u8, value: f32) []const u8 {
+    const text = std.fmt.bufPrint(buffer, "{d:.2}", .{value}) catch return "?";
+    var end = text.len;
+    if (std.mem.indexOfScalar(u8, text, '.') != null) {
+        while (end > 0 and text[end - 1] == '0') end -= 1;
+        if (end > 0 and text[end - 1] == '.') end -= 1;
+    }
+    const trimmed = text[0..end];
+    return if (std.mem.eql(u8, trimmed, "-0")) "0" else trimmed;
+}
+
+/// A length printed with `formatLength` by `{f}`.
+pub const Length = struct {
+    value: f32,
+
+    pub fn format(self: Length, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        var buffer: [64]u8 = undefined;
+        try writer.writeAll(formatLength(&buffer, self.value));
+    }
+};
+
+pub fn length(value: f32) Length {
+    return .{ .value = value };
 }
 
 pub const ConstraintUpdate = struct {
@@ -260,6 +332,59 @@ pub const ConstraintFailure = struct {
     actual: ?f32 = null,
     expected: ?f32 = null,
     propagation: ?ConstraintPropagation = null,
+
+    pub fn code(self: ConstraintFailure) []const u8 {
+        return switch (self.kind) {
+            .conflict => "ConstraintConflict",
+            .negative_frame_size => "NegativeFrameSize",
+        };
+    }
+
+    /// The constraint whose source the failure is reported at.
+    pub fn origin(self: ConstraintFailure) ?SourceOrigin {
+        if (self.constraint.origin) |value| return value;
+        if (self.existing_constraint) |constraint| return constraint.origin;
+        return null;
+    }
+
+    /// The label under the failed constraint in the source excerpt.
+    pub fn label(self: ConstraintFailure) []const u8 {
+        return switch (self.kind) {
+            .conflict => "conflicting constraint",
+            .negative_frame_size => "this constraint makes a size negative",
+        };
+    }
+
+    /// The label of the earlier constraint that set the conflicting value.
+    pub const related_label = "earlier constraint";
+
+    /// Writes what failed, the failed constraint as
+    /// `Constraint.formatExpression` writes it, and the values involved.
+    pub fn formatMessage(self: ConstraintFailure, allocator: Allocator, nodes: anytype) ![]u8 {
+        const expression = try self.constraint.formatExpression(allocator, nodes);
+        defer allocator.free(expression);
+        var out = std.ArrayList(u8).empty;
+        errdefer out.deinit(allocator);
+        const axis = self.axis orelse anchorAxis(self.constraint.target_anchor);
+        const dimension = if (axis == .horizontal) "width" else "height";
+        switch (self.reason) {
+            .anchor_value_conflict => try out.print(allocator, "`{s}` conflicts with an earlier constraint", .{expression}),
+            .overconstrained_frame => try out.print(allocator, "`{s}` sets a {s} that other constraints already fix", .{ expression, dimension }),
+            .negative_frame_size => if (self.actual) |actual|
+                try out.print(allocator, "`{s}` makes the {s} {f}", .{ expression, dimension, length(actual) })
+            else
+                try out.print(allocator, "`{s}` makes the {s} negative", .{ expression, dimension }),
+            .constraint_cycle => try out.print(allocator, "`{s}` is part of a constraint cycle that has no solution", .{expression}),
+            .group_size_conflict => try out.print(allocator, "`{s}` conflicts with the size of its group", .{expression}),
+        }
+        if (self.kind == .negative_frame_size) {
+            // The size is in the sentence; a negative group size names its reason.
+            if (self.reason != .negative_frame_size) try out.appendSlice(allocator, ": the size would be negative");
+        } else if (self.actual) |actual| {
+            if (self.expected) |expected| try out.print(allocator, ": it requires {f}, but the value is already {f}", .{ length(expected), length(actual) });
+        }
+        return out.toOwnedSlice(allocator);
+    }
 
     pub fn deinit(self: *ConstraintFailure, allocator: Allocator) void {
         if (self.propagation) |*propagation| propagation.deinit(allocator);
@@ -518,6 +643,12 @@ pub const Node = struct {
         self.property_definitions.deinit(allocator);
     }
 };
+
+/// How messages and reports name a node: `page` for a page, else its name.
+pub fn nodeLabel(nodes: anytype, id: NodeId) []const u8 {
+    const node = nodes.getNode(id) orelse return "unknown";
+    return if (node.kind == .page) "page" else node.name;
+}
 
 pub const LayoutMeasurementMode = enum {
     natural,
@@ -861,6 +992,9 @@ pub const Diagnostic = struct {
             limit: usize,
             constraint: ?Constraint = null,
         },
+        /// A constraint the solver could not satisfy. Its constraints borrow
+        /// their origins from the evaluated source generation.
+        constraint_failure: ConstraintFailure,
     };
 
     pub fn code(self: Diagnostic) []const u8 {
@@ -873,6 +1007,7 @@ pub const Diagnostic = struct {
             .page_overflow => "PageOverflow",
             .content_overflow => "FrameTooSmall",
             .layout_nonconvergence => "LayoutDidNotConverge",
+            .constraint_failure => |failure| failure.code(),
         };
     }
 
@@ -886,6 +1021,7 @@ pub const Diagnostic = struct {
             },
             .asset_invalid => |data| allocator.free(data.reason),
             .render_failed => |data| allocator.free(data.reason),
+            .constraint_failure => |*failure| failure.deinit(allocator),
             else => {},
         }
     }
@@ -939,6 +1075,7 @@ fn cloneDiagnosticData(allocator: Allocator, data: Diagnostic.Data) !Diagnostic.
         .page_overflow => |value| .{ .page_overflow = value },
         .content_overflow => |value| .{ .content_overflow = value },
         .layout_nonconvergence => |value| .{ .layout_nonconvergence = value },
+        .constraint_failure => |value| .{ .constraint_failure = try value.clone(allocator) },
     };
 }
 

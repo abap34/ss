@@ -60,28 +60,43 @@ pub fn addDocumentStateFrom(bag: *DiagnosticBag, state: *core.DocumentState, sta
     std.debug.assert(start_index <= state.diagnostics.entries.items.len);
     var source_ids = std.StringHashMap(shared.SourceId).init(bag.allocator);
     defer source_ids.deinit();
-    for (state.diagnostics.entries.items[start_index..]) |diagnostic| {
-        const message = try utils.err.formatContextDiagnostic(bag.allocator, diagnostic);
-        defer bag.allocator.free(message);
-        const location = diagnosticLocation(state, diagnostic);
-        const entry = try source_ids.getOrPut(location.path);
-        if (!entry.found_existing) entry.value_ptr.* = try bag.registerSource(location.path, location.source);
-        try bag.addAt(entry.value_ptr.*, diagnostic.severity, diagnostic.code(), message, location.span, null);
-    }
+    for (state.diagnostics.entries.items[start_index..]) |diagnostic| try addDiagnostic(bag, &source_ids, state, diagnostic);
 }
 
+/// Adds each page's layout diagnostics, every constraint failure among them.
 pub fn addLayoutResult(bag: *DiagnosticBag, state: *core.DocumentState, layouts: *const core.layout.Document) !void {
+    var source_ids = std.StringHashMap(shared.SourceId).init(bag.allocator);
+    defer source_ids.deinit();
     for (layouts.pages) |page| {
-        for (page.diagnostics) |diagnostic| {
-            const message = try utils.err.formatContextDiagnostic(bag.allocator, diagnostic);
-            defer bag.allocator.free(message);
-            const location = diagnosticLocation(state, diagnostic);
-            try bag.add(location.path, location.source, diagnostic.severity, diagnostic.code(), message, location.span, null);
-        }
+        for (page.diagnostics) |diagnostic| try addDiagnostic(bag, &source_ids, state, diagnostic);
         if (!page.converged and page.diagnostics.len == 0) {
             try bag.add(state.projectPath(), state.projectSource(), .@"error", "LayoutDidNotConverge", "LayoutDidNotConverge: the page layout did not converge", null, null);
         }
     }
+}
+
+/// Adds a document diagnostic with the message, related location and
+/// details the CLI prints for it.
+fn addDiagnostic(bag: *DiagnosticBag, source_ids: *std.StringHashMap(shared.SourceId), state: *core.DocumentState, diagnostic: core.Diagnostic) !void {
+    const headline = try utils.err.formatContextDiagnostic(bag.allocator, diagnostic, state);
+    defer bag.allocator.free(headline);
+    const details = try utils.err.formatDiagnosticDetails(bag.allocator, diagnostic);
+    defer if (details) |text| bag.allocator.free(text);
+    const message = if (details) |text| try std.fmt.allocPrint(bag.allocator, "{s}\n\n{s}", .{ headline, text }) else try bag.allocator.dupe(u8, headline);
+    defer bag.allocator.free(message);
+    const location = diagnosticLocation(state, diagnostic.origin, diagnostic.node_id);
+    var related: [1]shared.RelatedInput = undefined;
+    var related_len: usize = 0;
+    if (utils.err.diagnosticRelated(diagnostic)) |item| {
+        const related_location = diagnosticLocation(state, item.origin, null);
+        if (related_location.span) |span| {
+            related[0] = .{ .path = related_location.path, .text = related_location.source, .span = span, .message = item.label };
+            related_len = 1;
+        }
+    }
+    const entry = try source_ids.getOrPut(location.path);
+    if (!entry.found_existing) entry.value_ptr.* = try bag.registerSource(location.path, location.source);
+    try bag.addRelatedAt(entry.value_ptr.*, diagnostic.severity, diagnostic.code(), message, location.span, null, related[0..related_len]);
 }
 
 const DiagnosticLocation = struct {
@@ -90,25 +105,25 @@ const DiagnosticLocation = struct {
     span: ?source.ByteSpan,
 };
 
-fn diagnosticLocation(state: *core.DocumentState, diagnostic: core.Diagnostic) DiagnosticLocation {
+fn diagnosticLocation(state: *core.DocumentState, origin: ?core.SourceOrigin, node_id: ?core.NodeId) DiagnosticLocation {
     var report_path = state.projectPath();
     const report_source = state.projectSource();
-    const located = if (diagnostic.origin) |origin|
-        origin.location()
-    else if (diagnostic.node_id) |node_id| blk: {
-        const node = state.getNode(node_id) orelse break :blk null;
-        break :blk if (node.origin) |origin| origin.location() else null;
+    const located = if (origin) |value|
+        value.location()
+    else if (node_id) |id| blk: {
+        const node = state.getNode(id) orelse break :blk null;
+        break :blk if (node.origin) |value| value.location() else null;
     } else null;
-    const span = if (located) |origin| blk: {
-        if (origin.path) |origin_path| {
+    const span = if (located) |value| blk: {
+        if (value.path) |origin_path| {
             if (state.moduleByPathOrSpec(origin_path)) |module| {
-                const location = module.location(origin.span);
+                const location = module.location(value.span);
                 return .{ .path = location.path, .source = location.source, .span = location.span };
             } else {
                 report_path = origin_path;
             }
         }
-        break :blk origin.span;
+        break :blk value.span;
     } else null;
     return .{ .path = report_path, .source = report_source, .span = span };
 }

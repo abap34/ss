@@ -73,7 +73,8 @@ pub const Fixture = struct {
         // Warnings and fit-policy errors are asserted separately by these tests.
         for (self.result.pages) |page| {
             if (page.failure) |err| return err;
-            if (page.constraint_failures.len > 0 and detailed) return page.validate();
+            var failures = page.constraintFailures();
+            if (failures.next() != null and detailed) return page.validate();
             if (!page.converged) return error.LayoutDidNotConverge;
         }
     }

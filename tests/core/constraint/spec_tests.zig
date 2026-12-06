@@ -74,3 +74,77 @@ test "the same relation ignores origins and offsets within the tolerance" {
     extent.extent_node = 4;
     try testing.expect(!scaled.sameRelation(extent));
 }
+
+const Nodes = struct {
+    pub fn getNode(_: Nodes, id: model.NodeId) ?model.Node {
+        return switch (id) {
+            1 => .{ .id = 1, .kind = .page, .name = "Intro" },
+            2 => .{ .id = 2, .kind = .object, .name = "title" },
+            3 => .{ .id = 3, .kind = .object, .name = "logo" },
+            4 => .{ .id = 4, .kind = .object, .name = "row" },
+            else => null,
+        };
+    }
+};
+
+fn expectExpression(expected: []const u8, constraint: Constraint) !void {
+    const text = try constraint.formatExpression(testing.allocator, Nodes{});
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings(expected, text);
+}
+
+test "constraint expressions name nodes and print lengths to the reported precision" {
+    try expectExpression("title.left = logo.right + 12", base());
+
+    var page_source = base();
+    page_source.source = .{ .page = .top };
+    page_source.target_anchor = .top;
+    page_source.offset = -40.125;
+    try expectExpression("title.top = page.top - 40.13", page_source);
+
+    var exact = base();
+    exact.offset = model.ConstraintTolerance / 2;
+    try expectExpression("title.left = logo.right", exact);
+
+    var page_target = base();
+    page_target.target_node = 1;
+    try expectExpression("page.left = logo.right + 12", page_target);
+}
+
+test "constraint expressions keep the extent factor of split groups" {
+    var split = base();
+    split.group_split = true;
+    split.source_extent_factor = 0.5;
+    split.extent_node = 4;
+    split.offset = 0;
+    try expectExpression("title.left = logo.right + 0.5 * row.width", split);
+
+    split.target_anchor = .bottom;
+    split.source = .{ .node = .{ .node_id = 3, .anchor = .top } };
+    split.source_extent_factor = -1;
+    split.extent_node = null;
+    split.offset = 8;
+    try expectExpression("title.bottom = logo.top - 1 * logo.height + 8", split);
+}
+
+test "constraint failure messages state the constraint and the values" {
+    var failure = model.ConstraintFailure{
+        .kind = .conflict,
+        .reason = .anchor_value_conflict,
+        .page_id = 1,
+        .constraint = base(),
+        .actual = 10,
+        .expected = 20.5,
+    };
+    const conflict = try failure.formatMessage(testing.allocator, Nodes{});
+    defer testing.allocator.free(conflict);
+    try testing.expectEqualStrings("`title.left = logo.right + 12` conflicts with an earlier constraint: it requires 20.5, but the value is already 10", conflict);
+
+    failure.kind = .negative_frame_size;
+    failure.reason = .negative_frame_size;
+    failure.actual = -40;
+    failure.expected = 0;
+    const negative = try failure.formatMessage(testing.allocator, Nodes{});
+    defer testing.allocator.free(negative);
+    try testing.expectEqualStrings("`title.left = logo.right + 12` makes the width -40", negative);
+}

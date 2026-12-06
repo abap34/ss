@@ -27,17 +27,22 @@ pub const Page = struct {
     frame: model.Frame = pageFrame,
     object_frames: []ObjectFrame,
     fallback_constraints: []model.Constraint = &.{},
+    /// Layout diagnostics, including the constraints the solver could not satisfy.
     diagnostics: []model.Diagnostic = &.{},
-    constraint_failures: []model.ConstraintFailure = &.{},
 
     pub fn validate(self: *const Page) !void {
         if (self.failure) |err| return err;
-        if (self.constraint_failures.len > 0) return switch (self.constraint_failures[0].kind) {
+        var failures = self.constraintFailures();
+        if (failures.next()) |failure| return switch (failure.kind) {
             .conflict => error.ConstraintConflict,
             .negative_frame_size => error.NegativeFrameSize,
         };
         if (!self.converged) return error.LayoutDidNotConverge;
         for (self.diagnostics) |diagnostic| if (diagnostic.severity == .@"error") return error.DiagnosticsFailed;
+    }
+
+    pub fn constraintFailures(self: *const Page) ConstraintFailures {
+        return .{ .diagnostics = self.diagnostics };
     }
 
     pub fn measurementOf(self: *const Page, node_id: model.NodeId) ?model.LayoutMeasurement {
@@ -50,8 +55,6 @@ pub const Page = struct {
         allocator.free(self.fallback_constraints);
         for (self.diagnostics) |*diagnostic| diagnostic.deinit(allocator);
         allocator.free(self.diagnostics);
-        for (self.constraint_failures) |*failure| failure.deinit(allocator);
-        allocator.free(self.constraint_failures);
         self.* = .{
             .page_id = 0,
             .index = 0,
@@ -68,12 +71,33 @@ pub const Page = struct {
     }
 };
 
+/// The constraint failures among a page's diagnostics, in order.
+pub const ConstraintFailures = struct {
+    diagnostics: []const model.Diagnostic,
+    index: usize = 0,
+
+    pub fn next(self: *ConstraintFailures) ?*const model.ConstraintFailure {
+        while (self.index < self.diagnostics.len) {
+            const diagnostic = &self.diagnostics[self.index];
+            self.index += 1;
+            switch (diagnostic.data) {
+                .constraint_failure => |*failure| return failure,
+                else => {},
+            }
+        }
+        return null;
+    }
+};
+
 pub const Document = struct {
     pages: []Page = &.{},
 
     pub fn failureCount(self: *const Document) usize {
         var count: usize = 0;
-        for (self.pages) |page| count += page.constraint_failures.len;
+        for (self.pages) |*page| {
+            var failures = page.constraintFailures();
+            while (failures.next()) |_| count += 1;
+        }
         return count;
     }
 

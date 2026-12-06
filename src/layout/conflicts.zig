@@ -372,13 +372,17 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
     var failures = try root.arrayField("failures");
     if (comptime has_state) {
         var failure_index: usize = 0;
-        for (layouts.pages) |solved_page| {
-            for (solved_page.constraint_failures) |failure| {
+        for (layouts.pages) |*solved_page| {
+            var page_failures = solved_page.constraintFailures();
+            while (page_failures.next()) |failure| {
                 const index = failure_index;
                 failure_index += 1;
                 var item = try failures.objectItem();
                 try item.intField("index", index);
-                try item.stringField("code", failureCode(failure.kind));
+                try item.stringField("code", failure.code());
+                const message = try failure.formatMessage(allocator, state);
+                defer allocator.free(message);
+                try item.stringField("message", message);
                 try item.enumTagField("reason", failure.reason);
                 try item.intField("page_id", failure.page_id);
                 try item.optionalEnumTagField("axis", failure.axis);
@@ -474,27 +478,7 @@ fn appendPropagationObject(object: *json.Object, field_name: []const u8, propaga
 }
 
 fn appendConstraintExpression(object: *json.Object, field_name: []const u8, state: anytype, constraint: Constraint) !void {
-    const target = nodeLabel(state, constraint.target_node);
-    const source = switch (constraint.source) {
-        .page => "page",
-        .node => |node_source| nodeLabel(state, node_source.node_id),
-    };
-    const source_anchor = switch (constraint.source) {
-        .page => |anchor| @tagName(anchor),
-        .node => |node_source| @tagName(node_source.anchor),
-    };
-    const text = try std.fmt.allocPrint(
-        object.allocator,
-        "{s}.{s} = {s}.{s} {s} {d:.1}",
-        .{
-            target,
-            @tagName(constraint.target_anchor),
-            source,
-            source_anchor,
-            if (constraint.offset < 0) "-" else "+",
-            @abs(constraint.offset),
-        },
-    );
+    const text = try constraint.formatExpression(object.allocator, state);
     defer object.allocator.free(text);
     try object.stringField(field_name, text);
 }
@@ -502,7 +486,7 @@ fn appendConstraintExpression(object: *json.Object, field_name: []const u8, stat
 fn appendNodeEndpoint(object: *json.Object, state: anytype, node_id: NodeId, anchor: Anchor) !void {
     try object.stringField("type", "node");
     try object.intField("node_id", node_id);
-    try object.stringField("label", nodeLabel(state, node_id));
+    try object.stringField("label", model.nodeLabel(state, node_id));
     try object.stringField("anchor", @tagName(anchor));
 }
 
@@ -556,22 +540,9 @@ fn appendOriginObject(object: *json.Object, field_name: []const u8, state: anyty
     try child.end();
 }
 
-fn nodeLabel(state: anytype, node_id: NodeId) []const u8 {
-    const node = state.getNode(node_id) orelse return "unknown";
-    return node.name;
-}
-
 fn constraintIndex(state: anytype, needle: Constraint) ?usize {
     for (state.constraints.active.items, 0..) |constraint, index| {
         if (constraint.identical(needle)) return index;
     }
     return null;
-}
-
-
-fn failureCode(kind: model.ConstraintFailureKind) []const u8 {
-    return switch (kind) {
-        .conflict => "ConstraintConflict",
-        .negative_frame_size => "NegativeFrameSize",
-    };
 }

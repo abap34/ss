@@ -330,7 +330,6 @@ const Server = struct {
         defer diagnostics.deinit();
         var layout_context = AnalysisLayoutContext{
             .server = self,
-            .diagnostics = &diagnostics,
             .include_editor_snapshot = true,
             .prefer_translation_patch = false,
             .highlight_languages = snapshot.project.highlight.languages,
@@ -338,7 +337,6 @@ const Server = struct {
         const completed = try snapshot.completeRetainedLayout(.{
             .context = &layout_context,
             .run = runAnalysisLayout,
-            .on_error = addAnalysisLayoutError,
         }, .{
             .context = self,
             .is_canceled = analysisCanceled,
@@ -652,7 +650,6 @@ const Server = struct {
 
         var layout_context = AnalysisLayoutContext{
             .server = self,
-            .diagnostics = diagnostics,
             .include_editor_snapshot = include_layout,
             .prefer_translation_patch = prefer_translation_patch,
             .highlight_languages = highlight.languages,
@@ -669,7 +666,6 @@ const Server = struct {
                     _ = try retained.snapshot.completeRetainedLayout(.{
                         .context = &layout_context,
                         .run = runAnalysisLayout,
-                        .on_error = addAnalysisLayoutError,
                     }, .{ .context = self, .is_canceled = analysisCanceled });
                     var added = DiagnosticSet.init(self.allocator);
                     defer added.deinit();
@@ -693,7 +689,6 @@ const Server = struct {
             .layout_hook = if (include_layout) .{
                 .context = &layout_context,
                 .run = runAnalysisLayout,
-                .on_error = addAnalysisLayoutError,
             } else null,
             .cancellation = .{
                 .context = self,
@@ -878,7 +873,6 @@ fn buildSharedAnalysis(server: *Server, path: []const u8) !*AnalysisSnapshot {
 
 const AnalysisLayoutContext = struct {
     server: *Server,
-    diagnostics: *DiagnosticSet,
     include_editor_snapshot: bool,
     prefer_translation_patch: bool,
     highlight_languages: []const utils.highlight.Language,
@@ -1037,11 +1031,6 @@ fn cancelAnalysisLayoutTasks(tasks: *std.Io.Select(AnalysisLayoutTaskResult), al
         },
         .canceled => {},
     };
-}
-
-fn addAnalysisLayoutError(context: *anyopaque, state: *core.DocumentState, layouts: *const core.layout.Document, err: anyerror) !void {
-    const hook: *AnalysisLayoutContext = @ptrCast(@alignCast(context));
-    try hook.diagnostics.addConstraintFailure(state, layouts, err);
 }
 
 fn putStringSet(allocator: std.mem.Allocator, set: *std.StringHashMap(void), value: []const u8) !void {

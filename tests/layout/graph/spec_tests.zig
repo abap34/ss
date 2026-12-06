@@ -641,7 +641,8 @@ test "layout exhaustion survives isolated jobs and cannot be applied" {
             for (result.pages) |*page| {
                 try testing.expect(!page.converged);
                 try testing.expectError(error.LayoutDidNotConverge, page.validate());
-                try testing.expectEqual(@as(usize, 0), page.constraint_failures.len);
+                var failures = page.constraintFailures();
+                try testing.expect(failures.next() == null);
                 try testing.expectEqual(@as(usize, if (record_diagnostics) 1 else 0), page.diagnostics.len);
                 if (record_diagnostics) {
                     const diagnostic = page.diagnostics[0];
@@ -651,7 +652,7 @@ test "layout exhaustion survives isolated jobs and cannot be applied" {
                     try testing.expectEqual(diagnostic.data.layout_nonconvergence.limit, diagnostic.data.layout_nonconvergence.iterations);
                     try testing.expectEqualStrings("group-after-child", diagnostic.origin.?.label.?);
                     try testing.expect(diagnostic.data.layout_nonconvergence.constraint != null);
-                    const message = try utils.err.formatContextDiagnostic(testing.allocator, diagnostic);
+                    const message = try utils.err.formatContextDiagnostic(testing.allocator, diagnostic, &state);
                     defer testing.allocator.free(message);
                     try testing.expect(std.mem.indexOf(u8, message, "LayoutDidNotConverge: horizontal axis stopped during group_constraints") != null);
                 }
@@ -3015,7 +3016,8 @@ fn finalizeWithAllocationFailures(allocator: std.mem.Allocator, conflict: bool) 
     if (conflict) {
         try testing.expectError(error.ConstraintConflict, result.validate());
         try testing.expect(result.failureCount() > 0);
-        try testing.expect(result.pages[0].constraint_failures[0].propagation != null);
+        var failures = result.pages[0].constraintFailures();
+        try testing.expect(failures.next().?.propagation != null);
     } else {
         try result.validate();
         try expectFloat(100, result.nodeFrame(object).?.x);
