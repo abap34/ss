@@ -153,6 +153,29 @@ pub fn findPackage(data: Data, id: []const u8) ?Package {
     return null;
 }
 
+/// The lock without the direct dependency `name`: its edge, and the packages
+/// that no remaining dependency reaches. Results borrow from `data` and
+/// allocate their slices with `a`.
+pub fn withoutDependency(a: std.mem.Allocator, data: Data, name: []const u8) !Data {
+    var edges = std.ArrayList(Edge).empty;
+    errdefer edges.deinit(a);
+    for (data.dependencies) |edge| if (!std.mem.eql(u8, edge.name, name)) try edges.append(a, edge);
+    var reached = std.StringHashMap(void).init(a);
+    defer reached.deinit();
+    var pending = std.ArrayList([]const u8).empty;
+    defer pending.deinit(a);
+    for (edges.items) |edge| try pending.append(a, edge.package);
+    while (pending.pop()) |id| {
+        if ((try reached.getOrPut(id)).found_existing) continue;
+        const package = findPackage(data, id) orelse continue;
+        for (package.dependencies) |edge| try pending.append(a, edge.package);
+    }
+    var kept = std.ArrayList(Package).empty;
+    errdefer kept.deinit(a);
+    for (data.packages) |package| if (reached.contains(package.id)) try kept.append(a, package);
+    return .{ .version = data.version, .dependencies = try edges.toOwnedSlice(a), .packages = try kept.toOwnedSlice(a) };
+}
+
 pub fn identity(git: []const u8, commit: []const u8, buffer: *[64]u8) []const u8 {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
     hash.update(git);

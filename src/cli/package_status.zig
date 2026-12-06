@@ -57,7 +57,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, root: []const u8, config_path: []co
     if (locked) |file| {
         const data = file.value;
         const current = packages.lock.matches(data.dependencies, dependencies);
-        try writer.print("{s}ss.lock:{s} {s}{s}{s}\n", .{ s.heading, s.reset, if (current) s.success else s.warning, if (current) "up to date" else "out of date; run 'ss fetch'", s.reset });
+        try writer.print("{s}ss.lock:{s} {s}{s}{s}\n", .{ s.heading, s.reset, if (current) s.success else s.warning, if (current) "up to date" else "out of date; run 'ss package fetch'", s.reset });
         if (data.packages.len > 0) try writer.print("{s}Packages in ss.lock:{s}\n", .{ s.heading, s.reset });
         var missing: usize = 0;
         for (data.packages) |package| {
@@ -73,9 +73,9 @@ pub fn run(a: std.mem.Allocator, io: std.Io, root: []const u8, config_path: []co
             try writer.print("{s}{s}{s}\n", .{ if (fetched) s.success else s.warning, if (fetched) "fetched" else "not fetched", s.reset });
             try writer.print("    {s}{s}{s}\n", .{ s.secondary, package.git, s.reset });
         }
-        if (missing > 0 and current) try writer.writeAll("Run 'ss fetch --locked' to restore missing packages.\n");
+        if (missing > 0 and current) try writer.writeAll("Run 'ss package fetch --locked' to restore missing packages.\n");
     } else {
-        try writer.print("{s}ss.lock:{s} {s}{s}{s}\n", .{ s.heading, s.reset, if (dependencies.len == 0) s.secondary else s.warning, if (dependencies.len == 0) "not needed" else "missing; run 'ss fetch'", s.reset });
+        try writer.print("{s}ss.lock:{s} {s}{s}{s}\n", .{ s.heading, s.reset, if (dependencies.len == 0) s.secondary else s.warning, if (dependencies.len == 0) "not needed" else "missing; run 'ss package fetch'", s.reset });
     }
     try utils.io.writeStdoutAll(io, output.written());
 }

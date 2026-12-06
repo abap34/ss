@@ -830,8 +830,16 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
             .asset_base_dir = parsed.value(.asset_base_dir),
             .strict = parsed.flag(.strict),
         }),
-        .add, .fetch, .update, .status => {
-            cli_packages.run(allocator, io, environ, cli_arguments.command(parsed.command).name, .{
+        .package_add, .package_remove, .package_fetch, .package_update, .package_status => {
+            const command: cli_packages.Command = switch (parsed.command) {
+                .package_add => .add,
+                .package_remove => .remove,
+                .package_fetch => .fetch,
+                .package_update => .update,
+                .package_status => .status,
+                else => unreachable,
+            };
+            cli_packages.run(allocator, io, environ, command, .{
                 .name = parsed.operands[0],
                 .locked = parsed.flag(.locked),
                 .project = parsed.value(.project),

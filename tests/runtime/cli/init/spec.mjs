@@ -186,7 +186,7 @@ async function testPackages() {
   const consumer = await project("consumer");
   await writeFile(path.join(consumer, "ss.toml"), '[project]\nentry = "slide.ss"\n');
   await writeFile(path.join(consumer, "slide.ss"), 'import pkg:existing as library\npage example\n  library::label!("Imported package")\nend\n');
-  succeed(consumer, "add", "--git", existing);
+  succeed(consumer, "package", "add", "--git", existing);
   succeed(consumer, "debug", "dump", "--project", ".", "--output", "result.json");
   assert(JSON.parse(await readFile(path.join(consumer, "result.json"), "utf8")).nodes.some(node => node.content === "Imported package"));
 }

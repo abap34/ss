@@ -35,7 +35,7 @@ try {
   await mkdir(deck);
   await writeFile(path.join(deck, "ss.toml"), '[project]\nentry = "slide.ss"\n');
   await writeFile(path.join(deck, "slide.ss"), source);
-  ss(deck, "add", "--git", repository);
+  ss(deck, "package", "add", "--git", repository);
   const manifest = await readFile(path.join(deck, "ss.toml"), "utf8");
   const locked = await readFile(path.join(deck, "ss.lock"), "utf8");
   const lock = JSON.parse(locked);
@@ -107,11 +107,11 @@ end
   // A fresh consumer restores exactly the locked commit from GitHub.
   await mkdir(restored);
   for (const name of ["ss.toml", "ss.lock", "slide.ss"]) await copyFile(path.join(deck, name), path.join(restored, name));
-  ss(restored, "fetch", "--locked");
+  ss(restored, "package", "fetch", "--locked");
   assert.equal(await readFile(path.join(restored, "ss.lock"), "utf8"), locked);
   // Retained Git objects must also restore source snapshots without network access.
   await rm(path.join(restored, ".ss-cache/packages/sources"), { recursive: true });
-  ssOffline(restored, "fetch", "--locked");
+  ssOffline(restored, "package", "fetch", "--locked");
   ssOffline(restored, "debug", "dump", "--quiet", "--output", "dump.json");
   const again = JSON.parse(await readFile(path.join(restored, "dump.json"), "utf8"));
   const paint = document => document.nodes.filter(n => n.render).map(n => n.render);

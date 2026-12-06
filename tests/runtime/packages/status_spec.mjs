@@ -56,7 +56,7 @@ async function snapshot() {
 }
 async function status(args = [], { cwd = deck, expected = 0, tty = false, environment = {} } = {}) {
   const before = await snapshot();
-  const invocation = [ssBin, "status", ...args];
+  const invocation = [ssBin, "package", "status", ...args];
   const result = tty
     ? command(python, ["-c", terminalOutput, ...invocation], cwd, expected, { ...env, ...environment })
     : command(ssBin, invocation.slice(1), cwd, expected, { ...env, ...environment });
@@ -79,9 +79,9 @@ try {
   await writeFile(path.join(deck, "ss.toml"), declared);
   let result = await status();
   assert.match(result.stdout, /wrapper \(/);
-  assert.match(result.stdout, /ss.lock: missing; run 'ss fetch'/);
-  assert.match((await status(["--color", "always"])).stdout, /\x1b\[33mmissing; run 'ss fetch'\x1b\[0m/);
-  command(ssBin, ["fetch"], deck);
+  assert.match(result.stdout, /ss.lock: missing; run 'ss package fetch'/);
+  assert.match((await status(["--color", "always"])).stdout, /\x1b\[33mmissing; run 'ss package fetch'\x1b\[0m/);
+  command(ssBin, ["package", "fetch"], deck);
   const bytes = await readFile(path.join(deck, "ss.lock"), "utf8");
   const lock = JSON.parse(bytes);
   result = await status();
@@ -126,7 +126,7 @@ try {
   await rm(packageSource(basePackage), { recursive: true, force: true });
   result = await status();
   assert.match(result.stdout, /base@[0-9a-f]{12}  transitive  not fetched/);
-  assert.match(result.stdout, /ss fetch --locked/);
+  assert.match(result.stdout, /ss package fetch --locked/);
   assert.match((await status(["--color", "always"])).stdout, /\x1b\[33mnot fetched\x1b\[0m/);
   const wrapperPackage = lock.packages.find(p => p.name === "wrapper");
   await writeFile(path.join(packageSource(wrapperPackage), ".git", "ss-commit"), "0".repeat(40));
@@ -135,9 +135,9 @@ try {
   for (const changed of [config, declared + declaration("base", base), declared + 'branch = "main"\n']) {
     await writeFile(path.join(deck, "ss.toml"), changed);
     result = await status();
-    assert.match(result.stdout, /ss.lock: out of date; run 'ss fetch'/);
-    assert.match((await status(["--color", "always"])).stdout, /\x1b\[33mout of date; run 'ss fetch'\x1b\[0m/);
-    assert(!result.stdout.includes("ss fetch --locked"), "stale declarations require resolution first");
+    assert.match(result.stdout, /ss.lock: out of date; run 'ss package fetch'/);
+    assert.match((await status(["--color", "always"])).stdout, /\x1b\[33mout of date; run 'ss package fetch'\x1b\[0m/);
+    assert(!result.stdout.includes("ss package fetch --locked"), "stale declarations require resolution first");
   }
   assert.match(result.stdout, /branch=main/);
   await writeFile(path.join(deck, "ss.toml"), declared);

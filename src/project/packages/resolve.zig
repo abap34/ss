@@ -128,10 +128,10 @@ pub fn within(root: []const u8, path: []const u8) bool {
 
 pub fn errorMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.PackageProjectNotFound => "PackageProjectNotFound: add dependencies to ss.toml with 'ss add'",
-        error.MissingPackageLock, error.StalePackageLock => "PackageLockRequired: run 'ss fetch' to resolve dependencies from ss.toml",
-        error.InvalidPackageLock => "InvalidPackageLock: restore a valid ss.lock or remove it and run 'ss fetch'",
-        error.PackageNotFetched => "PackageNotFetched: run 'ss fetch' to download the locked dependencies",
+        error.PackageProjectNotFound => "PackageProjectNotFound: add dependencies to ss.toml with 'ss package add'",
+        error.MissingPackageLock, error.StalePackageLock => "PackageLockRequired: run 'ss package fetch' to resolve dependencies from ss.toml",
+        error.InvalidPackageLock => "InvalidPackageLock: restore a valid ss.lock or remove it and run 'ss package fetch'",
+        error.PackageNotFetched => "PackageNotFetched: run 'ss package fetch' to download the locked dependencies",
         error.UnknownPackage => "UnknownPackage: this package is not declared in the importing package's dependencies",
         error.InvalidPackageImport => "InvalidPackageImport: use pkg:name or pkg:name/module without an extension or parent path",
         else => null,

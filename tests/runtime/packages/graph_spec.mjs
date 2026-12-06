@@ -51,22 +51,22 @@ try {
   const a = await repo("a", {}, { c: { git: c } });
   const z = await repo("z", {}, { c: { git: c } });
   const original = await deck("original", { b: { git: b } });
-  ss(original, "fetch");
+  ss(original, "package", "fetch");
   await writeFile(path.join(d, "lib.ss"), 'fn value() -> String\n  return "New"\nend\n');
   const newD = commit(d, "Advance branch");
   for (const [name, added] of [["before", a], ["after", z]]) {
     const project = await deck(name, { b: { git: b } });
     await copyFile(path.join(original, "ss.lock"), path.join(project, "ss.lock"));
-    ss(project, "add", "--git", added);
+    ss(project, "package", "add", "--git", added);
     assert.equal((await lock(project)).packages.find(p => p.git === d).commit, oldD, "adding a route must preserve every known source selection");
     const beforeUpdate = await bytes(project);
-    ss(project, "fetch");
+    ss(project, "package", "fetch");
     assert.equal(await bytes(project), beforeUpdate);
-    ss(project, "update", "b");
+    ss(project, "package", "update", "b");
     assert.equal((await lock(project)).packages.find(p => p.git === d).commit, oldD, "updating a parent does not implicitly refresh unchanged child sources");
-    ss(project, "add", "--git", d, "--branch", "main");
+    ss(project, "package", "add", "--git", d, "--branch", "main");
     const parentCommit = (await lock(project)).packages.find(p => p.git === c).commit;
-    ss(project, "update", "d");
+    ss(project, "package", "update", "d");
     const updated = await lock(project);
     assert.equal(updated.packages.filter(p => p.git === d).length, 1);
     assert.equal(updated.packages.find(p => p.git === d).commit, newD);
@@ -77,20 +77,20 @@ try {
   const newB = commit(b, "Introduce dependency");
   const parentUpdate = await deck("parent-update", { b: { git: b } });
   await copyFile(path.join(original, "ss.lock"), path.join(parentUpdate, "ss.lock"));
-  ss(parentUpdate, "fetch");
+  ss(parentUpdate, "package", "fetch");
   assert(!(await lock(parentUpdate)).packages.some(p => p.git === e));
-  ss(parentUpdate, "update", "b");
+  ss(parentUpdate, "package", "update", "b");
   const parentResult = await lock(parentUpdate);
   assert(parentResult.packages.some(p => p.git === e));
   assert.equal(parentResult.packages.find(p => p.git === b).commit, newB);
   assert.equal(parentResult.packages.find(p => p.git === d).commit, oldD);
   const permutation = await deck("permutation", { z: { git: z }, b: { git: b }, a: { git: a } });
   await copyFile(path.join(original, "ss.lock"), path.join(permutation, "ss.lock"));
-  ss(permutation, "fetch");
+  ss(permutation, "package", "fetch");
   const canonical = await bytes(permutation);
   const reverse = await deck("reverse", { a: { git: a }, b: { git: b }, z: { git: z } });
   await copyFile(path.join(original, "ss.lock"), path.join(reverse, "ss.lock"));
-  ss(reverse, "fetch");
+  ss(reverse, "package", "fetch");
   assert.equal(await bytes(reverse), canonical, "manifest visitation order must not affect canonical lock output");
 
   // Locked restoration fetches only exact object IDs, never branch/tag refs.
@@ -103,25 +103,25 @@ try {
   const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
   const restored = await deck("restored", { a: { git: a }, b: { git: b }, z: { git: z } });
   await copyFile(path.join(permutation, "ss.lock"), path.join(restored, "ss.lock"));
-  command(ssBin, ["fetch", "--locked"], restored, 0, env);
+  command(ssBin, ["package", "fetch", "--locked"], restored, 0, env);
   assert.equal(await bytes(restored), canonical);
   assert(!(await readFile(probe, "utf8")).includes("refs/heads/"));
   assert(!(await readFile(probe, "utf8")).includes(" HEAD"));
   await writeFile(probe, "");
-  command(ssBin, ["update"], permutation, 0, env);
+  command(ssBin, ["package", "update"], permutation, 0, env);
   const calls = (await readFile(probe, "utf8")).trim().split("\n");
   assert.equal(calls.filter(line => line.endsWith(`fetch --no-tags -- ${d} refs/heads/main`)).length, 1, "shared branch selection resolves once per update");
   assert.equal((await lock(permutation)).packages.find(p => p.git === d).commit, newD);
   const missing = await deck("missing-lock");
-  await failure(missing, /PackageLockRequired/, "fetch", "--locked");
+  await failure(missing, /PackageLockRequired/, "package", "fetch", "--locked");
   await writeFile(path.join(restored, "ss.toml"), `[project]\nentry = "slide.ss"\n${declarations({ b: { git: b } })}`);
-  await failure(restored, /PackageLockRequired/, "fetch", "--locked");
+  await failure(restored, /PackageLockRequired/, "package", "fetch", "--locked");
   await writeFile(path.join(restored, "ss.lock"), "{ invalid json");
-  await failure(restored, /InvalidPackageLock/, "fetch", "--locked");
+  await failure(restored, /InvalidPackageLock/, "package", "fetch", "--locked");
   const altered = JSON.parse(canonical);
   altered.packages.find(p => p.git === d).entry = "absent.ss";
   await writeFile(path.join(reverse, "ss.lock"), JSON.stringify(altered));
-  await failure(reverse, /PackageLockRequired/, "fetch", "--locked");
+  await failure(reverse, /PackageLockRequired/, "package", "fetch", "--locked");
 
   // Different source specifications share nominal types only at the same commit.
   const base = await repo("base", { "lib.ss": 'type Label { value: String }\nfn make() -> Label\n  return Label { value = "Shared" }\nend\n' });
@@ -130,7 +130,7 @@ try {
   const left = await repo("left", { "lib.ss": 'import pkg:base\nfn make() -> base::Label\n  return base::make()\nend\n' }, { base: { git: base, tag: "v1" } });
   const right = await repo("right", { "lib.ss": 'import pkg:base\nfn describe(value: base::Label) -> String\n  return value.value\nend\n' }, { base: { git: base, branch: "main" } });
   const types = await deck("types", { left: { git: left }, right: { git: right } });
-  ss(types, "fetch");
+  ss(types, "package", "fetch");
   assert.equal((await lock(types)).packages.filter(p => p.git === base).length, 1);
   const practical = 'import pkg:left as l\nimport pkg:right as r\npage main\n  text!(r::describe(l::make()))\nend\n';
   await dump(types, practical);
@@ -138,9 +138,9 @@ try {
   assert.match((await dump(types, "import pkg:base\npage main\nend\n", 1)).stderr, /UnknownPackage/);
   await writeFile(path.join(base, "lib.ss"), (await bytes(base, "lib.ss")).replace("Shared", "Changed"));
   const second = commit(base, "Change library");
-  ss(types, "fetch");
+  ss(types, "package", "fetch");
   assert.equal((await lock(types)).packages.find(p => p.git === base).commit, first);
-  ss(types, "update");
+  ss(types, "package", "update");
   assert.deepEqual((await lock(types)).packages.filter(p => p.git === base).map(p => p.commit).sort(), [first, second].sort());
   assert.match((await dump(types, practical, 1)).stderr, /TypeMismatch/);
 
@@ -148,7 +148,7 @@ try {
   command("git", ["clone", "--", base, otherBase], work);
   await writeFile(path.join(right, "ss.toml"), manifest("right", { base: { git: otherBase, rev: first } }));
   commit(right, "Use another repository with the same package name");
-  ss(types, "update", "right");
+  ss(types, "package", "update", "right");
   const distinctRepositories = (await lock(types)).packages.filter(p => p.name === "base");
   assert.equal(distinctRepositories.length, 2);
   assert(distinctRepositories.every(p => p.commit === first));
@@ -162,7 +162,7 @@ try {
   await writeFile(path.join(versioned, "ss.toml"), manifest("versioned", { adapter: { git: adapter, rev: git(adapter, "rev-parse", "HEAD") } }));
   const v2 = commit(versioned, "Depend on adapter");
   const acyclic = await deck("acyclic");
-  ss(acyclic, "add", "--git", versioned, "--rev", v2);
+  ss(acyclic, "package", "add", "--git", versioned, "--rev", v2);
   assert.equal((await lock(acyclic)).packages.length, 3);
 
   // Failed additions and mismatched hand-written names never modify project files.
@@ -173,13 +173,13 @@ try {
     ["noentry", '[package]\nname = "noentry"\nentry = "missing.ss"\n', /InvalidPackageEntry/],
   ]) {
     const target = await repo(name, { "ss.toml": metadata });
-    await failure(invalid, pattern, "add", "--git", target);
+    await failure(invalid, pattern, "package", "add", "--git", target);
   }
-  ss(invalid, "add", "--git", base, "--rev", first);
+  ss(invalid, "package", "add", "--git", base, "--rev", first);
   const duplicate = await repo("duplicate", { "ss.toml": manifest("base") });
-  await failure(invalid, /DependencyAlreadyExists/, "add", "--git", duplicate);
+  await failure(invalid, /DependencyAlreadyExists/, "package", "add", "--git", duplicate);
   await writeFile(path.join(invalid, "ss.toml"), `[project]\nentry = "slide.ss"\n${declarations({ wrong: { git: base } })}`);
-  await failure(invalid, /Dependency 'wrong' declares package.name = 'base'[\s\S]*PackageNameMismatch/, "fetch");
+  await failure(invalid, /Dependency 'wrong' declares package.name = 'base'[\s\S]*PackageNameMismatch/, "package", "fetch");
   console.log("Package graph: order independence, global selections, locked restoration, scoped names and nominal identity passed");
 } finally {
   await rm(work, { recursive: true, force: true });

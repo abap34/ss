@@ -68,7 +68,8 @@ test "CLI help follows command paths and does not require execution inputs" {
         .{ .args = &.{ "render", "help" }, .command = .render },
         .{ .args = &.{ "help", "debug", "layout", "trace" }, .command = .debug_layout_trace },
         .{ .args = &.{ "debug", "layout", "trace", "slide.ss", "-h" }, .command = .debug_layout_trace },
-        .{ .args = &.{ "add", "--help" }, .command = .add },
+        .{ .args = &.{ "package", "add", "--help" }, .command = .package_add },
+        .{ .args = &.{ "help", "package", "remove" }, .command = .package_remove },
         .{ .args = &.{ "completion", "--help" }, .command = .completion },
         .{ .args = &.{ "--color", "never", "help", "cache", "stats" }, .command = .cache_stats },
     };
@@ -81,10 +82,12 @@ test "CLI help follows command paths and does not require execution inputs" {
 }
 
 test "CLI dependencies and exclusive options are checked consistently" {
-    try reject(&.{"add"}, .required, "add");
+    try reject(&.{ "package", "add" }, .required, "package add");
+    try reject(&.{ "package", "remove" }, .missing_operand, "NAME");
+    try reject(&.{"add"}, .unknown_command, "add");
     try reject(&.{ "init", "--user", "author" }, .required, "--user");
     try reject(&.{ "init", "--package", "--user", "author", "--no-git" }, .conflict, "--user");
-    try reject(&.{ "add", "--git", "repo", "--tag", "v1", "--branch", "main" }, .conflict, "--tag");
+    try reject(&.{ "package", "add", "--git", "repo", "--tag", "v1", "--branch", "main" }, .conflict, "--tag");
     try reject(&.{ "debug", "dump", "--profile-buffer-kb", "64" }, .required, "--profile-buffer-kb");
     try reject(&.{ "completion", "fish", "--yes", "--print" }, .conflict, "--yes");
     try reject(&.{ "completion", "unknown" }, .invalid_value, "shell");

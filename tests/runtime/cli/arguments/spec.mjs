@@ -52,7 +52,7 @@ try {
   }
   for (const args of [
     ["render", "slide.ss", "--help"], ["help", "debug", "layout", "trace"],
-    ["debug", "layout", "trace", "--help"], ["add", "-h"],
+    ["debug", "layout", "trace", "--help"], ["package", "add", "-h"],
     ["completion", "--help"], ["--color=never", "help", "render", "--watch"],
     ["debug", "dump", "slide.ss", "--profile", "help-profile", "--help"],
   ]) {

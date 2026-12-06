@@ -110,36 +110,41 @@ async function assertPackageCompletion(script, shell, home) {
     expect_candidate() { [[ " \${COMPREPLY[*]} " == *" $1 "* ]] || { printf 'missing completion: %s\\n' "$1" >&2; exit 1; }; }
     for prefix in '' help; do
       if [[ -z "$prefix" ]]; then complete_line ss ''; else complete_line ss "$prefix" ''; fi
-      for command in add fetch update status; do expect_candidate "$command"; done
+      expect_candidate package
+      for command in add fetch update status; do [[ " \${COMPREPLY[*]} " != *" $command "* ]] || exit 1; done
     done
-    complete_line ss add --
+    for prefix in '' help; do
+      if [[ -z "$prefix" ]]; then complete_line ss package ''; else complete_line ss "$prefix" package ''; fi
+      for command in add remove fetch update status; do expect_candidate "$command"; done
+    done
+    complete_line ss package add --
     for option in --git --tag --branch --rev --project; do expect_candidate "$option"; done
-    complete_line ss add --git 'repository --tag backup' --
+    complete_line ss package add --git 'repository --tag backup' --
     for option in --tag --branch --rev; do expect_candidate "$option"; done
-    for command in fetch update status; do
-      complete_line ss "$command" --
+    for command in remove fetch update status; do
+      complete_line ss package "$command" --
       expect_candidate --project
       [[ " \${COMPREPLY[*]} " != *' --git '* ]] || exit 1
-      complete_line ss "$command" --project project
+      complete_line ss package "$command" --project project
       [[ \${#COMPREPLY[@]} -eq 1 && "\${COMPREPLY[0]}" == 'project manifest.toml' ]] || exit 1
     done
-    complete_line ss status --
+    complete_line ss package status --
     expect_candidate --color
     for option in --git --locked --asset-base-dir; do
       [[ " \${COMPREPLY[*]} " != *" $option "* ]] || exit 1
     done
-    complete_line ss status --color ''
+    complete_line ss package status --color ''
     for mode in auto always never; do expect_candidate "$mode"; done
-    complete_line ss fetch --
+    complete_line ss package fetch --
     expect_candidate --locked
-    complete_line ss update --
+    complete_line ss package update --
     [[ " \${COMPREPLY[*]} " != *' --locked '* ]] || exit 1
-    complete_line ss add --git local
+    complete_line ss package add --git local
     [[ \${#COMPREPLY[@]} -eq 1 && "\${COMPREPLY[0]}" == 'local repository' ]] || exit 1
     for selector in --tag --branch --rev; do
-      complete_line ss add "$selector" ''
+      complete_line ss package add "$selector" ''
       [[ \${#COMPREPLY[@]} -eq 0 ]] || exit 1
-      complete_line ss add "$selector" v1 --
+      complete_line ss package add "$selector" v1 --
       expect_candidate --project
       for excluded in --tag --branch --rev; do
         [[ " \${COMPREPLY[*]} " != *" $excluded "* ]] || exit 1
@@ -153,33 +158,40 @@ async function assertPackageCompletion(script, shell, home) {
     end
     for prefix in 'ss ' 'ss help '
       set -l results (candidates $prefix)
+      contains -- package $results; or exit 1
       for command in add fetch update status
+        contains -- $command $results; and exit 1
+      end
+    end
+    for prefix in 'ss package ' 'ss help package '
+      set -l results (candidates $prefix)
+      for command in add remove fetch update status
         contains -- $command $results; or exit 1
       end
     end
-    set -l results (candidates 'ss add --')
+    set -l results (candidates 'ss package add --')
     for option in --git --tag --branch --rev --project
       contains -- $option $results; or exit 1
     end
-    for command in fetch update status
-      set results (candidates "ss $command --")
+    for command in remove fetch update status
+      set results (candidates "ss package $command --")
       contains -- --project $results; or exit 1
       contains -- --git $results; and exit 1
-      string match -q '*project*manifest.toml*' (candidates "ss $command --project project"); or exit 1
+      string match -q '*project*manifest.toml*' (candidates "ss package $command --project project"); or exit 1
     end
-    contains -- --color (candidates "ss status --"); or exit 1
+    contains -- --color (candidates "ss package status --"); or exit 1
     for option in --git --locked --asset-base-dir
-      contains -- $option (candidates "ss status --"); and exit 1
+      contains -- $option (candidates "ss package status --"); and exit 1
     end
     for mode in auto always never
-      contains -- $mode (candidates "ss status --color "); or exit 1
+      contains -- $mode (candidates "ss package status --color "); or exit 1
     end
-    contains -- --locked (candidates "ss fetch --"); or exit 1
-    contains -- --locked (candidates "ss update --"); and exit 1
-    string match -q '*local*repository*' (candidates 'ss add --git local'); or exit 1
+    contains -- --locked (candidates "ss package fetch --"); or exit 1
+    contains -- --locked (candidates "ss package update --"); and exit 1
+    string match -q '*local*repository*' (candidates 'ss package add --git local'); or exit 1
     for selector in --tag --branch --rev
-      test (count (candidates "ss add $selector ")) -eq 0; or exit 1
-      set results (candidates "ss add $selector v1 --")
+      test (count (candidates "ss package add $selector ")) -eq 0; or exit 1
+      set results (candidates "ss package add $selector v1 --")
       contains -- --project $results; or exit 1
       for excluded in --tag --branch --rev
         contains -- $excluded $results; and exit 1
@@ -195,18 +207,27 @@ async function testPackageCommandHelp() {
   try {
     const general = await runCompletion(["--help"], home);
     assert(general.code === 0, `general help failed:\n${combined(general)}`);
-    for (const command of ["init", "add", "fetch", "update", "status"]) {
-      assert(general.stdout.includes(`ss ${command}`), `general help omitted ${command}`);
-      for (const args of [[command, "--help"], [command, "-h"], [command, "help"], ["help", command]]) {
+    for (const command of ["init", "package"]) assert(general.stdout.includes(`ss ${command}`), `general help omitted ${command}`);
+    for (const command of ["add", "fetch", "update", "status"]) {
+      assert(!general.stdout.includes(`ss ${command} `), `general help still lists ss ${command}`);
+      assert((await runCompletion([command], home)).code === 2, `ss ${command} is still a command`);
+    }
+    const group = await runCompletion(["package", "--help"], home);
+    for (const command of ["add", "remove", "fetch", "update", "status"]) {
+      assert(group.stdout.includes(`ss package ${command}`), `package help omitted ${command}`);
+    }
+    for (const command of ["init", "package add", "package remove", "package fetch", "package update", "package status"]) {
+      const words = command.split(" ");
+      for (const args of [[...words, "--help"], [...words, "-h"], [...words, "help"], ["help", ...words]]) {
         const result = await runCompletion(args, home);
         assert(result.code === 0, `ss ${args.join(" ")} failed:\n${combined(result)}`);
         assert(result.stdout.includes(`ss ${command}`), `command help omitted ${command}`);
         const options = command === "init"
           ? ["--package", "--entry", "--force", "--user", "--host", "--no-git"]
-          : command === "add"
+          : command === "package add"
             ? ["--git", "--tag", "--branch", "--rev", "--project"]
-            : command === "fetch" ? ["--locked", "--project"]
-              : command === "status" ? ["--project", "--color"] : ["--project"];
+            : command === "package fetch" ? ["--locked", "--project"]
+              : command === "package status" ? ["--project", "--color"] : ["--project"];
         for (const option of options) {
           assert(result.stdout.includes(option), `command help omitted ${option}`);
         }

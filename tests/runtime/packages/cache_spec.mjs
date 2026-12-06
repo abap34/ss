@@ -47,14 +47,14 @@ try {
     "lib.ss": 'import pkg:base\nfn caption() -> String\n  return base::caption()\nend\n',
   });
   await writeFiles(deck, { "ss.toml": config, "slide.ss": source });
-  ss("add", "--git", wrapper, "--branch", "main");
+  ss("package", "add", "--git", wrapper, "--branch", "main");
   const firstLock = await readFile(lockPath, "utf8");
   await withLspClient({ cwd: deck }, async client => {
     await open(client);
     assertContent(await client.request("ss/editorSnapshot", query), "Before");
     await writeFile(path.join(base, "lib.ss"), 'fn caption() -> String\n  return "After"\nend\n');
     commit(base, "Update dependency");
-    ss("update");
+    ss("package", "update");
     const secondLock = await readFile(lockPath, "utf8");
     const first = JSON.parse(firstLock), second = JSON.parse(secondLock);
     assert.equal(first.packages.find(p => p.git === wrapper).id, second.packages.find(p => p.git === wrapper).id);
@@ -72,7 +72,7 @@ try {
     assertContent(await client.request("ss/editorSnapshot", query), "After");
     await rm(path.join(deck, ".ss-cache/packages/sources"), { recursive: true });
     assertFailure(await client.request("ss/editorSnapshot", query), /PackageNotFetched/);
-    ss("fetch", "--locked");
+    ss("package", "fetch", "--locked");
     assert.equal(await readFile(lockPath, "utf8"), secondLock);
     assertContent(await client.request("ss/editorSnapshot", query), "After");
     const basePackage = second.packages.find(p => p.git === base);
@@ -89,14 +89,14 @@ try {
     assert.equal(changedConfig.length, originalConfig.length);
     await replaceFile(path.join(deck, "ss.toml"), changedConfig);
     assertFailure(await client.request("ss/editorSnapshot", query), /PackageLockRequired/);
-    ss("fetch");
+    ss("package", "fetch");
     assertContent(await client.request("ss/editorSnapshot", query), "After");
     await replaceFile(path.join(deck, "ss.toml"), originalConfig);
-    ss("fetch");
+    ss("package", "fetch");
     // A semantic query must stop using types from an older dependency graph.
     await writeFile(path.join(base, "lib.ss"), 'fn caption() -> Number\n  return 7\nend\n');
     commit(base, "Change return type");
-    ss("update");
+    ss("package", "update");
     await client.request("textDocument/hover", { ...query, position: positionAt(source, "wrapper::caption", 10) });
     assertFailure(await client.request("ss/editorSnapshot", query), /TypeMismatch/);
     await replaceFile(lockPath, secondLock);
@@ -104,7 +104,7 @@ try {
   });
   // A generated geometry edit must not reuse state from the old lock graph.
   await replaceFile(lockPath, firstLock);
-  ss("fetch", "--locked");
+  ss("package", "fetch", "--locked");
   await withLspClient({ cwd: deck, measureProfile: true }, async client => {
     await open(client);
     const initial = await client.request("ss/editorSnapshot", query);
@@ -115,7 +115,7 @@ try {
     const nextSource = applyProtocolEdits(source, edit.workspaceEdit.changes[uri]);
     await writeFile(path.join(base, "lib.ss"), 'fn caption() -> String\n  return "Latest"\nend\n');
     commit(base, "Restore string return type");
-    ss("update");
+    ss("package", "update");
     client.changeDocument({ uri, text: nextSource, version: 2 });
     const moved = await client.request("ss/editorSnapshot", { ...query, baseSnapshotId: initial.snapshot_id });
     assertContent(moved, "Latest");

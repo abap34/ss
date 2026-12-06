@@ -75,7 +75,7 @@ try {
   await assert.rejects(readFile(path.join(deck, "ss.lock")), { code: "ENOENT" });
   await assert.rejects(stat(path.join(deck, ".ss-cache/packages")), { code: "ENOENT" });
 
-  command(ssBin, ["fetch"], deck, 0, offline);
+  command(ssBin, ["package", "fetch"], deck, 0, offline);
   const locked = await readFile(path.join(deck, "ss.lock"), "utf8");
   const lock = JSON.parse(locked);
   const packageRoot = path.join(deck, ".ss-cache/packages/sources", lock.packages.find(p => p.name === "arrows").id);

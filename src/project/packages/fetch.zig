@@ -53,7 +53,7 @@ pub const Fetcher = struct {
                 for (data.dependencies) |dependency| {
                     if (std.mem.eql(u8, dependency.name, name)) break :blk .{ .source = dependency.source };
                 }
-                return error.UnknownPackage;
+                return error.UnknownDependency;
             },
         };
         const edges = try self.dependencies(data.dependencies, policy);

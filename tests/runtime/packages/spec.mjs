@@ -45,8 +45,8 @@ try {
     "lib.ss": 'import pkg:base\nfn describe(value: base::Label) -> String\n  return value.value\nend\nfn caption() -> String\n  return base::label().value\nend\n',
   });
   await writeFile(path.join(deck, "ss.toml"), configSource);
-  ss("add", "--git", base, "--tag", "v1");
-  ss("add", "--git", wrapper, "--branch", "main");
+  ss("package", "add", "--git", base, "--tag", "v1");
+  ss("package", "add", "--git", wrapper, "--branch", "main");
   assert((await config()).startsWith(configSource));
   let fixed = await lock();
   assert.equal(fixed.packages.length, 2, "shared package identity must be reused");
@@ -57,10 +57,10 @@ try {
   assert.match(texts(await dump(practical)), /First[\s\S]*Extra/);
   await writeFile(path.join(base, "lib.ss"), (await readFile(path.join(base, "lib.ss"), "utf8")).replace("First", "Second"));
   git(base, "add", "."); git(base, "commit", "-m", "Update label"); git(base, "tag", "-f", "v1");
-  ss("fetch");
+  ss("package", "fetch");
   assert.equal((await lock()).packages.find(p => p.git === base).commit, first, "fetch must preserve moved tags");
   assert.match(texts(await dump(practical)), /First/);
-  assert.match(ss("update", "base").stdout, /base@[0-9a-f]{12}[\s\S]*used by project, wrapper/);
+  assert.match(ss("package", "update", "base").stdout, /base@[0-9a-f]{12}[\s\S]*used by project, wrapper/);
   fixed = await lock();
   assert.equal(fixed.packages.find(p => p.git === wrapper).id, wrapperId);
   assert.equal(fixed.packages.filter(p => p.git === base).length, 1, "a shared source specification must update everywhere");
@@ -73,29 +73,29 @@ try {
   await writeFile(path.join(deck, "slide.ss"), changed);
   const beforeConfig = await config();
   const beforeLock = await readFile(path.join(deck, "ss.lock"), "utf8");
-  fail(/GitCommandFailed/, "add", "--git", base, "--tag", "missing-tag");
+  fail(/GitCommandFailed/, "package", "add", "--git", base, "--tag", "missing-tag");
   assert.equal(await config(), beforeConfig);
   assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeLock);
-  fail(/DependencyAlreadyExists/, "add", "--git", base);
-  const conflicting = command(ssBin, ["add", "--git", base, "--tag", "v1", "--branch", "main"], deck, 2);
+  fail(/DependencyAlreadyExists/, "package", "add", "--git", base);
+  const conflicting = command(ssBin, ["package", "add", "--git", base, "--tag", "v1", "--branch", "main"], deck, 2);
   assert.match(conflicting.stderr, /--tag cannot be combined with --branch/);
   assert.equal(await config(), beforeConfig);
   assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeLock);
-  fail(/UnknownPackage/, "update", "unknown");
-  ss("fetch", "--locked");
+  fail(/UnknownDependency/, "package", "update", "unknown");
+  ss("package", "fetch", "--locked");
   assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeLock);
   await rename(base, `${base}.offline`);
   await rename(wrapper, `${wrapper}.offline`);
-  ss("fetch");
+  ss("package", "fetch");
   assert.match(texts(await dump(changed)), /Second/);
   ss("render", "--quiet", "--output", "offline.pdf");
   assert((await readFile(path.join(deck, "offline.pdf"))).subarray(0, 5).equals(Buffer.from("%PDF-")));
   await rm(path.join(deck, ".ss-cache", "packages", "sources"), { recursive: true });
-  fail(/PackageNotFetched[\s\S]*ss fetch/, "debug", "dump", "--quiet", "--output", "missing.json");
-  ss("fetch", "--locked"); // Restore snapshots from retained Git objects without the remotes.
+  fail(/PackageNotFetched[\s\S]*ss package fetch/, "debug", "dump", "--quiet", "--output", "missing.json");
+  ss("package", "fetch", "--locked"); // Restore snapshots from retained Git objects without the remotes.
   // Both graphs used by the editor below must have their snapshots available.
   await writeFile(path.join(deck, "ss.lock"), initialLock);
-  ss("fetch", "--locked");
+  ss("package", "fetch", "--locked");
   await writeFile(path.join(deck, "ss.lock"), beforeLock);
   assert.match(texts(await dump(changed)), /Second/);
   for (const spec of ["pkg:base/../outside", "pkg:base/extra.ss", "pkg:/base", "pkg:base//extra"]) {
@@ -104,7 +104,7 @@ try {
   }
   await writeFile(path.join(deck, "ss.toml"), `${beforeConfig}\n[dependencies.missing]\ngit = "https://example.invalid/missing"\n`);
   await writeFile(path.join(deck, "slide.ss"), changed);
-  fail(/ss fetch/, "debug", "dump", "--quiet", "--output", "stale.json");
+  fail(/ss package fetch/, "debug", "dump", "--quiet", "--output", "stale.json");
   await writeFile(path.join(deck, "ss.toml"), beforeConfig);
   await dump(changed);
   const fakeBin = path.join(work, "no-git");
@@ -156,7 +156,7 @@ try {
   // Update all must also refresh a package's transitive declarations.
   await rename(`${base}.offline`, base);
   await rename(`${wrapper}.offline`, wrapper);
-  ss("update");
+  ss("package", "update");
   assert.equal((await lock()).packages.length, 2);
   assert.match(texts(await dump(practical)), /Second[\s\S]*Extra/);
   const assets = await repository("assets", {
@@ -165,7 +165,7 @@ try {
     "parts/caption.txt": "Packaged caption",
     "parts/badge.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="red"/></svg>',
   });
-  ss("add", "--git", assets);
+  ss("package", "add", "--git", assets);
   const document = await dump('import pkg:assets\npage main\n  assets::badge!()\n  text!(assets::caption())\nend\n');
   assert.match(texts(document), /Packaged caption/);
   ss("render", "--quiet", "--output", "assets.pdf");
@@ -174,7 +174,7 @@ try {
   const inlineSource = '# preserve inline settings\nproject = { entry = "slide.ss" }\ndependencies = { assets = { git = ' + quote(assets) + ' } } # preserve dependency comment\n';
   await writeFile(path.join(inlineDeck, "ss.toml"), inlineSource);
   await writeFile(path.join(inlineDeck, "slide.ss"), 'import pkg:assets\npage main\n  text!(assets::caption())\nend\n');
-  command(ssBin, ["add", "--git", wrapper, "--branch", "main", "--project", inlineDeck]);
+  command(ssBin, ["package", "add", "--git", wrapper, "--branch", "main", "--project", inlineDeck]);
   const editedInline = await readFile(path.join(inlineDeck, "ss.toml"), "utf8");
   assert(editedInline.includes("# preserve inline settings"));
   assert(editedInline.includes("# preserve dependency comment"));
@@ -183,23 +183,39 @@ try {
   await mkdir(concurrent);
   await writeFile(path.join(concurrent, "ss.toml"), configSource);
   const execute = promisify(execFile);
-  await Promise.all([["--git", base, "--tag", "v1"], ["--git", wrapper]].map(args => execute(ssBin, ["add", ...args], {
+  await Promise.all([["--git", base, "--tag", "v1"], ["--git", wrapper]].map(args => execute(ssBin, ["package", "add", ...args], {
     cwd: concurrent, timeout: 60000,
   })));
   const concurrentLock = JSON.parse(await readFile(path.join(concurrent, "ss.lock"), "utf8"));
   assert.deepEqual(concurrentLock.dependencies.map(edge => edge.name), ["base", "wrapper"]);
   assert.equal(concurrentLock.packages.length, 2);
+  // `ss package remove` drops one declaration and the lock entries only it reaches.
+  const concurrentConfig = await readFile(path.join(concurrent, "ss.toml"), "utf8");
+  assert.match(command(ssBin, ["package", "remove", "unknown"], concurrent, 1).stderr, /UnknownDependency/);
+  command(ssBin, ["package", "remove"], concurrent, 2);
+  assert.equal(await readFile(path.join(concurrent, "ss.toml"), "utf8"), concurrentConfig);
+  assert.match(command(ssBin, ["package", "remove", "wrapper"], concurrent).stdout, /removed wrapper from ss.toml/);
+  const removedConfig = await readFile(path.join(concurrent, "ss.toml"), "utf8");
+  assert(removedConfig.startsWith(configSource) && removedConfig.includes("[dependencies.base]") && !removedConfig.includes("wrapper"), removedConfig);
+  const removedLock = JSON.parse(await readFile(path.join(concurrent, "ss.lock"), "utf8"));
+  assert.deepEqual(removedLock.dependencies.map(edge => edge.name), ["base"]);
+  assert.deepEqual(removedLock.packages.map(entry => entry.git), [base]);
+  command(ssBin, ["package", "fetch", "--locked"], concurrent);
+  command(ssBin, ["package", "remove", "assets", "--project", inlineDeck]);
+  const removedInline = await readFile(path.join(inlineDeck, "ss.toml"), "utf8");
+  assert(removedInline.includes("# preserve inline settings") && removedInline.includes("# preserve dependency comment"), removedInline);
+  assert(!removedInline.includes("assets") && removedInline.includes("wrapper = "), removedInline);
   const custom = path.join(work, "custom.toml");
   await writeFile(custom, 'project.entry = "deck/slide.ss"\n[dependencies]\nwrapper = { git = ' + quote(wrapper) + ', branch = "main" }\n');
   await writeFile(path.join(deck, "slide.ss"), changed);
-  command(ssBin, ["fetch", "--project", custom]);
+  command(ssBin, ["package", "fetch", "--project", custom]);
   command(ssBin, ["debug", "dump", "--quiet", "--project", custom, "--output", path.join(work, "custom.json")]);
   assert.match(texts(JSON.parse(await readFile(path.join(work, "custom.json"), "utf8"))), /Second/);
   const pinned = path.join(work, "pinned");
   await mkdir(pinned);
   await writeFile(path.join(pinned, "ss.toml"), configSource);
   await writeFile(path.join(pinned, "slide.ss"), 'import pkg:base\npage main\n  text!(base::label().value)\nend\n');
-  command(ssBin, ["add", "--git", base, "--rev", first], pinned);
+  command(ssBin, ["package", "add", "--git", base, "--rev", first], pinned);
   command(ssBin, ["debug", "dump", "--quiet", "--output", "pinned.json"], pinned);
   assert.match(texts(JSON.parse(await readFile(path.join(pinned, "pinned.json"), "utf8"))), /First/);
   const cycleAPath = path.join(work, "cycle-a");
@@ -214,7 +230,7 @@ try {
   });
   const beforeCycleConfig = await config();
   const beforeCycleLock = await readFile(path.join(deck, "ss.lock"), "utf8");
-  fail(/Package dependency cycle: a@[0-9a-f]{12} -> b@[0-9a-f]{12} -> a@[0-9a-f]{12}[\s\S]*PackageDependencyCycle/, "add", "--git", cycleA);
+  fail(/Package dependency cycle: a@[0-9a-f]{12} -> b@[0-9a-f]{12} -> a@[0-9a-f]{12}[\s\S]*PackageDependencyCycle/, "package", "add", "--git", cycleA);
   assert.equal(await config(), beforeCycleConfig);
   assert.equal(await readFile(path.join(deck, "ss.lock"), "utf8"), beforeCycleLock);
   console.log("Git packages: fixed commits, offline restore, scoped dependencies, shared types, assets and failures passed");

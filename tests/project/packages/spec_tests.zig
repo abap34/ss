@@ -125,3 +125,97 @@ fn expectInvalidLock(a: std.mem.Allocator, data: packages.lock.Data) !void {
     };
     return error.ExpectedInvalidPackageLock;
 }
+
+test "package manifest edit: removing a dependency keeps the rest of ss.toml" {
+    const cases = [_]struct { before: []const u8, after: []const u8 }{
+        // The table `ss package add` appends, at the end of the file.
+        .{
+            .before = "# Deck\n[project]\nentry = \"slide.ss\"\n\n[dependencies.arrows]\ngit = \"https://example.invalid/arrows\"\ntag = \"v1\"\n",
+            .after = "# Deck\n[project]\nentry = \"slide.ss\"\n",
+        },
+        // A table between others keeps the comment that introduces the next one.
+        .{
+            .before = "[project]\nentry = \"slide.ss\"\n\n[dependencies.arrows]\ngit = \"https://example.invalid/arrows\" # pinned below\nrev = \"abc\"\n\n# Shapes\n[dependencies.base]\ngit = \"https://example.invalid/base\"\n",
+            .after = "[project]\nentry = \"slide.ss\"\n\n# Shapes\n[dependencies.base]\ngit = \"https://example.invalid/base\"\n",
+        },
+        // One entry of a [dependencies] table, written over several lines.
+        .{
+            .before = "[dependencies]\n# Arrows\narrows = {\n  git = \"https://example.invalid/arrows\",\n  branch = \"main\",\n}\nbase = { git = \"https://example.invalid/base\" } # kept\n",
+            .after = "[dependencies]\n# Arrows\nbase = { git = \"https://example.invalid/base\" } # kept\n",
+        },
+        // Dotted keys, at the top level.
+        .{
+            .before = "dependencies.arrows.git = \"https://example.invalid/arrows\"\ndependencies.base.git = \"https://example.invalid/base\"\ndependencies.arrows.tag = \"v1\"\n[project]\nentry = \"slide.ss\"\n",
+            .after = "dependencies.base.git = \"https://example.invalid/base\"\n[project]\nentry = \"slide.ss\"\n",
+        },
+        // Entries of an inline dependencies table.
+        .{
+            .before = "dependencies = { arrows = { git = \"https://example.invalid/arrows\" }, base = { git = \"https://example.invalid/base\" } }\n",
+            .after = "dependencies = { base = { git = \"https://example.invalid/base\" } }\n",
+        },
+        .{
+            .before = "dependencies = { base = { git = \"https://example.invalid/base\" }, arrows = { git = \"https://example.invalid/arrows\" } }\n",
+            .after = "dependencies = { base = { git = \"https://example.invalid/base\" } }\n",
+        },
+    };
+    for (cases) |case| {
+        const after = try packages.edit.removeDeclaration(testing.allocator, case.before, "arrows");
+        defer testing.allocator.free(after);
+        try testing.expectEqualStrings(case.after, after);
+    }
+    try testing.expectError(error.UnknownDependency, packages.edit.removeDeclaration(testing.allocator, "[dependencies]\nbase = { git = 'url' }\n", "arrows"));
+}
+
+test "package manifest edit: adding then removing a dependency restores ss.toml" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{
+        "[project]\nentry = \"slide.ss\"\n",
+        "[project]\nentry = \"slide.ss\"\n[dependencies]\nbase = { git = \"https://example.invalid/base\" }\n",
+        "dependencies = { base = { git = \"https://example.invalid/base\" } }\n",
+    }) |original| {
+        const added = try packages.edit.addDeclaration(a, original, "arrows", .{ .git = "https://example.invalid/arrows", .tag = "v1" });
+        var manifest = try packages.manifest.Manifest.parse(a, added);
+        defer manifest.deinit();
+        try testing.expect(packages.lock.matches(&.{}, manifest.data.dependencies) == false);
+        const removed = try packages.edit.removeDeclaration(a, added, "arrows");
+        var after = try packages.manifest.Manifest.parse(a, removed);
+        defer after.deinit();
+        for (after.data.dependencies) |dependency| try testing.expect(!std.mem.eql(u8, dependency.name, "arrows"));
+        if (std.mem.indexOf(u8, original, "dependencies = {") == null) try testing.expectEqualStrings(original, removed);
+    }
+}
+
+test "package lock: removing a dependency drops the packages only it reaches" {
+    var buffers: [3][64]u8 = undefined;
+    const commits = [_][]const u8{
+        "1111111111111111111111111111111111111111",
+        "2222222222222222222222222222222222222222",
+        "3333333333333333333333333333333333333333",
+    };
+    const base = packages.lock.Package{ .name = "base", .git = "base-url", .commit = commits[0], .id = packages.lock.identity("base-url", commits[0], &buffers[0]), .entry = "lib.ss", .dependencies = &.{} };
+    const base_edge = packages.lock.Edge{ .name = "base", .source = .{ .git = "base-url" }, .package = base.id };
+    const arrows = packages.lock.Package{ .name = "arrows", .git = "arrows-url", .commit = commits[1], .id = packages.lock.identity("arrows-url", commits[1], &buffers[1]), .entry = "lib.ss", .dependencies = &.{base_edge} };
+    const arrows_edge = packages.lock.Edge{ .name = "arrows", .source = .{ .git = "arrows-url" }, .package = arrows.id };
+    const icons = packages.lock.Package{ .name = "icons", .git = "icons-url", .commit = commits[2], .id = packages.lock.identity("icons-url", commits[2], &buffers[2]), .entry = "lib.ss", .dependencies = &.{} };
+    const icons_edge = packages.lock.Edge{ .name = "icons", .source = .{ .git = "icons-url" }, .package = icons.id };
+    const data = packages.lock.Data{ .dependencies = &.{ arrows_edge, icons_edge }, .packages = &.{ arrows, base, icons } };
+    try packages.lock.validate(testing.allocator, data);
+
+    const without_arrows = try packages.lock.withoutDependency(testing.allocator, data, "arrows");
+    defer testing.allocator.free(without_arrows.dependencies);
+    defer testing.allocator.free(without_arrows.packages);
+    try packages.lock.validate(testing.allocator, without_arrows);
+    try testing.expectEqual(@as(usize, 1), without_arrows.dependencies.len);
+    try testing.expectEqual(@as(usize, 1), without_arrows.packages.len);
+    try testing.expectEqualStrings("icons", without_arrows.packages[0].name);
+
+    // A package another dependency still reaches stays locked.
+    const shared = packages.lock.Data{ .dependencies = &.{ arrows_edge, base_edge }, .packages = &.{ arrows, base } };
+    const without_base = try packages.lock.withoutDependency(testing.allocator, shared, "base");
+    defer testing.allocator.free(without_base.dependencies);
+    defer testing.allocator.free(without_base.packages);
+    try packages.lock.validate(testing.allocator, without_base);
+    try testing.expectEqual(@as(usize, 2), without_base.packages.len);
+}

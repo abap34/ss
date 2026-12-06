@@ -13,7 +13,10 @@ pub const Options = struct {
     project: ?[]const u8 = null,
 };
 
-pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, command: []const u8, options: Options) !void {
+/// The `ss package` subcommands.
+pub const Command = enum { add, remove, fetch, update, status };
+
+pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, command: Command, options: Options) !void {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const temporary = arena.allocator();
@@ -23,7 +26,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
         break :blk try std.fs.path.join(temporary, &.{ directory, "ss.toml" });
     };
     const root = std.fs.path.dirname(config_path).?;
-    if (std.mem.eql(u8, command, "status")) {
+    if (command == .status) {
         return @import("package_status.zig").run(temporary, io, root, config_path);
     }
     var environment = try environ.createMap(temporary);
@@ -40,6 +43,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
         else => return err,
     };
     defer if (old_lock) |*file| file.deinit();
+    if (command == .remove) return remove(temporary, io, config_path, root, original, manifest.data, if (old_lock) |file| file.value else null, options.name.?);
     const previous: packages.lock.Data = if (old_lock) |file| file.value else .{};
     if (options.locked) {
         if (!packages.lock.matches(previous.dependencies, manifest.data.dependencies)) return error.StalePackageLock;
@@ -54,15 +58,15 @@ pub fn run(a: std.mem.Allocator, io: std.Io, environ: std.process.Environ, comma
     var next_source: ?[]const u8 = null;
     var next_manifest: ?packages.manifest.Manifest = null;
     defer if (next_manifest) |*edited| edited.deinit();
-    if (std.mem.eql(u8, command, "add")) {
+    if (command == .add) {
         const source = packages.manifest.Source{ .git = options.git.?, .tag = options.tag, .branch = options.branch, .rev = options.rev };
         try packages.manifest.validateSource(source);
         const name = try fetcher.discover(source);
         for (manifest.data.dependencies) |dependency| if (std.mem.eql(u8, dependency.name, name)) return error.DependencyAlreadyExists;
-        next_source = try addDeclaration(temporary, original, name, source);
+        next_source = try packages.edit.addDeclaration(temporary, original, name, source);
         next_manifest = try packages.manifest.Manifest.parse(temporary, next_source.?);
     }
-    const update: packages.fetch.Update = if (std.mem.eql(u8, command, "update"))
+    const update: packages.fetch.Update = if (command == .update)
         if (options.name) |name| .{ .named = name } else .all
     else
         .none;
@@ -104,31 +108,40 @@ fn usesPackage(edges: []const packages.lock.Edge, id: []const u8) bool {
     return false;
 }
 
-fn addDeclaration(a: std.mem.Allocator, original: []const u8, name: []const u8, source: packages.manifest.Source) ![]const u8 {
-    var out = std.Io.Writer.Allocating.init(a);
-    defer out.deinit();
-    const writer = &out.writer;
-    if (try inlineDependencies(original)) |position| {
-        try writer.writeAll(original[0..position.close]);
-        try writer.writeAll(if (position.comma) ",\n" else "\n");
-        try writer.print("{s} = {{ git = {s}", .{ name, try quoted(a, source.git) });
-        inline for (.{ "tag", "branch", "rev" }) |field| {
-            if (@field(source, field)) |value| try writer.print(", {s} = {s}", .{ field, try quoted(a, value) });
-        }
-        try writer.writeAll(" }\n");
-        try writer.writeAll(original[position.close..]);
-        return out.toOwnedSlice();
+/// Removes the dependency `name` from ss.toml and its edge from ss.lock,
+/// with the packages no other dependency needs. Nothing is fetched.
+fn remove(
+    a: std.mem.Allocator,
+    io: std.Io,
+    config_path: []const u8,
+    root: []const u8,
+    original: []const u8,
+    declared: packages.manifest.Data,
+    previous: ?packages.lock.Data,
+    name: []const u8,
+) !void {
+    for (declared.dependencies) |dependency| {
+        if (std.mem.eql(u8, dependency.name, name)) break;
+    } else return error.UnknownDependency;
+    const edited = try packages.edit.removeDeclaration(a, original, name);
+    const next: ?packages.lock.Data = if (previous) |data| try packages.lock.withoutDependency(a, data, name) else null;
+    {
+        // Finish or roll back the manifest/lock pair before honoring interruption.
+        const protection = io.swapCancelProtection(.blocked);
+        defer _ = io.swapCancelProtection(protection);
+        try utils.fs.writeFile(io, config_path, edited);
+        if (next) |data| packages.lock.write(a, io, root, data) catch |err| {
+            try utils.fs.writeFile(io, config_path, original);
+            return err;
+        };
     }
-    try writer.writeAll(original);
-    try writer.print("\n[dependencies.{s}]\ngit = {s}\n", .{ name, try quoted(a, source.git) });
-    inline for (.{ "tag", "branch", "rev" }) |field| {
-        if (@field(source, field)) |value| try writer.print("{s} = {s}\n", .{ field, try quoted(a, value) });
+    try utils.io.print(io, .stdout, "removed {s} from ss.toml\n", .{name});
+    const data = next orelse return;
+    for (previous.?.packages) |package| {
+        if (packages.lock.findPackage(data, package.id) != null) continue;
+        try utils.io.print(io, .stdout, "  {s}@{s} ({s}) dropped from ss.lock\n", .{ package.name, package.commit[0..12], package.git });
     }
-    return out.toOwnedSlice();
-}
-
-fn quoted(a: std.mem.Allocator, value: []const u8) ![]const u8 {
-    return std.json.Stringify.valueAlloc(a, value, .{});
+    try utils.io.print(io, .stdout, "{d} package(s) locked\n", .{data.packages.len});
 }
 
 pub fn errorMessage(err: anyerror) ?[]const u8 {
@@ -136,7 +149,7 @@ pub fn errorMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.InvalidDependencyName => "InvalidDependencyName: use an identifier containing letters, digits and underscores",
         error.InvalidDependencySource => "InvalidDependencySource: specify a Git URL and at most one tag, branch or revision",
-        error.DependencyAlreadyExists => "DependencyAlreadyExists: edit its source in ss.toml or use 'ss update NAME'",
+        error.DependencyAlreadyExists => "DependencyAlreadyExists: edit its source in ss.toml or use 'ss package update NAME'",
         error.PackageNameMismatch => "PackageNameMismatch: dependency keys must match the target package.name",
         error.TooManyPackages => "TooManyPackages: the dependency graph exceeds 1024 packages",
         error.GitNotFound => "GitNotFound: install Git to fetch packages",
@@ -146,53 +159,8 @@ pub fn errorMessage(err: anyerror) ?[]const u8 {
         error.PackageDependencyCycle => "PackageDependencyCycle: package dependencies must not form a cycle",
         error.PackageSubmodulesUnsupported => "PackageSubmodulesUnsupported: package assets and sources must be stored in the repository itself",
         error.PackageManifestChanged => "PackageManifestChanged: ss.toml changed during fetching; run the command again",
+        error.UnknownDependency => "UnknownDependency: no dependency in ss.toml has this name; 'ss package status' lists them",
+        error.DependencyNotRemovable => "DependencyNotRemovable: the declaration could not be removed without rewriting other parts of ss.toml; remove it by hand and run 'ss package fetch'",
         else => null,
     };
-}
-
-const InlinePosition = struct { close: usize, comma: bool };
-
-// Locate the closing brace without rewriting existing TOML or its comments.
-fn inlineDependencies(text: []const u8) !?InlinePosition {
-    var document = try project.toml.Document.parse(text, null);
-    defer document.deinit();
-    const table = project.toml.get(document.root(), "dependencies");
-    const span = document.span(table) orelse return null;
-    const line = text[span.start..span.end];
-    const equal = std.mem.indexOfScalar(u8, line, '=') orelse return null;
-    var index = span.start + equal + 1;
-    while (index < text.len and std.ascii.isWhitespace(text[index])) : (index += 1) {}
-    if (index == text.len or text[index] != '{') return null;
-    var depth: usize = 0;
-    var last: u8 = '{';
-    while (index < text.len) {
-        const ch = text[index];
-        if (ch == '#') {
-            while (index < text.len and text[index] != '\n') : (index += 1) {}
-            continue;
-        }
-        if (ch == '"' or ch == '\'') {
-            const triple = index + 2 < text.len and text[index + 1] == ch and text[index + 2] == ch;
-            index += if (triple) @as(usize, 3) else 1;
-            while (index < text.len) {
-                if (ch == '"' and text[index] == '\\') {
-                    index += 2;
-                } else if (text[index] == ch and (!triple or (index + 2 < text.len and text[index + 1] == ch and text[index + 2] == ch))) {
-                    index += if (triple) @as(usize, 3) else 1;
-                    if (triple) while (index < text.len and text[index] == ch) : (index += 1) {};
-                    break;
-                } else index += 1;
-            }
-            last = ch;
-            continue;
-        }
-        if (ch == '{') depth += 1;
-        if (ch == '}') {
-            depth -= 1;
-            if (depth == 0) return .{ .close = index, .comma = last != '{' and last != ',' };
-        }
-        if (!std.ascii.isWhitespace(ch)) last = ch;
-        index += 1;
-    }
-    return error.InvalidToml;
 }
