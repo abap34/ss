@@ -55,6 +55,8 @@ pub const ValueBinding = struct {
     type_label: []const u8,
     documentation: []const u8,
     primitive: bool = false,
+    parameters: []const @import("types.zig").ParameterFact = &.{},
+    variadic: bool = false,
 };
 
 pub const VariableBinding = struct {
@@ -582,6 +584,8 @@ fn valueBindingFromSnapshot(binding: anytype) ValueBinding {
         .declaration_start = binding.declaration_start,
         .documentation = binding.documentation,
         .primitive = binding.primitive,
+        .parameters = binding.parameters,
+        .variadic = binding.variadic,
     };
 }
 

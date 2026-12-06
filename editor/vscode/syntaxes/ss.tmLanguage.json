@@ -10,6 +10,7 @@
     { "include": "#declarations" },
     { "include": "#keywords" },
     { "include": "#numbers" },
+    { "include": "#named-arguments" },
     { "include": "#operators" },
     { "include": "#types" },
     { "include": "#function-call" },
@@ -121,6 +122,18 @@
         {
           "name": "constant.numeric.ss",
           "match": "\\b\\d+(?:\\.\\d+)?\\b"
+        }
+      ]
+    },
+    "named-arguments": {
+      "patterns": [
+        {
+          "comment": "A named argument 'name = value' directly after an opening parenthesis or a comma.",
+          "match": "(?:(?<=\\()|(?<=,))\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(=)(?!=)",
+          "captures": {
+            "1": { "name": "variable.parameter.ss" },
+            "2": { "name": "keyword.operator.ss" }
+          }
         }
       ]
     },

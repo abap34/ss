@@ -100,22 +100,31 @@ fn callArgExpectedTypes(
 ) !void {
     if (call.callee.name_hole != null) return;
     if (sema.callCallee(call.callee)) |descriptor| switch (descriptor) {
-        .function => |resolved| {
-            const count = @min(call.args.items.len, resolved.decl.params.items.len);
-            for (call.args.items[0..count], resolved.decl.params.items[0..count]) |arg, param| {
-                try expectExpr(allocator, holes, arg, param.ty);
-            }
+        .function => |resolved| for (call.args.items, 0..) |arg, index| {
+            const parameter = argumentParameter(call, index, resolved.decl.params.items.len, resolved.decl, null) orelse continue;
+            try expectExpr(allocator, holes, arg, resolved.decl.params.items[parameter].ty);
         },
-        .primitive => |primitive| {
-            const count = @min(call.args.items.len, primitive.arg_types.len);
-            for (call.args.items[0..count], 0..) |arg, index| {
-                if (sema.primitiveArgType(primitive, index)) |expected| try expectExpr(allocator, holes, arg, expected);
-            }
+        .primitive => |primitive| for (call.args.items, 0..) |arg, index| {
+            const parameter = argumentParameter(call, index, primitive.arg_types.len, null, primitive.arg_names) orelse continue;
+            if (sema.primitiveArgType(primitive, parameter)) |expected| try expectExpr(allocator, holes, arg, expected);
         },
         .operator => |operator| for (call.args.items, 0..) |arg, index| {
             if (ast.types.operators.operandExpectation(operator, index)) |expected| try expectExpr(allocator, holes, arg, expected);
         },
     };
+}
+
+/// The parameter an argument of an unfinished call fills: a named argument
+/// fills the parameter of its name, a positional one its position.
+fn argumentParameter(call: ast.CallExpr, index: usize, count: usize, func: ?ast.FunctionDecl, primitive_names: ?[]const []const u8) ?usize {
+    const name = (call.arg_names.get(index) orelse return if (index < count) index else null).name;
+    if (func) |decl| for (decl.params.items, 0..) |param, position| {
+        if (std.mem.eql(u8, param.name, name)) return position;
+    };
+    if (primitive_names) |names| for (names, 0..) |candidate, position| {
+        if (std.mem.eql(u8, candidate, name)) return position;
+    };
+    return null;
 }
 
 fn recordFieldExpectedTypes(

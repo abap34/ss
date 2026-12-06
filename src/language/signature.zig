@@ -148,6 +148,10 @@ fn formatExpr(allocator: std.mem.Allocator, expr: ast.Expr) ![]const u8 {
             defer args.deinit(allocator);
             for (call.args.items, 0..) |arg, index| {
                 if (index != 0) try args.appendSlice(allocator, ", ");
+                if (call.arg_names.get(index)) |argument_name| {
+                    try args.appendSlice(allocator, argument_name.name);
+                    try args.appendSlice(allocator, " = ");
+                }
                 const text = try formatExpr(allocator, arg);
                 defer allocator.free(text);
                 try args.appendSlice(allocator, text);

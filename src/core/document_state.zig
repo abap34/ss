@@ -343,6 +343,9 @@ pub const DocumentState = struct {
     operator_overloads: std.AutoHashMapUnmanaged(u64, ast.types.operators.Implementation) = .empty,
     /// The binding each checked name occurrence denotes, by call or identifier id.
     resolved_references: std.AutoHashMapUnmanaged(u64, ResolvedReference) = .empty,
+    /// The source of each parameter of a checked call with named arguments,
+    /// by call id. Calls without names bind their arguments by position.
+    argument_maps: std.AutoHashMapUnmanaged(u64, []const ast.ParamSource) = .empty,
     next_expression_id: u64 = 0,
     // Entries borrow the checked module tree and generation-owned inferred types.
     scheduled_bindings: std.ArrayList(struct {
@@ -363,6 +366,13 @@ pub const DocumentState = struct {
 
     // Borrowed observer owned by the host build request.
     file_inputs: ?*utils.FileInputs = null,
+
+    /// The recorded parameter sources of a checked call with named
+    /// arguments; null when the call binds its arguments by position.
+    pub fn argumentMap(self: *const DocumentState, call: ast.CallExpr) ?[]const ast.ParamSource {
+        if (!call.arg_names.any()) return null;
+        return self.argument_maps.get(call.callee.call_id orelse return null);
+    }
 
     pub fn checkAnalysisCanceled(self: *const DocumentState) !void {
         if (self.runtime.analysis_cancellation) |token| try token.check();
@@ -477,6 +487,9 @@ pub const DocumentState = struct {
         self.displays.deinit();
         self.operator_overloads.deinit(self.allocator);
         self.resolved_references.deinit(self.allocator);
+        var argument_maps = self.argument_maps.valueIterator();
+        while (argument_maps.next()) |sources| self.allocator.free(sources.*);
+        self.argument_maps.deinit(self.allocator);
         switch (inputs) {
             .borrowed => {
                 self.modules.entries.deinit(self.allocator);

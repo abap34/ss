@@ -98,6 +98,10 @@ pub const Effects = struct {
     }
 };
 
+/// The `max_arity` of a primitive whose last parameter takes any number of
+/// trailing positional arguments.
+pub const variadic_arity = 255;
+
 pub const PrimitiveDescriptor = struct {
     op: PrimitiveCall,
     name: []const u8,
@@ -181,6 +185,11 @@ const syntax_descriptors = [_]PrimitiveDescriptor{
 comptime {
     validateDescriptors(PrimitiveCall, &(primitive_descriptors ++ syntax_descriptors));
     for (primitive_descriptors ++ syntax_descriptors) |descriptor| {
+        // `arg_names` are the public parameter names of named arguments.
+        if (descriptor.max_arity != variadic_arity and (descriptor.arg_names.len != descriptor.max_arity or descriptor.min_arity != descriptor.max_arity))
+            @compileError("a fixed-arity primitive names each of its parameters and has no defaults: " ++ descriptor.name);
+        if (descriptor.max_arity == variadic_arity and descriptor.arg_names.len != 1)
+            @compileError("a variadic primitive names its one repeated parameter: " ++ descriptor.name);
         if (descriptor.effects.requires_current_page and !descriptor.effects.reads_caller_scope)
             @compileError("a current-page requirement depends on the caller scope: " ++ descriptor.name);
     }

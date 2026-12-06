@@ -243,3 +243,40 @@ test "compilation leaves the definition index to dump, which types annotated and
         try testing.expectEqual(@as(usize, 2), types);
     }
 }
+
+fn findCall(value: json.Value, name: []const u8) ?json.Value {
+    switch (value) {
+        .object => |object| {
+            if (object.get("kind")) |kind| if (kind == .string and std.mem.eql(u8, kind.string, "call")) {
+                if (object.get("name")) |callee| if (callee == .string and std.mem.eql(u8, callee.string, name)) return value;
+            };
+            var entries = object.iterator();
+            while (entries.next()) |entry| if (findCall(entry.value_ptr.*, name)) |found| return found;
+        },
+        .array => |array| for (array.items) |item| if (findCall(item, name)) |found| return found,
+        else => {},
+    }
+    return null;
+}
+
+test "dump records the names of named arguments" {
+    var state = try evaluate(
+        \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
+        \\page first
+        \\  text!(label("p", suffix = "!"))
+        \\end
+    );
+    defer state.deinit();
+    const layouts = core.layout.Document{};
+    const text = try compiler.dump.toOwnedString(testing.allocator, &state, &layouts);
+    defer testing.allocator.free(text);
+    var parsed = try json.parseValue(testing.allocator, text, .{});
+    defer parsed.deinit();
+    const call = findCall(parsed.value, "label") orelse return error.MissingCall;
+    const names = (try field(call, "argNames")).array.items;
+    try testing.expectEqual(@as(usize, 2), names.len);
+    try testing.expect(names[0] == .null);
+    try testing.expectEqualStrings("suffix", names[1].string);
+    const text_call = findCall(parsed.value, "text!") orelse return error.MissingCall;
+    try testing.expectError(error.MissingField, field(text_call, "argNames"));
+}

@@ -429,7 +429,7 @@ test "compiler semantics: imported function return inference diagnostics keep ca
         \\  return min(1)
         \\end
         \\
-    , "lib/bad.ss:bytes:", "InvalidArity: expected 2, got 1");
+    , "lib/bad.ss:bytes:", "MissingArgument: missing argument for parameter 'right' of 'min'");
 }
 
 test "compiler semantics: default import introduces an alias and bare names" {
@@ -8378,7 +8378,7 @@ test "compiler semantics: higher-order primitives pass callbacks only what they 
             \\
         , .{line});
         defer testing.allocator.free(source);
-        try expectDiagnostic(source, "case.ss:bytes:", "InvalidArity");
+        try expectDiagnostic(source, "case.ss:bytes:", "TooManyArguments");
     }
     try expectDiagnostic(
         \\fn mark(p: Page, extra: Number) -> Void

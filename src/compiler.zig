@@ -16,3 +16,4 @@ pub const semantic_env = @import("language/env.zig");
 pub const dump = @import("dump.zig");
 pub const lsp_snapshot = @import("lsp/snapshot.zig");
 pub const lsp_query = @import("lsp/query.zig");
+pub const ast = @import("ast");

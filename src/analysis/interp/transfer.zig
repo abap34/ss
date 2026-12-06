@@ -336,6 +336,24 @@ pub fn arguments(self: *Interpreter, args: []const ast.Expr, env: *const Env, or
     return result;
 }
 
+/// Reorders the source-ordered arguments of a primitive call with named
+/// arguments into parameter order, as the primitive reads them.
+pub fn parameterOrder(self: *Interpreter, call: ast.CallExpr, args: *Arguments) !void {
+    const sources = self.state.argumentMap(call) orelse return;
+    const values = try self.allocator.alloc(Value, sources.len);
+    const facts = try self.allocator.alloc(Fact, sources.len);
+    for (sources, values, facts) |source, *value, *fact| {
+        const position = switch (source) {
+            .argument => |index| index,
+            .default => unreachable,
+        };
+        value.* = args.values[position];
+        fact.* = args.facts[position];
+    }
+    args.values = values;
+    args.facts = facts;
+}
+
 fn callFact(self: *Interpreter, call: ast.CallExpr, env: *const Env) !Fact {
     if (call.callee.name_hole != null) {
         const args = try arguments(self, call.args.items, env, .unordered);
@@ -360,7 +378,7 @@ fn callFact(self: *Interpreter, call: ast.CallExpr, env: *const Env) !Fact {
             try fact.access.appendSequential(args.access);
             const previous = self.enterCallSite(call);
             defer self.leaveCallSite(previous);
-            const invoked = try self.invokeNamed(.{ .function = resolved.key }, resolved.module_id, resolved.decl, args.values);
+            const invoked = try self.invokeNamed(.{ .function = resolved.key }, resolved.module_id, resolved.decl, args.values, self.state.argumentMap(call));
             try fact.access.appendSequential(invoked.access);
             fact.value = invoked.value;
             return fact;

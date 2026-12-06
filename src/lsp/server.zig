@@ -24,6 +24,7 @@ const feature_editor = @import("features/editor.zig");
 const feature_edit = @import("features/edit.zig");
 const feature_folding = @import("features/folding.zig");
 const feature_hover = @import("features/hover.zig");
+const feature_signature_help = @import("features/signature_help.zig");
 const feature_icon_edit = @import("features/icon_edit.zig");
 const feature_image_edit = @import("features/image_edit.zig");
 const feature_layout = @import("features/layout.zig");
@@ -1340,6 +1341,18 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
         _ = try server.respondResult(id, result);
         return;
     }
+    if (std.mem.eql(u8, method, "textDocument/signatureHelp")) {
+        var provider = analysisProvider(server);
+        var ctx = feature_signature_help.Context{
+            .allocator = server.allocator,
+            .provider = &provider,
+            .documents = &server.documents,
+        };
+        const result = try feature_signature_help.result(&ctx, params);
+        defer server.allocator.free(result);
+        _ = try server.respondResult(id, result);
+        return;
+    }
     if (std.mem.eql(u8, method, "textDocument/definition")) {
         var provider = analysisProvider(server);
         var ctx = feature_definition.Context{
@@ -1646,7 +1659,7 @@ fn editorDisplayMatches(model: editor_snapshot.Model, base_snapshot_id: []const 
 }
 
 const initializeResultPrefix =
-    \\{"capabilities":{"textDocumentSync":2,"completionProvider":{"triggerCharacters":[".","\"","@",":","/"]},"hoverProvider":true,"definitionProvider":true,"documentSymbolProvider":true,"codeLensProvider":{"resolveProvider":false},"foldingRangeProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","function","variable","string","number","type","property","operator"],"tokenModifiers":[]},"full":true},"colorProvider":true},"serverInfo":{"name":"ss-lsp","version":
+    \\{"capabilities":{"textDocumentSync":2,"completionProvider":{"triggerCharacters":[".","\"","@",":","/"]},"hoverProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":["="]},"definitionProvider":true,"documentSymbolProvider":true,"codeLensProvider":{"resolveProvider":false},"foldingRangeProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","function","variable","string","number","type","property","operator"],"tokenModifiers":[]},"full":true},"colorProvider":true},"serverInfo":{"name":"ss-lsp","version":
 ;
 
 fn initializeResult(allocator: std.mem.Allocator) ![]const u8 {

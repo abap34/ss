@@ -364,7 +364,7 @@ test "typed queries: invalid types scopes and arities fail before evaluation" {
     for ([_]struct { expression: []const u8, code: []const u8 }{
         .{ .expression = "select<Number>(document)", .code = "InvalidSelectionType" },
         .{ .expression = "select<Heading>(Heading { title = \"Input\" })", .code = "InvalidSelectionScope" },
-        .{ .expression = "select<Heading>(document, \"children\")", .code = "InvalidArity" },
+        .{ .expression = "select<Heading>(document, \"children\")", .code = "TooManyArguments" },
         .{ .expression = "select<Heading, Heading>(document)", .code = "InvalidTypeArity" },
         .{ .expression = "select(document)", .code = "MissingTypeArguments" },
     }) |case| {

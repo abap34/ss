@@ -88,4 +88,7 @@ const queries = [
 for (const [query, capture] of queries) {
   assert.deepEqual(await captures(query, definitions, capture), ["plain", "notify!", "label"], `${query}: function definitions`);
 }
-console.log(`Tree-sitter syntax and queries: ${cases.length} syntax cases and ${queries.length} definition queries passed`);
+const named = path.join(directory, "named-arguments.ss");
+await writeFile(named, "page Shapes\n  let shape = rectangle!(160, height = 100, style = none)\nend\n");
+assert.deepEqual(await captures("queries/highlights.scm", named, "variable.parameter"), ["height", "style"], "named argument names are parameters");
+console.log(`Tree-sitter syntax and queries: ${cases.length} syntax cases, ${queries.length} definition queries and named arguments passed`);

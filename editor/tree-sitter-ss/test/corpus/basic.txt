@@ -155,3 +155,31 @@ end
         (binary_expression
           (member_expression (identifier) (identifier))
           (number))))))
+
+================================================================================
+Named arguments
+================================================================================
+
+page Named
+  let shape = rectangle!(160, height = 100, style = none)
+  let same = check(a == b, limit = 2)
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (page_declaration
+    name: (identifier)
+    (let_statement
+      name: (identifier)
+      value: (call_expression
+        function: (callable_identifier (bare_callable_identifier (identifier)))
+        (number)
+        (named_argument name: (identifier) value: (number))
+        (named_argument name: (identifier) value: (identifier))))
+    (let_statement
+      name: (identifier)
+      value: (call_expression
+        function: (callable_identifier (bare_callable_identifier (identifier)))
+        (binary_expression (identifier) (identifier))
+        (named_argument name: (identifier) value: (number))))))

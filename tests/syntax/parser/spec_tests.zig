@@ -12,6 +12,7 @@ comptime {
     _ = @import("comparisons/spec_tests.zig");
     _ = @import("selections/spec_tests.zig");
     _ = @import("operators/spec_tests.zig");
+    _ = @import("arguments/spec_tests.zig");
 }
 
 const ParsedModule = struct {

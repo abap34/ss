@@ -272,15 +272,15 @@ fn appendClosedConstructor(
     const height = try relation.numericLiteral(allocator, bounds.height);
     defer allocator.free(height);
     try out.appendSlice(allocator, constructor);
-    try out.append(allocator, '(');
+    try out.appendSlice(allocator, "(width = ");
     try out.appendSlice(allocator, width);
-    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(allocator, ", height = ");
     try out.appendSlice(allocator, height);
     const fill_text = try fillExpression(allocator, shape.fill);
     defer allocator.free(fill_text);
     const stroke_text = try strokeExpression(allocator, shape.stroke);
     defer allocator.free(stroke_text);
-    try out.appendSlice(allocator, ", VectorStyle { fill = ");
+    try out.appendSlice(allocator, ", style = VectorStyle { fill = ");
     try out.appendSlice(allocator, fill_text);
     try out.appendSlice(allocator, " stroke = ");
     try out.appendSlice(allocator, stroke_text);
@@ -299,11 +299,11 @@ fn appendLineConstructor(
     const height = try relation.numericLiteral(allocator, shape.bounds.height);
     defer allocator.free(height);
     try out.appendSlice(allocator, constructor);
-    try out.append(allocator, '(');
+    try out.appendSlice(allocator, "(width = ");
     try out.appendSlice(allocator, width);
-    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(allocator, ", height = ");
     try out.appendSlice(allocator, height);
-    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(allocator, ", style = ");
     try appendLineStyle(
         allocator,
         out,

@@ -52,6 +52,28 @@ pub const QueryBudget = struct {
     }
 };
 
+/// A declared parameter, for signature help and argument name completion.
+pub const ParameterFact = struct {
+    name: []const u8,
+    has_default: bool,
+    /// The parameter as written in the callee's signature.
+    label: []const u8,
+};
+
+pub const SignatureHelp = struct {
+    label: []u8,
+    documentation: []u8,
+    /// UTF-16 offsets of each parameter label within `label`.
+    parameters: [][2]usize,
+    active_parameter: ?usize,
+
+    pub fn deinit(self: *SignatureHelp, allocator: std.mem.Allocator) void {
+        allocator.free(self.label);
+        allocator.free(self.documentation);
+        allocator.free(self.parameters);
+    }
+};
+
 pub const CompletionKind = enum {
     module,
     folder,

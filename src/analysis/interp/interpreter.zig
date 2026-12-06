@@ -9,6 +9,7 @@ const ast = @import("ast");
 const core = @import("core");
 
 const registry = @import("../../language/registry.zig");
+const arguments_api = @import("../../language/arguments.zig");
 const semantic_env = @import("../../language/env.zig");
 const limits = @import("../../language/limits.zig");
 const captures = @import("../captures.zig");
@@ -412,7 +413,7 @@ pub const Interpreter = struct {
                 if (self.root_call == null and self.scope == .document and !self.inNamedFunction()) {
                     self.root_call = .{ .origin = self.current_origin, .name = func.name };
                 }
-                break :blk try self.invokeNamed(label, key.module_id, func, args);
+                break :blk try self.invokeNamed(label, key.module_id, func, args, null);
             },
             .lambda => |lambda_key| blk: {
                 const captured = self.closures.entries.get(lambda_key) orelse break :blk Fact.of(self, Value.unknownValue(self.allocator));
@@ -436,42 +437,51 @@ pub const Interpreter = struct {
         return value;
     }
 
-    pub fn invokeNamed(self: *Interpreter, label: Label, module_id: core.SourceModuleId, func: ast.FunctionDecl, args: []const Value) anyerror!Fact {
+    /// Invokes a declared function with source-ordered arguments. `sources`
+    /// binds them to parameters for a call with named arguments; otherwise
+    /// they bind by position. Defaults follow, in parameter order.
+    pub fn invokeNamed(self: *Interpreter, label: Label, module_id: core.SourceModuleId, func: ast.FunctionDecl, args: []const Value, sources: ?[]const ast.ParamSource) anyerror!Fact {
         var env = Env.init(self.allocator);
-        var index: usize = 0;
-        while (index < func.params.items.len and index < args.len) : (index += 1) {
-            const param = func.params.items[index];
-            try env.put(param.name, try self.argumentValue(args[index], param.ty));
+        var defaults = false;
+        for (func.params.items, 0..) |param, position| {
+            if (arguments_api.argumentFor(sources, position, args.len)) |argument| {
+                try env.put(param.name, try self.argumentValue(args[argument], param.ty));
+            } else defaults = true;
         }
         var result = self.emptyFact();
-        if (args.len < func.params.items.len) {
-            for (self.effect_frames.items) |frame| if (frame.function) |key| {
-                if (key.eql(label.function)) {
-                    try reportRecursiveFunction(self.state, module_id, func);
-                    return error.RecursiveFunction;
-                }
-            };
-            if (self.effect_frames.items.len >= limits.max_call_depth) {
-                return self.analysisLimit(self.state.sourceOrigin(module_id, func.span), "cannot establish termination within the function analysis depth limit");
-            }
-            // Defaults run in the callee's module and see earlier parameters.
-            try self.effect_frames.append(self.allocator, try self.functionFrame(label.function, &env));
-            defer _ = self.effect_frames.pop();
-            const previous = self.withModule(module_id);
-            defer self.sema = previous;
-            while (index < func.params.items.len) : (index += 1) {
-                const param = func.params.items[index];
-                if (param.default_value) |default_value| {
-                    const default = try self.expr(default_value.*, &env);
-                    try result.access.appendSequential(default.access);
-                    try env.put(param.name, try self.argumentValue(default.value, param.ty));
-                } else try env.put(param.name, try self.typeValue(param.ty, 0));
-            }
-        }
+        if (defaults) try self.bindDefaults(label, module_id, func, args.len, sources, &env, &result.access);
         const summary = try self.enter(label, env, func);
         try result.access.appendSequential(summary.access);
         result.value = summary.value;
         return result;
+    }
+
+    /// Binds the parameters a call leaves to their defaults, in parameter
+    /// order. Kept out of `invokeNamed`, whose frame is on every level of
+    /// recursive analysis.
+    noinline fn bindDefaults(self: *Interpreter, label: Label, module_id: core.SourceModuleId, func: ast.FunctionDecl, count: usize, sources: ?[]const ast.ParamSource, env: *Env, access: *AccessSummary) anyerror!void {
+        for (self.effect_frames.items) |frame| if (frame.function) |key| {
+            if (key.eql(label.function)) {
+                try reportRecursiveFunction(self.state, module_id, func);
+                return error.RecursiveFunction;
+            }
+        };
+        if (self.effect_frames.items.len >= limits.max_call_depth) {
+            return self.analysisLimit(self.state.sourceOrigin(module_id, func.span), "cannot establish termination within the function analysis depth limit");
+        }
+        // Defaults run in the callee's module and see earlier parameters.
+        try self.effect_frames.append(self.allocator, try self.functionFrame(label.function, env));
+        defer _ = self.effect_frames.pop();
+        const previous = self.withModule(module_id);
+        defer self.sema = previous;
+        for (func.params.items, 0..) |param, index| {
+            if (arguments_api.argumentFor(sources, index, count) != null) continue;
+            if (param.default_value) |default_value| {
+                const default = try self.expr(default_value.*, env);
+                try access.appendSequential(default.access);
+                try env.put(param.name, try self.argumentValue(default.value, param.ty));
+            } else try env.put(param.name, try self.typeValue(param.ty, 0));
+        }
     }
 
     /// Analyze a function or closure body once per abstract environment and

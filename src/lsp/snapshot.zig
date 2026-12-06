@@ -18,6 +18,7 @@ const query_completion = @import("query/completion.zig");
 const query_definition = @import("query/definition.zig");
 const query_folding = @import("query/folding.zig");
 const query_hover = @import("query/hover.zig");
+const query_signature_help = @import("query/signature.zig");
 const query_signature = @import("../language/signature.zig");
 const query_symbols = @import("query/symbols.zig");
 const query_types = @import("query/types.zig");
@@ -31,6 +32,7 @@ pub const TypeStorage = @import("snapshot/types.zig").Storage;
 pub const SourceRequest = query_types.SourceRequest;
 pub const QueryOptions = query_types.QueryOptions;
 pub const HoverInfo = query_types.HoverInfo;
+pub const SignatureHelp = query_types.SignatureHelp;
 pub const DefinitionTarget = query_types.DefinitionTarget;
 pub const CompletionCandidate = query_types.CompletionCandidate;
 pub const CompletionKind = query_types.CompletionKind;
@@ -257,6 +259,10 @@ pub const ValueBinding = struct {
     type_label: []u8,
     documentation: []u8,
     primitive: bool = false,
+    /// Declared parameters; borrowed from the snapshot's type storage.
+    parameters: []const query_types.ParameterFact = &.{},
+    /// The last parameter of a kernel primitive repeats positionally.
+    variadic: bool = false,
 };
 
 pub const VariableBinding = struct {
@@ -1053,6 +1059,15 @@ pub fn hoverAt(
     return query_hover.at(allocator, snapshot, req, opts);
 }
 
+pub fn signatureHelpAt(
+    allocator: std.mem.Allocator,
+    snapshot: *const AnalysisSnapshot,
+    req: SourceRequest,
+    opts: QueryOptions,
+) !?SignatureHelp {
+    return query_signature_help.at(allocator, snapshot, req, opts);
+}
+
 pub fn definitionAt(
     allocator: std.mem.Allocator,
     snapshot: *const AnalysisSnapshot,
@@ -1340,6 +1355,12 @@ fn collectValueBindings(allocator: std.mem.Allocator, type_storage: *TypeStorage
         else
             try allocator.dupe(u8, "dependent"));
         errdefer allocator.free(type_label);
+        const parameters = try type_storage.arena.allocator().alloc(query_types.ParameterFact, descriptor.arg_names.len);
+        for (parameters, descriptor.arg_names, 0..) |*parameter, name, index| parameter.* = .{
+            .name = name,
+            .has_default = false,
+            .label = try retainLabel(type_storage, try query_signature.formatPrimitiveParam(allocator, descriptor, index), allocator),
+        };
         try out.append(allocator, .{
             .name = try allocator.dupe(u8, descriptor.name),
             .kind = .function,
@@ -1349,6 +1370,8 @@ fn collectValueBindings(allocator: std.mem.Allocator, type_storage: *TypeStorage
             .documentation = try allocator.dupe(u8, descriptor.summary),
             .primitive = true,
             .value_type = retained_type,
+            .parameters = parameters,
+            .variadic = descriptor.max_arity == registry.variadic_arity,
         });
     }
     var function_iterator = state.functions.iterator();
@@ -1366,9 +1389,16 @@ fn collectValueBindings(allocator: std.mem.Allocator, type_storage: *TypeStorage
         errdefer allocator.free(signature);
         const type_label: []u8 = @constCast(try func.result_type.formatAlloc(allocator));
         errdefer allocator.free(type_label);
+        const parameter_facts = try type_storage.arena.allocator().alloc(query_types.ParameterFact, func.params.items.len);
+        for (parameter_facts, func.params.items) |*parameter, param| parameter.* = .{
+            .name = try type_storage.arena.allocator().dupe(u8, param.name),
+            .has_default = param.default_value != null,
+            .label = try retainLabel(type_storage, try query_signature.formatUserParam(allocator, param), allocator),
+        };
         try out.append(allocator, .{
             .name = try allocator.dupe(u8, func.name),
             .value_type = retained_type,
+            .parameters = parameter_facts,
             .kind = .function,
             .callable_type = retained_callable,
             .type_parameter_count = func.type_params.items.len,
@@ -1403,6 +1433,12 @@ fn collectValueBindings(allocator: std.mem.Allocator, type_storage: *TypeStorage
 fn deinitValueBindings(allocator: std.mem.Allocator, bindings: []ValueBinding) void {
     deinitValueBindingItems(allocator, bindings);
     allocator.free(bindings);
+}
+
+/// Moves an allocated label into the snapshot's type storage.
+fn retainLabel(type_storage: *TypeStorage, label: []const u8, allocator: std.mem.Allocator) ![]const u8 {
+    defer allocator.free(label);
+    return type_storage.arena.allocator().dupe(u8, label);
 }
 
 fn deinitValueBindingItems(allocator: std.mem.Allocator, bindings: []ValueBinding) void {

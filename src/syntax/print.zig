@@ -267,8 +267,16 @@ const Printer = struct {
     }
 
     fn exprs(self: *Printer, values: []const ast.Expr) anyerror!void {
+        return self.arguments(values, .{});
+    }
+
+    fn arguments(self: *Printer, values: []const ast.Expr, names: ast.ArgumentNames) anyerror!void {
         for (values, 0..) |value, index| {
             if (index != 0) try self.text(", ");
+            if (names.get(index)) |name| {
+                try self.text(name.name);
+                try self.text(" = ");
+            }
             try self.expr(value);
         }
     }
@@ -310,18 +318,18 @@ const Printer = struct {
                     try self.text(@tagName(composition));
                     try self.text("\n");
                     try self.pad();
-                    try self.exprs(call.args.items);
+                    try self.arguments(call.args.items, call.arg_names);
                     try self.text("\n");
                     self.depth -= 1;
                     try self.pad();
-                } else try self.exprs(call.args.items);
+                } else try self.arguments(call.args.items, call.arg_names);
                 try self.text(")");
             },
             .apply => |apply| {
                 try self.text("(");
                 try self.expr(apply.callee.*);
                 try self.text(")(");
-                try self.exprs(apply.args.items);
+                try self.arguments(apply.args.items, apply.arg_names);
                 try self.text(")");
             },
             .lambda => |lambda| {

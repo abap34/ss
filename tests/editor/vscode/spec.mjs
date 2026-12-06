@@ -26,6 +26,7 @@ await testValueUpdateKeywordSyntax();
 await testTypeDeclarationSyntax();
 await testBuiltinTypeSyntax();
 await testBlockStringSyntax();
+await testNamedArgumentSyntax();
 
 async function testRestartCommand() {
   const manifest = JSON.parse(await readFile(path.join(root, "editor/vscode/package.json"), "utf8"));
@@ -75,6 +76,17 @@ async function testPairedFunctionKeywordSyntax() {
   ]) {
     assert(JSON.stringify(source.match(keyword) ?? []) === JSON.stringify(expected), `function keyword tokens differ: ${source}`);
   }
+}
+
+async function testNamedArgumentSyntax() {
+  const grammar = JSON.parse(await readFile(path.join(root, "editor/vscode/syntaxes/ss.tmLanguage.json"), "utf8"));
+  const order = grammar.patterns.map((pattern) => pattern.include);
+  assert(order.indexOf("#named-arguments") < order.indexOf("#operators"), "named arguments must be matched before '=' as an operator");
+  const named = new RegExp(grammar.repository["named-arguments"].patterns[0].match, "g");
+  const names = (source) => [...source.matchAll(named)].map((match) => match[1]);
+  assert(JSON.stringify(names("rectangle!(width = 160, height=100, style = none)")) === '["width","height","style"]', "named arguments must highlight their names");
+  assert(JSON.stringify(names("check(a == b, count <= 2)")) === "[]", "comparisons are not named arguments");
+  assert(JSON.stringify(names("let width = 1")) === "[]", "bindings are not named arguments");
 }
 
 async function testBlockStringSyntax() {

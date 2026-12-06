@@ -308,6 +308,17 @@ fn writeExprValue(object: *json.Object, expr: ast.Expr) !void {
     }
 }
 
+/// The parameter name of each argument, null for positional ones. Omitted
+/// when every argument is positional.
+fn writeArgumentNames(item: *json.Object, names: ast.ArgumentNames, count: usize) !void {
+    if (!names.any()) return;
+    var list = try item.arrayField("argNames");
+    for (0..count) |index| {
+        if (names.get(index)) |name| try list.stringItem(name.name) else try list.nullItem();
+    }
+    try list.end();
+}
+
 fn writeSpan(object: *json.Object, span: ast.Span) !void {
     var span_object = try object.objectField("span");
     try span_object.intField("start", span.start);
@@ -426,6 +437,7 @@ fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.E
             var args = try item.arrayField("args");
             for (call.args.items) |arg| try writeExprItem(allocator, &args, arg);
             try args.end();
+            try writeArgumentNames(item, call.arg_names, call.args.items.len);
         },
         .apply => |apply| {
             try item.stringField("kind", "apply");
@@ -433,6 +445,7 @@ fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.E
             var args = try item.arrayField("args");
             for (apply.args.items) |arg| try writeExprItem(allocator, &args, arg);
             try args.end();
+            try writeArgumentNames(item, apply.arg_names, apply.args.items.len);
         },
         .lambda => |lambda| {
             try item.stringField("kind", "lambda");

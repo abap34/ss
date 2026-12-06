@@ -286,3 +286,22 @@ not ready and count > 0 or fallback
 ```ss
 !ready
 ```
+
+Arguments are positional, then named: `name = value` after the positional
+arguments. A named argument may skip parameters that have defaults; each
+name occurs once.
+
+<!-- syntax: accept expression -->
+```ss
+rectangle!(160, height = 100, style = none)
+```
+
+<!-- syntax: reject expression PositionalAfterNamedArgument -->
+```ss
+rectangle!(width = 160, 100)
+```
+
+<!-- syntax: reject expression DuplicateArgument -->
+```ss
+rectangle!(width = 160, width = 100)
+```

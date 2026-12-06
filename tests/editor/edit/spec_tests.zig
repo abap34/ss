@@ -213,7 +213,7 @@ test "shape insertion emits a canonical rectangle source block" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Example
-        \\  let rectangle_item = rectangle!(160, 100, VectorStyle { fill = solid_fill(c"#e8f1ff", 0.8) stroke = solid_stroke(c"#2563eb", 1.6) })
+        \\  let rectangle_item = rectangle!(width = 160, height = 100, style = VectorStyle { fill = solid_fill(c"#e8f1ff", 0.8) stroke = solid_stroke(c"#2563eb", 1.6) })
         \\  ~!~ rectangle_item.left == page.left + 24
         \\  ~!~ rectangle_item.top == page.top - 36
         \\end
@@ -246,7 +246,7 @@ test "shape insertion emits the stdlib speech bubble constructor" {
     try std.testing.expect(std.mem.indexOf(
         u8,
         updated,
-        "let speech_bubble_item = speech_bubble!(180, 120, VectorStyle",
+        "let speech_bubble_item = speech_bubble!(width = 180, height = 120, style = VectorStyle",
     ) != null);
     try std.testing.expect(std.mem.indexOf(
         u8,
@@ -366,7 +366,7 @@ test "shape insertion preserves circle dimensions and disabled paint" {
     defer result.deinit(allocator);
     const updated = try edit.applyEdits(allocator, source, result.edits);
     defer allocator.free(updated);
-    try std.testing.expect(std.mem.indexOf(u8, updated, "circle!(80, 80, VectorStyle") != null);
+    try std.testing.expect(std.mem.indexOf(u8, updated, "circle!(width = 80, height = 80, style = VectorStyle") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "fill = no_fill()") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "stroke = no_stroke()") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "page.left + 0") == null);
@@ -444,7 +444,7 @@ test "line insertion emits local endpoints without a fill" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Lines
-        \\  let line_item = line!(160, 80, LineStyle { start_x = 0 start_y = 1 end_x = 1 end_y = 0 stroke = dash_dot_stroke(c"#2563eb", 2) })
+        \\  let line_item = line!(width = 160, height = 80, style = LineStyle { start_x = 0 start_y = 1 end_x = 1 end_y = 0 stroke = dash_dot_stroke(c"#2563eb", 2) })
         \\  ~!~ line_item.left == page.left + 24
         \\  ~!~ line_item.top == page.top - 36
         \\end
@@ -480,7 +480,7 @@ test "elbow line insertion emits independent endpoint arrows" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Lines
-        \\  let elbow_line_item = elbow_line!(160, 80, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#4b5563", 2) marker_start = marker_arrow_open(10, c"#4b5563", 2) marker_end = marker_arrow_open(10, c"#4b5563", 2) })
+        \\  let elbow_line_item = elbow_line!(width = 160, height = 80, style = LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#4b5563", 2) marker_start = marker_arrow_open(10, c"#4b5563", 2) marker_end = marker_arrow_open(10, c"#4b5563", 2) })
         \\  ~!~ elbow_line_item.left == page.left + 24
         \\  ~!~ elbow_line_item.top == page.top - 36
         \\end

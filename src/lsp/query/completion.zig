@@ -12,6 +12,8 @@ const types = @import("types.zig");
 const utils = @import("utils");
 const completion_position = @import("completion_position.zig");
 const import_completion = @import("import_completion.zig");
+const call_site = @import("call_site.zig");
+const signature_query = @import("signature.zig");
 const QueryBudget = types.QueryBudget;
 
 const Candidate = types.CompletionCandidate;
@@ -91,6 +93,7 @@ fn emptyResult(allocator: std.mem.Allocator) !Result {
 }
 
 fn completeRegular(builder: *CandidateBuilder, snapshot: anytype, req: types.SourceRequest, program: ?*const ast.Module) !void {
+    try appendArgumentNames(builder, snapshot, req);
     for (language_names.keywordLabels()) |keyword| try builder.add(.{ .label = keyword, .kind = .keyword, .detail = "keyword" });
     try appendImportAsCompletions(builder, req.source, req.offset);
     if (snapshot.moduleForPath(req.path)) |module| {
@@ -98,6 +101,33 @@ fn completeRegular(builder: *CandidateBuilder, snapshot: anytype, req: types.Sou
     }
     try appendVisibleDeclarations(builder, snapshot, req.path, .value);
     try appendTypeNameCompletions(builder, snapshot, program, req);
+}
+
+/// Where an argument starts, the parameters that no earlier argument fills
+/// complete as `name = `.
+fn appendArgumentNames(builder: *CandidateBuilder, snapshot: anytype, req: types.SourceRequest) !void {
+    const scratch = builder.scratch.allocator();
+    const site = (try call_site.at(scratch, req.source, req.offset, builder.budget)) orelse return;
+    const prefix = site.prefix orelse return;
+    // The argument at the position is already named.
+    if (site.name != null) return;
+    const binding = (try signature_query.declaration(builder.budget, snapshot, req, site)) orelse return;
+    // A variadic primitive takes its arguments by position only.
+    if (binding.variadic) return;
+    const start = utils.source.utf16PositionAt(req.source, prefix.start);
+    const end = utils.source.utf16PositionAt(req.source, prefix.end);
+    for (binding.parameters, 0..) |parameter, index| {
+        try builder.checkBudget();
+        if (site.fills(binding.parameters, index)) continue;
+        const text = try std.fmt.allocPrint(scratch, "{s} = ", .{parameter.name});
+        const retained = try builder.retainDetail(text);
+        try builder.add(.{
+            .label = retained[0 .. retained.len - 1],
+            .kind = .property,
+            .detail = parameter.label,
+            .text_edit = .{ .start = start, .end = end, .text = retained },
+        });
+    }
 }
 
 const CandidateBuilder = struct {

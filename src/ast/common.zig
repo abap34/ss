@@ -334,6 +334,60 @@ pub const DocumentBlockDecl = struct {
     span: Span,
 };
 
+/// The name written before `=` in a named argument `name = value`.
+pub const ArgumentName = struct {
+    name: []const u8,
+    span: Span,
+
+    pub fn clone(self: ArgumentName, allocator: Allocator) !ArgumentName {
+        return .{ .name = try allocator.dupe(u8, self.name), .span = self.span };
+    }
+
+    pub fn deinit(self: *ArgumentName, allocator: Allocator) void {
+        allocator.free(self.name);
+    }
+};
+
+/// Where a parameter of a resolved call takes its value from: the argument
+/// at an index of the call's source-ordered arguments, or its default.
+pub const ParamSource = union(enum) {
+    argument: u16,
+    default,
+};
+
+/// Named arguments of a call or application, by argument index. An empty
+/// list means that every argument is positional.
+pub const ArgumentNames = struct {
+    entries: std.ArrayList(?ArgumentName) = .empty,
+
+    pub fn get(self: ArgumentNames, index: usize) ?ArgumentName {
+        return if (index < self.entries.items.len) self.entries.items[index] else null;
+    }
+
+    pub fn any(self: ArgumentNames) bool {
+        return self.entries.items.len != 0;
+    }
+
+    /// Index of the first named argument.
+    pub fn first(self: ArgumentNames) ?usize {
+        for (self.entries.items, 0..) |name, index| if (name != null) return index;
+        return null;
+    }
+
+    pub fn clone(self: ArgumentNames, allocator: Allocator) !ArgumentNames {
+        var result = ArgumentNames{};
+        errdefer result.deinit(allocator);
+        try result.entries.ensureTotalCapacity(allocator, self.entries.items.len);
+        for (self.entries.items) |name| result.entries.appendAssumeCapacity(if (name) |value| try value.clone(allocator) else null);
+        return result;
+    }
+
+    pub fn deinit(self: *ArgumentNames, allocator: Allocator) void {
+        for (self.entries.items) |*name| if (name.*) |*value| value.deinit(allocator);
+        self.entries.deinit(allocator);
+    }
+};
+
 pub const CallableName = struct {
     pub const Resolution = enum { lexical, intrinsic, function };
 

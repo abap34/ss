@@ -1,4 +1,5 @@
 const std = @import("std");
+const arguments_api = @import("../language/arguments.zig");
 const ast = @import("ast");
 const core = @import("core");
 const render = @import("render");
@@ -772,7 +773,7 @@ fn collectShapeEditingTargets(
         const module = moduleForPath(state, editing_target.path) orelse continue;
         const page = pageForSpan(module, editing_target.page) orelse continue;
         const binding_statement = statementForSpan(page, editing_target.statement) orelse continue;
-        const constructor = shapeConstructor(binding_statement, editing_target.binding) orelse continue;
+        const constructor = shapeConstructor(state, binding_statement, editing_target.binding) orelse continue;
         var fill_expression: ?utils.source.ByteSpan = null;
         var fill: ?ShapeFill = null;
         var start: ?ShapePoint = null;
@@ -869,7 +870,7 @@ const ShapeRecordField = struct {
     value: ast.Expr,
 };
 
-fn shapeConstructor(statement: *const ast.Statement, binding: []const u8) ?ShapeConstructor {
+fn shapeConstructor(state: *const core.DocumentState, statement: *const ast.Statement, binding: []const u8) ?ShapeConstructor {
     const let_binding = switch (statement.kind) {
         .let_binding => |*value| value,
         else => return null,
@@ -894,14 +895,21 @@ fn shapeConstructor(statement: *const ast.Statement, binding: []const u8) ?Shape
         .line
     else
         return null;
-    const style_index: usize = 2;
-    if (call.args.items.len != style_index + 1 or call.arg_spans.items.len <= style_index) return null;
+    // The constructors take `width`, `height` and `style` in this order.
+    // A call with named arguments reads them through the binding the
+    // checker recorded; a positional call gives all three in order.
+    if (call.arg_spans.items.len != call.args.items.len) return null;
+    const sources = state.argumentMap(call.*);
+    if (sources == null and call.args.items.len != 3) return null;
+    const style_index = arguments_api.argumentFor(sources, 2, call.args.items.len) orelse return null;
     const style = switch (call.args.items[style_index]) {
         .record => |*value| value,
         else => return null,
     };
     const style_name = if (kind == .line) "LineStyle" else "VectorStyle";
     if (!std.mem.eql(u8, style.type_name, style_name)) return null;
+    const width_index = arguments_api.argumentFor(sources, 0, call.args.items.len);
+    const height_index = arguments_api.argumentFor(sources, 1, call.args.items.len);
     return .{
         .kind = kind,
         .style = style,
@@ -914,15 +922,15 @@ fn shapeConstructor(statement: *const ast.Statement, binding: []const u8) ?Shape
             if (std.mem.eql(u8, call.callee.name, "elbow_line!")) .elbow else .straight
         else
             null,
-        .width_expression = if (style_index == 2) .{
-            .start = call.arg_spans.items[0].start,
-            .end = call.arg_spans.items[0].end,
-        } else null,
-        .height_expression = if (style_index == 2) .{
-            .start = call.arg_spans.items[1].start,
-            .end = call.arg_spans.items[1].end,
-        } else null,
+        .width_expression = if (width_index) |index| argumentExpression(call.*, index) else null,
+        .height_expression = if (height_index) |index| argumentExpression(call.*, index) else null,
     };
+}
+
+/// The source of an argument value, without the whitespace before `,` or `)`.
+fn argumentExpression(call: ast.CallExpr, index: usize) utils.source.ByteSpan {
+    const span = call.arg_spans.items[index];
+    return .{ .start = span.start, .end = span.end };
 }
 
 fn shapeArrowMarker(

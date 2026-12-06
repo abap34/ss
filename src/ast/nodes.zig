@@ -18,6 +18,9 @@ pub fn Tree(comptime surface: bool) type {
         } else common.TopLevelItem;
         pub const IncludeDecl = common.IncludeDecl;
         pub const SourceFile = common.SourceFile;
+        pub const ArgumentName = common.ArgumentName;
+        pub const ArgumentNames = common.ArgumentNames;
+        pub const ParamSource = common.ParamSource;
         pub const ImportDecl = common.ImportDecl;
         pub const EnumDecl = common.EnumDecl;
         pub const EnumCaseDecl = common.EnumCaseDecl;
@@ -425,8 +428,11 @@ pub fn Tree(comptime surface: bool) type {
         pub const CallExpr = struct {
             type_args: std.ArrayList(Type) = .empty,
             callee: CallableName,
+            /// Arguments in source order: positional arguments, then named ones.
             args: std.ArrayList(Expr),
+            /// The value span of each argument.
             arg_spans: std.ArrayList(Span) = .empty,
+            arg_names: ArgumentNames = .{},
 
             pub fn deinit(self: *CallExpr, allocator: Allocator) void {
                 for (self.type_args.items) |*argument| argument.deinit(allocator);
@@ -435,6 +441,7 @@ pub fn Tree(comptime surface: bool) type {
                 for (self.args.items) |*arg| arg.deinit(allocator);
                 self.args.deinit(allocator);
                 self.arg_spans.deinit(allocator);
+                self.arg_names.deinit(allocator);
             }
 
             pub fn clone(self: CallExpr, allocator: Allocator) anyerror!CallExpr {
@@ -460,6 +467,7 @@ pub fn Tree(comptime surface: bool) type {
                     .callee = callee,
                     .args = args,
                     .arg_spans = arg_spans,
+                    .arg_names = try self.arg_names.clone(allocator),
                 };
             }
         };
@@ -468,6 +476,8 @@ pub fn Tree(comptime surface: bool) type {
             callee: *Expr,
             args: std.ArrayList(Expr),
             arg_spans: std.ArrayList(Span) = .empty,
+            /// Function values have no parameter names; checking rejects these.
+            arg_names: ArgumentNames = .{},
 
             pub fn deinit(self: *ApplyExpr, allocator: Allocator) void {
                 self.callee.deinit(allocator);
@@ -475,6 +485,7 @@ pub fn Tree(comptime surface: bool) type {
                 for (self.args.items) |*arg| arg.deinit(allocator);
                 self.args.deinit(allocator);
                 self.arg_spans.deinit(allocator);
+                self.arg_names.deinit(allocator);
             }
 
             pub fn clone(self: ApplyExpr, allocator: Allocator) anyerror!ApplyExpr {
@@ -498,6 +509,7 @@ pub fn Tree(comptime surface: bool) type {
                     .callee = callee,
                     .args = args,
                     .arg_spans = arg_spans,
+                    .arg_names = try self.arg_names.clone(allocator),
                 };
             }
         };

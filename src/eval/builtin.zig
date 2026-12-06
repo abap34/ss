@@ -13,12 +13,12 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         .docctx => ctx.currentDocumentValue(),
         .select => try ctx.runSelectCall(call),
         .selection => blk: {
-            var placement = try ctx.evalExprValue(call.args.items[0]);
+            var placement = try ctx.argument(call, 0);
             defer placement.deinit(ctx.state.allocator);
             break :blk try ctx.state.select(ctx.state.allocator, placement, core.Query.selfPlacement());
         },
         .previous_page => blk: {
-            var page = try ctx.evalExprValue(call.args.items[0]);
+            var page = try ctx.argument(call, 0);
             defer page.deinit(ctx.state.allocator);
             break :blk try ctx.state.select(ctx.state.allocator, page, core.Query.previousPage());
         },
@@ -30,7 +30,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk try ctx.anchorValueForObject(node_id, anchor_name);
         },
         .page_anchor => blk: {
-            var page_value = try ctx.evalExprValue(call.args.items[0]);
+            var page_value = try ctx.argument(call, 0);
             defer page_value.deinit(ctx.state.allocator);
             const page_id = switch (page_value) {
                 .page => |id| id,
@@ -86,7 +86,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk .{ .string = try ctx.assetPath(path) };
         },
         .foreach => blk: {
-            var target = try ctx.evalExprValue(call.args.items[0]);
+            var target = try ctx.argument(call, 0);
             errdefer target.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 1);
             const selection = switch (target) {
@@ -102,7 +102,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk target;
         },
         .selection_filter => blk: {
-            var target = try ctx.evalExprValue(call.args.items[0]);
+            var target = try ctx.argument(call, 0);
             errdefer target.deinit(ctx.state.allocator);
             const predicate = try evalFunctionArg(ctx, call, 1);
             if (target != .selection) return error.ExpectedSelection;
@@ -121,7 +121,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk target;
         },
         .foreach_enumerate => blk: {
-            var target = try ctx.evalExprValue(call.args.items[0]);
+            var target = try ctx.argument(call, 0);
             errdefer target.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 1);
             const selection = switch (target) {
@@ -137,9 +137,9 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk target;
         },
         .fold => blk: {
-            var target = try ctx.evalExprValue(call.args.items[0]);
+            var target = try ctx.argument(call, 0);
             defer target.deinit(ctx.state.allocator);
-            var accumulator = try ctx.evalExprValue(call.args.items[1]);
+            var accumulator = try ctx.argument(call, 1);
             errdefer accumulator.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 2);
             const selection = switch (target) {
@@ -156,7 +156,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk accumulator;
         },
         .join => blk: {
-            var target = try ctx.evalExprValue(call.args.items[0]);
+            var target = try ctx.argument(call, 0);
             defer target.deinit(ctx.state.allocator);
             const separator = try ctx.evalStringArg(call, 1);
             const callback = try evalFunctionArg(ctx, call, 2);
@@ -187,7 +187,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk .{ .string = try ctx.ownStringWithProvenance(try out.toOwnedSlice(ctx.state.allocator), provenance.items) };
         },
         .first => blk: {
-            var selection = try ctx.evalExprValue(call.args.items[0]);
+            var selection = try ctx.argument(call, 0);
             defer selection.deinit(ctx.state.allocator);
             break :blk switch (selection) {
                 .selection => |sel| switch (sel.item_tag) {
@@ -206,7 +206,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk .{ .number = @floatFromInt(ctx.pageCount()) };
         },
         .selection_empty, .selection_count => blk: {
-            var target = try ctx.evalExprValue(call.args.items[0]);
+            var target = try ctx.argument(call, 0);
             defer target.deinit(ctx.state.allocator);
             const selection = switch (target) {
                 .selection => |sel| sel,
@@ -263,7 +263,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         },
         .place_on => blk: {
             const page_id = try evalPageArg(ctx, call, 0);
-            var value = try ctx.evalExprValue(call.args.items[1]);
+            var value = try ctx.argument(call, 1);
             defer value.deinit(ctx.state.allocator);
             if (value != .record and value != .group) return error.InvalidType;
             break :blk .{ .object = try ctx.registerPlacement(page_id, value, call.callee.call_id) };
@@ -315,24 +315,24 @@ pub fn evalOperator(ctx: anytype, call: ast.CallExpr, implementation: operators.
     switch (implementation) {
         .number_neg => return .{ .number = -(try ctx.evalNumberArg(call, 0)) },
         .boolean_not => {
-            var operand = try ctx.evalExprValue(call.args.items[0]);
+            var operand = try ctx.argument(call, 0);
             defer operand.deinit(allocator);
             return .{ .boolean = !operand.boolean };
         },
         // The right operand runs only when the left one does not decide.
         .boolean_and, .boolean_or => {
-            var left = try ctx.evalExprValue(call.args.items[0]);
+            var left = try ctx.argument(call, 0);
             defer left.deinit(allocator);
             if (left.boolean == (implementation == .boolean_or)) return .{ .boolean = left.boolean };
-            var right = try ctx.evalExprValue(call.args.items[1]);
+            var right = try ctx.argument(call, 1);
             defer right.deinit(allocator);
             return .{ .boolean = right.boolean };
         },
         else => {},
     }
-    var left = try ctx.evalExprValue(call.args.items[0]);
+    var left = try ctx.argument(call, 0);
     defer left.deinit(allocator);
-    var right = try ctx.evalExprValue(call.args.items[1]);
+    var right = try ctx.argument(call, 1);
     defer right.deinit(allocator);
     return switch (implementation) {
         .number_neg, .boolean_not, .boolean_and, .boolean_or => unreachable,
@@ -456,7 +456,7 @@ fn finiteDimension(ctx: anytype, call: ast.CallExpr, value: core.DimensionValue)
 }
 
 fn evalFunctionArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.FunctionRef {
-    var value = try ctx.evalExprValue(call.args.items[index]);
+    var value = try ctx.argument(call, index);
     defer value.deinit(ctx.state.allocator);
     return switch (value) {
         .function => |function| function,
@@ -465,7 +465,7 @@ fn evalFunctionArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.Functio
 }
 
 fn evalPageArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.NodeId {
-    var value = try ctx.evalExprValue(call.args.items[index]);
+    var value = try ctx.argument(call, index);
     defer value.deinit(ctx.state.allocator);
     return switch (value) {
         .page => |id| id,
@@ -474,7 +474,7 @@ fn evalPageArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.NodeId {
 }
 
 fn evalDocumentArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.NodeId {
-    var value = try ctx.evalExprValue(call.args.items[index]);
+    var value = try ctx.argument(call, index);
     defer value.deinit(ctx.state.allocator);
     return switch (value) {
         .document => |id| id,

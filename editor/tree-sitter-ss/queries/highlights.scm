@@ -74,6 +74,7 @@
   name: (bare_callable_identifier) @function.call)
 (parameter name: (identifier) @variable.parameter)
 (lambda_parameter name: (identifier) @variable.parameter)
+(named_argument name: (identifier) @variable.parameter)
 (let_statement name: (identifier) @variable)
 (type_field name: (identifier) @property)
 (member_expression member: (identifier) @property)

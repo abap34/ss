@@ -53,7 +53,7 @@ end
       ellipse.workspaceEdit?.changes?.[uri] ?? [],
     );
     assert(
-      ellipseSource.includes("let circle_item = circle!(80, 70, VectorStyle"),
+      ellipseSource.includes("let circle_item = circle!(width = 80, height = 70, style = VectorStyle"),
       `circle tool did not emit editable ellipse dimensions: ${ellipseSource}`,
     );
 
@@ -92,7 +92,7 @@ end
     assert(speechBubbleSource.includes("import std:graphics as { speech_bubble! }"));
     assert(
       speechBubbleSource.includes(
-        "let speech_bubble_item = speech_bubble!(180, 120, VectorStyle",
+        "let speech_bubble_item = speech_bubble!(width = 180, height = 120, style = VectorStyle",
       ) &&
         speechBubbleSource.includes(
           "~!~ speech_bubble_item.top == page.top - 90",
@@ -119,7 +119,7 @@ end
       insertion.workspaceEdit?.changes?.[uri] ?? [],
     );
     assert(
-      source.includes("let rectangle_item = rectangle!(180, 110, VectorStyle") &&
+      source.includes("let rectangle_item = rectangle!(width = 180, height = 110, style = VectorStyle") &&
         source.includes("fill = solid_fill(c\"#e8f1ff\", 0.75)") &&
         source.includes("stroke = dashed_stroke(c\"#2563eb\", 2)") &&
         source.includes("~!~ rectangle_item.top == page.top - 140"),
@@ -194,7 +194,7 @@ end
       resize.workspaceEdit?.changes?.[uri] ?? [],
     );
     assert(
-      resizedSource.includes("rectangle!(240, 64, VectorStyle") &&
+      resizedSource.includes("rectangle!(width = 240, height = 64, style = VectorStyle") &&
         resizedSource.includes("~!~ rectangle_item.left == page.left + 80") &&
         resizedSource.includes("~!~ rectangle_item.top == page.top - 70"),
       `shape resize emitted unexpected source: ${resizedSource}`,
@@ -362,7 +362,7 @@ end
     );
     assert(
       diagonalSource.includes(
-        "line!(160, 100, LineStyle { start_x = 1 start_y = 1 end_x = 0 end_y = 0 stroke = solid_stroke(c\"#2563eb\", 2) })",
+        "line!(width = 160, height = 100, style = LineStyle { start_x = 1 start_y = 1 end_x = 0 end_y = 0 stroke = solid_stroke(c\"#2563eb\", 2) })",
       ),
       `diagonal line direction was lost: ${diagonalSource}`,
     );
@@ -383,7 +383,7 @@ end
     );
     assert(
       verticalSource.includes(
-        "line!(1, 160, LineStyle { start_x = 0.5 start_y = 0 end_x = 0.5 end_y = 1 stroke = dotted_stroke(c\"#2563eb\", 2) })",
+        "line!(width = 1, height = 160, style = LineStyle { start_x = 0.5 start_y = 0 end_x = 0.5 end_y = 1 stroke = dotted_stroke(c\"#2563eb\", 2) })",
       ),
       `vertical line coordinates were not preserved: ${verticalSource}`,
     );
@@ -406,7 +406,7 @@ end
     );
     assert(
       elbowSource.includes(
-        "elbow_line!(160, 100, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c\"#4b5563\", 2) marker_start = marker_arrow_open(10, c\"#4b5563\", 2) marker_end = marker_arrow_open(10, c\"#4b5563\", 2) })",
+        "elbow_line!(width = 160, height = 100, style = LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c\"#4b5563\", 2) marker_start = marker_arrow_open(10, c\"#4b5563\", 2) marker_end = marker_arrow_open(10, c\"#4b5563\", 2) })",
       ),
       `elbow line arrows were not preserved: ${elbowSource}`,
     );
@@ -431,7 +431,7 @@ end
     );
     assert(
       lineSource.includes(
-        "let line_item = line!(160, 1, LineStyle { start_x = 0 start_y = 0.5 end_x = 1 end_y = 0.5 stroke = dashed_stroke(c\"#2563eb\", 2) })",
+        "let line_item = line!(width = 160, height = 1, style = LineStyle { start_x = 0 start_y = 0.5 end_x = 1 end_y = 0.5 stroke = dashed_stroke(c\"#2563eb\", 2) })",
       ) &&
         lineSource.includes("~!~ line_item.left == page.left + 40") &&
         lineSource.includes("~!~ line_item.top == page.top - 49.5") &&
@@ -548,7 +548,7 @@ end
     );
     assert(
       horizontalSource.includes(
-        "line!(180, 1, LineStyle { start_x = 1 start_y = 0.5 end_x = 0 end_y = 0.5",
+        "line!(width = 180, height = 1, style = LineStyle { start_x = 1 start_y = 0.5 end_x = 0 end_y = 0.5",
       ) &&
         horizontalSource.includes("~!~ line_item.left == page.left + 70") &&
         horizontalSource.includes("~!~ line_item.top == page.top - 79.5"),
@@ -573,7 +573,7 @@ end
     );
     assert(
       editedVerticalSource.includes(
-        "line!(1, 180, LineStyle { start_x = 0.5 start_y = 1 end_x = 0.5 end_y = 0",
+        "line!(width = 1, height = 180, style = LineStyle { start_x = 0.5 start_y = 1 end_x = 0.5 end_y = 0",
       ) &&
         editedVerticalSource.includes("~!~ line_item.left == page.left + 59.5") &&
         editedVerticalSource.includes("~!~ line_item.top == page.top - 40"),
@@ -598,7 +598,7 @@ end
     );
     assert(
       boundarySource.includes(
-        `line!(${page.width}, ${page.height}, LineStyle { start_x = 1 start_y = 1 end_x = 0 end_y = 0`,
+        `line!(width = ${page.width}, height = ${page.height}, style = LineStyle { start_x = 1 start_y = 1 end_x = 0 end_y = 0`,
       ) &&
         /~!~ line_item\.left == page\.left\s*\n/.test(boundarySource) &&
         /~!~ line_item\.top == page\.top\s*\n/.test(boundarySource),
@@ -714,7 +714,7 @@ end
     const pageSource = await readFile(importedPage, "utf8");
     const edited = applyProtocolEdits(pageSource, edits[importedPageUri]);
     assert(
-      edited.includes("let arrow_shape_item_2 = arrow_shape!(170, 90, VectorStyle"),
+      edited.includes("let arrow_shape_item_2 = arrow_shape!(width = 170, height = 90, style = VectorStyle"),
       `imported page received unexpected source: ${edited}`,
     );
     assert(

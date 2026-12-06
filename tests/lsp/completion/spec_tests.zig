@@ -1630,3 +1630,72 @@ test "package completion retains explicit project configuration and releases eve
     try testing.expectEqualStrings(config_path, snapshot.project.project_file.?);
     try allocation_testing.checkAllAllocationFailures(testing.allocator, completePackageWithAllocationFailures, .{ &snapshot, case.path });
 }
+
+test "analysis queries: unfilled parameters complete as named arguments" {
+    var case = try CompletionCase.init(
+        \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
+        \\page main
+        \\  text!(label("p", suffix = "x", b))
+        \\  text!(str(v))
+        \\  let shape = path(c)
+        \\end
+    );
+    defer case.deinit();
+    var result = try case.completeAfter("suffix = \"x\", b");
+    defer result.deinit(case.allocator);
+    try expectHas(result, "body =");
+    for (result.items) |item| {
+        try testing.expect(!std.mem.eql(u8, item.label, "prefix ="));
+        try testing.expect(!std.mem.eql(u8, item.label, "suffix ="));
+        if (std.mem.eql(u8, item.label, "body =")) {
+            try testing.expectEqualStrings("body = ", item.text_edit.?.text);
+            try testing.expectEqualStrings("body: String = \"b\"", item.detail.?);
+        }
+    }
+    var primitive = try case.completeAfter("str(v");
+    defer primitive.deinit(case.allocator);
+    try expectHas(primitive, "value =");
+    var variadic = try case.completeAfter("path(c");
+    defer variadic.deinit(case.allocator);
+    for (variadic.items) |item| try testing.expect(!std.mem.eql(u8, item.label, "command ="));
+}
+
+test "analysis queries: signature help follows positional and named arguments" {
+    var case = try CompletionCase.init(
+        \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
+        \\page main
+        \\  text!(label("p", suffix = "x"))
+        \\  text!(label("p", body = "y", ))
+        \\  text!(replace("a", new = "b"))
+        \\end
+    );
+    defer case.deinit();
+    const snapshot = try case.snapshotFor(case.source);
+    const Expectation = struct { needle: []const u8, active: ?usize };
+    for ([_]Expectation{
+        .{ .needle = "label(", .active = 0 },
+        .{ .needle = "label(\"p\", s", .active = 2 },
+        .{ .needle = "label(\"p\", body = \"y\", ", .active = 2 },
+        .{ .needle = "new = \"", .active = 2 },
+    }) |expected| {
+        var clock = DeadlineClock{};
+        var help = (try snapshot_api.signatureHelpAt(testing.allocator, snapshot, .{
+            .path = case.path,
+            .source = case.source,
+            .offset = offsetAfter(case.source, expected.needle),
+        }, clock.options())) orelse return error.MissingSignatureHelp;
+        defer help.deinit(testing.allocator);
+        try testing.expectEqual(expected.active, help.active_parameter);
+        try testing.expectEqual(@as(usize, 3), help.parameters.len);
+        const active = help.parameters[expected.active.?];
+        const label = help.label[active[0]..active[1]];
+        try testing.expect(std.mem.startsWith(u8, label, if (std.mem.startsWith(u8, help.label, "replace")) "new" else switch (expected.active.?) {
+            0 => "prefix",
+            1 => "body",
+            else => "suffix",
+        }));
+    }
+    var clock = DeadlineClock{};
+    const outside = try snapshot_api.signatureHelpAt(testing.allocator, snapshot, .{ .path = case.path, .source = case.source, .offset = offsetAfter(case.source, "page main") }, clock.options());
+    try testing.expect(outside == null);
+}

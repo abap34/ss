@@ -1,6 +1,7 @@
 const std = @import("std");
 const core = @import("core");
 const builtin = @import("builtin.zig");
+const arguments_api = @import("../language/arguments.zig");
 const eval_functions = @import("functions.zig");
 const eval_value = @import("value.zig");
 const utils = @import("utils");
@@ -155,7 +156,7 @@ pub const EvalContext = struct {
         if (!function.isDisplay() or (function.type_params.items.len != 0 and function.instance_id == null)) return error.UnpreparedDisplay;
         const page_id = placement.page_id;
         const origin = node.origin orelse self.state.sourceOrigin(target.module_id, function.span);
-        return invokeUserFunctionValues(self, page_id, .page, target.module_id, function, origin, &.{.{ .object = id }});
+        return invokeUserFunctionValues(self, page_id, .page, target.module_id, function, origin, &.{.{ .object = id }}, null);
     }
 
     /// Executes one prepared display unit. The returned child is registered but
@@ -1008,7 +1009,7 @@ fn evalCall(
             const decl = evaluation.functions.get(key) orelse return error.UnresolvedReference;
             var args = try evalCallArgs(evaluation, page_id, scope, env, current_origin, call.args.items);
             defer deinitCallArgs(state.allocator, &args);
-            break :blk try invokeUserFunctionValues(evaluation, page_id, scope, key.module_id, decl, current_origin, args.items(.value));
+            break :blk try invokeUserFunctionValues(evaluation, page_id, scope, key.module_id, decl, current_origin, args.items(.value), state.argumentMap(call));
         },
         .primitive => |op| try evalPrimitiveCall(evaluation, page_id, scope, env, current_origin, call, registry.descriptorFor(@enumFromInt(op))),
         .operator => try evalOperatorCall(evaluation, page_id, scope, env, current_origin, call),
@@ -1108,10 +1109,25 @@ const BuiltinContext = struct {
     scope: EvalScope,
     env: *Environment,
     current_origin: core.SourceOrigin,
+    /// Argument values by parameter, evaluated in source order before the
+    /// primitive runs, for a call with named arguments.
+    prepared: ?[]core.Value = null,
+
+    /// The value of parameter `index`, owned by the caller. A call with
+    /// named arguments has evaluated it already; otherwise it is evaluated
+    /// now, in the parameter order the primitive reads its arguments in.
+    pub fn argument(self: *BuiltinContext, call: CallExpr, index: usize) anyerror!core.Value {
+        if (self.prepared) |values| {
+            const value = values[index];
+            values[index] = .{ .void = {} };
+            return value;
+        }
+        return self.evalExprValue(call.args.items[index]);
+    }
 
     /// Defines `field` of the scope the caller runs in from the only argument.
     pub fn defineScopeSetting(self: *BuiltinContext, call: CallExpr, field: []const u8) !core.Value {
-        var value = try self.evalExprValue(call.args.items[0]);
+        var value = try self.argument(call, 0);
         defer value.deinit(self.state.allocator);
         const owner = if (self.scope == .page) self.page_id else self.state.graph.document_id;
         try writeNodeFieldValue(self.state, owner, field, value, self.current_origin, self.evaluation.frames.depth);
@@ -1128,7 +1144,9 @@ const BuiltinContext = struct {
     }
 
     pub fn runSelectCall(self: *BuiltinContext, call: CallExpr) anyerror!core.Value {
-        return try evalSelectCall(self.evaluation, self.page_id, self.scope, self.env, self.current_origin, call);
+        var base = try self.argument(call, 0);
+        defer base.deinit(self.state.allocator);
+        return .{ .selection = try self.state.selectTypedPlacements(self.state.allocator, base, call.type_args.items[0]) };
     }
 
     pub fn runDrawingCall(self: *BuiltinContext, call: CallExpr) anyerror!core.Value {
@@ -1157,15 +1175,15 @@ const BuiltinContext = struct {
     }
 
     pub fn evalStringArg(self: *BuiltinContext, call: CallExpr, index: usize) anyerror![]const u8 {
-        return try evalCallStringArg(self.evaluation, self.page_id, self.scope, self.env, self.current_origin, call, index);
+        return try resolveValueString(try self.argument(call, index));
     }
 
     pub fn evalNumberArg(self: *BuiltinContext, call: CallExpr, index: usize) anyerror!f32 {
-        return try evalCallNumberArg(self.evaluation, self.page_id, self.scope, self.env, self.current_origin, call, index);
+        return try resolveValueNumber(try self.argument(call, index));
     }
 
     pub fn evalObjectArg(self: *BuiltinContext, call: CallExpr, index: usize) anyerror!core.NodeId {
-        return try evalCallObjectArg(self.evaluation, self.page_id, self.scope, self.env, self.current_origin, call, index);
+        return try resolveValueObjectId(try self.argument(call, index));
     }
 
     pub fn ownString(self: *BuiltinContext, text: []u8) ![]const u8 {
@@ -1321,6 +1339,21 @@ fn evalPrimitiveCall(
         .env = env,
         .current_origin = current_origin,
     };
+    // Named arguments run in source order; the primitive then reads them
+    // by parameter.
+    defer if (ctx.prepared) |values| {
+        for (values) |*value| value.deinit(state.allocator);
+        state.allocator.free(values);
+    };
+    if (state.argumentMap(call)) |sources| {
+        const values = try state.allocator.alloc(core.Value, sources.len);
+        @memset(values, .{ .void = {} });
+        ctx.prepared = values;
+        for (call.args.items, 0..) |arg, position| {
+            const parameter = arguments_api.parameterOf(sources, position) orelse continue;
+            values[parameter] = try evalExpr(evaluation, page_id, scope, env, current_origin, arg);
+        }
+    }
     return try builtin.evalCall(&ctx, call, descriptor);
 }
 
@@ -1405,20 +1438,6 @@ fn validateAssetPath(
 
 const resolveAssetPath = utils.fs.resolveAssetPath;
 
-fn evalSelectCall(
-    evaluation: *EvalContext,
-    page_id: core.NodeId,
-    scope: EvalScope,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    call: CallExpr,
-) anyerror!core.Value {
-    const state = evaluation.state;
-    var base = try evalExpr(evaluation, page_id, scope, env, current_origin, call.args.items[0]);
-    defer base.deinit(state.allocator);
-    return .{ .selection = try state.selectTypedPlacements(state.allocator, base, call.type_args.items[0]) };
-}
-
 fn bindFunctionArgument(
     state: *core.DocumentState,
     page_id: core.NodeId,
@@ -1446,12 +1465,17 @@ fn bindUserFunctionValueArgs(
     func: FunctionDecl,
     current_origin: core.SourceOrigin,
     args: []const core.Value,
+    sources: ?[]const ast.ParamSource,
 ) !void {
     const state = evaluation.state;
-    std.debug.assert(args.len >= eval_functions.arity(func).min and args.len <= func.params.items.len);
+    std.debug.assert(sources != null or (args.len >= eval_functions.arity(func).min and args.len <= func.params.items.len));
+    // The caller evaluated the arguments in source order. Parameters bind
+    // in declaration order afterwards: each takes its argument, or else its
+    // default, which runs in the callee's module with the earlier
+    // parameters in scope.
     for (func.params.items, 0..) |param, index| {
-        const binding: Binding = if (index < args.len)
-            .{ .value = args[index], .owned = false }
+        const binding: Binding = if (arguments_api.argumentFor(sources, index, args.len)) |position|
+            .{ .value = args[position], .owned = false }
         else blk: {
             const previous_module_id = evaluation.module_id;
             evaluation.module_id = module_id;
@@ -1479,54 +1503,6 @@ fn resolveValueObjectId(value: core.Value) !core.NodeId {
         .object => |id| id,
         else => return error.ExpectedObject,
     };
-}
-
-fn evalCallArg(
-    evaluation: *EvalContext,
-    page_id: core.NodeId,
-    scope: EvalScope,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    call: CallExpr,
-    index: usize,
-) anyerror!core.Value {
-    return try evalExpr(evaluation, page_id, scope, env, current_origin, call.args.items[index]);
-}
-
-fn evalCallStringArg(
-    evaluation: *EvalContext,
-    page_id: core.NodeId,
-    scope: EvalScope,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    call: CallExpr,
-    index: usize,
-) anyerror![]const u8 {
-    return try resolveValueString(try evalCallArg(evaluation, page_id, scope, env, current_origin, call, index));
-}
-
-fn evalCallNumberArg(
-    evaluation: *EvalContext,
-    page_id: core.NodeId,
-    scope: EvalScope,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    call: CallExpr,
-    index: usize,
-) anyerror!f32 {
-    return try resolveValueNumber(try evalCallArg(evaluation, page_id, scope, env, current_origin, call, index));
-}
-
-fn evalCallObjectArg(
-    evaluation: *EvalContext,
-    page_id: core.NodeId,
-    scope: EvalScope,
-    env: *Environment,
-    current_origin: core.SourceOrigin,
-    call: CallExpr,
-    index: usize,
-) anyerror!core.NodeId {
-    return try resolveValueObjectId(try evalCallArg(evaluation, page_id, scope, env, current_origin, call, index));
 }
 
 fn singleConstraintSet(state: *core.DocumentState, constraint: core.Constraint) !core.ConstraintSet {
@@ -1904,7 +1880,7 @@ fn invokeFunctionRef(
     }
     const key = function.key orelse return error.UnresolvedReference;
     const decl = evaluation.functions.get(key) orelse return error.UnresolvedReference;
-    return try invokeUserFunctionValues(evaluation, page_id, scope, key.module_id, decl, current_origin, args);
+    return try invokeUserFunctionValues(evaluation, page_id, scope, key.module_id, decl, current_origin, args, null);
 }
 
 fn invokeClosureValues(
@@ -1944,13 +1920,14 @@ fn invokeUserFunctionValues(
     func: FunctionDecl,
     current_origin: core.SourceOrigin,
     args: []const core.Value,
+    sources: ?[]const ast.ParamSource,
 ) anyerror!core.Value {
     const state = evaluation.state;
     const frame = try enterCall(evaluation, module_id, current_origin, null);
     defer leaveCall(evaluation, frame);
     const local_env = &frame.environment;
     const start_node_count = state.nodeCount();
-    try bindUserFunctionValueArgs(evaluation, page_id, scope, local_env, module_id, func, current_origin, args);
+    try bindUserFunctionValueArgs(evaluation, page_id, scope, local_env, module_id, func, current_origin, args, sources);
     for (func.statements.items) |inner| {
         const flow = try executeStatement(evaluation, page_id, scope, local_env, inner);
         switch (flow) {

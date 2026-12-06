@@ -1811,47 +1811,119 @@ const Parser = struct {
         const callee = try self.allocator.create(Expr);
         errdefer self.allocator.destroy(callee);
         callee.* = expr;
-        var args = std.ArrayList(Expr).empty;
-        var arg_spans = std.ArrayList(ast.Span).empty;
-        errdefer {
-            for (args.items) |*arg| arg.deinit(self.allocator);
-            args.deinit(self.allocator);
-            arg_spans.deinit(self.allocator);
+        var parsed = try self.parseArguments(.inline_only);
+        return .{ .apply = .{ .callee = callee, .args = parsed.args, .arg_spans = parsed.spans, .arg_names = parsed.takeNames() } };
+    }
+
+    const ParsedArguments = struct {
+        args: std.ArrayList(Expr) = .empty,
+        spans: std.ArrayList(ast.Span) = .empty,
+        names: ast.ArgumentNames = .{},
+
+        fn deinit(self: *ParsedArguments, allocator: std.mem.Allocator) void {
+            for (self.args.items) |*arg| arg.deinit(allocator);
+            self.args.deinit(allocator);
+            self.spans.deinit(allocator);
+            self.names.deinit(allocator);
         }
+
+        /// Takes ownership of `expr` and `name` once the argument is stored.
+        fn append(self: *ParsedArguments, allocator: std.mem.Allocator, expr: Expr, span: ast.Span, name: ?ast.ArgumentName) !void {
+            try self.args.ensureUnusedCapacity(allocator, 1);
+            try self.spans.ensureUnusedCapacity(allocator, 1);
+            if (name != null or self.names.any()) {
+                try self.names.entries.ensureTotalCapacity(allocator, self.args.items.len + 1);
+                while (self.names.entries.items.len < self.args.items.len) self.names.entries.appendAssumeCapacity(null);
+                self.names.entries.appendAssumeCapacity(name);
+            }
+            self.args.appendAssumeCapacity(expr);
+            self.spans.appendAssumeCapacity(span);
+        }
+
+        fn named(self: *const ParsedArguments, name: []const u8) bool {
+            for (self.names.entries.items) |entry| if (entry) |existing| if (std.mem.eql(u8, existing.name, name)) return true;
+            return false;
+        }
+
+        fn takeNames(self: *ParsedArguments) ast.ArgumentNames {
+            const taken = self.names;
+            self.names = .{};
+            return taken;
+        }
+    };
+
+    const ArgumentLayout = enum { inline_only, multiline };
+
+    /// `( [Arg {, Arg}] )` where `Arg = Expression | Identifier "=" Expression`.
+    /// Positional arguments precede named ones and each name occurs once.
+    fn parseArguments(self: *Parser, comptime layout: ArgumentLayout) !ParsedArguments {
+        var parsed = ParsedArguments{};
+        errdefer parsed.deinit(self.allocator);
         try self.expectChar('(');
-        source.skipInlineSpaces(self.source, &self.pos);
-        while (!self.eof() and !self.peekChar(')')) {
+        self.skipArgumentTrivia(layout);
+        while (!self.eof() and self.source[self.pos] != ')') {
             if (self.reject_empty_args and self.source[self.pos] == ',') {
                 if (!self.recovering) return self.failAt(self.pos, error.ExpectedExpression);
                 const span = pointSpan(self.pos);
-                try args.ensureUnusedCapacity(self.allocator, 1);
-                args.appendAssumeCapacity(try self.makeHoleExpr(.call_arg, .call_arg, span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)));
-                try arg_spans.append(self.allocator, span);
+                try parsed.append(self.allocator, try self.makeHoleExpr(.call_arg, .call_arg, span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)), span, null);
                 self.pos += 1;
-                source.skipInlineSpaces(self.source, &self.pos);
+                self.skipArgumentTrivia(layout);
                 continue;
             }
+            var name = try self.parseArgumentName(layout);
+            var owned = true;
+            errdefer if (owned) if (name) |*argument_name| argument_name.deinit(self.allocator);
+            if (name) |argument_name| if (parsed.named(argument_name.name)) return self.failSpan(argument_name.span, error.DuplicateArgument);
             const arg_start = self.pos;
-            try args.ensureUnusedCapacity(self.allocator, 1);
-            args.appendAssumeCapacity(try self.parseExpr());
-            try arg_spans.append(self.allocator, .{ .start = arg_start, .end = self.pos });
-            source.skipInlineSpaces(self.source, &self.pos);
+            var value = try self.parseExpr();
+            errdefer if (owned) value.deinit(self.allocator);
+            const span = ast.Span{ .start = arg_start, .end = self.pos };
+            if (name == null and value != .hole and parsed.names.first() != null) {
+                return self.failSpan(self.trimExpressionSpan(arg_start, self.pos), error.PositionalAfterNamedArgument);
+            }
+            try parsed.append(self.allocator, value, span, name);
+            owned = false;
+            self.skipArgumentTrivia(layout);
             if (!self.eof() and self.source[self.pos] == ',') {
                 self.pos += 1;
-                source.skipInlineSpaces(self.source, &self.pos);
+                self.skipArgumentTrivia(layout);
                 if (self.reject_empty_args and (self.eof() or self.source[self.pos] == ')')) {
                     if (!self.recovering) return self.failAt(self.pos, error.ExpectedExpression);
-                    const span = pointSpan(self.pos);
-                    try args.ensureUnusedCapacity(self.allocator, 1);
-                    args.appendAssumeCapacity(try self.makeHoleExpr(.call_arg, .call_arg, span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)));
-                    try arg_spans.append(self.allocator, span);
+                    const hole_span = pointSpan(self.pos);
+                    try parsed.append(self.allocator, try self.makeHoleExpr(.call_arg, .call_arg, hole_span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)), hole_span, null);
                 }
                 continue;
             }
             break;
         }
         try self.expectCallClose();
-        return .{ .apply = .{ .callee = callee, .args = args, .arg_spans = arg_spans } };
+        return parsed;
+    }
+
+    fn skipArgumentTrivia(self: *Parser, comptime layout: ArgumentLayout) void {
+        switch (layout) {
+            .inline_only => source.skipInlineSpaces(self.source, &self.pos),
+            .multiline => source.skipTriviaFrom(self.source, &self.pos),
+        }
+    }
+
+    /// Consumes `name =` when an argument is named. A single `=` cannot occur
+    /// in an expression, so an identifier followed by `=` but not `==` names
+    /// a parameter.
+    fn parseArgumentName(self: *Parser, comptime layout: ArgumentLayout) !?ast.ArgumentName {
+        var probe = self.pos;
+        if (!scanner.scanIdentifier(self.source, &probe)) return null;
+        const name_end = probe;
+        while (probe < self.source.len and source.isInlineSpace(self.source[probe])) probe += 1;
+        if (probe >= self.source.len or self.source[probe] != '=') return null;
+        if (probe + 1 < self.source.len and self.source[probe + 1] == '=') return null;
+        const span = ast.Span{ .start = self.pos, .end = name_end };
+        const text = self.source[span.start..span.end];
+        if (source.isReservedIdentifier(text)) return self.failSpan(span, error.ReservedIdentifier);
+        const name = ast.ArgumentName{ .name = try self.allocator.dupe(u8, text), .span = span };
+        self.pos = probe + 1;
+        self.skipArgumentTrivia(layout);
+        return name;
     }
 
     fn parsePrimaryExpr(self: *Parser) anyerror!Expr {
@@ -2076,48 +2148,8 @@ const Parser = struct {
     fn parseCallAfterName(self: *Parser, name: ast.CallableName) anyerror!ast.CallExpr {
         var callee = name;
         errdefer callee.deinit(self.allocator);
-        try self.expectChar('(');
-        var args = std.ArrayList(Expr).empty;
-        var arg_spans = std.ArrayList(ast.Span).empty;
-        errdefer {
-            for (args.items) |*arg| arg.deinit(self.allocator);
-            args.deinit(self.allocator);
-            arg_spans.deinit(self.allocator);
-        }
-
-        source.skipTriviaFrom(self.source, &self.pos);
-        while (!self.eof() and self.source[self.pos] != ')') {
-            if (self.reject_empty_args and self.source[self.pos] == ',') {
-                if (!self.recovering) return self.failAt(self.pos, error.ExpectedExpression);
-                const span = pointSpan(self.pos);
-                try args.ensureUnusedCapacity(self.allocator, 1);
-                args.appendAssumeCapacity(try self.makeHoleExpr(.call_arg, .call_arg, span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)));
-                try arg_spans.append(self.allocator, span);
-                self.pos += 1;
-                source.skipTriviaFrom(self.source, &self.pos);
-                continue;
-            }
-            const arg_start = self.pos;
-            try args.ensureUnusedCapacity(self.allocator, 1);
-            args.appendAssumeCapacity(try self.parseExpr());
-            try arg_spans.append(self.allocator, .{ .start = arg_start, .end = self.pos });
-            source.skipTriviaFrom(self.source, &self.pos);
-            if (!self.eof() and self.source[self.pos] == ',') {
-                self.pos += 1;
-                source.skipTriviaFrom(self.source, &self.pos);
-                if (self.reject_empty_args and (self.eof() or self.source[self.pos] == ')')) {
-                    if (!self.recovering) return self.failAt(self.pos, error.ExpectedExpression);
-                    const span = pointSpan(self.pos);
-                    try args.ensureUnusedCapacity(self.allocator, 1);
-                    args.appendAssumeCapacity(try self.makeHoleExpr(.call_arg, .call_arg, span, error.ExpectedExpression, foundAt(self.source, self.pos, source.lineAt(self.source, self.pos).span.end)));
-                    try arg_spans.append(self.allocator, span);
-                }
-                continue;
-            }
-            break;
-        }
-        try self.expectCallClose();
-        return .{ .callee = callee, .args = args, .arg_spans = arg_spans };
+        var parsed = try self.parseArguments(.multiline);
+        return .{ .callee = callee, .args = parsed.args, .arg_spans = parsed.spans, .arg_names = parsed.takeNames() };
     }
 
     fn expectCallClose(self: *Parser) !void {

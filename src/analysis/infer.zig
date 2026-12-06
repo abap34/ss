@@ -5,6 +5,7 @@ const declarations = @import("core").declarations;
 const language_names = @import("../language/names.zig");
 const semantic_env = @import("../language/env.zig");
 const registry = @import("../language/registry.zig");
+const arguments_api = @import("../language/arguments.zig");
 const contracts = @import("contracts.zig");
 const semantic_types = @import("types.zig");
 const check_context = @import("check_context.zig");
@@ -193,7 +194,10 @@ fn synthesize(
             break :blk infoFromType(info.ty.arguments[0]);
         },
         .call => |call| try inferCallInfo(allocator, state, sema, env, call, origin, options),
-        .apply => |apply| try inferApplyInfo(allocator, state, sema, env, apply.callee.*, apply.args.items, origin, options),
+        .apply => |apply| blk: {
+            try rejectNamedArguments(state, origin, apply.arg_names, apply.arg_spans.items);
+            break :blk try inferApplyInfo(allocator, state, sema, env, apply.callee.*, apply.args.items, origin, options);
+        },
         .lambda => |lambda| try inferLambdaInfo(allocator, state, sema, env, lambda, origin, options),
         .record => |record| try inferRecordInfo(allocator, state, sema, env, record, origin, options),
         .record_update => |update| try inferRecordUpdateInfo(allocator, state, sema, env, update, origin, options),
@@ -705,6 +709,7 @@ fn inferCallInfo(
             try callee_info.requireValid();
             if (callee_info.hole != null) break :blk callee_info;
             if (callee_info.ty.kind == .function and callee_info.ty.fn_result != null) {
+                try rejectNamedArguments(state, origin, call.arg_names, call.arg_spans.items);
                 break :blk try inferFunctionValueCallInfo(allocator, state, sema, env, callee_info, call.args.items, origin, options);
             }
             try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), "UnknownFunction", "local binding '{s}' is not callable", .{call.callee.name});
@@ -713,25 +718,50 @@ fn inferCallInfo(
         .constant => |resolved| blk: {
             const const_info = infoFromType(resolved.decl.value_type);
             if (const_info.ty.kind == .function and const_info.ty.fn_result != null) {
+                try rejectNamedArguments(state, origin, call.arg_names, call.arg_spans.items);
                 break :blk try inferFunctionValueCallInfo(allocator, state, sema, env, const_info, call.args.items, origin, options);
             }
             try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), "UnknownFunction", "constants are values; use '{s}' without parentheses", .{call.callee.name});
             return error.UnknownFunction;
         },
         .function => |resolved| blk: {
-            if (options.binding_query != null) break :blk try declaredCallResult(allocator, sema, env, call, origin, resolved, options);
+            const parameters = try userParameters(allocator, resolved.decl);
+            defer allocator.free(parameters);
+            const sources = (try bindCall(allocator, state, options, origin, call, parameters, false)) orelse {
+                if (firstHoleInArgs(call.args.items)) |id| break :blk infoFromHole(id);
+                return error.InvalidArity;
+            };
+            defer allocator.free(sources);
+            if (options.binding_query != null) break :blk try declaredCallResult(allocator, sema, env, call, origin, resolved, sources, options);
             if (resolved.decl.type_params.items.len != 0 and resolved.decl.instance_id == null) {
                 if (firstHoleInArgs(call.args.items)) |id| break :blk infoFromHole(id);
             }
             const concrete = if (resolved.decl.type_params.items.len != 0 and resolved.decl.instance_id == null)
-                try instantiateFunction(allocator, state, sema, env, call, origin, resolved, options)
+                try instantiateFunction(allocator, state, sema, env, call, origin, resolved, sources, options)
             else
                 resolved;
             try recordReference(state, options, call.callee.call_id, .{ .function = concrete.key });
             const callee_sema = sema.forModule(concrete.module_id);
-            break :blk try inferUserCallInfo(allocator, state, sema, &callee_sema, env, call, origin, concrete.decl, options);
+            break :blk try inferUserCallInfo(allocator, state, sema, &callee_sema, env, call, origin, concrete.decl, sources, options);
         },
-        .primitive => |primitive| try inferPrimitiveCallInfo(allocator, state, sema, env, call, origin, primitive, options),
+        .primitive => |primitive| blk: {
+            const variadic = primitive.max_arity == registry.variadic_arity;
+            if (variadic and !call.arg_names.any()) break :blk try inferPrimitiveCallInfo(allocator, state, sema, env, call, origin, primitive, options);
+            const parameters = try primitiveParameters(allocator, primitive);
+            defer allocator.free(parameters);
+            const sources = (try bindCall(allocator, state, options, origin, call, parameters, variadic)) orelse {
+                if (firstHoleInArgs(call.args.items)) |id| break :blk infoFromHole(id);
+                return error.InvalidArity;
+            };
+            defer allocator.free(sources);
+            if (!call.arg_names.any()) break :blk try inferPrimitiveCallInfo(allocator, state, sema, env, call, origin, primitive, options);
+            // Primitive rules address parameters by position. Check a view
+            // of the call whose arguments are in parameter order; the
+            // arguments themselves are still evaluated in source order.
+            var ordered = try OrderedCall.init(allocator, call, sources);
+            defer ordered.deinit(allocator);
+            break :blk try inferPrimitiveCallInfo(allocator, state, sema, env, ordered.call, origin, primitive, options);
+        },
         .operator => |operator| try inferOperatorCallInfo(allocator, state, sema, env, call, origin, operator, options),
         .unknown => {
             try reportCallResolutionFailure(allocator, state, sema, call.callee, origin);
@@ -742,7 +772,7 @@ fn inferCallInfo(
 
 // Arguments that cannot constrain the result are left to normal checking.
 // A missing argument type need not block other evidence for the same parameter.
-fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, env: *const TypeEnv, call: ast.CallExpr, origin: core.SourceOrigin, definition: semantic_env.ResolvedFunction, options: InferenceOptions) !TypeInfo {
+fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, env: *const TypeEnv, call: ast.CallExpr, origin: core.SourceOrigin, definition: semantic_env.ResolvedFunction, sources: []const ast.ParamSource, options: InferenceOptions) !TypeInfo {
     const generic = @import("generic_arguments.zig");
     const func = definition.decl;
     if (!generic.hasParameter(func.result_type)) return infoFromType(func.result_type);
@@ -750,11 +780,14 @@ fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, en
     if (call.type_args.items.len != 0) {
         try args.explicit(call.type_args.items);
     } else {
-        for (call.args.items, 0..) |arg, i| {
-            if (i >= func.params.items.len) return error.InvalidArity;
-            const pattern = func.params.items[i].ty;
+        for (func.params.items, sources) |param, source| {
+            const index = switch (source) {
+                .argument => |position| position,
+                .default => continue,
+            };
+            const pattern = param.ty;
             if (!args.constrains(pattern, func.result_type)) continue;
-            const actual = exprInfoWithOptions(allocator, null, sema, env, arg, origin, options) catch |err| switch (err) {
+            const actual = exprInfoWithOptions(allocator, null, sema, env, call.args.items[index], origin, options) catch |err| switch (err) {
                 error.PendingBindingType => continue,
                 else => return err,
             };
@@ -784,15 +817,12 @@ fn instantiateFunction(
     call: ast.CallExpr,
     origin: core.SourceOrigin,
     definition: semantic_env.ResolvedFunction,
+    sources: []const ast.ParamSource,
     options: InferenceOptions,
 ) anyerror!semantic_env.ResolvedFunction {
     const state = maybe_state orelse return error.InvalidType;
     try state.checkAnalysisCanceled();
     const func = definition.decl;
-    if (call.args.items.len < contracts.requiredParamCount(func) or call.args.items.len > func.params.items.len) {
-        try addUserReport(state, origin, "InvalidArity", "expected {d}..{d} arguments, got {d}", .{ contracts.requiredParamCount(func), func.params.items.len, call.args.items.len });
-        return error.InvalidArity;
-    }
     const generic_arguments = @import("generic_arguments.zig");
     const args = try generic_arguments.Arguments.init(allocator, definition.module_id, func.span.start, func.type_params.items.len);
     defer args.deinit(allocator);
@@ -806,9 +836,15 @@ fn instantiateFunction(
             bindings[b.parameter.index] = b;
             known[b.parameter.index] = true;
         }
-        for (call.args.items, func.params.items[0..call.args.items.len], 0..) |arg, parameter, index| {
+        // Type arguments are inferred in parameter order, whatever order
+        // the arguments are written in. Defaults do not contribute.
+        for (func.params.items, sources) |parameter, source| {
+            const index = switch (source) {
+                .argument => |position| position,
+                .default => continue,
+            };
             const at = callArgumentOrigin(call, index, origin);
-            const actual = try exprInfoWithOptions(allocator, state, caller_sema, env, arg, at, options);
+            const actual = try exprInfoWithOptions(allocator, state, caller_sema, env, call.args.items[index], at, options);
             if (fixed != null and args.determines(parameter.ty)) {
                 var expected = try parameter.ty.substitute(allocator, bindings);
                 defer expected.deinit(allocator);
@@ -1030,21 +1066,11 @@ fn inferUserCallInfo(
     call: ast.CallExpr,
     origin: core.SourceOrigin,
     func: ast.FunctionDecl,
+    sources: []const ast.ParamSource,
     options: InferenceOptions,
 ) !TypeInfo {
-    const min_arity = contracts.requiredParamCount(func);
-    const max_arity = func.params.items.len;
-    if (call.args.items.len < min_arity or call.args.items.len > max_arity) {
-        if (firstHoleInArgs(call.args.items)) |hole_id| return infoFromHole(hole_id);
-        if (min_arity == max_arity) {
-            try addUserReport(state, origin, "InvalidArity", "expected {d}, got {d}", .{ max_arity, call.args.items.len });
-        } else {
-            try addUserReport(state, origin, "InvalidArity", "expected {d}..{d}, got {d}", .{ min_arity, max_arity, call.args.items.len });
-        }
-        return error.InvalidArity;
-    }
     for (call.args.items, 0..) |arg, index| {
-        const param = func.params.items[index];
+        const param = func.params.items[arguments_api.parameterOf(sources, index) orelse continue];
         const at = callArgumentOrigin(call, index, origin);
         const actual = try exprInfoWithOptions(allocator, state, caller_sema, env, arg, at, options);
         try ensureType(state, allocator, actual, param.ty, at);
@@ -1052,6 +1078,119 @@ fn inferUserCallInfo(
     if (options.context.invalid_declarations.contains(core.functionDeclarationKey(callee_sema.module_id, func))) return error.AlreadyDiagnosed;
     return infoFromType(func.result_type);
 }
+
+fn userParameters(allocator: std.mem.Allocator, func: ast.FunctionDecl) ![]arguments_api.Parameter {
+    const parameters = try allocator.alloc(arguments_api.Parameter, func.params.items.len);
+    for (func.params.items, parameters) |param, *parameter| parameter.* = .{ .name = param.name, .has_default = param.default_value != null };
+    return parameters;
+}
+
+/// Kernel primitives have no defaults; their descriptor names the parameters.
+fn primitiveParameters(allocator: std.mem.Allocator, descriptor: registry.PrimitiveDescriptor) ![]arguments_api.Parameter {
+    const parameters = try allocator.alloc(arguments_api.Parameter, descriptor.arg_names.len);
+    for (descriptor.arg_names, parameters) |name, *parameter| parameter.* = .{ .name = name };
+    return parameters;
+}
+
+/// The span of argument `index`, including its name when it is named.
+fn argumentSpan(names: ast.ArgumentNames, spans: []const ast.Span, index: usize) ?ast.Span {
+    const name = names.get(index);
+    const value = if (index < spans.len) spans[index] else return if (name) |known| known.span else null;
+    return .{ .start = if (name) |known| known.span.start else value.start, .end = value.end };
+}
+
+/// Function values have parameter types but no parameter names.
+fn rejectNamedArguments(state: ?*core.DocumentState, origin: core.SourceOrigin, names: ast.ArgumentNames, spans: []const ast.Span) !void {
+    const index = names.first() orelse return;
+    try addUserReportAtSpan(state, origin, argumentSpan(names, spans, index), "NamedArgumentRequiresDeclaration", "a function value has no parameter names; pass '{s}' by position", .{names.get(index).?.name});
+    return error.InvalidArity;
+}
+
+/// Binds the arguments of a call to the parameters of the declaration it
+/// resolved to, once. A call with named arguments records the binding for
+/// evaluation and editor queries. Returns null after reporting a failure,
+/// or silently when an unfinished argument explains it.
+fn bindCall(
+    allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    options: InferenceOptions,
+    origin: core.SourceOrigin,
+    call: ast.CallExpr,
+    parameters: []const arguments_api.Parameter,
+    variadic: bool,
+) !?[]ast.ParamSource {
+    switch (try arguments_api.bind(allocator, parameters, variadic, call.arg_names, call.args.items.len)) {
+        .sources => |sources| {
+            errdefer allocator.free(sources);
+            if (call.arg_names.any() and !variadic and options.binding_query == null) if (state) |owner| if (call.callee.call_id) |id| {
+                if (!owner.argument_maps.contains(id)) {
+                    const owned = try owner.allocator.dupe(ast.ParamSource, sources);
+                    errdefer owner.allocator.free(owned);
+                    try owner.argument_maps.put(owner.allocator, id, owned);
+                }
+            };
+            return sources;
+        },
+        .failure => |failure| {
+            if (firstHoleInArgs(call.args.items) == null) try reportBindingFailure(state, origin, call, parameters, failure);
+            return null;
+        },
+    }
+}
+
+fn reportBindingFailure(state: ?*core.DocumentState, origin: core.SourceOrigin, call: ast.CallExpr, parameters: []const arguments_api.Parameter, failure: arguments_api.Failure) !void {
+    const callee = call.callee.name;
+    const names = call.arg_names;
+    const spans = call.arg_spans.items;
+    switch (failure) {
+        .too_many => |too_many| {
+            var required: usize = 0;
+            for (parameters) |parameter| required += @intFromBool(!parameter.has_default);
+            const bound = if (required == too_many.limit) "" else "at most ";
+            try addUserReportAtSpan(state, origin, argumentSpan(names, spans, too_many.argument), "TooManyArguments", "'{s}' takes {s}{d} argument{s}, got {d}", .{ callee, bound, too_many.limit, if (too_many.limit == 1) "" else "s", call.args.items.len });
+        },
+        .unknown => |unknown| {
+            const name = names.get(unknown.argument).?.name;
+            if (unknown.suggestion) |suggestion| {
+                try addUserReportAtSpan(state, origin, argumentSpan(names, spans, unknown.argument), "UnknownArgument", "'{s}' has no parameter named '{s}'; did you mean '{s}'?", .{ callee, name, suggestion });
+            } else {
+                try addUserReportAtSpan(state, origin, argumentSpan(names, spans, unknown.argument), "UnknownArgument", "'{s}' has no parameter named '{s}'", .{ callee, name });
+            }
+        },
+        .duplicate => |duplicate| try addUserReportAtSpan(state, origin, argumentSpan(names, spans, duplicate.argument), "DuplicateArgument", "parameter '{s}' of '{s}' is already given by argument {d}", .{ parameters[duplicate.parameter].name, callee, duplicate.previous + 1 }),
+        .missing => |missing| try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), "MissingArgument", "missing argument for parameter '{s}' of '{s}'", .{ parameters[missing.parameter].name, callee }),
+        .variadic_by_name => |variadic| try addUserReportAtSpan(state, origin, argumentSpan(names, spans, variadic.argument), "VariadicArgumentByName", "'{s}' takes its '{s}' arguments by position only", .{ callee, names.get(variadic.argument).?.name }),
+    }
+}
+
+/// A borrowed view of a call whose arguments are in parameter order.
+const OrderedCall = struct {
+    call: ast.CallExpr,
+    exprs: []ast.Expr,
+    spans: []ast.Span,
+
+    fn init(allocator: std.mem.Allocator, call: ast.CallExpr, sources: []const ast.ParamSource) !OrderedCall {
+        const exprs = try allocator.alloc(ast.Expr, sources.len);
+        errdefer allocator.free(exprs);
+        const with_spans = call.arg_spans.items.len == call.args.items.len;
+        const spans = try allocator.alloc(ast.Span, if (with_spans) sources.len else 0);
+        for (sources, 0..) |source, index| {
+            const position = source.argument;
+            exprs[index] = call.args.items[position];
+            if (with_spans) spans[index] = call.arg_spans.items[position];
+        }
+        var view = call;
+        view.args = .fromOwnedSlice(exprs);
+        view.arg_spans = .fromOwnedSlice(spans);
+        view.arg_names = .{};
+        return .{ .call = view, .exprs = exprs, .spans = spans };
+    }
+
+    fn deinit(self: *OrderedCall, allocator: std.mem.Allocator) void {
+        allocator.free(self.exprs);
+        allocator.free(self.spans);
+    }
+};
 
 fn callArgumentOrigin(call: ast.CallExpr, index: usize, origin: core.SourceOrigin) core.SourceOrigin {
     return if (origin.span != null and index < call.arg_spans.items.len) origin.withSpan(call.arg_spans.items[index]) else origin;

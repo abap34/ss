@@ -274,10 +274,12 @@ module.exports = grammar({
       ),
       "(",
       repeat($._terminator),
-      optional(commaSepNewline($, $._expression)),
+      optional(commaSepNewline($, $._argument)),
       repeat($._terminator),
       ")",
     )),
+    _argument: $ => choice($._expression, $.named_argument),
+    named_argument: $ => seq(field("name", $.identifier), "=", field("value", $._expression)),
     value_construction: $ => prec(PREC.call, seq(
       field("type", $._type_name),
       optional($.type_arguments),

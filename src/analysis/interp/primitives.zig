@@ -29,7 +29,8 @@ pub fn call(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.Primiti
     // These effects, and the members of a group value, depend on the facts
     // of particular arguments, which the evaluator computes in order.
     const ordered = adoption or descriptor.op == .group or effects.placement == .register or effects.reads_placements;
-    const args = try transfer.arguments(self, expr.args.items, env, if (ordered) .sequential else .unordered);
+    var args = try transfer.arguments(self, expr.args.items, env, if (ordered) .sequential else .unordered);
+    try transfer.parameterOrder(self, expr, &args);
     var fact = Fact{ .value = undefined, .access = args.access };
     if (effects.requires_current_page) {
         const span = expr.callee.span orelse expr.callee.name_span;
@@ -269,7 +270,8 @@ fn drawing(self: *Interpreter, expr: ast.CallExpr, env: *const Env) !Fact {
 /// Primitives that apply a callback to the members of a selection.
 fn callback(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.PrimitiveDescriptor, env: *const Env) !Fact {
     const spec = descriptor.callback.?;
-    const args = try transfer.arguments(self, expr.args.items, env, .sequential);
+    var args = try transfer.arguments(self, expr.args.items, env, .sequential);
+    try transfer.parameterOrder(self, expr, &args);
     var fact = Fact{ .value = undefined, .access = args.access };
     if (args.values.len <= spec.function_arg_index) {
         fact.value = Value.unknownValue(self.allocator);
@@ -387,7 +389,7 @@ fn displayPlacement(self: *Interpreter, fact: *Fact, call_id: u64, plan: core.na
             .native, .function => {
                 const key = if (step.target == .function) step.target.function else step.target.native.resolve orelse continue;
                 const function = self.state.functions.get(key).?;
-                const output = try self.invokeNamed(.{ .function = key }, key.module_id, function, &.{receivers[index]});
+                const output = try self.invokeNamed(.{ .function = key }, key.module_id, function, &.{receivers[index]}, null);
                 steps[index] = output.access;
                 if (step.target == .native) continue;
                 std.debug.assert(step.children.items.len == 1);
