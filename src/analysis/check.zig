@@ -37,6 +37,21 @@ fn retainFailedBinding(state: *core.DocumentState, sema: *const SemanticEnv, env
     if (binding.type_annotation != null and sema.record_source_facts) try recordBindingType(state, sema.module_id, binding.name_span, info);
 }
 
+/// An annotated binding checks its expression against the annotation.
+fn bindingInfo(
+    inference_context: *infer.Context,
+    allocator: std.mem.Allocator,
+    state: *core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    expr: ast.Expr,
+    annotation: ?Type,
+    origin: core.SourceOrigin,
+) !semantic_types.TypeInfo {
+    const expected = annotation orelse return inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
+    return infer.checkExprWithContext(inference_context, allocator, state, sema, env, expr, expected, origin);
+}
+
 fn rejectDuplicateBinding(state: ?*core.DocumentState, env: *const TypeEnv, name: []const u8, origin: core.SourceOrigin) !void {
     if (!env.contains(name)) return;
     try addUserReport(state, origin, "DuplicateBinding", "binding '{s}' is already defined in this scope", .{name});
@@ -83,8 +98,7 @@ pub fn checkFunction(
     for (func.params.items) |param| {
         try rejectDuplicateBinding(state, &env, param.name, func_origin);
         if (param.default_value) |default_value| {
-            const info = try inferExprInfo(inference_context, allocator, state, sema, &env, default_value.*, func_origin);
-            try ensureType(state, allocator, info, param.ty, func_origin);
+            _ = try infer.checkExprWithContext(inference_context, allocator, state, sema, &env, default_value.*, param.ty, func_origin);
         }
         const param_info = infoFromType(param.ty);
         try env.put(param.name, param_info);
@@ -115,11 +129,7 @@ pub fn checkConst(
     var env = TypeEnv.init(allocator);
     defer env.deinit();
     const before = state.diagnostics.entries.items.len;
-    const actual = inferExprInfo(inference_context, allocator, state, sema, &env, constant_decl.value, origin) catch |err| {
-        try continueAfterDiagnostic(state, before, err);
-        return error.DiagnosticsFailed;
-    };
-    ensureType(state, allocator, actual, constant_decl.value_type, origin) catch |err| {
+    _ = infer.checkExprWithContext(inference_context, allocator, state, sema, &env, constant_decl.value, constant_decl.value_type, origin) catch |err| {
         try continueAfterDiagnostic(state, before, err);
         return error.DiagnosticsFailed;
     };
@@ -210,7 +220,7 @@ fn checkTopLevelStatementInner(
                 if (binding.binding_id == null or existing == null or existing.?.binding_id != binding.binding_id)
                     try rejectDuplicateBinding(state, env, binding.name, origin);
             }
-            const inferred = try inferExprInfo(inference_context, allocator, state, sema, env, binding.expr, origin);
+            const inferred = try bindingInfo(inference_context, allocator, state, sema, env, binding.expr, binding.type_annotation, origin);
             var info = try semantic_types.checkedAnnotation(allocator, state, inferred, binding.type_annotation, origin);
             try rejectVoidValue(state, info, origin);
             if (!binds_name) return;
@@ -355,7 +365,7 @@ fn checkStatementInner(
         .let_binding => |binding| {
             const binds_name = !language_names.isDiscardBindingName(binding.name);
             if (binds_name) try rejectDuplicateBinding(state, env, binding.name, origin);
-            const inferred = try inferExprInfo(inference_context, allocator, state, sema, env, binding.expr, origin);
+            const inferred = try bindingInfo(inference_context, allocator, state, sema, env, binding.expr, binding.type_annotation, origin);
             const info = try semantic_types.checkedAnnotation(allocator, state, inferred, binding.type_annotation, origin);
             try rejectVoidValue(state, info, origin);
             if (!binds_name) return;
@@ -367,8 +377,7 @@ fn checkStatementInner(
                 try addUserReport(state, origin, "VoidReturnValue", "Void functions must use return without an expression", .{});
                 return error.InvalidType;
             }
-            const actual = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
-            try ensureType(state, allocator, actual, result_type, origin);
+            _ = try infer.checkExprWithContext(inference_context, allocator, state, sema, env, expr, result_type, origin);
         },
         .return_void => {
             if (result_type.kind != .void) {

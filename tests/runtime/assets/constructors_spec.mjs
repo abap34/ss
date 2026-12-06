@@ -90,7 +90,7 @@ end
       assert(imageSourceIs(leaf, name === "image" ? "file" : name));
       if (index > 1) assert.deepEqual(node.placement.input, nodes[0].placement.input);
     }
-    if (name === "icon") assert.equal(field(nodes[0].placement.input, "style").kind, "none");
+    if (name === "icon") assert.deepEqual(field(nodes[0].placement.input, "style").entries, []);
     success("render", "--quiet", "slide.ss", "--output", `${name}.pdf`);
     assert.equal((await readFile(path.join(project, `${name}.pdf`))).subarray(0, 5).toString(), "%PDF-");
     success("render", "--quiet", "--format", "html", "slide.ss", "--output", `${name}.html`);

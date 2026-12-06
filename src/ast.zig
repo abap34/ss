@@ -33,6 +33,7 @@ pub const RecordExpr = Expanded.RecordExpr;
 pub const RecordPathSegment = Expanded.RecordPathSegment;
 pub const RecordUpdateFieldExpr = Expanded.RecordUpdateFieldExpr;
 pub const RecordUpdateExpr = Expanded.RecordUpdateExpr;
+pub const PatchExpr = Expanded.PatchExpr;
 pub const CoalesceExpr = Expanded.CoalesceExpr;
 pub const Span = Expanded.Span;
 pub const StringLiteral = Expanded.StringLiteral;

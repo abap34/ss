@@ -40,6 +40,20 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
             }
             try fields.end();
         },
+        // Nested entries are flattened to dotted paths in declaration order.
+        .patch => |patch| {
+            try core.type_json.writeField(object, "type", patch.ty);
+            const entries = try core.patch.flatten(object.allocator, patch.trie);
+            defer core.patch.freeFlat(object.allocator, entries);
+            var items = try object.arrayField("entries");
+            for (entries) |entry| {
+                var item = try items.objectItem();
+                try item.stringField("path", entry.path);
+                try writeField(&item, "value", entry.value.*);
+                try item.end();
+            }
+            try items.end();
+        },
         .group => |group| {
             try core.type_json.writeField(object, "type", group.ty);
             try object.enumTagField("composition", group.composition);

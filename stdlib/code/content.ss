@@ -6,11 +6,11 @@ type Code {
   source: String
   language: String = "plain"
   highlight_lines: String = ""
-  style: TextBlockStyle? = none
+  style: Patch<TextBlockStyle> = with {}
 }
 
 fn display(self: Placed<Code>) -> Text
-  let base = self.value.style ?? self.page.theme.text
+  let base = self.page.theme.text with self.value.style
   return Text {
     content = TextContent { kind = TextContentKind.code source = self.value.source language = self.value.language highlight_lines = self.value.highlight_lines parse = TextParseMode.none }
     style = base

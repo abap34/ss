@@ -30,6 +30,7 @@ pub const annotations = [_]BuiltinType{
     .{ .name = "Void", .ty = .{ .kind = .void } },
     .{ .name = "None", .ty = ast.Type.none },
     .{ .name = "Selection", .ty = ast.Type.selection(.any) },
+    .{ .name = "Patch", .ty = .{ .kind = .patch } },
 };
 
 /// Built-in names that are reserved but cannot be written as an annotation.

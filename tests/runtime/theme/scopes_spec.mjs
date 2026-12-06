@@ -47,7 +47,11 @@ try {
   assert.deepEqual(sizes("return 1"), [22]);
   assert.deepEqual(sizes("Explicit"), [12]);
   const shared = text(dump).filter(n => n.content === "Shared");
-  assert(shared.every(n => inputField(n.placement.input, "style").kind === "none"));
+  // An omitted style is the empty patch, which display resolves against the theme.
+  assert(shared.every(n => {
+    const style = inputField(n.placement.input, "style");
+    return style.kind === "patch" && style.entries.length === 0;
+  }));
   assert.deepEqual(shared[0].placement.input, shared[1].placement.input);
   assert(inputField(text(dump).find(n => n.content === "Explicit").placement.input, "style").kind === "record");
   const g = await json(["debug", "schedule", fixture]);
@@ -60,8 +64,10 @@ try {
     assert(edge(g, writer, display(g, construct)));
     assert(!edge(g, writer === doc ? page : doc, display(g, construct)));
   }
+  // Display resolves every style against the theme in scope, so even a whole
+  // style is displayed after the page's theme writer.
   const explicit = display(g, parent(g, 'text!("Explicit"'));
-  assert(!edge(g, page, explicit) && !edge(g, doc, explicit));
+  assert(edge(g, page, explicit) && !edge(g, doc, explicit));
   run(["render", "--quiet", fixture, "--output", "scopes.pdf"]);
   assert.equal((await readFile(path.join(cwd, "scopes.pdf"))).subarray(0, 5).toString(), "%PDF-");
 

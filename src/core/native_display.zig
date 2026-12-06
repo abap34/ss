@@ -110,8 +110,10 @@ fn isLibraryType(state: anytype, ty: ast.Type, spec: []const u8, name: []const u
 }
 
 const Contract = struct {
-    // A deferred field may be omitted by the author but must be filled by display.
-    const Presence = enum { required, optional, deferred };
+    // An optional field may be none. A resolved field has the type Patch<S>:
+    // the author writes a patch, and display must resolve it against its
+    // base, so the renderer only ever reads a whole S.
+    const Presence = enum { required, optional, resolved };
 
     module: []const u8,
     name: []const u8,
@@ -130,7 +132,7 @@ fn contract(kind: Kind) Contract {
                 .{ .field = "height", .ty = ast.Type.number, .tag = .number },
             },
             .record_fields = &.{
-                .{ .field = "style", .module = "std:graphics/types", .name = "VectorStyle", .presence = .deferred },
+                .{ .field = "style", .module = "std:graphics/types", .name = "VectorStyle", .presence = .resolved },
                 .{ .field = "marker_start", .module = "std:graphics/types", .name = "MarkerStyle", .presence = .optional },
                 .{ .field = "marker_end", .module = "std:graphics/types", .name = "MarkerStyle", .presence = .optional },
             },
@@ -140,7 +142,7 @@ fn contract(kind: Kind) Contract {
             .name = "Text",
             .record_fields = &.{
                 .{ .field = "content", .module = "std:text/content", .name = "TextContent" },
-                .{ .field = "style", .module = "std:text/style", .name = "TextBlockStyle", .presence = .deferred },
+                .{ .field = "style", .module = "std:text/style", .name = "TextBlockStyle", .presence = .resolved },
             },
         },
         .image => .{
@@ -148,7 +150,7 @@ fn contract(kind: Kind) Contract {
             .name = "Image",
             .record_fields = &.{
                 .{ .field = "source", .module = "std:assets/content", .name = "ImageSource" },
-                .{ .field = "style", .module = "std:assets/style", .name = "ImageStyle", .presence = .deferred },
+                .{ .field = "style", .module = "std:assets/style", .name = "ImageStyle", .presence = .resolved },
             },
         },
     };
@@ -175,10 +177,14 @@ pub fn validateType(state: anytype, ty: ast.Type, kind: Kind) !void {
     }
     for (expected.record_fields) |record| {
         const field = index.recordField(id, record.field) orelse return error.InvalidNativeDisplay;
-        const field_type = if (record.presence != .required) blk: {
-            if (field.value_type.kind != .optional) return error.InvalidNativeDisplay;
-            break :blk (field.value_type.optional_child orelse return error.InvalidNativeDisplay).*;
-        } else field.value_type;
+        const field_type = switch (record.presence) {
+            .required => field.value_type,
+            .optional => blk: {
+                if (field.value_type.kind != .optional) return error.InvalidNativeDisplay;
+                break :blk (field.value_type.optional_child orelse return error.InvalidNativeDisplay).*;
+            },
+            .resolved => field.value_type.patchTarget() orelse return error.InvalidNativeDisplay,
+        };
         if (!isLibraryType(state, field_type, record.module, record.name)) return error.InvalidNativeDisplay;
     }
 }
@@ -197,6 +203,7 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
     for (expected.record_fields) |expected_record| {
         const field = record.field(expected_record.field) orelse return error.InvalidNativeDisplay;
         if (expected_record.presence == .optional and field == .none) continue;
+        // A resolved field must hold a whole record, never a patch.
         if (field != .record or !isLibraryType(state, field.record.ty, expected_record.module, expected_record.name)) return error.InvalidNativeDisplay;
     }
     if (kind == .path_shape) try validateShapeDimensions(value);

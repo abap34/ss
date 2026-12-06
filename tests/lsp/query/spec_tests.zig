@@ -1000,3 +1000,55 @@ test "analysis query spec: member receivers use the types the checker synthesize
     try expectAppliedField(&snapshot, path, source, "\"Direct\" }).value.title", "title", "String", 1);
     try expectAppliedField(&snapshot, path, source, "\"pt\").label", "label", "String", 2);
 }
+
+test "analysis query spec: base-less patches complete, hover and navigate the patched type" {
+    const path = "stdlib/internal/patch-query-test.ss";
+    const source =
+        \\type Font { family: String = "Sans" weight: Number = 400 }
+        \\type Style { font: Font = Font {} size: Number = 20 }
+        \\fn styled(style: Patch<Style> = with {}) -> Style = Style {} with style
+        \\page main
+        \\  let a = styled(with { size = 24 font with { weight = 700 } })
+        \\  let b: Patch<Style> = with { font.family = "Serif" }
+        \\end
+    ;
+    var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
+    defer sources.deinit();
+    try sources.put(path, source);
+    var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
+    defer snapshot.deinit();
+    try testing.expect(!snapshot.diagnostics.hasErrors());
+
+    // Entries of an argument, a nested entry and an annotated binding name
+    // the fields of the type their expected Patch<T> names.
+    for ([_][]const u8{ "with { si", "font with { we", "font.fa" }, [_][]const u8{ "size", "weight", "family" }) |needle, field| {
+        const prefix = needle[0 .. needle.len - 2];
+        const start = std.mem.indexOf(u8, source, prefix).? + prefix.len;
+        const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = start + 1 };
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        defer completion.deinit(testing.allocator);
+        var found = false;
+        for (completion.items) |item| if (std.mem.eql(u8, item.label, field)) {
+            found = true;
+        };
+        try testing.expect(found);
+        var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+        defer hover.deinit(testing.allocator);
+        const expected = try std.fmt.allocPrint(testing.allocator, "({s}:", .{field});
+        defer testing.allocator.free(expected);
+        try testing.expect(std.mem.indexOf(u8, hover.markdown, expected) != null);
+        const definitions = try lsp_snapshot.definitionAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 });
+        defer testing.allocator.free(definitions);
+        try testing.expectEqual(@as(usize, 1), definitions.len);
+        try testing.expectEqual(@as(usize, if (std.mem.eql(u8, field, "size")) 1 else 0), definitions[0].line);
+    }
+
+    // The keyword of a base-less patch shows its type and entries.
+    const keyword = std.mem.indexOf(u8, source, "styled(with").? + "styled(w".len;
+    const request = lsp_query.types.SourceRequest{ .path = path, .source = source, .offset = keyword };
+    var hover = (try lsp_snapshot.hoverAt(testing.allocator, &snapshot, request, .{ .budget_ms = 1000 })) orelse return error.ExpectedHover;
+    defer hover.deinit(testing.allocator);
+    try testing.expect(std.mem.indexOf(u8, hover.markdown, "Patch<Style>") != null);
+    try testing.expect(std.mem.indexOf(u8, hover.markdown, "`size = …`") != null);
+    try testing.expect(std.mem.indexOf(u8, hover.markdown, "`font with …`") != null);
+}

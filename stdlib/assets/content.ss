@@ -19,23 +19,23 @@ end
 
 type Image {
   source: ImageSource
-  style: ImageStyle? = none
+  style: Patch<ImageStyle> = with {}
 }
 
 type Pdf {
   path: String
   pdf_page: Number = 1
   pdf_box: PdfPageBox = PdfPageBox.crop
-  style: ImageStyle? = none
+  style: Patch<ImageStyle> = with {}
 }
 
 type Icon {
   source: String
-  style: ImageStyle? = none
+  style: Patch<ImageStyle> = with {}
 }
 
 fn display(self: Placed<Image>) -> Image
-  return self.value with { style = self.value.style ?? self.page.theme.image }
+  return self.value with { style = self.page.theme.image with self.value.style }
 end
 
 fn display(self: Placed<Pdf>) -> Image

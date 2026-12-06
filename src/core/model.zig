@@ -44,6 +44,8 @@ pub const FunctionKeyContext = struct {
 pub const NominalId = language_type.NominalId;
 
 pub const PropertyPath = @import("property_path.zig");
+pub const patch = @import("patch.zig");
+pub const PatchValue = patch.PatchValue;
 
 pub const PropertyDefinition = struct {
     path: []const u8,
@@ -498,6 +500,8 @@ pub const ValueTag = enum {
     string,
     enum_case,
     record,
+    /// A `Patch<T>` value that is not a whole record of T.
+    patch,
     group,
     path,
     number,
@@ -688,6 +692,7 @@ pub const Value = union(ValueTag) {
     string: []const u8,
     enum_case: EnumCaseValue,
     record: RecordValue,
+    patch: PatchValue,
     group: GroupValue,
     path: Path,
     number: f32,
@@ -699,6 +704,7 @@ pub const Value = union(ValueTag) {
         switch (self.*) {
             .selection => |*selection| selection.deinit(allocator),
             .record => |*record| record.deinit(allocator),
+            .patch => |*value| value.deinit(allocator),
             .group => |*group| group.deinit(allocator),
             .path => |*value| value.deinit(allocator),
             .constraints => |*constraints| constraints.deinit(allocator),
@@ -720,6 +726,7 @@ pub const Value = union(ValueTag) {
             .string => |text| .{ .string = text },
             .enum_case => |enum_case| .{ .enum_case = enum_case },
             .record => |record| .{ .record = try record.clone(allocator) },
+            .patch => |value| .{ .patch = try value.clone(allocator) },
             .group => |group| .{ .group = try group.clone(allocator) },
             .path => |value| .{ .path = try value.clone(allocator) },
             .number => |number| .{ .number = number },

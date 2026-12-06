@@ -53,14 +53,10 @@ pub fn expr(self: *Interpreter, e: ast.Expr, env: *const Env) anyerror!Fact {
         .none => Fact.of(self, .{ .allocator = allocator, .present = .no }),
         .lambda => |lambda| lambdaFact(self, lambda, env),
         .record => |record| recordFact(self, record, env),
-        .record_update => |update| blk: {
-            var fact = try expr(self, update.target.*, env);
-            fact.property = null;
-            for (update.fields.items) |field| {
-                const value = try expr(self, field.value, env);
-                try fact.access.appendSequential(value.access);
-                try fact.value.updatePath(field.path.items, value.value);
-            }
+        .record_update => |update| recordUpdateFact(self, update, env),
+        .patch => |literal| blk: {
+            var fact = Fact.of(self, Value.presentValue(allocator));
+            fact.value = try patchBodyValue(self, &fact, literal.analysis_id, literal.fields.items, null, env);
             break :blk fact;
         },
         .call => |call| callFact(self, call, env),
@@ -89,6 +85,66 @@ pub fn expr(self: *Interpreter, e: ast.Expr, env: *const Env) anyerror!Fact {
         },
         .coalesce => |coalesce| coalesceFact(self, coalesce, env),
     };
+}
+
+fn recordUpdateFact(self: *Interpreter, update: ast.RecordUpdateExpr, env: *const Env) !Fact {
+    var fact = try expr(self, update.target.*, env);
+    fact.property = null;
+    if (update.operand) |operand| {
+        const patch = try expr(self, operand.*, env);
+        try fact.access.appendSequential(patch.access);
+        fact.value = try domain.PatchOps.apply(.{ .arena = self.allocator }, fact.value, patch.value);
+        return fact;
+    }
+    fact.value = try patchBodyValue(self, &fact, update.analysis_id, update.fields.items, fact.value, env);
+    return fact;
+}
+
+/// The value of a `with` body through the shared patch algebra: the patch
+/// it denotes, or that patch applied to `base`. Entry accesses are appended
+/// to `fact` in source order.
+fn patchBodyValue(
+    self: *Interpreter,
+    fact: *Fact,
+    analysis_id: ?u64,
+    fields: []const ast.RecordUpdateFieldExpr,
+    base: ?Value,
+    env: *const Env,
+) !Value {
+    const values = try self.allocator.alloc(Value, fields.len);
+    const ops = try self.allocator.alloc(core.patch.Op, fields.len);
+    for (fields, values, ops) |field, *value, *op| {
+        const entry = try expr(self, field.value, env);
+        try fact.access.appendSequential(entry.access);
+        value.* = entry.value;
+        op.* = switch (field.op) {
+            .set => .set,
+            .apply => .apply,
+        };
+    }
+    const d = domain.PatchDomain{ .arena = self.allocator };
+    const layout = if (analysis_id) |id| self.state.patch_layouts.get(id) else null;
+    if (layout) |checked| {
+        const trie = try domain.PatchOps.literal(d, checked.paths, ops, values);
+        if (base) |record| return domain.PatchOps.applyTrie(d, record, trie);
+        return d.wrap(Value.presentValue(self.allocator), trie);
+    }
+    // Groups and the bodies of unchecked generic declarations have no
+    // layout. Record the entry facts by name; a base-less body may also
+    // leave every field unchanged.
+    var result = base orelse Value.presentValue(self.allocator);
+    for (fields, values) |field, value| {
+        if (field.path.items.len == 0) continue;
+        var entry = value;
+        if (field.op == .apply) {
+            var current = result;
+            for (field.path.items) |segment| current = current.getField(segment.name);
+            try entry.unionWith(current);
+        }
+        try result.updatePath(field.path.items, entry);
+    }
+    if (base == null) result.patch = .{};
+    return result;
 }
 
 fn identFact(self: *Interpreter, ident: @FieldType(ast.Expr, "ident"), env: *const Env) !Fact {
@@ -473,6 +529,13 @@ fn buildTypeValue(self: *Interpreter, ty: ast.Type, depth: usize) anyerror!Value
             return payload;
         },
         .function, .any, .parameter, .unresolved, .hole => return Value.unknownValue(allocator),
+        // A whole value of T, or any patch of T: applying it keeps the base.
+        .patch => {
+            const target = ty.patchTarget() orelse return Value.unknownValue(allocator);
+            var value = try typeValue(self, target, depth + 1);
+            value.patch = .{};
+            return value;
+        },
         else => {},
     }
     var value = Value{ .allocator = allocator, .present = control.presence(ty) };

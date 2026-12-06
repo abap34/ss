@@ -5,14 +5,14 @@ import std:assets/content as { Image, ImageSource, ImageSourceKind }
 
 type Latex {
   source: String
-  style: ImageStyle? = none
+  style: Patch<ImageStyle> = with {}
   min_height: Number = 30
   config: LatexConfig = LatexConfig {}
 }
 
 type Math {
   source: String
-  style: ImageStyle? = none
+  style: Patch<ImageStyle> = with {}
   min_height: Number = 30
   config: LatexConfig = LatexConfig {}
 }

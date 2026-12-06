@@ -195,7 +195,8 @@ const Context = struct {
     }
 
     fn compositionUpdate(self: *Context, update: surface.RecordUpdateExpr) !?ast.Expr {
-        if (update.target.* != .operation) return null;
+        // `(a || b) with p` keeps an ordinary update, which checking rejects.
+        if (update.target.* != .operation or update.operand != null) return null;
         const operation_expr = update.target.operation;
         switch (operation_expr.operator) {
             .horizontal, .vertical, .equal_horizontal, .equal_vertical => {},

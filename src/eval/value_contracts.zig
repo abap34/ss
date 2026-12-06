@@ -33,6 +33,14 @@ pub fn valueConformsToType(state: anytype, value: core.Value, expected: ast.Type
         return true;
     }
     if (expected.kind == .scope) return value == .page or value == .document;
+    // A Patch<T> value is a whole T or a patch of T.
+    if (expected.kind == .patch) {
+        const target = expected.patchTarget() orelse return false;
+        return switch (value) {
+            .patch => |patch| ast.Type.eql(patch.ty, target),
+            else => valueConformsToType(state, value, target),
+        };
+    }
     if (expected.kind == .record) {
         return switch (value) {
             .record => |record| ast.Type.eql(record.ty, expected),
@@ -91,6 +99,6 @@ fn expectedRuntimeKind(expected: ast.Type) ?core.ValueTag {
         .boolean => .boolean,
         .constraints => .constraints,
         .void => .void,
-        .optional, .any, .hole, .parameter, .unresolved, .scope => null,
+        .optional, .any, .hole, .parameter, .unresolved, .scope, .patch => null,
     };
 }

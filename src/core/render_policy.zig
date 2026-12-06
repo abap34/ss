@@ -72,15 +72,6 @@ pub fn resolveTextForNode(state: anytype, node: *const Node) ?paint.TextPaint {
 
 const heading_keys = [_][]const u8{ "h1", "h2", "h3", "h4", "h5", "h6" };
 
-fn implicitHeading(node: *const Node) ?usize {
-    const placement = node.placement orelse return null;
-    if (placement.display != .native or placement.display.native != .text) return null;
-    const style = placement.value.record.field("style") orelse return null;
-    if (style != .none) return null;
-    const level = fields.readExplicit(node, "content", &.{"heading_level"}, .number) orelse return null;
-    return if (level >= 1 and level <= 6 and @floor(level) == level) @intFromFloat(level - 1) else 0;
-}
-
 fn typographyMetrics(state: anytype, node: *const Node) paint.TextMetrics {
     const size = positiveRecordFloatProperty(state, node, "size", &.{}) orelse 20;
     return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "line_height", &.{}) orelse size * 1.45 };
@@ -102,8 +93,7 @@ fn textEmojiSpacing(state: anytype, node: *const Node) f32 {
 
 pub fn resolveTextMetrics(state: anytype, node: *const Node) paint.TextMetrics {
     if (model.nodeTextContentKind(node) == .code) return codeMetrics(state, node);
-    const base = typographyMetrics(state, node);
-    return if (implicitHeading(node)) |index| headingMetrics(state, node, heading_keys[index], base) else base;
+    return typographyMetrics(state, node);
 }
 
 pub fn shouldWrapText(state: anytype, node: *const Node) bool {
@@ -143,8 +133,7 @@ pub fn resolveTypography(state: anytype, node: *const Node) paint.Typography {
             .emoji_spacing = textEmojiSpacing(state, node),
         };
     }
-    const base = baseTypography(state, node);
-    return if (implicitHeading(node)) |level| resolveHeading(state, node, heading_keys[level], base) orelse base else base;
+    return baseTypography(state, node);
 }
 
 fn resolveText(state: anytype, node: *const Node) paint.TextPaint {
@@ -166,7 +155,6 @@ fn resolveText(state: anytype, node: *const Node) paint.TextPaint {
     for (heading_keys, 0..) |key, i| {
         base.headings[i] = resolveHeading(state, node, key, typography);
     }
-    if (implicitHeading(node)) |index| return base.forMarkdownHeading(@intCast(index + 1));
     return base;
 }
 

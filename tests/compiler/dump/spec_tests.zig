@@ -280,3 +280,42 @@ test "dump records the names of named arguments" {
     const text_call = findCall(parsed.value, "text!") orelse return error.MissingCall;
     try testing.expectError(error.MissingField, field(text_call, "argNames"));
 }
+
+test "dump writes patch inputs as flattened entries in declaration order" {
+    var state = try evaluate(
+        \\type Font { family: String = "Sans" weight: Number = 400 }
+        \\type Style { font: Font = Font {} size: Number = 20 }
+        \\type Card { style: Patch<Style> = with {} }
+        \\fn display(self: Placed<Card>) -> Text = text(str((Style {} with self.value.style).size))
+        \\page main
+        \\  place!(Card {})
+        \\  place!(Card { style = with { size = 30 font with { weight = 700 family = "Serif" } } })
+        \\  place!(Card { style = Style { size = 12 } })
+        \\end
+    );
+    defer state.deinit();
+    const layouts = core.layout.Document{};
+    const text = try compiler.dump.toOwnedString(testing.allocator, &state, &layouts);
+    defer testing.allocator.free(text);
+    var parsed = try json.parseValue(testing.allocator, text, .{});
+    defer parsed.deinit();
+    try testing.expectEqual(@as(i64, 2), (try field(parsed.value, "context_version")).integer);
+    const roots = state.placementRootsOf(state.graph.page_order.items[0]);
+    try testing.expectEqual(@as(usize, 3), roots.len);
+    const empty = try inputField(try field(try field(try nodeById(parsed.value, roots[0]), "placement"), "input"), "style");
+    try testing.expectEqualStrings("patch", (try field(empty, "kind")).string);
+    try testing.expectEqual(@as(usize, 0), (try field(empty, "entries")).array.items.len);
+    // Entries follow the declaration of Style and Font, not the source order.
+    const patch = try inputField(try field(try field(try nodeById(parsed.value, roots[1]), "placement"), "input"), "style");
+    try testing.expectEqualStrings("patch", (try field(patch, "kind")).string);
+    const entries = (try field(patch, "entries")).array.items;
+    try testing.expectEqual(@as(usize, 3), entries.len);
+    for (entries, [_][]const u8{ "font.family", "font.weight", "size" }) |entry, path| {
+        try testing.expectEqualStrings(path, (try field(entry, "path")).string);
+    }
+    try testing.expectEqualStrings("Serif", (try field(try field(entries[0], "value"), "value")).string);
+    try testing.expectEqual(@as(i64, 700), (try field(try field(entries[1], "value"), "value")).integer);
+    // A whole value of Style is also a patch of Style.
+    const whole = try inputField(try field(try field(try nodeById(parsed.value, roots[2]), "placement"), "input"), "style");
+    try testing.expectEqualStrings("record", (try field(whole, "kind")).string);
+}

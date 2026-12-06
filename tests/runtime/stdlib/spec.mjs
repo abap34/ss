@@ -17,10 +17,10 @@ async function dump(source) {
 try {
   const lines = await dump(`import std:text as text_api
 page first
-text!("A" ++ NEWLINE ++ "B", none, LatexConfig {}, TextParseMode.plain)
-text!("C" ++ text_api::NEWLINE ++ "D", none, LatexConfig {}, TextParseMode.plain)
-text!(join(pages(), NEWLINE, (p: Page) |-> str(page_index(p))), none, LatexConfig {}, TextParseMode.plain)
-text!("A\\nB", none, LatexConfig {}, TextParseMode.plain)
+text!("A" ++ NEWLINE ++ "B", with {}, LatexConfig {}, TextParseMode.plain)
+text!("C" ++ text_api::NEWLINE ++ "D", with {}, LatexConfig {}, TextParseMode.plain)
+text!(join(pages(), NEWLINE, (p: Page) |-> str(page_index(p))), with {}, LatexConfig {}, TextParseMode.plain)
+text!("A\\nB", with {}, LatexConfig {}, TextParseMode.plain)
 end
 page second
 end
@@ -30,7 +30,7 @@ end
   }
 
   const literal = await dump(`page text
-text!("**Literal**", none, LatexConfig {}, TextParseMode.plain)
+text!("**Literal**", with {}, LatexConfig {}, TextParseMode.plain)
 text!("**Formatted**")
 text("Unplaced")
 heading!("Third level", 3, default_theme().text)
@@ -42,7 +42,7 @@ end
   assert(raw.width > 20 && raw.height > 10, "Literal text must have rendered dimensions");
   assert.equal(raw.placement.input.type.name, 'Text');
   assert.equal(raw.placement.input.fields.find(f => f.name === 'content').value.fields.find(f => f.name === 'parse').value.case, 'plain');
-  assert.equal(formatted.placement.input.fields.find(f => f.name === 'style').value.kind, 'none');
+  assert.deepEqual(formatted.placement.input.fields.find(f => f.name === 'style').value.entries, []);
   assert(formatted.blocks?.length, "the default display style parses Markdown");
   assert(!literal.nodes.some(n => n.content === 'Unplaced'));
   const headingInput = literal.nodes.find(n => n.placement?.input.type?.name === 'Heading').placement.input;

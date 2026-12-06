@@ -387,13 +387,19 @@ pub fn settingsId(snapshot: anytype) ?core.NominalId {
     return .{ .module_id = snapshot.settings_module_id orelse return null, .name = "PageSettings" };
 }
 
+/// The type whose fields a `with` path names: the target of a `Patch<T>`,
+/// since a patch has no fields to read but its entries name T's fields.
+pub fn patchedType(ty: ast.Type) ast.Type {
+    return ty.patchTarget() orelse ty;
+}
+
 pub fn typeAfterPath(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: anytype, base: ast.Type, path: []const ast.RecordPathSegment) !?ast.Type {
     if (expired(budget)) return null;
-    var current = base;
+    var current = patchedType(base);
     for (path) |segment| {
         if (expired(budget) or segment.name.len == 0) return null;
         const field = (try fieldForType(allocator, budget, snapshot, current, segment.name)) orelse return null;
-        current = field.value_type;
+        current = patchedType(field.value_type);
     }
     return current;
 }

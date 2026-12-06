@@ -22,6 +22,10 @@ pub fn infer(pattern: ast.Type, actual: ast.Type, parameters: []ast.Type.Substit
         if (actual.kind == .none) return;
         return infer(child.*, if (actual.optional_child) |inner| inner.* else actual, parameters, known);
     }
+    // A whole T is a Patch<T>.
+    if (pattern.kind == .patch and actual.kind == .record and pattern.arguments.len == 1) {
+        return infer(pattern.arguments[0], actual, parameters, known);
+    }
     if (pattern.kind != actual.kind) return;
     if (pattern.fn_params.len == actual.fn_params.len) {
         for (pattern.fn_params, actual.fn_params) |left, right| try infer(left, right, parameters, known);

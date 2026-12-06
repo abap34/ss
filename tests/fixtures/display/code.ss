@@ -21,7 +21,7 @@ def twice(n):
 page languages
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Highlighted and plain source" } })
   let highlighted = place!(sample)
-  let plain = place!(sample with { language = "plain" style = (sample.style ?? code_api::TextBlockStyle {}) with { code.size = 22 } })
+  let plain = place!(sample with { language = "plain" style with { code.size = 22 } })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ highlighted.left == title.left
@@ -33,7 +33,7 @@ end
 page wrapped
   let palette = code_api::code_theme_github_dark()
   let dark = sample with {
-    style = (sample.style ?? code_api::TextBlockStyle {}) with {
+    style with {
       code.colors = palette.code
       code.chrome.fill = palette.fill
       code.chrome.stroke = palette.stroke

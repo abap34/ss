@@ -661,6 +661,7 @@ fn evalExpr(
         .lambda => |lambda| try evalLambda(evaluation, env, lambda),
         .record => |record| try evalRecord(evaluation, page_id, scope, env, current_origin, record),
         .record_update => |update| try evalRecordUpdate(evaluation, page_id, scope, env, current_origin, update),
+        .patch => |literal| try evalPatchBody(evaluation, page_id, scope, env, current_origin, literal.analysis_id, literal.fields.items, null),
         .member => |member| try evalMember(evaluation, page_id, scope, env, current_origin, member),
         .binding_ref => |ref| .{ .binding_ref = ref.binding_id orelse return error.InvalidReferenceTarget },
         .dereference => |operand| blk: {
@@ -902,18 +903,61 @@ fn evalRecordUpdate(
     update: ast.RecordUpdateExpr,
 ) !core.Value {
     const state = evaluation.state;
-    // Checking guarantees a record or group target and paths through
-    // record-typed fields, which every constructed value carries.
     var target = try evalExpr(evaluation, page_id, scope, env, current_origin, update.target.*);
-    errdefer target.deinit(state.allocator);
-    for (update.fields.items) |field| {
-        var field_value = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
-        var field_value_moved = false;
-        errdefer if (!field_value_moved) field_value.deinit(state.allocator);
-        try updateRecordFieldPath(state.allocator, &target, field.path.items, field_value);
-        field_value_moved = true;
+    if (target == .group) {
+        // Checking admits only `gap` on a Group.
+        errdefer target.deinit(state.allocator);
+        for (update.fields.items) |field| {
+            var field_value = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
+            var field_value_moved = false;
+            errdefer if (!field_value_moved) field_value.deinit(state.allocator);
+            try updateRecordFieldPath(state.allocator, &target, field.path.items, field_value);
+            field_value_moved = true;
+        }
+        return target;
     }
-    return target;
+    defer target.deinit(state.allocator);
+    if (update.operand) |operand| {
+        var patch = try evalExpr(evaluation, page_id, scope, env, current_origin, operand.*);
+        defer patch.deinit(state.allocator);
+        return core.patch.apply(state.allocator, target, patch);
+    }
+    return evalPatchBody(evaluation, page_id, scope, env, current_origin, update.analysis_id, update.fields.items, target);
+}
+
+/// Evaluates a checked `with` body: the patch it denotes, or that patch
+/// applied to `base`. Entry values are evaluated in source order.
+fn evalPatchBody(
+    evaluation: *EvalContext,
+    page_id: core.NodeId,
+    scope: EvalScope,
+    env: *Environment,
+    current_origin: core.SourceOrigin,
+    analysis_id: ?u64,
+    fields: []const ast.RecordUpdateFieldExpr,
+    base: ?core.Value,
+) !core.Value {
+    const state = evaluation.state;
+    // Holes in a path leave the body without a layout; they never evaluate.
+    const layout = state.patch_layouts.get(analysis_id orelse return error.HoleExpression) orelse return error.HoleExpression;
+    const values = try state.allocator.alloc(core.Value, fields.len);
+    var count: usize = 0;
+    defer {
+        for (values[0..count]) |*value| value.deinit(state.allocator);
+        state.allocator.free(values);
+    }
+    const ops = try state.allocator.alloc(core.patch.Op, fields.len);
+    defer state.allocator.free(ops);
+    for (fields, ops) |field, *op| {
+        values[count] = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
+        count += 1;
+        op.* = switch (field.op) {
+            .set => .set,
+            .apply => .apply,
+        };
+    }
+    if (base) |value| return core.patch.applyLiteral(state.allocator, value, layout, ops, values);
+    return core.patch.literalValue(state.allocator, layout, ops, values);
 }
 
 fn updateRecordFieldPath(

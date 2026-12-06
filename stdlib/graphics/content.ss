@@ -4,16 +4,19 @@ type PathShape {
   path: Path
   width: Number = 160
   height: Number = 100
-  style: VectorStyle? = none
+  style: Patch<VectorStyle> = with {}
   stroke_only: Bool = false
   line_stroke: VectorStrokeStyle? = none
   marker_start: MarkerStyle? = none
   marker_end: MarkerStyle? = none
 }
 
+;; A stroke-only shape starts from its line stroke, or the theme's stroke,
+;; without a fill.
 fn display(self: Placed<PathShape>) -> PathShape
   if self.value.stroke_only
-    return self.value with { style = VectorStyle { stroke = self.value.style?.stroke ?? self.value.line_stroke ?? self.page.theme.path_shape.stroke } }
+    let stroke = self.value.line_stroke ?? self.page.theme.path_shape.stroke
+    return self.value with { style = VectorStyle { stroke = stroke } with self.value.style }
   end
-  return self.value with { style = self.value.style ?? self.page.theme.path_shape }
+  return self.value with { style = self.page.theme.path_shape with self.value.style }
 end

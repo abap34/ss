@@ -57,6 +57,30 @@ page Incomplete
 let value = style with {
 ```
 
+A base-less `with { … }` is a patch: its record type comes from the expected
+type. `path with patch` patches a field's current value, and `base with patch`
+applies a patch value. `with` associates to the left.
+
+<!-- syntax: accept expression -->
+```ss
+with { size = 20 font with { weight = 700 } }
+```
+
+<!-- syntax: accept expression -->
+```ss
+theme with overrides with { text.size = 20 }
+```
+
+<!-- syntax: accept expression -->
+```ss
+with { text with local.text, page.margin = 2 }
+```
+
+<!-- syntax: reject expression ExpectedPunctuation -->
+```ss
+with { size }
+```
+
 <!-- syntax: accept expression -->
 ```ss
 text "A"
@@ -293,7 +317,7 @@ name occurs once.
 
 <!-- syntax: accept expression -->
 ```ss
-rectangle!(160, height = 100, style = none)
+rectangle!(160, height = 100, style = with { fill = c"red" })
 ```
 
 <!-- syntax: reject expression PositionalAfterNamedArgument -->

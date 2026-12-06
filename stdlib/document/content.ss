@@ -4,7 +4,7 @@ import std:text/style as { TextBlockStyle }
 
 type PageNumber {
   format: (Page, Document) -> String = format_page_number
-  style: TextBlockStyle? = none
+  style: Patch<TextBlockStyle> = with {}
 }
 
 fn format_page_number(page: Page, document: Document) -> String
@@ -14,17 +14,17 @@ end
 fn display(self: Placed<PageNumber>) -> Text
   return Text {
     content = TextContent { source = self.value.format(self.page, self.document) parse = TextParseMode.plain }
-    style = self.value.style ?? (self.page.theme.text with { size = 13 line_height = 16 })
+    style = self.page.theme.text with { size = 13 line_height = 16 } with self.value.style
   }
 end
 
 type Heading {
   title: String
   level: Number = 1
-  style: TextBlockStyle? = none
+  style: Patch<TextBlockStyle> = with {}
 }
 
-fn heading_text(title: String, level: Number, style: TextBlockStyle? = none) -> Text
+fn heading_text(title: String, level: Number, style: Patch<TextBlockStyle> = with {}) -> Text
   return Text { content = TextContent { source = title parse = TextParseMode.inline heading_level = level } style = style }
 end
 

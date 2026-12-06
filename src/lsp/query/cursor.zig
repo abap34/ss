@@ -15,6 +15,8 @@ pub const SourceNameKind = enum {
     member_name,
     record_field_name,
     record_update_path_segment,
+    /// The `with` keyword of a base-less patch literal.
+    patch_keyword,
     enum_name,
     enum_case_name,
 };
@@ -24,6 +26,7 @@ pub const SourceNameTarget = struct {
     kind: SourceNameKind,
     qualifier: ?[]const u8 = null,
     construction: ?ast.RecordExpr = null,
+    patch: ?ast.PatchExpr = null,
     reference_offset: ?usize = null,
 };
 
@@ -555,14 +558,10 @@ fn sourceNameAtExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?Source
                 };
             }
         },
-        .record_update => |update| for (update.fields.items) |field| {
-            if (expired(budget)) return null;
-            for (field.path.items) |segment| {
-                if (spanContainsOffset(segment.span, offset)) return .{
-                    .text = segment.name,
-                    .kind = .record_update_path_segment,
-                };
-            }
+        .record_update => |update| if (pathSegmentNameAt(budget, update.fields.items, offset)) |target| return target,
+        .patch => |literal| {
+            if (spanContainsOffset(literal.keyword_span, offset)) return .{ .text = "with", .kind = .patch_keyword, .patch = literal };
+            if (pathSegmentNameAt(budget, literal.fields.items, offset)) |target| return target;
         },
         .enum_case => |case| {
             if (spanContainsOptional(case.enum_name_span, offset)) return .{
@@ -579,21 +578,39 @@ fn sourceNameAtExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?Source
     return null;
 }
 
-fn recordUpdatePathInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?RecordUpdatePathTarget {
-    if (expired(budget)) return null;
-    if (expr == .record_update) {
-        const update = expr.record_update;
-        for (update.fields.items) |field| {
-            if (expired(budget)) return null;
-            for (field.path.items, 0..) |segment, segment_index| {
-                if (spanContainsOffset(segment.span, offset)) return .{
-                    .target = update.target.*,
-                    .path = field.path.items,
-                    .segment_index = segment_index,
-                };
-            }
+fn pathSegmentNameAt(budget: ?QueryBudget, fields: []const ast.RecordUpdateFieldExpr, offset: usize) ?SourceNameTarget {
+    for (fields) |field| {
+        if (expired(budget)) return null;
+        for (field.path.items) |segment| {
+            if (spanContainsOffset(segment.span, offset)) return .{
+                .text = segment.name,
+                .kind = .record_update_path_segment,
+            };
         }
     }
+    return null;
+}
+
+/// The paths of `target with { … }` start at the target's type. Those of a
+/// base-less `with { … }` start at the type it patches, so the patch itself
+/// stands for its base.
+fn recordUpdatePathInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?RecordUpdatePathTarget {
+    if (expired(budget)) return null;
+    const body: ?struct { target: ast.Expr, fields: []const ast.RecordUpdateFieldExpr } = switch (expr) {
+        .record_update => |update| .{ .target = update.target.*, .fields = update.fields.items },
+        .patch => |literal| .{ .target = expr, .fields = literal.fields.items },
+        else => null,
+    };
+    if (body) |found| for (found.fields) |field| {
+        if (expired(budget)) return null;
+        for (field.path.items, 0..) |segment, segment_index| {
+            if (spanContainsOffset(segment.span, offset)) return .{
+                .target = found.target,
+                .path = field.path.items,
+                .segment_index = segment_index,
+            };
+        }
+    };
     var children = expr.children();
     while (children.next()) |child| if (recordUpdatePathInExpr(budget, child.*, offset)) |target| return target;
     return null;
@@ -601,37 +618,51 @@ fn recordUpdatePathInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?
 
 fn recordUpdateCompletionInExpr(budget: ?QueryBudget, expr: ast.Expr, offset: usize) ?RecordUpdateCompletionTarget {
     if (expired(budget)) return null;
-    if (expr == .record_update) return recordUpdateCompletionInUpdate(budget, expr.record_update, offset);
+    switch (expr) {
+        .record_update => |update| {
+            if (recordUpdateCompletionInExpr(budget, update.target.*, offset)) |target| return target;
+            // `target with operand` has no entries to complete.
+            if (update.operand) |operand| return recordUpdateCompletionInExpr(budget, operand.*, offset);
+            return recordUpdateCompletionInBody(budget, update.target.*, update.fields.items, update.body_span, offset);
+        },
+        .patch => |literal| return recordUpdateCompletionInBody(budget, expr, literal.fields.items, literal.body_span, offset),
+        else => {},
+    }
     var children = expr.children();
     while (children.next()) |child| if (recordUpdateCompletionInExpr(budget, child.*, offset)) |target| return target;
     return null;
 }
 
-fn recordUpdateCompletionInUpdate(budget: ?QueryBudget, update: ast.RecordUpdateExpr, offset: usize) ?RecordUpdateCompletionTarget {
-    if (recordUpdateCompletionInExpr(budget, update.target.*, offset)) |target| return target;
-    for (update.fields.items) |field| {
+fn recordUpdateCompletionInBody(
+    budget: ?QueryBudget,
+    target: ast.Expr,
+    fields: []const ast.RecordUpdateFieldExpr,
+    body_span: ast.Span,
+    offset: usize,
+) ?RecordUpdateCompletionTarget {
+    for (fields) |field| {
         if (expired(budget)) return null;
         for (field.path.items, 0..) |segment, segment_index| {
             if (expired(budget)) return null;
             if (spanContainsOffset(segment.span, offset)) return .{
-                .target = update.target.*,
+                .target = target,
                 .path_prefix = field.path.items[0..segment_index],
             };
         }
         if (spanContainsOffset(field.path_span, offset)) return .{
-            .target = update.target.*,
+            .target = target,
             .path_prefix = field.path.items[0..(pathPrefixLengthAt(budget, field.path.items, offset) orelse return null)],
         };
         if (spanContainsOffset(field.value_span, offset)) {
-            if (recordUpdateCompletionInExpr(budget, field.value, offset)) |target| return target;
+            if (recordUpdateCompletionInExpr(budget, field.value, offset)) |found| return found;
             // At the end of a name the author may still be typing it.
             // After a finished literal or closing delimiter a new key can start.
             if (offset < field.value_span.end or field.value_unfinished or
                 sourceNameInExpr(budget, field.value, offset) != null) return null;
         }
     }
-    if (spanContainsOffset(update.body_span, offset)) return .{
-        .target = update.target.*,
+    if (spanContainsOffset(body_span, offset)) return .{
+        .target = target,
         .path_prefix = &.{},
     };
     return null;

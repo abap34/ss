@@ -284,6 +284,10 @@ fn writeExprValue(object: *json.Object, expr: ast.Expr) !void {
             try object.stringField("exprKind", "record_update");
             try object.intField("fieldCount", update.fields.items.len);
         },
+        .patch => |literal| {
+            try object.stringField("exprKind", "patch");
+            try object.intField("fieldCount", literal.fields.items.len);
+        },
         .member => |member| {
             try object.stringField("exprKind", "member");
             try object.stringField("name", member.name);
@@ -399,6 +403,20 @@ fn writeExprItem(allocator: std.mem.Allocator, items: *json.Array, expr: ast.Exp
     try item.end();
 }
 
+fn writePatchEntries(allocator: std.mem.Allocator, item: *json.Object, entries: []const ast.RecordUpdateFieldExpr) anyerror!void {
+    var fields = try item.arrayField("fields");
+    for (entries) |field| {
+        var field_item = try fields.objectItem();
+        var path = try field_item.arrayField("path");
+        for (field.path.items) |segment| try path.stringItem(segment.name);
+        try path.end();
+        try field_item.stringField("op", @tagName(field.op));
+        try writeExpr(allocator, &field_item, "value", field.value);
+        try field_item.end();
+    }
+    try fields.end();
+}
+
 fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.Expr) anyerror!void {
     switch (expr) {
         .hole => |id| {
@@ -476,16 +494,12 @@ fn writeExprFields(allocator: std.mem.Allocator, item: *json.Object, expr: ast.E
         .record_update => |update| {
             try item.stringField("kind", "record_update");
             try writeExpr(allocator, item, "target", update.target.*);
-            var fields = try item.arrayField("fields");
-            for (update.fields.items) |field| {
-                var field_item = try fields.objectItem();
-                var path = try field_item.arrayField("path");
-                for (field.path.items) |segment| try path.stringItem(segment.name);
-                try path.end();
-                try writeExpr(allocator, &field_item, "value", field.value);
-                try field_item.end();
-            }
-            try fields.end();
+            if (update.operand) |operand| try writeExpr(allocator, item, "patch", operand.*);
+            try writePatchEntries(allocator, item, update.fields.items);
+        },
+        .patch => |literal| {
+            try item.stringField("kind", "patch");
+            try writePatchEntries(allocator, item, literal.fields.items);
         },
         .member => |member| {
             try item.stringField("kind", "member");

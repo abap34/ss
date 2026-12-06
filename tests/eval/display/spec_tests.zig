@@ -410,6 +410,8 @@ test "native text display: a user display reaches Markdown preparation through i
     const parent = try register(&state, page, input, "content", .{ .string = "# Overview\n\n**Typed** text" });
     var evaluation = try compiler.evaluation.EvalContext.init(testing.allocator, &state, &graph, .{ .io = testing.io });
     defer evaluation.deinit();
+    // The Text display resolves its style patch against the page theme.
+    try compiler.evaluation.evaluateSettingsDefaults(&evaluation);
     try testing.expectError(error.InvalidNativeDisplay, evaluation.expandDisplayTarget(parent, .{ .native = .{ .kind = .text } }));
     try testing.expect(state.getNode(parent).?.placement.?.display == .pending);
     try testing.expectError(error.UnexpandedDisplay, core.prepared.prepare(testing.allocator, &state));
@@ -452,7 +454,7 @@ test "native image display: immutable inputs retain asset styles and independent
         \\}
         \\page first
         \\  let first = place!(picture)
-        \\  let second = place!(picture with { style = (picture.style ?? assets::ImageStyle {}) with { scale = 0.25 } })
+        \\  let second = place!(picture with { style with { scale = 0.25 } })
         \\end
         \\page second
         \\  let wrapped = place!(Picture { image = picture })
@@ -511,7 +513,7 @@ test "native code display: source, language and styles remain immutable across p
         \\}
         \\page first
         \\  let highlighted = place!(sample)
-        \\  let plain = place!(sample with { language = "plain" style = (sample.style ?? code_api::TextBlockStyle {}) with { code.size = 22 } })
+        \\  let plain = place!(sample with { language = "plain" style with { code.size = 22 } })
         \\end
         \\page second
         \\  let wrapped = place!(Example { code = sample })
@@ -1288,7 +1290,7 @@ test "native latex display: immutable body and configuration survive reuse and d
         \\  let changed = place!(body with {
         \\    config.engine = math::LatexEngine.lualatex
         \\    config.preamble = "Other preamble"
-        \\    style = (body.style ?? math::ImageStyle {}) with { scale = 2 }
+        \\    style = body.style with { scale = 2 }
         \\  })
         \\end
         \\page second
@@ -1332,7 +1334,7 @@ test "math display: public constructors preserve source, configuration and typed
         \\page first
         \\  let original: Placed<Math> = place!(shared)
         \\  let updated = place!(shared with {
-        \\    style = (shared.style ?? formulas::ImageStyle {}) with { scale = 2 }
+        \\    style = shared.style with { scale = 2 }
         \\    config.engine = formulas::LatexEngine.lualatex
         \\    config.preamble = "Other preamble"
         \\  })

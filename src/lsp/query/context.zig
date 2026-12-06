@@ -11,6 +11,7 @@ pub const Context = struct {
     target_kind: ?cursor.SourceNameKind = null,
     qualifier: ?[]u8 = null,
     construction: ?ast.RecordExpr = null,
+    patch: ?ast.PatchExpr = null,
     parsed: source_query.ParsedSource = .{},
     offset: usize,
     semantic_offset: usize,
@@ -41,6 +42,7 @@ pub const Context = struct {
             .target_kind = target.kind,
             .qualifier = target.qualifier,
             .construction = target.construction,
+            .patch = target.patch,
             .reference_offset = target.reference_offset,
             .parsed = parsed,
             .offset = req.offset,
@@ -111,6 +113,7 @@ const TargetAtOffset = struct {
     kind: ?cursor.SourceNameKind = null,
     qualifier: ?[]u8 = null,
     construction: ?ast.RecordExpr = null,
+    patch: ?ast.PatchExpr = null,
     reference_offset: ?usize = null,
 };
 
@@ -124,6 +127,7 @@ fn targetAtOffset(allocator: std.mem.Allocator, text: []const u8, offset: usize,
                 .kind = target.kind,
                 .qualifier = if (target.qualifier) |qualifier| try allocator.dupe(u8, qualifier) else null,
                 .construction = target.construction,
+                .patch = target.patch,
                 .reference_offset = target.reference_offset,
             };
         }

@@ -1430,7 +1430,15 @@ const Parser = struct {
         var end = self.pos;
         if (!scanner.scanIdentifier(self.source, &end)) return false;
         const word = self.source[self.pos..end];
-        return scanner.isKeyword(word) and !std.mem.eql(u8, word, "not");
+        return scanner.isKeyword(word) and !std.mem.eql(u8, word, "not") and !self.startsPatchLiteral();
+    }
+
+    /// Whether a base-less patch literal `with { ... }` starts here.
+    fn startsPatchLiteral(self: *const Parser) bool {
+        var probe = self.pos;
+        if (!scanner.consumeKeywordNoTrivia(self.source, &probe, "with")) return false;
+        source.skipTriviaFrom(self.source, &probe);
+        return probe < self.source.len and self.source[probe] == '{';
     }
 
     /// Logical operators bind weaker than selections and comparisons and
@@ -1628,6 +1636,12 @@ const Parser = struct {
     }
 
     fn parseUnaryExpr(self: *Parser) anyerror!Expr {
+        return self.parseUnaryExprWith(true);
+    }
+
+    /// The operand of `e with p` stops before the next `with`, so `with`
+    /// associates to the left: `t with p with q` is `(t with p) with q`.
+    fn parseUnaryExprWith(self: *Parser, allow_with: bool) anyerror!Expr {
         try self.checkCanceled();
         source.skipInlineSpaces(self.source, &self.pos);
         if (!self.eof() and self.source[self.pos] == '&') {
@@ -1640,7 +1654,7 @@ const Parser = struct {
             self.pos += 1;
             const operand = try self.allocator.create(Expr);
             errdefer self.allocator.destroy(operand);
-            operand.* = try self.parseUnaryExpr();
+            operand.* = try self.parseUnaryExprWith(allow_with);
             return .{ .dereference = .{ .target = operand } };
         }
         if (!self.eof() and self.source[self.pos] == '!' and !source.startsWithAt(self.source, self.pos, "!=")) {
@@ -1650,20 +1664,20 @@ const Parser = struct {
         if (!self.eof() and self.source[self.pos] == '-') {
             const operator_start = self.pos;
             self.pos += 1;
-            var arg = try self.parseUnaryExpr();
+            var arg = try self.parseUnaryExprWith(allow_with);
             errdefer arg.deinit(self.allocator);
             return self.makeOperation(.neg, &.{arg}, .{ .start = operator_start, .end = operator_start + 1 });
         }
-        return self.parsePostfixExpr();
+        return self.parsePostfixExpr(allow_with);
     }
 
-    fn parsePostfixExpr(self: *Parser) anyerror!Expr {
+    fn parsePostfixExpr(self: *Parser, allow_with: bool) anyerror!Expr {
         var expr = try self.parsePrimaryExpr();
         errdefer expr.deinit(self.allocator);
         while (true) {
             source.skipInlineSpaces(self.source, &self.pos);
             if (self.eof()) return expr;
-            if (self.consumeKeywordNoTrivia("with")) {
+            if (allow_with and self.consumeKeywordNoTrivia("with")) {
                 expr = try self.parseRecordUpdateAfterTarget(expr);
                 continue;
             }
@@ -1686,11 +1700,56 @@ const Parser = struct {
         }
     }
 
+    /// `target with { entries }` or `target with operand`.
+    /// The caller keeps `target_expr` when this fails.
     fn parseRecordUpdateAfterTarget(self: *Parser, target_expr: Expr) !Expr {
         const target = try self.allocator.create(Expr);
         errdefer self.allocator.destroy(target);
-        target.* = target_expr;
 
+        var probe = self.pos;
+        source.skipTriviaFrom(self.source, &probe);
+        if (probe >= self.source.len or self.source[probe] != '{') {
+            self.pos = probe;
+            const operand_start = self.pos;
+            const operand = try self.allocator.create(Expr);
+            errdefer self.allocator.destroy(operand);
+            operand.* = try self.parseUnaryExprWith(false);
+            target.* = target_expr;
+            return .{ .record_update = .{
+                .target = target,
+                .fields = .empty,
+                .body_span = self.trimExpressionSpan(operand_start, self.pos),
+                .operand = operand,
+            } };
+        }
+        const body = try self.parsePatchBody();
+        target.* = target_expr;
+        return .{ .record_update = .{
+            .target = target,
+            .fields = body.fields,
+            .body_span = body.span,
+        } };
+    }
+
+    /// A base-less `with { entries }`; the `with` keyword is at `keyword_start`.
+    fn parsePatchLiteral(self: *Parser, keyword_start: usize) anyerror!Expr {
+        const keyword_span: ast.Span = .{ .start = keyword_start, .end = keyword_start + "with".len };
+        const body = try self.parsePatchBody();
+        return .{ .patch = .{ .keyword_span = keyword_span, .fields = body.fields, .body_span = body.span } };
+    }
+
+    const PatchBody = struct {
+        fields: std.ArrayList(ast.RecordUpdateFieldExpr),
+        span: ast.Span,
+
+        fn deinit(self: *PatchBody, allocator: std.mem.Allocator) void {
+            for (self.fields.items) |*field| field.deinit(allocator);
+            self.fields.deinit(allocator);
+        }
+    };
+
+    /// `{ path = value, path with patch, ... }`, separated by commas or lines.
+    fn parsePatchBody(self: *Parser) anyerror!PatchBody {
         try self.expectChar('{');
         const body_start = self.pos;
         var fields = std.ArrayList(ast.RecordUpdateFieldExpr).empty;
@@ -1725,8 +1784,21 @@ const Parser = struct {
                 span: ast.Span,
                 unfinished: bool,
             };
-            const value: ParsedRecordUpdateValue = if (!self.eof() and self.source[self.pos] == '=') blk: {
-                self.pos += 1;
+            var op: ast.RecordUpdateFieldExpr.Op = .set;
+            const assigns = !self.eof() and self.source[self.pos] == '=' and !source.startsWithAt(self.source, self.pos, "==");
+            const applies = !assigns and self.consumeKeywordNoTrivia("with");
+            if (applies) op = .apply;
+            const value: ParsedRecordUpdateValue = if (assigns or applies) blk: {
+                if (assigns) self.pos += 1;
+                // `path with { entries }` reads its body as a base-less patch.
+                if (applies) {
+                    var probe = self.pos;
+                    source.skipTriviaFrom(self.source, &probe);
+                    if (probe < self.source.len and self.source[probe] == '{') {
+                        const literal = try self.parsePatchLiteral(self.pos - "with".len);
+                        break :blk .{ .expr = literal, .span = .{ .start = probe, .end = self.pos }, .unfinished = false };
+                    }
+                }
                 const value_start = self.pos;
                 const hole_count = if (self.holes) |holes| holes.holes.items.len else 0;
                 const parsed_value = try self.parseExpr();
@@ -1753,6 +1825,7 @@ const Parser = struct {
             fields.appendAssumeCapacity(.{
                 .path = path,
                 .path_span = path_span,
+                .op = op,
                 .value = value.expr,
                 .value_span = value.span,
                 .value_unfinished = value.unfinished,
@@ -1787,11 +1860,7 @@ const Parser = struct {
         } else {
             try self.expectChar('}');
         }
-        return .{ .record_update = .{
-            .target = target,
-            .fields = fields,
-            .body_span = .{ .start = body_start, .end = body_end },
-        } };
+        return .{ .fields = fields, .span = .{ .start = body_start, .end = body_end } };
     }
 
     fn parseRecordPathSegment(self: *Parser) !ast.RecordPathSegment {
@@ -1966,6 +2035,11 @@ const Parser = struct {
         }
         if (self.startsNumberLiteral()) {
             return .{ .number = try self.parseNumber() };
+        }
+        if (self.startsPatchLiteral()) {
+            const keyword_start = self.pos;
+            _ = self.consumeKeywordNoTrivia("with");
+            return self.parsePatchLiteral(keyword_start);
         }
         var name = try self.parseCallableName();
         var name_owned = true;
@@ -2369,7 +2443,7 @@ const Parser = struct {
     fn parseConstraintUpdate(self: *Parser) !ConstraintDecl {
         source.skipInlineSpaces(self.source, &self.pos);
         const target_start = self.pos;
-        var target = try self.parsePostfixExpr();
+        var target = try self.parsePostfixExpr(true);
         errdefer target.deinit(self.allocator);
         const target_span = self.trimExpressionSpan(target_start, self.pos);
         if (target != .member or target.member.optional) return self.failSpan(target_span, error.ExpectedConstraintMember);

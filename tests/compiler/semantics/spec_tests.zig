@@ -6954,7 +6954,7 @@ test "compiler semantics: returned initialized values retain fields derived from
         \\type Item { input: Text label: String }
         \\fn make() -> Item
         \\  let input = text("A", default_text_style with { size = 123 })
-        \\  return Item { input = input label = str((input.style ?? default_text_style).size) }
+        \\  return Item { input = input label = str((default_text_style with input.style).size) }
         \\end
         \\page main
         \\  let result = make()

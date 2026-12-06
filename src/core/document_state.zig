@@ -346,6 +346,9 @@ pub const DocumentState = struct {
     /// The source of each parameter of a checked call with named arguments,
     /// by call id. Calls without names bind their arguments by position.
     argument_maps: std.AutoHashMapUnmanaged(u64, []const ast.ParamSource) = .empty,
+    /// The patched type and entry paths of each checked `with` body, by the
+    /// id of its patch literal or update. Storage is inference-owned.
+    patch_layouts: std.AutoHashMapUnmanaged(u64, model.patch.Layout) = .empty,
     next_expression_id: u64 = 0,
     // Entries borrow the checked module tree and generation-owned inferred types.
     scheduled_bindings: std.ArrayList(struct {
@@ -490,6 +493,7 @@ pub const DocumentState = struct {
         var argument_maps = self.argument_maps.valueIterator();
         while (argument_maps.next()) |sources| self.allocator.free(sources.*);
         self.argument_maps.deinit(self.allocator);
+        self.patch_layouts.deinit(self.allocator);
         switch (inputs) {
             .borrowed => {
                 self.modules.entries.deinit(self.allocator);

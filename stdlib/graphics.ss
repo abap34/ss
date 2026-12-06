@@ -3,11 +3,11 @@ import std:graphics/content as { PathShape }
 import std:graphics/path as paths
 import std:graphics/paint as fills
 
-fn/! path_shape(path_value: Path, width: Number = 160, height: Number = 100, style: VectorStyle? = none, marker_start: MarkerStyle? = none, marker_end: MarkerStyle? = none) -> PathShape
+fn/! path_shape(path_value: Path, width: Number = 160, height: Number = 100, style: Patch<VectorStyle> = with {}, marker_start: MarkerStyle? = none, marker_end: MarkerStyle? = none) -> PathShape
   return PathShape { path = path_value width = width height = height style = style marker_start = marker_start marker_end = marker_end }
 end
 
-fn/! rectangle(width: Number = 160, height: Number = 100, style: VectorStyle? = none) -> PathShape
+fn/! rectangle(width: Number = 160, height: Number = 100, style: Patch<VectorStyle> = with {}) -> PathShape
   return path_shape(path(
     paths::move_to(0, 0),
     paths::line_to(1, 0),
@@ -17,7 +17,7 @@ fn/! rectangle(width: Number = 160, height: Number = 100, style: VectorStyle? = 
   ), width, height, style)
 end
 
-fn/! circle(width: Number = 120, height: Number = width, style: VectorStyle? = none) -> PathShape
+fn/! circle(width: Number = 120, height: Number = width, style: Patch<VectorStyle> = with {}) -> PathShape
   return path_shape(path(
     paths::move_to(0.5, 0),
     paths::arc_to(0.5, 0.5, 0, false, true, 0.5, 1),
@@ -26,7 +26,7 @@ fn/! circle(width: Number = 120, height: Number = width, style: VectorStyle? = n
   ), width, height, style)
 end
 
-fn/! arrow_shape(width: Number = 170, height: Number = 90, style: VectorStyle? = none) -> PathShape
+fn/! arrow_shape(width: Number = 170, height: Number = 90, style: Patch<VectorStyle> = with {}) -> PathShape
   return path_shape(path(
     paths::move_to(0, 0.28),
     paths::line_to(0.62, 0.28),
@@ -39,7 +39,7 @@ fn/! arrow_shape(width: Number = 170, height: Number = 90, style: VectorStyle? =
   ), width, height, style)
 end
 
-fn/! speech_bubble(width: Number = 180, height: Number = 120, style: VectorStyle? = none) -> PathShape
+fn/! speech_bubble(width: Number = 180, height: Number = 120, style: Patch<VectorStyle> = with {}) -> PathShape
   return path_shape(path(
     paths::move_to(0.12, 0.05),
     paths::line_to(0.88, 0.05),

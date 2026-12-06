@@ -65,6 +65,9 @@ pub const Type = struct {
         page,
         /// A page or the document: where settings are written and read.
         scope,
+        /// `Patch<T>`: a partial update of the record type T. A whole T is
+        /// also a patch, the one that replaces every field.
+        patch,
         unresolved,
         placed,
         group,
@@ -159,6 +162,15 @@ pub const Type = struct {
 
     pub fn selectionItem(self: Type) Type {
         return if (self.kind == .selection and self.arguments.len == 1) self.arguments[0] else Type.any;
+    }
+
+    pub fn patchOf(allocator: std.mem.Allocator, target: Type) !Type {
+        return (Type{ .kind = .patch }).withArguments(allocator, &.{target});
+    }
+
+    /// The record type that a `Patch<T>` updates.
+    pub fn patchTarget(self: Type) ?Type {
+        return if (self.kind == .patch and self.arguments.len == 1) self.arguments[0] else null;
     }
 
     pub fn placedOf(allocator: std.mem.Allocator, input: Type) !Type {
@@ -376,6 +388,13 @@ pub const Type = struct {
                 expected.nominal_module_id == actual.nominal_module_id and
                 eql(expected, actual);
         }
+        // T <= Patch<T>: a whole value is the patch that replaces every field.
+        if (expected.kind == .patch) {
+            const target = expected.patchTarget() orelse return false;
+            if (actual.kind == .patch) return eql(target, actual.patchTarget() orelse return false);
+            return actual.kind == .record and acceptsResolved(target, actual);
+        }
+        if (actual.kind == .patch) return false;
         if (expected.kind == .record or actual.kind == .record) {
             return expected.kind == .record and
                 actual.kind == .record and
@@ -526,6 +545,7 @@ pub const Type = struct {
             .document => "Document",
             .page => "Page",
             .scope => "Scope",
+            .patch => "Patch",
             .unresolved => "UnresolvedType",
             .placed => "Placed",
             .reference => "Ref",

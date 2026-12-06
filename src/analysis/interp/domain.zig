@@ -272,6 +272,7 @@ pub fn ownerEql(left: ?Owner, right: ?Owner) bool {
 pub const Value = struct {
     pub const Labels = LabelMap.Unmanaged;
     pub const Fields = std.StringHashMapUnmanaged(Value);
+    pub const Patch = core.patch.Trie(Value);
 
     allocator: std.mem.Allocator,
     labels: *const Labels = &.{},
@@ -293,6 +294,9 @@ pub const Value = struct {
     placement: ?PlacementScope = null,
     /// Placement and page collections this selection was read from.
     selection_reads: []const Resource = &.{},
+    /// The entries of a `Patch<T>` value that may be a patch rather than a
+    /// whole record. The other facts describe the whole-record alternative.
+    patch: ?Patch = null,
 
     pub fn init(allocator: std.mem.Allocator) Value {
         return .{ .allocator = allocator };
@@ -341,7 +345,7 @@ pub const Value = struct {
     pub fn isEmpty(self: Value) bool {
         return self.path.eql(.{}) and self.truth == .bottom and self.present == .bottom and self.targets.ids.len == 0 and !self.unknown and
             self.labels.count() == 0 and self.fields.count() == 0 and self.children.len == 0 and self.owner == null and
-            self.page_scope == null and self.placement == null and self.selection_reads.len == 0;
+            self.page_scope == null and self.placement == null and self.selection_reads.len == 0 and self.patch == null;
     }
 
     pub fn sameSnapshot(self: Value, other: Value) bool {
@@ -350,7 +354,7 @@ pub const Value = struct {
             self.children.ptr == other.children.ptr and self.children.len == other.children.len and
             self.selection_reads.ptr == other.selection_reads.ptr and self.selection_reads.len == other.selection_reads.len and
             self.unknown == other.unknown and ownerEql(self.owner, other.owner) and optionalEql(PageScope, self.page_scope, other.page_scope) and
-            optionalEql(PlacementScope, self.placement, other.placement);
+            optionalEql(PlacementScope, self.placement, other.placement) and samePatch(self.patch, other.patch);
     }
 
     pub fn unionWith(self: *Value, other: Value) anyerror!void {
@@ -451,6 +455,18 @@ pub const Value = struct {
             next.children = children;
             changed = true;
         }
+        if (other.patch) |incoming| {
+            if (self.patch) |current| {
+                const joined = try PatchOps.joinTries(.{ .arena = self.allocator }, current, incoming);
+                if (!patchEql(joined, current)) {
+                    next.patch = joined;
+                    changed = true;
+                }
+            } else {
+                next.patch = incoming;
+                changed = true;
+            }
+        }
         if (other.unknown and !self.unknown) changed = true;
         next.unknown = self.unknown or other.unknown;
         self.* = next;
@@ -487,6 +503,7 @@ pub const Value = struct {
         var fields = self.fields.valueIterator();
         while (fields.next()) |field| try field.collectFunctions(out);
         for (self.children) |*child| try child.collectFunctions(out);
+        if (self.patch) |patch| try collectPatchFunctions(patch, out);
     }
 
     pub fn getField(self: Value, name: []const u8) Value {
@@ -517,6 +534,85 @@ pub const Value = struct {
         try self.putField(path[0].name, nested);
     }
 };
+
+fn collectPatchFunctions(patch: Value.Patch, out: *LabelMap) anyerror!void {
+    for (patch.entries) |entry| {
+        if (entry.set) |*value| try value.collectFunctions(out);
+        if (entry.nested) |nested| try collectPatchFunctions(nested, out);
+    }
+}
+
+fn samePatch(left: ?Value.Patch, right: ?Value.Patch) bool {
+    const a = left orelse return right == null;
+    const b = right orelse return false;
+    return a.entries.ptr == b.entries.ptr and a.entries.len == b.entries.len;
+}
+
+/// Whether two patches have the same entries, with set values of the same
+/// snapshot. Joins compare their result with this to detect a fixpoint.
+fn patchEql(a: Value.Patch, b: Value.Patch) bool {
+    if (a.entries.ptr == b.entries.ptr and a.entries.len == b.entries.len) return true;
+    if (a.entries.len != b.entries.len) return false;
+    for (a.entries, b.entries) |left, right| {
+        if (left.index != right.index) return false;
+        if (left.set) |value| {
+            if (right.set == null or !value.sameSnapshot(right.set.?)) return false;
+        } else if (right.set != null) return false;
+        if (left.nested) |nested| {
+            if (right.nested == null or !patchEql(nested, right.nested.?)) return false;
+        } else if (right.nested != null) return false;
+    }
+    return true;
+}
+
+/// The patch algebra over abstract values. Values are immutable and live in
+/// the analysis arena, so nothing is copied or dropped. Every value is a
+/// possible whole record; a value with `patch` may also be that patch.
+pub const PatchDomain = struct {
+    pub const Value = domain_value;
+    pub const owned = false;
+
+    arena: std.mem.Allocator,
+
+    pub fn allocator(self: PatchDomain) std.mem.Allocator {
+        return self.arena;
+    }
+
+    pub fn view(_: PatchDomain, value: domain_value) core.patch.View(domain_value) {
+        var whole = value;
+        whole.patch = null;
+        return .{ .whole = whole, .trie = value.patch };
+    }
+
+    pub fn copy(_: PatchDomain, value: domain_value) !domain_value {
+        return value;
+    }
+
+    pub fn drop(_: PatchDomain, _: *domain_value) void {}
+
+    pub fn field(_: PatchDomain, record: domain_value, entry: PatchOps.Entry) domain_value {
+        return record.getField(entry.field);
+    }
+
+    pub fn putField(_: PatchDomain, record: *domain_value, entry: PatchOps.Entry, value: domain_value) !void {
+        try record.putField(entry.field, value);
+    }
+
+    pub fn wrap(self: PatchDomain, _: domain_value, trie: domain_value.Patch) !domain_value {
+        var value = domain_value.presentValue(self.arena);
+        value.patch = trie;
+        return value;
+    }
+
+    pub fn join(_: PatchDomain, a: domain_value, b: domain_value) !domain_value {
+        var result = a;
+        try result.unionWith(b);
+        return result;
+    }
+};
+
+const domain_value = Value;
+pub const PatchOps = core.patch.Algebra(PatchDomain);
 
 fn functionKeyLessThan(left: core.FunctionKey, right: core.FunctionKey) bool {
     if (left.module_id != right.module_id) return left.module_id < right.module_id;

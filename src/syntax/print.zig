@@ -360,17 +360,16 @@ const Printer = struct {
             .record_update => |update| {
                 try self.text("(");
                 try self.expr(update.target.*);
-                try self.text(") with {");
-                for (update.fields.items, 0..) |field, index| {
-                    try self.text(if (index == 0) " " else ", ");
-                    for (field.path.items, 0..) |segment, n| {
-                        if (n != 0) try self.text(".");
-                        try self.text(segment.name);
-                    }
-                    try self.text(" = ");
-                    try self.expr(field.value);
-                }
-                try self.text(" }");
+                try self.text(") with ");
+                if (update.operand) |operand| {
+                    try self.text("(");
+                    try self.expr(operand.*);
+                    try self.text(")");
+                } else try self.patchBody(update.fields.items);
+            },
+            .patch => |literal| {
+                try self.text("with ");
+                try self.patchBody(literal.fields.items);
             },
             .enum_case => |case| {
                 try self.text(case.enum_name);
@@ -390,5 +389,22 @@ const Printer = struct {
                 try self.text(")");
             },
         }
+    }
+
+    fn patchBody(self: *Printer, fields: anytype) anyerror!void {
+        try self.text("{");
+        for (fields, 0..) |field, index| {
+            try self.text(if (index == 0) " " else ", ");
+            for (field.path.items, 0..) |segment, n| {
+                if (n != 0) try self.text(".");
+                try self.text(segment.name);
+            }
+            try self.text(if (field.op == .apply) " with " else " = ");
+            // `path with { entries }` prints its patch literal as a body.
+            if (field.op == .apply and field.value == .patch) {
+                try self.patchBody(field.value.patch.fields.items);
+            } else try self.expr(field.value);
+        }
+        try self.text(" }");
     }
 };

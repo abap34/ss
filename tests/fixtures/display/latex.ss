@@ -22,7 +22,7 @@ page normal
 end
 
 page enlarged
-  let formula = place!(body with { style = (body.style ?? math::ImageStyle {}) with { scale = 2 } })
+  let formula = place!(body with { style with { scale = 2 } })
   ~ formula.left == page.left + 64
   ~ formula.top == page.top - 160
 end

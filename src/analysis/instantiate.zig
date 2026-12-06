@@ -92,6 +92,15 @@ pub const Transform = struct {
                 ident.ref_id = self.next_expression_id.*;
                 self.next_expression_id.* += 1;
             },
+            // Checking records the layout of each `with` body by this id.
+            .patch => |*literal| {
+                literal.analysis_id = self.next_expression_id.*;
+                self.next_expression_id.* += 1;
+            },
+            .record_update => |*update| {
+                update.analysis_id = self.next_expression_id.*;
+                self.next_expression_id.* += 1;
+            },
             .binding_ref => |*ref| if (self.references) |refs| try refs.resolve(ref),
             else => {},
         }

@@ -728,8 +728,9 @@ fn checkTypeAnnotation(
         return reportUnknownType(state, origin, name);
     }
     for (ty.arguments) |argument| try checkTypeAnnotation(state, sema, module_id, argument, origin);
-    if (ty.kind == .selection or ty.kind == .reference or ty.kind == .placed) try semantic_types.ensureTypeArgumentCount(state, 1, ty.arguments.len, origin);
-    if (ty.kind != .selection and ty.kind != .reference and ty.kind != .placed and ty.kind != .group and ty.kind != .record) try semantic_types.ensureTypeArgumentCount(state, 0, ty.arguments.len, origin);
+    if (ty.kind == .selection or ty.kind == .reference or ty.kind == .placed or ty.kind == .patch) try semantic_types.ensureTypeArgumentCount(state, 1, ty.arguments.len, origin);
+    if (ty.kind != .selection and ty.kind != .reference and ty.kind != .placed and ty.kind != .patch and ty.kind != .group and ty.kind != .record) try semantic_types.ensureTypeArgumentCount(state, 0, ty.arguments.len, origin);
+    if (ty.kind == .patch and ty.arguments.len == 1) try semantic_types.ensurePatchTarget(state, ty.arguments[0], origin);
     if (ty.kind == .reference and ty.arguments.len == 1) {
         switch (ty.arguments[0].kind) {
             .placed, .parameter, .hole => {},

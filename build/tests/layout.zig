@@ -23,6 +23,11 @@ pub fn register(suite: Suite, modules: project.ProjectModules) void {
         import("language_type", modules.language_type),
     }, true);
     _ = suite.add(value_text_spec_mod, .{ .name = "test-value-text", .description = "Run focused tagged property value tests" });
+    const patch_spec_mod = createModule(ctx, "tests/core/patch/spec_tests.zig", &.{
+        import("core", modules.core),
+        import("language_type", modules.language_type),
+    }, true);
+    _ = suite.add(patch_spec_mod, .{ .name = "test-core-patch", .description = "Check patch application, composition, hashing and flattening" });
     const layout_partition_spec_mod = createModule(ctx, "tests/layout/partition/spec_tests.zig", &.{
         import("core", modules.core),
         import("ast", modules.ast),

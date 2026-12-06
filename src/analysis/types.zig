@@ -36,6 +36,26 @@ pub fn ensureTypeArgumentCount(state: ?*core.DocumentState, expected: usize, act
     return error.InvalidTypeArity;
 }
 
+/// `Patch<T>` is well formed only when T is a record type. A type parameter
+/// is checked again when an instance substitutes it.
+pub fn ensurePatchTarget(state: ?*core.DocumentState, target: Type, origin: core.SourceOrigin) !void {
+    switch (target.kind) {
+        .record, .parameter, .hole => return,
+        else => {},
+    }
+    if (state) |document| {
+        const label = try target.formatAlloc(document.allocator);
+        defer document.allocator.free(label);
+        try document.addValidationDiagnostic(.@"error", null, null, origin, .{
+            .user_report = .{
+                .code = "InvalidPatchType",
+                .message = try std.fmt.allocPrint(document.allocator, "Patch<T> requires a record type T, got {s}", .{label}),
+            },
+        });
+    }
+    return error.InvalidType;
+}
+
 pub fn infoFromType(ty: Type) TypeInfo {
     if (holeIdFromType(ty)) |hole_id| return infoFromHole(hole_id);
     return .{
@@ -173,6 +193,7 @@ pub fn isPropertyStorable(allocator: std.mem.Allocator, sema: *const @import("..
             .optional => if (current.optional_child) |child| {
                 try pending.append(allocator, child.*);
             },
+            .patch => for (current.arguments) |argument| try pending.append(allocator, argument),
             .record => {
                 const id = current.nominalId() orelse return false;
                 var seen = false;

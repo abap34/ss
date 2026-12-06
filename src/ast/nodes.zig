@@ -644,9 +644,14 @@ pub fn Tree(comptime surface: bool) type {
             }
         };
 
+        /// An entry of a `with` body: `path = value` sets the field at the
+        /// path, and `path with value` applies the patch `value` to it.
         pub const RecordUpdateFieldExpr = struct {
+            pub const Op = enum { set, apply };
+
             path: std.ArrayList(RecordPathSegment),
             path_span: Span,
+            op: Op = .set,
             value: Expr,
             value_span: Span,
             value_unfinished: bool = false,
@@ -668,6 +673,7 @@ pub fn Tree(comptime surface: bool) type {
                 return .{
                     .path = path,
                     .path_span = self.path_span,
+                    .op = self.op,
                     .value = try self.value.clone(allocator),
                     .value_span = self.value_span,
                     .value_unfinished = self.value_unfinished,
@@ -675,16 +681,36 @@ pub fn Tree(comptime surface: bool) type {
             }
         };
 
+        fn cloneUpdateFields(allocator: Allocator, fields: []const RecordUpdateFieldExpr) !std.ArrayList(RecordUpdateFieldExpr) {
+            var result = std.ArrayList(RecordUpdateFieldExpr).empty;
+            errdefer {
+                for (result.items) |*field| field.deinit(allocator);
+                result.deinit(allocator);
+            }
+            try result.ensureTotalCapacity(allocator, fields.len);
+            for (fields) |field| result.appendAssumeCapacity(try field.clone(allocator));
+            return result;
+        }
+
+        /// `target with { entries }`, or `target with operand` when the
+        /// patch is an expression rather than a body of entries.
         pub const RecordUpdateExpr = struct {
+            analysis_id: ?u64 = null,
             target: *Expr,
             fields: std.ArrayList(RecordUpdateFieldExpr),
             body_span: Span,
+            /// The patch expression of `target with operand`; `fields` is then empty.
+            operand: ?*Expr = null,
 
             pub fn deinit(self: *RecordUpdateExpr, allocator: Allocator) void {
                 self.target.deinit(allocator);
                 allocator.destroy(self.target);
                 for (self.fields.items) |*field| field.deinit(allocator);
                 self.fields.deinit(allocator);
+                if (self.operand) |operand| {
+                    operand.deinit(allocator);
+                    allocator.destroy(operand);
+                }
             }
 
             pub fn clone(self: RecordUpdateExpr, allocator: Allocator) anyerror!RecordUpdateExpr {
@@ -693,16 +719,46 @@ pub fn Tree(comptime surface: bool) type {
                 target.* = try self.target.clone(allocator);
                 errdefer target.deinit(allocator);
 
-                var fields = std.ArrayList(RecordUpdateFieldExpr).empty;
+                var fields = try cloneUpdateFields(allocator, self.fields.items);
                 errdefer {
                     for (fields.items) |*field| field.deinit(allocator);
                     fields.deinit(allocator);
                 }
-                try fields.ensureTotalCapacity(allocator, self.fields.items.len);
-                for (self.fields.items) |field| fields.appendAssumeCapacity(try field.clone(allocator));
+                const operand: ?*Expr = if (self.operand) |source| blk: {
+                    const copy = try allocator.create(Expr);
+                    errdefer allocator.destroy(copy);
+                    copy.* = try source.clone(allocator);
+                    break :blk copy;
+                } else null;
                 return .{
+                    .analysis_id = self.analysis_id,
                     .target = target,
                     .fields = fields,
+                    .body_span = self.body_span,
+                    .operand = operand,
+                };
+            }
+        };
+
+        /// A base-less `with { entries }`: a patch of the record type its
+        /// expected type names.
+        pub const PatchExpr = struct {
+            analysis_id: ?u64 = null,
+            /// The `with` keyword; editor queries identify the literal by it.
+            keyword_span: Span,
+            fields: std.ArrayList(RecordUpdateFieldExpr),
+            body_span: Span,
+
+            pub fn deinit(self: *PatchExpr, allocator: Allocator) void {
+                for (self.fields.items) |*field| field.deinit(allocator);
+                self.fields.deinit(allocator);
+            }
+
+            pub fn clone(self: PatchExpr, allocator: Allocator) anyerror!PatchExpr {
+                return .{
+                    .analysis_id = self.analysis_id,
+                    .keyword_span = self.keyword_span,
+                    .fields = try cloneUpdateFields(allocator, self.fields.items),
                     .body_span = self.body_span,
                 };
             }
@@ -771,6 +827,7 @@ pub fn Tree(comptime surface: bool) type {
             member: MemberExpr,
             record: RecordExpr,
             record_update: RecordUpdateExpr,
+            patch: PatchExpr,
             enum_case: EnumCaseExpr,
             optional_check: UnaryExpr,
             coalesce: CoalesceExpr,
@@ -805,6 +862,7 @@ pub fn Tree(comptime surface: bool) type {
             member: MemberExpr,
             record: RecordExpr,
             record_update: RecordUpdateExpr,
+            patch: PatchExpr,
             enum_case: EnumCaseExpr,
             optional_check: UnaryExpr,
             coalesce: CoalesceExpr,
@@ -846,6 +904,7 @@ pub fn Tree(comptime surface: bool) type {
                 .member => |*member| member.deinit(allocator),
                 .record => |*record| record.deinit(allocator),
                 .record_update => |*update| update.deinit(allocator),
+                .patch => |*literal| literal.deinit(allocator),
                 .enum_case => |*enum_case| enum_case.deinit(allocator),
                 .optional_check, .dereference => |*check| check.deinit(allocator),
                 .coalesce => |*coalesce| coalesce.deinit(allocator),
@@ -869,6 +928,7 @@ pub fn Tree(comptime surface: bool) type {
                 .member => |member| .{ .member = try member.clone(allocator) },
                 .record => |record| .{ .record = try record.clone(allocator) },
                 .record_update => |update| .{ .record_update = try update.clone(allocator) },
+                .patch => |literal| .{ .patch = try literal.clone(allocator) },
                 .enum_case => |enum_case| .{ .enum_case = try enum_case.clone(allocator) },
                 .binding_ref => |ident| .{ .binding_ref = try ident.clone(allocator) },
                 .dereference => |value| .{ .dereference = try value.clone(allocator) },

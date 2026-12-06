@@ -120,7 +120,11 @@ pub fn Traversal(comptime Tree: type) type {
             }
             if (Payload == Tree.RecordUpdateExpr) {
                 if (index == 0) return payload.target;
-                return if (index - 1 < payload.fields.items.len) &payload.fields.items[index - 1].value else null;
+                if (index - 1 < payload.fields.items.len) return &payload.fields.items[index - 1].value;
+                return if (index - 1 == payload.fields.items.len) payload.operand else null;
+            }
+            if (Payload == Tree.PatchExpr) {
+                return if (index < payload.fields.items.len) &payload.fields.items[index].value else null;
             }
             if (Payload == Tree.CoalesceExpr) {
                 return switch (index) {

@@ -168,6 +168,8 @@ fn expectExpr(allocator: std.mem.Allocator, holes: *syntax_hole.Result, expr: as
             try holes.setExpectedType(allocator, id, member_type);
         },
         .record_update => |update| try expectExpr(allocator, holes, update.target.*, expected),
+        // Entry types follow the patched record, which checking resolves.
+        .patch => {},
         .coalesce => |coalesce| {
             var optional = try ast.Type.optional(allocator, expected);
             defer optional.deinit(allocator);

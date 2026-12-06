@@ -198,7 +198,7 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
         \\page separate
         \\  code!("one
         \\two
-        \\three", "plain", none, "2")
+        \\three", "plain", with {}, "2")
         \\end
         \\page fenced
         \\  text!(<<

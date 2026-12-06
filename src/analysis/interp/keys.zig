@@ -248,6 +248,19 @@ pub const Keys = struct {
         try self.appendFields(out, scratch, value.fields);
         try self.appendInteger(out, value.children.len);
         for (value.children) |*child| try self.appendValue(out, scratch, child);
+        try out.append(self.key_allocator, @intFromBool(value.patch != null));
+        if (value.patch) |patch| try self.appendPatch(out, scratch, patch);
+    }
+
+    // Entries are ordered by declaration, so equal patches encode equally.
+    fn appendPatch(self: *Keys, out: *std.ArrayList(u8), scratch: *Scratch, patch: Value.Patch) anyerror!void {
+        try self.appendInteger(out, patch.entries.len);
+        for (patch.entries) |entry| {
+            try self.appendInteger(out, entry.index);
+            try out.appendSlice(self.key_allocator, &.{ @intFromBool(entry.set != null), @intFromBool(entry.nested != null) });
+            if (entry.set) |*value| try self.appendValue(out, scratch, value);
+            if (entry.nested) |nested| try self.appendPatch(out, scratch, nested);
+        }
     }
 
     pub fn appendLabel(self: *Keys, out: *std.ArrayList(u8), label: Label) !void {

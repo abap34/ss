@@ -105,6 +105,47 @@ test "print: declarations paired functions and every expanded expression retain 
     }
 }
 
+test "print: patches keep base-less bodies, operands and nested entries" {
+    const source =
+        \\type Inner { value: Number = 0 count: Number = 0 }
+        \\type Box { inner: Inner = Inner {} count: Number = 1 }
+        \\page Demo
+        \\  let empty: Patch<Box> = with {}
+        \\  let p: Patch<Box> = with { count = 3 }
+        \\  let q = Box {} with p with { count = 4 }
+        \\  let r: Patch<Box> = with { inner with { count = 1 }, count = 2 }
+        \\  let t: Patch<Box> = with { inner with r.inner }
+        \\  let s = Box {} with with { count = 5 }.count
+        \\end
+        \\
+    ;
+    var module = try syntax.parse(testing.allocator, source);
+    defer module.deinit(testing.allocator);
+    const output = try syntax.printExpandedAlloc(testing.allocator, module);
+    defer testing.allocator.free(output);
+    for ([_][]const u8{
+        "let empty: Patch<Box> = with { }",
+        "let p: Patch<Box> = with { count = 3 }",
+        // `with` associates to the left.
+        "let q = ((Box { }) with (p)) with { count = 4 }",
+        "let r: Patch<Box> = with { inner with { count = 1 }, count = 2 }",
+        "let t: Patch<Box> = with { inner with (r).inner }",
+        // A patch operand keeps its own members.
+        "let s = (Box { }) with ((with { count = 5 }).count)",
+    }) |fragment| {
+        std.testing.expect(std.mem.indexOf(u8, output, fragment) != null) catch |err| {
+            std.debug.print("missing fragment: {s}\noutput:\n{s}\n", .{ fragment, output });
+            return err;
+        };
+    }
+    // The printed source parses to the same printed source.
+    var reparsed = try syntax.parse(testing.allocator, output);
+    defer reparsed.deinit(testing.allocator);
+    const again = try syntax.printExpandedAlloc(testing.allocator, reparsed);
+    defer testing.allocator.free(again);
+    try testing.expectEqualStrings(output, again);
+}
+
 fn allocateOutput(allocator: std.mem.Allocator, module: @import("ast").Module) !void {
     const text = try syntax.printExpandedAlloc(allocator, module);
     defer allocator.free(text);

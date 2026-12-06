@@ -10,7 +10,7 @@ pub fn propertyString(allocator: std.mem.Allocator, value: model.Value) ![]const
     return switch (value) {
         .string => |text| text,
         .enum_case => |case| case.case_name,
-        .object, .record, .path => try taggedPropertyString(allocator, value),
+        .object, .record, .patch, .path => try taggedPropertyString(allocator, value),
         .number => |number_value| std.fmt.allocPrint(allocator, "{d}", .{number_value}),
         .boolean => |boolean_value| if (boolean_value) "true" else "false",
         else => error.ExpectedStringArgument,
@@ -19,7 +19,7 @@ pub fn propertyString(allocator: std.mem.Allocator, value: model.Value) ![]const
 
 pub fn propertyStringNeedsFree(value: model.Value) bool {
     return switch (value) {
-        .number, .object, .record, .path => true,
+        .number, .object, .record, .patch, .path => true,
         .boolean => false,
         else => false,
     };
@@ -147,6 +147,23 @@ fn appendTaggedValueJson(allocator: std.mem.Allocator, out: *std.ArrayList(u8), 
                 try out.appendSlice(allocator, if (field.explicit) "true" else "false");
                 try out.appendSlice(allocator, ",\"value\":");
                 try appendTaggedValueJson(allocator, out, field.value);
+                try out.append(allocator, '}');
+            }
+            try out.appendSlice(allocator, "]}");
+        },
+        // As in the dump: set entries flattened to dotted paths.
+        .patch => |patch| {
+            try out.appendSlice(allocator, "{\"kind\":\"patch\",\"type\":");
+            try type_json.append(allocator, out, patch.ty);
+            try out.appendSlice(allocator, ",\"entries\":[");
+            const entries = try model.patch.flatten(allocator, patch.trie);
+            defer model.patch.freeFlat(allocator, entries);
+            for (entries, 0..) |entry, index| {
+                if (index > 0) try out.append(allocator, ',');
+                try out.appendSlice(allocator, "{\"path\":");
+                try json.appendString(allocator, out, entry.path);
+                try out.appendSlice(allocator, ",\"value\":");
+                try appendTaggedValueJson(allocator, out, entry.value.*);
                 try out.append(allocator, '}');
             }
             try out.appendSlice(allocator, "]}");

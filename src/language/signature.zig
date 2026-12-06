@@ -124,20 +124,19 @@ fn formatExpr(allocator: std.mem.Allocator, expr: ast.Expr) ![]const u8 {
         .record_update => |update| blk: {
             const target = try formatExpr(allocator, update.target.*);
             defer allocator.free(target);
-            var fields = std.ArrayList(u8).empty;
-            defer fields.deinit(allocator);
-            for (update.fields.items, 0..) |field, index| {
-                if (index != 0) try fields.appendSlice(allocator, ", ");
-                for (field.path.items, 0..) |segment, segment_index| {
-                    if (segment_index != 0) try fields.append(allocator, '.');
-                    try fields.appendSlice(allocator, segment.name);
-                }
-                const text = try formatExpr(allocator, field.value);
+            if (update.operand) |operand| {
+                const text = try formatExpr(allocator, operand.*);
                 defer allocator.free(text);
-                try fields.appendSlice(allocator, " = ");
-                try fields.appendSlice(allocator, text);
+                break :blk std.fmt.allocPrint(allocator, "{s} with {s}", .{ target, text });
             }
-            break :blk std.fmt.allocPrint(allocator, "{s} with {{ {s} }}", .{ target, fields.items });
+            const body = try formatPatchBody(allocator, update.fields.items);
+            defer allocator.free(body);
+            break :blk std.fmt.allocPrint(allocator, "{s} with {s}", .{ target, body });
+        },
+        .patch => |literal| blk: {
+            const body = try formatPatchBody(allocator, literal.fields.items);
+            defer allocator.free(body);
+            break :blk std.fmt.allocPrint(allocator, "with {s}", .{body});
         },
         .call => |call| blk: {
             const name = try call.callee.displayAlloc(allocator);
@@ -196,6 +195,26 @@ fn formatExpr(allocator: std.mem.Allocator, expr: ast.Expr) ![]const u8 {
             break :blk std.fmt.allocPrint(allocator, "{s} ?? {s}", .{ target, fallback });
         },
     };
+}
+
+fn formatPatchBody(allocator: std.mem.Allocator, entries: []const ast.RecordUpdateFieldExpr) anyerror![]u8 {
+    var fields = std.ArrayList(u8).empty;
+    defer fields.deinit(allocator);
+    for (entries, 0..) |field, index| {
+        if (index != 0) try fields.appendSlice(allocator, ", ");
+        for (field.path.items, 0..) |segment, segment_index| {
+            if (segment_index != 0) try fields.append(allocator, '.');
+            try fields.appendSlice(allocator, segment.name);
+        }
+        const text = if (field.op == .apply and field.value == .patch)
+            try formatPatchBody(allocator, field.value.patch.fields.items)
+        else
+            try formatExpr(allocator, field.value);
+        defer allocator.free(text);
+        try fields.appendSlice(allocator, if (field.op == .apply) " with " else " = ");
+        try fields.appendSlice(allocator, text);
+    }
+    return std.fmt.allocPrint(allocator, "{{ {s} }}", .{fields.items});
 }
 
 fn formatAppliedName(allocator: std.mem.Allocator, name: []const u8, arguments: []const ast.Type) ![]const u8 {

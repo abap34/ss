@@ -500,7 +500,8 @@ fn propertyTargetForExpr(allocator: std.mem.Allocator, budget: QueryBudget, snap
 fn recordTypeForCompletionExpr(allocator: std.mem.Allocator, budget: QueryBudget, snapshot: anytype, req: types.SourceRequest, program: *const ast.Module, expr: ast.Expr, depth: usize) anyerror!?ast.Type {
     if (budget.expired()) return null;
     const module = snapshot.moduleForPath(req.path) orelse return null;
-    if (try resolve_query.typeForExpr(allocator, budget, snapshot, module.id, module.offset(req.offset), expr)) |ty| {
+    if (try resolve_query.typeForExpr(allocator, budget, snapshot, module.id, module.offset(req.offset), expr)) |found| {
+        const ty = resolve_query.patchedType(found);
         if (ty.kind == .group or resolve_query.recordIdForType(ty) != null) return ty;
     }
     if (depth > 16) return null;

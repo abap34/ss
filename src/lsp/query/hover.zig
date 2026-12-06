@@ -63,6 +63,7 @@ fn resolveHover(allocator: std.mem.Allocator, snapshot: anytype, req: types.Sour
     };
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
+    if (context.targetKindIs(.patch_keyword)) return patchHover(allocator, scratch.allocator(), budget, snapshot, module.id, context);
     if (try resolve_query.structuredField(scratch.allocator(), budget, snapshot, module.id, context)) |field| return .{
         .markdown = try std.fmt.allocPrint(allocator, "```ss\n({s}: {s})\n```", .{ field.name, field.type_label }),
     };
@@ -83,6 +84,30 @@ fn resolveHover(allocator: std.mem.Allocator, snapshot: anytype, req: types.Sour
         return try typeHover(allocator, type_definition, context.target);
     }
     return null;
+}
+
+/// A base-less `with { … }` shows the type it patches and its entries.
+fn patchHover(
+    allocator: std.mem.Allocator,
+    scratch: std.mem.Allocator,
+    budget: types.QueryBudget,
+    snapshot: anytype,
+    module_id: core.SourceModuleId,
+    context: *const context_query.Context,
+) !?types.HoverInfo {
+    const literal = context.patch orelse return null;
+    const ty = (try resolve_query.typeForExpr(scratch, budget, snapshot, module_id, context.semantic_offset, .{ .patch = literal })) orelse return null;
+    var out = std.ArrayList(u8).empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "```ss\n");
+    try ty.formatInto(allocator, &out);
+    try out.appendSlice(allocator, "\n```");
+    for (literal.fields.items) |field| {
+        if (budget.expired()) return null;
+        const path = try ast.formatRecordPath(scratch, field.path.items);
+        try out.print(allocator, "\n- `{s} {s} …`", .{ path, if (field.op == .set) "=" else "with" });
+    }
+    return .{ .markdown = try out.toOwnedSlice(allocator) };
 }
 
 fn typeHover(allocator: std.mem.Allocator, definition: resolve_query.TypeDefinition, name: []const u8) !types.HoverInfo {

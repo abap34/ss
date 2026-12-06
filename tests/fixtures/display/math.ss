@@ -22,7 +22,7 @@ end
 
 page enlarged
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Independent scaling" } })
-  let formula = place!(shared with { style = (shared.style ?? formulas::ImageStyle {}) with { scale = 2 } })
+  let formula = place!(shared with { style with { scale = 2 } })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ formula.left == title.left

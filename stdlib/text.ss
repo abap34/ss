@@ -7,6 +7,6 @@ import std:text/types as { SemanticRole, TextSemantics, TextParseMode, FontStyle
 const NEWLINE: String = "
 "
 
-fn/! text(content: String, style: TextBlockStyle? = none, config: LatexConfig = LatexConfig {}, parse: TextParseMode = TextParseMode.block) -> Text
+fn/! text(content: String, style: Patch<TextBlockStyle> = with {}, config: LatexConfig = LatexConfig {}, parse: TextParseMode = TextParseMode.block) -> Text
   return Text { content = text_content(content, config, parse) style = style }
 end

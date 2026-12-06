@@ -8,6 +8,6 @@ end
 
 page Appendix
   stages i { 2:-1:1 }
-  let sheet = assets::pdf!("appendix.pdf", none, i)
+  let sheet = assets::pdf!("appendix.pdf", with {}, i)
   ~ sheet.width == 240
 end

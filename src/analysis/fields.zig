@@ -59,6 +59,15 @@ fn checkFieldDefault(
 ) !void {
     var env = TypeEnv.init(allocator);
     defer env.deinit();
+    if (default_value == .patch) {
+        var context = infer.Context.init(allocator);
+        defer context.deinit();
+        _ = infer.checkExprWithContext(&context, allocator, state, sema, &env, default_value, ty, origin) catch |err| switch (err) {
+            error.InvalidType, error.UnknownIdentifier => return error.InvalidType,
+            else => return err,
+        };
+        return;
+    }
     const actual = infer.exprInfo(allocator, state, sema, &env, default_value, origin) catch |err| switch (err) {
         // The target initializer (or its type cycle) owns the diagnostic.
         error.ForwardBindingDiagnostic => return,

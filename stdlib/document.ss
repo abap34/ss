@@ -8,10 +8,10 @@ fn speaker_notes(text: String, target: Scope = current_scope()) -> Void
   target.notes = text
 end
 
-fn/! pageno(style: TextBlockStyle? = none, format: (Page, Document) -> String = format_page_number) -> PageNumber
+fn/! pageno(style: Patch<TextBlockStyle> = with {}, format: (Page, Document) -> String = format_page_number) -> PageNumber
   return PageNumber { style = style format = format }
 end
 
-fn/! heading(title: String, level: Number = 1, style: TextBlockStyle? = none) -> Heading
+fn/! heading(title: String, level: Number = 1, style: Patch<TextBlockStyle> = with {}) -> Heading
   return Heading { title = title level = level style = style }
 end

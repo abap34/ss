@@ -131,6 +131,41 @@ fn exprInfoWithOptions(
     return info;
 }
 
+/// Checks an expression against the type its position expects.
+pub fn checkExprWithContext(
+    context: *Context,
+    allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    expr: ast.Expr,
+    expected: Type,
+    origin: core.SourceOrigin,
+) anyerror!TypeInfo {
+    return checkWithOptions(allocator, state, sema, env, expr, expected, origin, .{ .context = context });
+}
+
+/// Checking mode of bidirectional checking. Only a base-less patch literal
+/// needs its expected type; every other expression is synthesized and
+/// compared with `Type.accepts`. Positions that pass an expected type are
+/// arguments, record fields, `with` entries, annotated bindings, returns,
+/// defaults and the fallback of `??`.
+fn checkWithOptions(
+    allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    expr: ast.Expr,
+    expected: Type,
+    origin: core.SourceOrigin,
+    options: InferenceOptions,
+) anyerror!TypeInfo {
+    if (expr == .patch) return checkPatchLiteral(allocator, state, sema, env, expr.patch, expected, origin, options);
+    const info = try exprInfoWithOptions(allocator, state, sema, env, expr, origin, options);
+    try ensureType(state, allocator, info, expected, origin);
+    return info;
+}
+
 /// The span that identifies an expression for editor queries.
 pub fn expressionSpan(expr: ast.Expr) ?ast.Span {
     return switch (expr) {
@@ -139,6 +174,7 @@ pub fn expressionSpan(expr: ast.Expr) ?ast.Span {
         .member => |member| member.name_span,
         .record => |record| record.type_name_span,
         .lambda => |lambda| lambda.span,
+        .patch => |literal| literal.keyword_span,
         else => null,
     };
 }
@@ -184,7 +220,10 @@ fn synthesize(
                     const constant_origin = core.SourceOrigin.at(constant_sema.originPath(), resolved.decl.span);
                     var nested = options;
                     nested.declaration_scope = false;
-                    const value = try exprInfoWithOptions(allocator, state, &constant_sema, &constant_env, resolved.decl.value, constant_origin, nested);
+                    const value = if (resolved.decl.value == .patch)
+                        try checkWithOptions(allocator, state, &constant_sema, &constant_env, resolved.decl.value, resolved.decl.value_type, constant_origin, nested)
+                    else
+                        try exprInfoWithOptions(allocator, state, &constant_sema, &constant_env, resolved.decl.value, constant_origin, nested);
                     break :blk semantic_types.refineTypeInfo(infoFromType(resolved.decl.value_type), value);
                 },
                 .function => |resolved| {
@@ -223,6 +262,10 @@ fn synthesize(
         .lambda => |lambda| try inferLambdaInfo(allocator, state, sema, env, lambda, origin, options),
         .record => |record| try inferRecordInfo(allocator, state, sema, env, record, origin, options),
         .record_update => |update| try inferRecordUpdateInfo(allocator, state, sema, env, update, origin, options),
+        .patch => |literal| {
+            try addUserReportAtSpan(state, origin, literal.keyword_span, "PatchTypeRequired", "cannot determine the type patched by 'with {{ … }}'; use it where a Patch<T> is expected or annotate the binding", .{});
+            return error.InvalidType;
+        },
         .member => |member| try inferMemberInfo(allocator, state, sema, env, member, origin, options),
         .optional_check => |check| if (options.binding_query != null) infoFromType(Type.boolean) else try inferOptionalCheckInfo(allocator, state, sema, env, check.target.*, origin, options),
         .coalesce => |coalesce| try inferCoalesceInfo(allocator, state, sema, env, coalesce, origin, options),
@@ -236,6 +279,11 @@ pub fn bindingResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, stm
     defer trial.deinit();
     var env = TypeEnv.init(allocator);
     defer env.deinit();
+    // A patch literal has the type of its annotation.
+    if (stmt.kind.let_binding.expr == .patch) {
+        const annotation = stmt.kind.let_binding.type_annotation orelse return error.InvalidType;
+        return infoFromType(annotation);
+    }
     return exprInfoWithOptions(allocator, null, sema, &env, stmt.kind.let_binding.expr, core.SourceOrigin.at(sema.originPath(), stmt.span), .{
         .context = &trial,
         .validate_contracts = false,
@@ -319,7 +367,8 @@ fn inferRecordInfo(
             try addUserReportAtSpan(state, origin, field_expr.name_span, "UnknownField", "type '{s}' has no field '{s}'", .{ record.type_name, field_expr.name });
             return error.InvalidType;
         };
-        actual.* = if (projected and !@import("generic_arguments.zig").hasParameter(field.value_type))
+        // A patch literal is checked against the field type once it is known.
+        actual.* = if (field_expr.value == .patch or (projected and !@import("generic_arguments.zig").hasParameter(field.value_type)))
             infoFromType(Type.any)
         else
             exprInfoWithOptions(allocator, state, sema, env, field_expr.value, origin, options) catch |err| switch (err) {
@@ -356,7 +405,9 @@ fn inferRecordInfo(
     for (record.fields.items, actuals) |field_expr, actual| {
         var expected = (try sema.recordFieldType(allocator, ty, field_expr.name)).?;
         defer expected.deinit(allocator);
-        try ensureType(state, allocator, actual, expected, origin);
+        if (field_expr.value == .patch) {
+            _ = try checkWithOptions(allocator, state, sema, env, field_expr.value, expected, origin, options);
+        } else try ensureType(state, allocator, actual, expected, origin);
     }
     for (record_decl.decl.fields.items) |field| {
         if (!seen.contains(field.name) and field.default_value == null) {
@@ -427,8 +478,7 @@ fn checkRecordInstanceDefaults(
         try @import("semantics.zig").checkFieldTypeAnnotation(allocator, state, sema, sema.module_id, sema.originPath(), field);
         const default = field.default_value orelse continue;
         const origin = core.SourceOrigin.at(sema.originPath(), field.span);
-        const actual = try exprInfoWithOptions(allocator, state, sema, &env, default.*, origin, options);
-        try ensureType(state, allocator, actual, field.value_type, origin);
+        _ = try checkWithOptions(allocator, state, sema, &env, default.*, field.value_type, origin, options);
     }
 }
 
@@ -443,22 +493,188 @@ fn inferRecordUpdateInfo(
 ) !TypeInfo {
     const target_info = try exprInfoWithOptions(allocator, state, sema, env, update.target.*, origin, options);
     if (target_info.hole != null or options.binding_query != null) return target_info;
-    if (target_info.ty.kind != .record and target_info.ty.kind != .group) {
-        const actual = try typeInfoLabelAlloc(allocator, target_info);
-        defer allocator.free(actual);
-        try addUserReport(state, origin, "InvalidValueUpdate", "with expects a value with fields, got {s}", .{actual});
-        return error.InvalidType;
+    if (target_info.ty.kind == .group) {
+        if (update.operand != null) {
+            try addUserReport(state, origin, "InvalidValueUpdate", "a Group is updated with 'with {{ gap = … }}', not with a patch value", .{});
+            return error.InvalidType;
+        }
+        try rejectOverlappingValueUpdateFields(allocator, state, update.fields.items, origin);
+        for (update.fields.items) |field| try inferGroupUpdateField(allocator, state, sema, env, target_info.ty, field, origin, options);
+        return infoFromType(target_info.ty);
     }
-    if (target_info.ty.kind == .record) _ = target_info.ty.nominalId() orelse {
+    // W-App updates a record and W-Comp composes after a patch.
+    const patched = switch (target_info.ty.kind) {
+        .record => target_info.ty,
+        .patch => target_info.ty.patchTarget() orelse return error.InvalidType,
+        .optional => {
+            try addUserReport(state, origin, "InvalidValueUpdate", "with cannot update an optional value; supply a fallback first, as in '(value ?? T {{}}) with …'", .{});
+            return error.InvalidType;
+        },
+        else => {
+            const actual = try typeInfoLabelAlloc(allocator, target_info);
+            defer allocator.free(actual);
+            try addUserReport(state, origin, "InvalidValueUpdate", "with expects a value with fields or a Patch<T>, got {s}", .{actual});
+            return error.InvalidType;
+        },
+    };
+    _ = patched.nominalId() orelse {
         try addUserReport(state, origin, "InvalidValueUpdate", "the updated value has a record type without a resolved declaration", .{});
         return error.InvalidType;
     };
-
-    try rejectOverlappingValueUpdateFields(allocator, state, update.fields.items, origin);
-    for (update.fields.items) |field| {
-        try inferRecordUpdateField(allocator, state, sema, env, target_info.ty, field, origin, options);
-    }
+    if (update.operand) |operand| {
+        var expected = try Type.patchOf(allocator, patched);
+        defer expected.deinit(allocator);
+        _ = try checkWithOptions(allocator, state, sema, env, operand.*, expected, origin, options);
+    } else try checkPatchBody(allocator, state, sema, env, patched, update.fields.items, update.analysis_id, origin, options);
     return infoFromType(target_info.ty);
+}
+
+/// P-Lit: a base-less `with { entries }` is a patch of the record type its
+/// expected type names.
+fn checkPatchLiteral(
+    allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    literal: ast.PatchExpr,
+    expected: Type,
+    origin: core.SourceOrigin,
+    options: InferenceOptions,
+) !TypeInfo {
+    const wanted = if (expected.kind == .optional) (expected.optional_child orelse return error.InvalidType).* else expected;
+    if (wanted.kind == .hole) return infoFromType(wanted);
+    const target = wanted.patchTarget() orelse {
+        switch (wanted.kind) {
+            .any, .unresolved, .parameter => try addUserReportAtSpan(state, origin, literal.keyword_span, "PatchTypeRequired", "cannot determine the type patched by 'with {{ … }}'; use it where a Patch<T> is expected or annotate the binding", .{}),
+            else => {
+                const label = try typeLabelAlloc(allocator, wanted);
+                defer allocator.free(label);
+                try addUserReportAtSpan(state, origin, literal.keyword_span, "TypeMismatch", "expected {s}, got a patch; a base-less 'with {{ … }}' is a Patch<T>, which only a Patch<T> parameter, field or binding accepts", .{label});
+            },
+        }
+        return error.InvalidType;
+    };
+    try semantic_types.ensurePatchTarget(state, target, spanOrigin(origin, literal.keyword_span));
+    if (target.kind != .record) {
+        try addUserReportAtSpan(state, origin, literal.keyword_span, "InvalidPatchType", "Patch<T> requires a record type T", .{});
+        return error.InvalidType;
+    }
+    const ty = try Type.patchOf(if (state) |owner| owner.inferenceAllocator() else allocator, target);
+    if (options.binding_query != null) return infoFromType(ty);
+    // Editor queries read the patched type at the keyword, even while an
+    // entry being typed does not check yet.
+    if (state) |owner| if (sema.record_source_facts) {
+        try owner.source_map.expression_types.put(owner.allocator, .{ .module_id = sema.module_id, .start = literal.keyword_span.start, .end = literal.keyword_span.end }, ty);
+    };
+    try checkPatchBody(allocator, state, sema, env, target, literal.fields.items, literal.analysis_id, origin, options);
+    return infoFromType(ty);
+}
+
+/// Checks the entries of a `with` body against the patched record type and
+/// records their paths for evaluation and analysis.
+fn checkPatchBody(
+    allocator: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    target: Type,
+    fields: []const ast.RecordUpdateFieldExpr,
+    analysis_id: ?u64,
+    origin: core.SourceOrigin,
+    options: InferenceOptions,
+) !void {
+    try rejectOverlappingValueUpdateFields(allocator, state, fields, origin);
+    const store = if (state) |owner| owner.inferenceAllocator() else allocator;
+    const paths = try store.alloc([]const core.patch.Step, fields.len);
+    var complete = true;
+    for (fields, paths) |field, *path| {
+        if (try checkPatchEntry(allocator, store, state, sema, env, target, field, origin, options)) |steps| {
+            path.* = steps;
+        } else complete = false;
+    }
+    if (!complete) return;
+    const owner = state orelse return;
+    const id = analysis_id orelse return;
+    try owner.patch_layouts.put(owner.allocator, id, .{ .ty = try target.clone(store), .paths = paths });
+}
+
+/// The field a path segment names and its position in the declaration.
+fn patchStep(sema: *const SemanticEnv, record_type: Type, name: []const u8) ?core.patch.Step {
+    // A Group's one updatable member.
+    if (record_type.kind == .group) return if (std.mem.eql(u8, name, "gap")) .{ .field = "gap", .index = 0 } else null;
+    const id = record_type.nominalId() orelse return null;
+    const record = sema.record(id.module_id, id.name) orelse return null;
+    for (record.decl.fields.items, 0..) |field, index| {
+        if (std.mem.eql(u8, field.name, name)) return .{ .field = field.name, .index = @intCast(index) };
+    }
+    return null;
+}
+
+/// The record type whose fields a path continues into: a record field, or
+/// the target of a `Patch<V>` field.
+fn patchableType(ty: Type) ?Type {
+    return switch (ty.kind) {
+        .record => ty,
+        .patch => ty.patchTarget(),
+        else => null,
+    };
+}
+
+/// Checks one entry; null when a hole interrupts its path.
+fn checkPatchEntry(
+    allocator: std.mem.Allocator,
+    store: std.mem.Allocator,
+    state: ?*core.DocumentState,
+    sema: *const SemanticEnv,
+    env: *const TypeEnv,
+    base_type: Type,
+    update_field: ast.RecordUpdateFieldExpr,
+    origin: core.SourceOrigin,
+    options: InferenceOptions,
+) !?[]const core.patch.Step {
+    const steps = try store.alloc(core.patch.Step, update_field.path.items.len);
+    var current_type = try base_type.clone(allocator);
+    defer current_type.deinit(allocator);
+    for (update_field.path.items, 0..) |segment, index| {
+        if (segment.name_hole != null) return null;
+        var field_type = (try sema.recordFieldType(allocator, current_type, segment.name)) orelse {
+            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.type_name orelse current_type.label(), segment.name });
+            return error.InvalidType;
+        };
+        defer field_type.deinit(allocator);
+        steps[index] = patchStep(sema, current_type, segment.name) orelse return error.InvalidType;
+
+        const last = index + 1 == update_field.path.items.len;
+        if (last and update_field.op == .set) {
+            _ = try checkWithOptions(allocator, state, sema, env, update_field.value, field_type, origin, options);
+            return steps;
+        }
+        // P-Nest applies to a record field and composes after a patch field.
+        // A path may also continue into a Group field to set its gap.
+        const next_type = patchableType(field_type) orelse if (field_type.kind == .group and !last) field_type else {
+            const path = try ast.formatRecordPath(allocator, update_field.path.items[0 .. index + 1]);
+            defer allocator.free(path);
+            const label = try typeLabelAlloc(allocator, field_type);
+            defer allocator.free(label);
+            const hint = switch (field_type.kind) {
+                .optional => "; an optional field has no fields to update",
+                .group => "; set a Group's gap with 'path.gap = …'",
+                else => "",
+            };
+            try addUserReportAtSpan(state, origin, segment.span, "InvalidValueUpdatePath", "field '{s}' has type {s}, which has no fields{s}", .{ path, label, hint });
+            return error.InvalidType;
+        };
+        if (last) {
+            var expected = try Type.patchOf(allocator, next_type);
+            defer expected.deinit(allocator);
+            _ = try checkWithOptions(allocator, state, sema, env, update_field.value, expected, origin, options);
+            return steps;
+        }
+        const next = try next_type.clone(allocator);
+        current_type.deinit(allocator);
+        current_type = next;
+    }
+    return steps;
 }
 
 fn rejectOverlappingValueUpdateFields(
@@ -480,7 +696,8 @@ fn rejectOverlappingValueUpdateFields(
     }
 }
 
-fn inferRecordUpdateField(
+/// `g with { gap = … }` on a Group value.
+fn inferGroupUpdateField(
     allocator: std.mem.Allocator,
     state: ?*core.DocumentState,
     sema: *const SemanticEnv,
@@ -490,33 +707,18 @@ fn inferRecordUpdateField(
     origin: core.SourceOrigin,
     options: InferenceOptions,
 ) !void {
-    var current_type = try base_type.clone(allocator);
-    defer current_type.deinit(allocator);
-    for (update_field.path.items, 0..) |segment, index| {
-        if (segment.name_hole != null) return;
-        var field_type = (try sema.recordFieldType(allocator, current_type, segment.name)) orelse {
-            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.type_name orelse current_type.label(), segment.name });
-            return error.InvalidType;
-        };
-        defer field_type.deinit(allocator);
-
-        if (index + 1 == update_field.path.items.len) {
-            const actual = try exprInfoWithOptions(allocator, state, sema, env, update_field.value, origin, options);
-            try ensureType(state, allocator, actual, field_type, origin);
-            return;
-        }
-        if (field_type.kind != .record and field_type.kind != .group) {
-            const path = try ast.formatRecordPath(allocator, update_field.path.items[0 .. index + 1]);
-            defer allocator.free(path);
-            const label = try typeLabelAlloc(allocator, field_type);
-            defer allocator.free(label);
-            try addUserReportAtSpan(state, origin, segment.span, "InvalidValueUpdatePath", "field '{s}' has type {s}, which has no fields", .{ path, label });
-            return error.InvalidType;
-        }
-        const next_type = try field_type.clone(allocator);
-        current_type.deinit(allocator);
-        current_type = next_type;
+    const segment = update_field.path.items[0];
+    if (segment.name_hole != null) return;
+    var field_type = (try sema.recordFieldType(allocator, base_type, segment.name)) orelse {
+        try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ base_type.type_name orelse base_type.label(), segment.name });
+        return error.InvalidType;
+    };
+    defer field_type.deinit(allocator);
+    if (update_field.path.items.len != 1 or update_field.op != .set) {
+        try addUserReportAtSpan(state, origin, segment.span, "InvalidValueUpdatePath", "field '{s}' of a Group has no fields", .{segment.name});
+        return error.InvalidType;
     }
+    _ = try checkWithOptions(allocator, state, sema, env, update_field.value, field_type, origin, options);
 }
 
 fn inferMemberInfo(
@@ -569,6 +771,10 @@ fn inferMemberInfoFromTargetInfo(
     const allocator = if (state) |owner| owner.inferenceAllocator() else caller_allocator;
     if (target_info.ty.kind == .optional) {
         try addUserReportAtSpan(state, origin, member_span, "InvalidOptionalMember", "optional receivers require ?. or an explicit fallback with ?? before member access", .{});
+        return error.InvalidType;
+    }
+    if (target_info.ty.kind == .patch) {
+        try addUserReportAtSpan(state, origin, member_span, "InvalidProperty", "a Patch<T> has no fields to read; apply it to a value with 'with'", .{});
         return error.InvalidType;
     }
     if (target_info.ty.kind == .placed) {
@@ -656,6 +862,11 @@ fn inferCoalesceInfo(
         try addUserReport(state, origin, "TypeMismatch", "invalid optional type", .{});
         return error.InvalidType;
     };
+    // The fallback is checked against the left side's child type.
+    if (coalesce.fallback.* == .patch) {
+        _ = try checkWithOptions(allocator, state, sema, env, coalesce.fallback.*, child.*, origin, options);
+        return infoFromType(child.*);
+    }
     const fallback_info = try exprInfoWithOptions(allocator, state, sema, env, coalesce.fallback.*, origin, options);
     if (fallback_info.hole != null) return fallback_info;
     const result_type = if (fallback_info.ty.kind == .optional or fallback_info.ty.kind == .none) target_info.ty else child.*;
@@ -810,6 +1021,8 @@ fn declaredCallResult(allocator: std.mem.Allocator, sema: *const SemanticEnv, en
             };
             const pattern = param.ty;
             if (!args.constrains(pattern, func.result_type)) continue;
+            // A patch literal takes its type from the parameter.
+            if (call.args.items[index] == .patch) continue;
             const actual = exprInfoWithOptions(allocator, null, sema, env, call.args.items[index], origin, options) catch |err| switch (err) {
                 error.PendingBindingType => continue,
                 else => return err,
@@ -866,6 +1079,8 @@ fn instantiateFunction(
                 .argument => |position| position,
                 .default => continue,
             };
+            // A patch literal is checked against the instantiated parameter.
+            if (call.args.items[index] == .patch) continue;
             const at = callArgumentOrigin(call, index, origin);
             const actual = try exprInfoWithOptions(allocator, state, caller_sema, env, call.args.items[index], at, options);
             if (fixed != null and args.determines(parameter.ty)) {
@@ -1078,8 +1293,7 @@ fn inferFunctionValueCallInfo(
         return error.InvalidArity;
     }
     for (args, 0..) |arg, index| {
-        const actual = try exprInfoWithOptions(allocator, state, sema, env, arg, origin, options);
-        try ensureType(state, allocator, actual, callee_info.ty.fn_params[index], origin);
+        _ = try checkWithOptions(allocator, state, sema, env, arg, callee_info.ty.fn_params[index], origin, options);
     }
     return infoFromType(callee_info.ty.fn_result.?.*);
 }
@@ -1099,8 +1313,7 @@ fn inferUserCallInfo(
     for (call.args.items, 0..) |arg, index| {
         const param = func.params.items[arguments_api.parameterOf(sources, index) orelse continue];
         const at = callArgumentOrigin(call, index, origin);
-        const actual = try exprInfoWithOptions(allocator, state, caller_sema, env, arg, at, options);
-        try ensureType(state, allocator, actual, param.ty, at);
+        _ = try checkWithOptions(allocator, state, caller_sema, env, arg, param.ty, at, options);
     }
     if (options.context.invalid_declarations.contains(core.functionDeclarationKey(callee_sema.module_id, func))) return error.AlreadyDiagnosed;
     return infoFromType(func.result_type);
