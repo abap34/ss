@@ -848,8 +848,7 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
                 .branch = parsed.value(.branch),
                 .rev = parsed.value(.rev),
             }) catch |err| {
-                if (cli_packages.errorMessage(err)) |message| return failCli("{s}", .{message});
-                if (catalog.projectError(err)) |failure| {
+                if (catalog.packageError(err) orelse catalog.projectError(err)) |failure| {
                     diagnostic_report.printFile("", failure.code, failure.message);
                     return error.Reported;
                 }

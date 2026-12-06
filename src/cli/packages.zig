@@ -143,24 +143,3 @@ fn remove(
     }
     try utils.io.print(io, .stdout, "{d} package(s) locked\n", .{data.packages.len});
 }
-
-pub fn errorMessage(err: anyerror) ?[]const u8 {
-    if (packages.resolve.errorMessage(err)) |message| return message;
-    return switch (err) {
-        error.InvalidDependencyName => "InvalidDependencyName: use an identifier containing letters, digits and underscores",
-        error.InvalidDependencySource => "InvalidDependencySource: specify a Git URL and at most one tag, branch or revision",
-        error.DependencyAlreadyExists => "DependencyAlreadyExists: edit its source in ss.toml or use 'ss package update NAME'",
-        error.PackageNameMismatch => "PackageNameMismatch: dependency keys must match the target package.name",
-        error.TooManyPackages => "TooManyPackages: the dependency graph exceeds 1024 packages",
-        error.GitNotFound => "GitNotFound: install Git to fetch packages",
-        error.GitCommandFailed => "GitCommandFailed: verify the repository URL, revision and Git credentials",
-        error.MissingPackageManifest => "MissingPackageManifest: the repository must contain ss.toml with [package] and an entry file",
-        error.InvalidPackageEntry => "InvalidPackageEntry: package.entry must identify an existing .ss file inside the repository",
-        error.PackageDependencyCycle => "PackageDependencyCycle: package dependencies must not form a cycle",
-        error.PackageSubmodulesUnsupported => "PackageSubmodulesUnsupported: package assets and sources must be stored in the repository itself",
-        error.PackageManifestChanged => "PackageManifestChanged: ss.toml changed during fetching; run the command again",
-        error.UnknownDependency => "UnknownDependency: no dependency in ss.toml has this name; 'ss package status' lists them",
-        error.DependencyNotRemovable => "DependencyNotRemovable: the declaration could not be removed without rewriting other parts of ss.toml; remove it by hand and run 'ss package fetch'",
-        else => null,
-    };
-}

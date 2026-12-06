@@ -214,6 +214,25 @@ const entries = .{
     .ProjectConfigNotFound = Entry{ .template = "project configuration file was not found: {s}" },
     .ProjectConfigReadFailed = Entry{ .template = "could not read project configuration '{s}': {s}" },
 
+    // Packages (`ss package`, `pkg:` imports and ss.lock); see `packageError`.
+    .DependencyAlreadyExists = Entry{},
+    .DependencyNotRemovable = Entry{},
+    .GitCommandFailed = Entry{},
+    .GitNotFound = Entry{},
+    .InvalidPackageImport = Entry{},
+    .InvalidPackageLock = Entry{},
+    .MissingPackageManifest = Entry{},
+    .PackageDependencyCycle = Entry{},
+    .PackageLockRequired = Entry{},
+    .PackageManifestChanged = Entry{},
+    .PackageNameMismatch = Entry{},
+    .PackageNotFetched = Entry{},
+    .PackageProjectNotFound = Entry{},
+    .PackageSubmodulesUnsupported = Entry{},
+    .TooManyPackages = Entry{},
+    .UnknownDependency = Entry{},
+    .UnknownPackage = Entry{},
+
     // The command itself.
     .CommandFailed = Entry{},
 
@@ -360,7 +379,7 @@ pub fn projectError(err: anyerror) ?Failure {
         error.InvalidConfigTable => .{ .code = .InvalidConfigTable, .message = "this configuration section must be a TOML table" },
         error.MissingPackageName => .{ .code = .MissingPackageName, .message = "add name under [package]" },
         error.InvalidPackageName => .{ .code = .InvalidPackageName, .message = "package.name must be an identifier" },
-        error.InvalidPackageEntry => .{ .code = .InvalidPackageEntry, .message = "package.entry must be a relative .ss path inside the package" },
+        error.InvalidPackageEntry => .{ .code = .InvalidPackageEntry, .message = "package.entry must be a relative path to an existing .ss file inside the package" },
         error.InvalidDependencySource => .{ .code = .InvalidDependencySource, .message = "declare a Git URL and at most one tag, branch or revision" },
         error.InvalidDependencyName => .{ .code = .InvalidDependencyName, .message = "dependency names must be identifiers" },
         error.InvalidProjectPath => .{ .code = .InvalidProjectPath, .message = "use a string path without NUL characters and a non-empty project entry" },
@@ -378,6 +397,31 @@ pub fn projectError(err: anyerror) ?Failure {
         error.InvalidCacheAutomaticPruning => .{ .code = .InvalidCacheAutomaticPruning, .message = "cache.automatic_pruning must be true or false" },
         error.InvalidCacheMaxSize => .{ .code = .InvalidCacheMaxSize, .message = "cache.max_size_mib must be a positive integer whose byte value fits in 64 bits" },
         error.InvalidCachePruneInterval => .{ .code = .InvalidCachePruneInterval, .message = "cache.prune_interval_seconds must be a non-negative integer" },
+        else => null,
+    };
+}
+
+/// The code and message of an error resolving, fetching or editing package
+/// dependencies, for `ss package` commands and `pkg:` imports alike.
+pub fn packageError(err: anyerror) ?Failure {
+    return switch (err) {
+        error.PackageProjectNotFound => .{ .code = .PackageProjectNotFound, .message = "add dependencies to ss.toml with 'ss package add'" },
+        error.MissingPackageLock, error.StalePackageLock => .{ .code = .PackageLockRequired, .message = "run 'ss package fetch' to resolve dependencies from ss.toml" },
+        error.InvalidPackageLock => .{ .code = .InvalidPackageLock, .message = "restore a valid ss.lock or remove it and run 'ss package fetch'" },
+        error.PackageNotFetched => .{ .code = .PackageNotFetched, .message = "run 'ss package fetch' to download the locked dependencies" },
+        error.UnknownPackage => .{ .code = .UnknownPackage, .message = "this package is not declared in the importing package's dependencies" },
+        error.InvalidPackageImport => .{ .code = .InvalidPackageImport, .message = "use pkg:name or pkg:name/module without an extension or parent path" },
+        error.DependencyAlreadyExists => .{ .code = .DependencyAlreadyExists, .message = "edit its source in ss.toml or use 'ss package update NAME'" },
+        error.PackageNameMismatch => .{ .code = .PackageNameMismatch, .message = "dependency keys must match the target package.name" },
+        error.TooManyPackages => .{ .code = .TooManyPackages, .message = "the dependency graph exceeds 1024 packages" },
+        error.GitNotFound => .{ .code = .GitNotFound, .message = "install Git to fetch packages" },
+        error.GitCommandFailed => .{ .code = .GitCommandFailed, .message = "verify the repository URL, revision and Git credentials" },
+        error.MissingPackageManifest => .{ .code = .MissingPackageManifest, .message = "the repository must contain ss.toml with [package] and an entry file" },
+        error.PackageDependencyCycle => .{ .code = .PackageDependencyCycle, .message = "package dependencies must not form a cycle" },
+        error.PackageSubmodulesUnsupported => .{ .code = .PackageSubmodulesUnsupported, .message = "package assets and sources must be stored in the repository itself" },
+        error.PackageManifestChanged => .{ .code = .PackageManifestChanged, .message = "ss.toml changed during fetching; run the command again" },
+        error.UnknownDependency => .{ .code = .UnknownDependency, .message = "no dependency in ss.toml has this name; 'ss package status' lists them" },
+        error.DependencyNotRemovable => .{ .code = .DependencyNotRemovable, .message = "the declaration could not be removed without rewriting other parts of ss.toml; remove it by hand and run 'ss package fetch'" },
         else => null,
     };
 }

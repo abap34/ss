@@ -370,7 +370,7 @@ fn printImportReadFailureDiagnostic(
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
-        .code = "ImportReadFailed",
+        .code = report.code,
         .message = report.message,
         .span = location.span,
     });

@@ -287,7 +287,14 @@ pub fn formatUnknownImportMessage(
 }
 
 pub fn isImportReadFailure(err: anyerror) bool {
-    return packages.resolve.errorMessage(err) != null or (err != error.FileNotFound and error_report.isFileSystemError(err));
+    return core.catalog.packageError(err) != null or (err != error.FileNotFound and error_report.isFileSystemError(err));
+}
+
+/// The diagnostic code of an import that could not be read: the package
+/// code when a `pkg:` import could not be resolved, `ImportReadFailed`
+/// when the module file could not be read.
+pub fn importReadFailureCode(err: anyerror) []const u8 {
+    return if (core.catalog.packageError(err)) |failure| @tagName(failure.code) else "ImportReadFailed";
 }
 
 pub fn formatImportReadFailureMessage(
@@ -296,7 +303,7 @@ pub fn formatImportReadFailureMessage(
     import_spec: []const u8,
     err: anyerror,
 ) ![]u8 {
-    if (packages.resolve.errorMessage(err)) |message| return allocator.dupe(u8, message);
+    if (core.catalog.packageError(err)) |failure| return allocator.dupe(u8, failure.message);
     const resolved = try resolveExplicitPathForMessage(allocator, base_dir, import_spec);
     defer allocator.free(resolved);
     return switch (err) {
@@ -335,6 +342,7 @@ pub fn formatImportReadFailureMessage(
 pub const UnknownImportReport = struct {
     message: []u8,
     span: ast.Span,
+    code: []const u8 = "UnknownImport",
 
     pub fn deinit(self: *UnknownImportReport, allocator: std.mem.Allocator) void {
         allocator.free(self.message);
@@ -379,6 +387,7 @@ pub fn findImportReadFailureReport(
             return .{
                 .message = try formatImportReadFailureMessage(allocator, import_decl.base_dir orelse base_dir, import_decl.spec, err),
                 .span = import_decl.span,
+                .code = importReadFailureCode(err),
             };
         };
         freeResolvedModule(allocator, resolved);
@@ -632,13 +641,13 @@ const Builder = struct {
                 if (isImportReadFailure(err)) {
                     const message = try formatImportReadFailureMessage(self.allocator, base_dir, import_decl.spec, err);
                     defer self.allocator.free(message);
-                    try self.addDiagnostic(physical.path, physical.source, .@"error", "ImportReadFailed", message, physical.span);
+                    try self.addDiagnostic(physical.path, physical.source, .@"error", importReadFailureCode(err), message, physical.span);
                     if (self.print_diagnostics) {
                         diagnostic_report.print(.{
                             .path = physical.path,
                             .source = physical.source,
                             .severity = .@"error",
-                            .code = "ImportReadFailed",
+                            .code = importReadFailureCode(err),
                             .message = message,
                             .span = physical.span,
                         });

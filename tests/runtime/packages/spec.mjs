@@ -91,7 +91,7 @@ try {
   ss("render", "--quiet", "--output", "offline.pdf");
   assert((await readFile(path.join(deck, "offline.pdf"))).subarray(0, 5).equals(Buffer.from("%PDF-")));
   await rm(path.join(deck, ".ss-cache", "packages", "sources"), { recursive: true });
-  fail(/PackageNotFetched[\s\S]*ss package fetch/, "debug", "dump", "--quiet", "--output", "missing.json");
+  fail(/slide\.ss:\d+:\d+: PackageNotFetched: run 'ss package fetch'/, "debug", "dump", "--quiet", "--output", "missing.json");
   ss("package", "fetch", "--locked"); // Restore snapshots from retained Git objects without the remotes.
   // Both graphs used by the editor below must have their snapshots available.
   await writeFile(path.join(deck, "ss.lock"), initialLock);

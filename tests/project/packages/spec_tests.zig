@@ -1,5 +1,6 @@
 const std = @import("std");
 const project = @import("project");
+const catalog = @import("model").catalog;
 const allocation_testing = @import("allocation_testing");
 const packages = project.packages;
 const testing = std.testing;
@@ -218,4 +219,31 @@ test "package lock: removing a dependency drops the packages only it reaches" {
     defer testing.allocator.free(without_base.packages);
     try packages.lock.validate(testing.allocator, without_base);
     try testing.expectEqual(@as(usize, 2), without_base.packages.len);
+}
+
+test "package errors: each failure has its own catalog code and a message without it" {
+    const cases = [_]struct { err: anyerror, code: catalog.Code }{
+        .{ .err = error.MissingPackageLock, .code = .PackageLockRequired },
+        .{ .err = error.StalePackageLock, .code = .PackageLockRequired },
+        .{ .err = error.InvalidPackageLock, .code = .InvalidPackageLock },
+        .{ .err = error.PackageNotFetched, .code = .PackageNotFetched },
+        .{ .err = error.UnknownPackage, .code = .UnknownPackage },
+        .{ .err = error.InvalidPackageImport, .code = .InvalidPackageImport },
+        .{ .err = error.PackageProjectNotFound, .code = .PackageProjectNotFound },
+        .{ .err = error.DependencyAlreadyExists, .code = .DependencyAlreadyExists },
+        .{ .err = error.UnknownDependency, .code = .UnknownDependency },
+        .{ .err = error.DependencyNotRemovable, .code = .DependencyNotRemovable },
+        .{ .err = error.GitCommandFailed, .code = .GitCommandFailed },
+        .{ .err = error.PackageDependencyCycle, .code = .PackageDependencyCycle },
+    };
+    for (cases) |case| {
+        const failure = catalog.packageError(case.err) orelse return error.TestExpectedPackageError;
+        try testing.expectEqual(case.code, failure.code);
+        try testing.expectEqual(catalog.Severity.@"error", catalog.severity(failure.code).?);
+        try testing.expect(std.mem.indexOf(u8, failure.message, @tagName(failure.code)) == null);
+        try testing.expect(std.mem.indexOf(u8, failure.message, "'ss fetch") == null);
+    }
+    // Manifest errors stay project configuration codes.
+    try testing.expect(catalog.packageError(error.InvalidDependencyName) == null);
+    try testing.expectEqual(catalog.Code.InvalidDependencyName, catalog.projectError(error.InvalidDependencyName).?.code);
 }

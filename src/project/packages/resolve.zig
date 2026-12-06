@@ -126,18 +126,6 @@ pub fn within(root: []const u8, path: []const u8) bool {
     return std.mem.eql(u8, root, path) or (std.mem.startsWith(u8, path, root) and path.len > root.len and std.fs.path.isSep(path[root.len]));
 }
 
-pub fn errorMessage(err: anyerror) ?[]const u8 {
-    return switch (err) {
-        error.PackageProjectNotFound => "PackageProjectNotFound: add dependencies to ss.toml with 'ss package add'",
-        error.MissingPackageLock, error.StalePackageLock => "PackageLockRequired: run 'ss package fetch' to resolve dependencies from ss.toml",
-        error.InvalidPackageLock => "InvalidPackageLock: restore a valid ss.lock or remove it and run 'ss package fetch'",
-        error.PackageNotFetched => "PackageNotFetched: run 'ss package fetch' to download the locked dependencies",
-        error.UnknownPackage => "UnknownPackage: this package is not declared in the importing package's dependencies",
-        error.InvalidPackageImport => "InvalidPackageImport: use pkg:name or pkg:name/module without an extension or parent path",
-        else => null,
-    };
-}
-
 fn sourceProjectRoot(a: std.mem.Allocator, path: []const u8) !?[]const u8 {
     const sources = try std.fs.path.join(a, &.{ ".ss-cache", "packages", "sources" });
     defer a.free(sources);

@@ -899,7 +899,7 @@ fn loadSnapshotModules(allocator: std.mem.Allocator, sources: *const SourceSet, 
                 var report = found;
                 defer report.deinit(allocator);
                 const location = ast.SourceFile.locate(program.source_files.items, entry_path, entry_source, report.span);
-                try diagnostic_bag.add(location.path, location.source, .@"error", "ImportReadFailed", report.message, location.span, null);
+                try diagnostic_bag.add(location.path, location.source, .@"error", report.code, report.message, location.span, null);
             } else {
                 try addBuildFailureDiagnostic(diagnostic_bag, entry_path, entry_source, err, null);
             }
