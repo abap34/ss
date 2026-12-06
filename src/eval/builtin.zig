@@ -210,7 +210,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             for (call.args.items) |arg| values.appendAssumeCapacity(try ctx.evalExprValue(arg));
             const child_count = values.items.len - @intFromBool(call.callee.composition != null);
             const children = values.items[0..child_count];
-            const gap = if (call.callee.composition != null) try eval_value.number(values.items[child_count]) else 32;
+            const gap = if (call.callee.composition != null) try eval_value.number(values.items[child_count]) else ast.GroupComposition.default_gap;
             if (!std.math.isFinite(gap) or gap < 0) return error.InvalidGroupSplit;
             const placed = descriptor.op == .enclose or (call.callee.composition != null and children.len > 0 and children[0] == .object);
             if (placed) {

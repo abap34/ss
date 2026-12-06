@@ -187,7 +187,7 @@ const Context = struct {
         // Composition constructors take their gap after the child operands.
         // Keeping it last preserves operand evaluation before configuration.
         if (result.call.callee.composition != null) {
-            try result.call.args.append(self.allocator, .{ .number = 32 });
+            try result.call.args.append(self.allocator, .{ .number = ast.GroupComposition.default_gap });
             try result.call.arg_spans.append(self.allocator, input.span orelse .{ .start = 0, .end = 0 });
         }
         if (result.call.callee.composition != null) result.call.callee.name_span = input.span;

@@ -147,7 +147,7 @@ fn append(allocator: std.mem.Allocator, constraints: *std.ArrayList(model.Constr
 
 pub const Settings = struct {
     mode: model.GroupComposition = .overlay,
-    gap: f32 = 32,
+    gap: f32 = model.GroupComposition.default_gap,
     align_y: bool = false,
 };
 

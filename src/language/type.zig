@@ -13,6 +13,10 @@ pub const GroupComposition = enum {
     equal_horizontal,
     equal_vertical,
 
+    /// The gap between the children of a composition whose gap is not
+    /// updated, as in `a || b`.
+    pub const default_gap: f32 = 32;
+
     pub fn isHorizontal(self: GroupComposition) bool {
         return self == .horizontal or self == .equal_horizontal;
     }

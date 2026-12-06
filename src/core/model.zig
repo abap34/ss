@@ -843,7 +843,7 @@ pub const RecordValue = struct {
 pub const GroupValue = struct {
     ty: Type,
     composition: language_type.GroupComposition = .overlay,
-    gap: f32 = 32,
+    gap: f32 = language_type.GroupComposition.default_gap,
     children: std.ArrayList(Value) = .empty,
 
     pub fn deinit(self: *GroupValue, allocator: Allocator) void {
