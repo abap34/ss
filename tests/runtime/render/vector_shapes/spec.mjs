@@ -99,7 +99,7 @@ end
     const html = await readFile(path.join(project, "deck.html"), "utf8");
     const pdf = await readFile(path.join(project, "deck.pdf"));
     assert(pdf.subarray(0, 5).toString() === "%PDF-", "PDF rendering did not produce a PDF document");
-    assert(count(html, "ss-vector-path") === 6, "HTML did not contain the four shapes and two marker paths");
+    assert(count(html, "ss-vector-path") === 7, "HTML did not contain the page paper, the four shapes and two marker paths");
     assert(count(html, "<linearGradient") === 1, "HTML omitted the linear gradient definition");
     assert(count(html, "<radialGradient") === 1, "HTML omitted the radial gradient definition");
     assert(count(html, "<pattern") === 1, "HTML omitted the tile pattern definition");

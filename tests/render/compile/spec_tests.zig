@@ -18,6 +18,63 @@ fn textBaseline(text: *const render.Text) f64 {
     return text.y + text.layout.firstBaseline();
 }
 
+fn appendSolidRect(page: *render.Page, allocator: std.mem.Allocator, node_id: ?core.NodeId, rect: render.Rect, color: core.render_paint.Color) !void {
+    var storage: [10]render.PathCommand = undefined;
+    try page.appendVectorPath(allocator, node_id, render.path.roundedRect(&storage, rect, 0), .{ .base = .{ .solid = color } }, null);
+}
+
+/// A vector path that fills a square-cornered rectangle with an opaque
+/// solid color and has no stroke, such as a text background.
+const SolidRect = struct {
+    rect: render.Rect,
+    color: core.render_paint.Color,
+};
+
+fn solidRect(item: render.Item) ?SolidRect {
+    const path = switch (item) {
+        .vector_path => |value| value,
+        else => return null,
+    };
+    if (path.stroke != null or path.fill.overlay != null or path.fill.opacity != 1 or path.commands.len != 5) return null;
+    return switch (path.fill.base) {
+        .solid => |color| .{ .rect = path.header.bounds, .color = color },
+        else => null,
+    };
+}
+
+/// A stroked straight segment, the path of a rule or text decoration.
+const StrokedSegment = struct {
+    header: render.ItemHeader,
+    start: render.Point,
+    end: render.Point,
+    stroke: render.StrokePaint,
+};
+
+fn strokedSegment(item: render.Item) ?StrokedSegment {
+    const path = switch (item) {
+        .vector_path => |value| value,
+        else => return null,
+    };
+    if (path.commands.len != 2 or path.fill.base != .none or path.fill.overlay != null) return null;
+    const start = switch (path.commands[0]) {
+        .move_to => |point| point,
+        else => return null,
+    };
+    const end = switch (path.commands[1]) {
+        .line_to => |point| point,
+        else => return null,
+    };
+    return .{ .header = path.header, .start = start, .end = end, .stroke = path.stroke orelse return null };
+}
+
+/// The corner radius of a rounded rectangle path.
+fn cornerRadius(path: render.VectorPath) f64 {
+    return switch (path.commands[0]) {
+        .move_to => |point| point.x - path.header.bounds.x,
+        else => 0,
+    };
+}
+
 test "speaker notes refresh independently of cached page drawing" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
@@ -311,7 +368,8 @@ const FakeCompiler = struct {
             .height = 720,
         };
         errdefer page.deinit(allocator);
-        try page.appendFillRect(
+        try appendSolidRect(
+            &page,
             allocator,
             prepared_page.page_id,
             .{ .x = 20, .y = 20, .width = 200, .height = 40 },
@@ -498,8 +556,8 @@ test "box chrome keeps plain paints as rectangles and draws other paints as path
     const red = core.render_paint.Color{ .r = 1, .g = 0, .b = 0 };
     const blue = core.render_paint.Color{ .r = 0, .g = 0, .b = 1 };
 
-    // An opaque solid fill and stroke stay rectangles, with the stroke
-    // inside the frame.
+    // An opaque solid fill and stroke are two rounded rectangle paths, with
+    // the stroke inside the frame.
     chrome.* = .{ .fill = .solid(red), .stroke = .{ .color = blue, .width = 4 }, .radius = 6 };
     {
         var ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try state_layout.document(), .{ .cache_dir = test_cache_dir, .jobs = 1 });
@@ -508,15 +566,21 @@ test "box chrome keeps plain paints as rectangles and draws other paints as path
         var rectangles: usize = 0;
         for (ir.pages[0].items.items) |item| {
             if (item.header().node_id != object_id) continue;
-            try testing.expect(item != .vector_path);
-            if (item != .rounded_rect) continue;
+            if (item != .vector_path) continue;
             rectangles += 1;
-            const rect = item.rounded_rect;
-            if (rect.stroke == null) continue;
-            try testing.expectEqual(@as(f64, 4), rect.line_width);
-            try testing.expectApproxEqAbs(@as(f64, 82), rect.rect.x, 0.001);
-            try testing.expectApproxEqAbs(@as(f64, 196), rect.rect.width, 0.001);
-            try testing.expectApproxEqAbs(@as(f64, 4), rect.radius, 0.001);
+            const path = item.vector_path;
+            const stroke = path.stroke orelse {
+                try testing.expectEqualDeep(render.BaseFillPaint{ .solid = red }, path.fill.base);
+                try testing.expectApproxEqAbs(@as(f64, 6), cornerRadius(path), 0.001);
+                continue;
+            };
+            try testing.expect(path.fill.base == .none);
+            try testing.expectEqual(@as(f64, 4), stroke.width);
+            try testing.expectApproxEqAbs(@as(f64, 82), path.header.bounds.x, 0.001);
+            try testing.expectApproxEqAbs(@as(f64, 196), path.header.bounds.width, 0.001);
+            try testing.expectApproxEqAbs(@as(f64, 80), path.header.ink_bounds.x, 0.001);
+            try testing.expectApproxEqAbs(@as(f64, 200), path.header.ink_bounds.width, 0.001);
+            try testing.expectApproxEqAbs(@as(f64, 4), cornerRadius(path), 0.001);
         }
         try testing.expectEqual(@as(usize, 2), rectangles);
     }
@@ -541,7 +605,6 @@ test "box chrome keeps plain paints as rectangles and draws other paints as path
         var strokes: usize = 0;
         for (ir.pages[0].items.items) |item| {
             if (item.header().node_id != object_id) continue;
-            try testing.expect(item != .rounded_rect);
             if (item != .vector_path) continue;
             const path = item.vector_path;
             if (path.stroke) |stroke| {
@@ -820,10 +883,7 @@ test "text decorations and measurements use resolved font run metrics" {
     );
 
     try testing.expectEqual(@as(usize, 3), page.items.items.len);
-    const underline = switch (page.items.items[0]) {
-        .stroke_line => |value| value,
-        else => return error.ExpectedUnderlineItem,
-    };
+    const underline = strokedSegment(page.items.items[0]) orelse return error.ExpectedUnderlineItem;
     const text_item = switch (page.items.items[1]) {
         .text => |value| value,
         else => return error.ExpectedTextItem,
@@ -831,29 +891,26 @@ test "text decorations and measurements use resolved font run metrics" {
     try testing.expectEqual(@as(usize, 1), text_item.layout.runs.len);
     const run = text_item.layout.runs[0];
     const instance = fonts.get(testing.io, run.font_instance) orelse return error.MissingRenderFont;
-    const strike = switch (page.items.items[2]) {
-        .stroke_line => |value| value,
-        else => return error.ExpectedStrikeItem,
-    };
+    const strike = strokedSegment(page.items.items[2]) orelse return error.ExpectedStrikeItem;
     const run_baseline = text_item.y + run.baseline_y;
     try testing.expectApproxEqAbs(
-        run_baseline - font_size * instance.strikethrough_position_ratio + strike.line_width / 2,
+        run_baseline - font_size * instance.strikethrough_position_ratio + strike.stroke.width / 2,
         strike.start.y,
         0.0001,
     );
     try testing.expectApproxEqAbs(
         font_size * instance.strikethrough_thickness_ratio,
-        strike.line_width,
+        strike.stroke.width,
         0.0001,
     );
     try testing.expectApproxEqAbs(
-        run_baseline - font_size * instance.underline_position_ratio + underline.line_width / 2,
+        run_baseline - font_size * instance.underline_position_ratio + underline.stroke.width / 2,
         underline.start.y,
         0.0001,
     );
     try testing.expectApproxEqAbs(
         font_size * instance.underline_thickness_ratio,
-        underline.line_width,
+        underline.stroke.width,
         0.0001,
     );
 
@@ -869,12 +926,12 @@ test "text decorations and measurements use resolved font run metrics" {
     const decorated = measured.decoration_bounds orelse return error.MissingDecorationMeasurement;
     const measured_layout_y = baseline_y - measured.first_baseline;
     const drawn_top = @min(
-        strike.start.y - strike.line_width / 2,
-        underline.start.y - underline.line_width / 2,
+        strike.start.y - strike.stroke.width / 2,
+        underline.start.y - underline.stroke.width / 2,
     );
     const drawn_bottom = @max(
-        strike.start.y + strike.line_width / 2,
-        underline.start.y + underline.line_width / 2,
+        strike.start.y + strike.stroke.width / 2,
+        underline.start.y + underline.stroke.width / 2,
     );
     try testing.expectApproxEqAbs(@as(f64, 40 + decorated.x), @min(strike.start.x, underline.start.x), 0.0001);
     try testing.expectApproxEqAbs(measured_layout_y + decorated.y, drawn_top, 0.0001);
@@ -1301,16 +1358,12 @@ test "markdown underline paint controls color opacity width offset and dash" {
             .underline_opacity = 0.35,
             .underline_width = 5,
             .underline_offset = 3,
-            .underline_dash_on = 8,
-            .underline_dash_off = 4,
+            .underline_dash = .{ .values = .{ 8, 4, 2, 4, 0, 0, 0, 0 }, .count = 4, .offset = 1 },
         },
     );
 
     try testing.expectEqual(@as(usize, 2), page.items.items.len);
-    const underline = switch (page.items.items[0]) {
-        .stroke_line => |value| value,
-        else => return error.ExpectedUnderlineItem,
-    };
+    const underline = strokedSegment(page.items.items[0]) orelse return error.ExpectedUnderlineItem;
     const text_item = switch (page.items.items[1]) {
         .text => |value| value,
         else => return error.ExpectedTextItem,
@@ -1324,13 +1377,14 @@ test "markdown underline paint controls color opacity width offset and dash" {
         underline.start.y,
         0.0001,
     );
-    try testing.expectApproxEqAbs(@as(f64, 5), underline.line_width, 0.0001);
-    try testing.expectApproxEqAbs(@as(f64, 0.35), underline.header.opacity, 0.0001);
-    try testing.expectApproxEqAbs(@as(f32, 0.8), underline.color.r, 0.0001);
-    try testing.expectApproxEqAbs(@as(f32, 0.2), underline.color.g, 0.0001);
-    try testing.expectApproxEqAbs(@as(f32, 0.4), underline.color.b, 0.0001);
-    try testing.expectApproxEqAbs(@as(f64, 8), underline.dash_on, 0.0001);
-    try testing.expectApproxEqAbs(@as(f64, 4), underline.dash_off, 0.0001);
+    try testing.expectApproxEqAbs(@as(f64, 5), underline.stroke.width, 0.0001);
+    try testing.expectApproxEqAbs(@as(f64, 0.35), underline.stroke.opacity, 0.0001);
+    try testing.expectApproxEqAbs(@as(f32, 0.8), underline.stroke.color.r, 0.0001);
+    try testing.expectApproxEqAbs(@as(f32, 0.2), underline.stroke.color.g, 0.0001);
+    try testing.expectApproxEqAbs(@as(f32, 0.4), underline.stroke.color.b, 0.0001);
+    try testing.expectEqual(render.LineCap.butt, underline.stroke.cap);
+    try testing.expectEqualSlices(f64, &.{ 8, 4, 2, 4 }, underline.stroke.dash);
+    try testing.expectApproxEqAbs(@as(f64, 1), underline.stroke.dash_offset, 0.0001);
 }
 
 test "resource compiler records deterministic raster SVG and PDF metadata" {
@@ -1877,7 +1931,8 @@ test "page cache keeps materialized content alive across eviction" {
 
     var source = render.Page{ .page_id = 1, .index = 0, .width = 320, .height = 180 };
     defer source.deinit(testing.allocator);
-    try source.appendFillRect(
+    try appendSolidRect(
+        &source,
         testing.allocator,
         7,
         .{ .x = 10, .y = 20, .width = 30, .height = 40 },
@@ -1897,13 +1952,14 @@ test "page cache keeps materialized content alive across eviction" {
     var second = (try cache.materialize(1, testing.allocator, testing.io, &resources, &fonts)) orelse
         return error.MissingCachedPage;
     defer second.deinit(testing.allocator);
-    first.items.items[0].fill_rect.header.opacity = 0.25;
-    try testing.expectEqual(@as(f64, 1), second.items.items[0].fill_rect.header.opacity);
+    first.items.items[0].vector_path.header.opacity = 0.25;
+    try testing.expectEqual(@as(f64, 1), second.items.items[0].vector_path.header.opacity);
 
     for (2..258) |key| {
         var page = render.Page{ .page_id = @intCast(key), .index = key - 1, .width = 320, .height = 180 };
         defer page.deinit(testing.allocator);
-        try page.appendFillRect(
+        try appendSolidRect(
+            &page,
             testing.allocator,
             @intCast(key),
             .{ .x = 0, .y = 0, .width = 1, .height = 1 },
@@ -1916,8 +1972,8 @@ test "page cache keeps materialized content alive across eviction" {
 
     try testing.expectEqualStrings("target", first.links()[0].target);
     try testing.expectEqualStrings("target", second.destinations()[0].name);
-    try testing.expectEqual(@as(f64, 0.25), first.items.items[0].fill_rect.header.opacity);
-    try testing.expectEqual(@as(f64, 1), second.items.items[0].fill_rect.header.opacity);
+    try testing.expectEqual(@as(f64, 0.25), first.items.items[0].vector_path.header.opacity);
+    try testing.expectEqual(@as(f64, 1), second.items.items[0].vector_path.header.opacity);
 }
 
 test "page cache evicts the least recently used page" {
@@ -2479,11 +2535,11 @@ test "Markdown highlight backgrounds wrap behind glyphs and inline icons without
                 const bounds = item.header().ink_bounds;
                 if (bounds.width > 0 and bounds.height > 0) ink = if (ink) |previous| previous.unioned(bounds) else bounds;
             }
-            if (item == .fill_rect) {
+            if (solidRect(item)) |background| {
                 try testing.expect(is_marked);
                 try testing.expect(!foreground_started);
-                try testing.expectEqualDeep(color, item.fill_rect.color);
-                try testing.expectApproxEqAbs(@as(f64, 32), item.fill_rect.rect.height, 0.001);
+                try testing.expectEqualDeep(color, background.color);
+                try testing.expectApproxEqAbs(@as(f64, 32), background.rect.height, 0.001);
                 backgrounds += 1;
             }
             if (is_marked and (item == .text or item == .svg)) foreground_started = true;
@@ -2513,7 +2569,7 @@ test "Markdown highlight backgrounds wrap behind glyphs and inline icons without
         var disabled = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try fixture.document(), .{ .cache_dir = test_cache_dir, .jobs = 1, .font_environment = environment });
         defer disabled.deinit(testing.allocator);
         for (disabled.pages[0].items.items) |item| {
-            if (item.header().node_id == marked_id) try testing.expect(item != .fill_rect);
+            if (item.header().node_id == marked_id) try testing.expect(solidRect(item) == null);
         }
     }
 }
@@ -2567,10 +2623,10 @@ test "inline code colors preserve wrapping and explicit highlights override its 
         for (ir.pages[0].items.items) |item| {
             if (item.header().node_id != plain_id and item.header().node_id != styled_id) continue;
             const is_styled = item.header().node_id == styled_id;
-            if (item == .fill_rect) {
+            if (solidRect(item)) |background| {
                 try testing.expect(is_styled);
-                if (std.meta.eql(item.fill_rect.color, gray)) gray_count += 1 else {
-                    try testing.expectEqualDeep(yellow, item.fill_rect.color);
+                if (std.meta.eql(background.color, gray)) gray_count += 1 else {
+                    try testing.expectEqualDeep(yellow, background.color);
                     yellow_count += 1;
                 }
             }
@@ -2661,11 +2717,11 @@ test "Markdown code line backgrounds cover source rows without changing glyphs o
                 const bounds = item.header().ink_bounds;
                 if (bounds.width > 0 and bounds.height > 0) ink = if (ink) |previous| previous.unioned(bounds) else bounds;
             }
-            if (item == .fill_rect) {
+            if (solidRect(item)) |background| {
                 try testing.expect(is_marked);
                 try testing.expect(!foreground_started);
-                try testing.expectEqualDeep(color, item.fill_rect.color);
-                const rect = item.fill_rect.rect;
+                try testing.expectEqualDeep(color, background.color);
+                const rect = background.rect;
                 if (first_background == null) first_background = rect;
                 const row_offsets = [_]f64{ 0, 1, 3, 4 };
                 try testing.expect(backgrounds < row_offsets.len);
@@ -2702,7 +2758,7 @@ test "Markdown code line backgrounds cover source rows without changing glyphs o
         var disabled = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try fixture.document(), .{ .cache_dir = test_cache_dir, .jobs = 1, .font_environment = environment });
         defer disabled.deinit(testing.allocator);
         for (disabled.pages[0].items.items) |item| {
-            if (item.header().node_id == marked_id) try testing.expect(item != .fill_rect);
+            if (item.header().node_id == marked_id) try testing.expect(solidRect(item) == null);
         }
     }
 }
@@ -2763,10 +2819,11 @@ test "diff backgrounds cover full rows and wrapped lines without changing text g
             defer rectangles.deinit(testing.allocator);
             const expected_colors = [_]core.render_paint.Color{ red, if (selected) blue else green, green, yellow };
             for (ir.pages[0].items.items, 0..) |item, index| {
-                if (item.header().node_id != id or item != .fill_rect) continue;
+                if (item.header().node_id != id) continue;
+                const background = solidRect(item) orelse continue;
                 try testing.expect(rectangles.items.len < expected_colors.len);
-                try testing.expectEqualDeep(expected_colors[rectangles.items.len], item.fill_rect.color);
-                const rect = item.fill_rect.rect;
+                try testing.expectEqualDeep(expected_colors[rectangles.items.len], background.color);
+                const rect = background.rect;
                 try testing.expect(rect.width >= 156);
                 try testing.expect(rect.height >= 26);
                 for (ir.pages[0].items.items[0..index]) |previous| {
@@ -2794,7 +2851,7 @@ test "diff backgrounds cover full rows and wrapped lines without changing text g
             var text_count: usize = 0;
             for (disabled.pages[0].items.items) |item| {
                 if (item.header().node_id != id) continue;
-                try testing.expect(item != .fill_rect);
+                try testing.expect(solidRect(item) == null);
                 if (item != .text) continue;
                 while (ir.pages[0].items.items[enabled_index] != .text) enabled_index += 1;
                 const enabled = ir.pages[0].items.items[enabled_index].text;
@@ -2900,8 +2957,9 @@ fn verifyTableGeometry(source: []const u8) !void {
     var table_top: f64 = 0;
     for (ir.pages[0].items.items) |item| {
         if (item.header().node_id != object_id) continue;
-        if (item == .rounded_rect) {
-            const rect = item.rounded_rect.rect;
+        // Cell grids are rectangles; text decorations are segments.
+        if (item == .vector_path and item.vector_path.commands.len == 5) {
+            const rect = item.vector_path.header.bounds;
             const row = table.rows[rectangles / table.columns];
             if (rectangles == 0) table_top = rect.y;
             try testing.expectApproxEqAbs(table_top + row.top, rect.y, 0.001);

@@ -146,7 +146,9 @@ async function itemRegions(page, pageBox, targetWidth, targetHeight) {
   return await page.locator(":scope > .ss-item").evaluateAll((items, geometry) =>
     items.map((item) => {
       let kind = "other";
-      if (item.classList.contains("ss-line")) kind = "line";
+      // Rules and text decorations are single straight vector segments.
+      if (item.classList.contains("ss-vector-path") &&
+        /^M \S+ \S+ L \S+ \S+ $/.test(item.querySelector("path")?.getAttribute("d") ?? "")) kind = "line";
       else if (item.classList.contains("ss-latex")) kind = "latex";
       else if (item.classList.contains("ss-pdf")) kind = "pdf";
       else if (item.classList.contains("ss-text")) kind = "text";

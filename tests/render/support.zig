@@ -36,3 +36,15 @@ pub fn takeCatalogs(
     const font_catalog = try fonts.take(allocator);
     return .{ .resources = resource_graph, .fonts = font_catalog };
 }
+
+/// Appends a square-cornered rectangle filled with an opaque solid color.
+pub fn appendSolidRect(
+    allocator: std.mem.Allocator,
+    page: *render.Page,
+    node_id: ?core.NodeId,
+    rect: render.Rect,
+    color: core.render_paint.Color,
+) !void {
+    var storage: [10]render.PathCommand = undefined;
+    try page.appendVectorPath(allocator, node_id, render.path.roundedRect(&storage, rect, 0), .{ .base = .{ .solid = color } }, null);
+}

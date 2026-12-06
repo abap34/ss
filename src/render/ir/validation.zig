@@ -23,7 +23,7 @@ pub const Error = error{
 };
 
 pub fn document(ir: anytype) Error!void {
-    if (ir.schema_version != 9) return error.UnsupportedSchema;
+    if (ir.schema_version != std.meta.Child(@TypeOf(ir)).current_schema_version) return error.UnsupportedSchema;
     for (ir.resources.entries, 0..) |resource, resource_index| {
         if (resource_index > 0 and
             std.mem.order(u8, &ir.resources.entries[resource_index - 1].id, &resource.id) != .lt)
@@ -295,22 +295,7 @@ fn destinationCount(ir: anytype, name: []const u8) usize {
 
 fn itemGeometry(ir: anytype, item: anytype) Error!void {
     switch (item) {
-        .fill_rect => |value| if (!value.rect.isValid() or !validColor(value.color)) return error.InvalidItemGeometry,
-        .stroke_line => |value| {
-            if (!pointFinite(value.start) or !pointFinite(value.end) or
-                !nonNegativeFinite(value.line_width) or
-                !nonNegativeFinite(value.dash_on) or
-                !nonNegativeFinite(value.dash_off) or !validColor(value.color)) return error.InvalidItemGeometry;
-        },
         .vector_path => |value| try vectorPathGeometry(value),
-        .rounded_rect => |value| {
-            if (!value.rect.isValid() or !nonNegativeFinite(value.radius) or !nonNegativeFinite(value.line_width) or
-                (value.fill != null and !validColor(value.fill.?)) or
-                (value.stroke != null and !validColor(value.stroke.?)))
-            {
-                return error.InvalidItemGeometry;
-            }
-        },
         .text => |value| {
             if (!std.math.isFinite(value.x) or !std.math.isFinite(value.y) or
                 !nonNegativeFinite(value.width) or !positiveFinite(value.font_size) or !validColor(value.color)) return error.InvalidItemGeometry;

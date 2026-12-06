@@ -73,7 +73,7 @@ try {
   const html = await readFile(path.join(output, "pages.html"), "utf8");
   const tags = html.match(/<[^>]*data-ss-node-id="\d+"[^>]*>/g) ?? [];
   for (const node of pages.nodes.filter(node => node.placement?.display.kind === "image")) {
-    const box = tags.find(tag => tag.includes(`data-ss-node-id="${node.id}"`) && tag.includes("ss-box"));
+    const box = tags.find(tag => tag.includes(`data-ss-node-id="${node.id}"`) && tag.includes("ss-vector-path"));
     assert(box, "PDF frame is missing in HTML output");
     const renderedTop = Number(box.match(/(?:;|")top:([\d.-]+)pt/)?.[1]);
     close(renderedTop, 720 - top(node), "HTML PDF frame follows the solved position");

@@ -67,7 +67,7 @@ const NativePdfError = error{
 
 pub const native_artifact_cache_version = cache_versions.native_artifacts;
 const render_page_cache_version = cache_versions.render_page;
-const layout_measurement_cache_version = measurement_store.version ++ ":table-v1:width-allocation-v1";
+const layout_measurement_cache_version = measurement_store.version ++ ":table-v1:width-allocation-v1:path-ink-v1";
 
 const DrawContext = struct {
     allocator: Allocator,
@@ -1553,7 +1553,7 @@ fn buildRenderPage(
     // and any other visible background paints over it.
     const page_rect: render_ir.Rect = .{ .x = 0, .y = 0, .width = Defaults.width, .height = Defaults.height };
     const solid_background = if (background.isVisible()) background.opaqueSolidColor() else null;
-    try activeEmitter(&ctx).fillRect(ctx.allocator, page_rect, solid_background orelse Color{ .r = 1, .g = 1, .b = 1 });
+    try paintRect(&ctx, page_rect, 0, .solid(solid_background orelse Color{ .r = 1, .g = 1, .b = 1 }), null);
     if (solid_background == null and background.isVisible()) try paintRect(&ctx, page_rect, 0, background, null);
 
     var links = std.ArrayList(LinkAnnotation).empty;
@@ -2438,25 +2438,6 @@ fn renderStroke(paint: core.render_paint.VectorStrokePaint, storage: *[8]f64) re
     };
 }
 
-fn strokeLine(ctx: *DrawContext, x1: f32, y1: f32, x2: f32, y2: f32, line_width: f32, color: Color, dash_on: f32, dash_off: f32) !void {
-    if (ctx.measurement_bounds) |bounds| {
-        const dx = x2 - x1;
-        const dy = y2 - y1;
-        const length = @sqrt(dx * dx + dy * dy);
-        const half_width = @max(line_width / 2, 0);
-        const x_padding = if (length > 0) half_width * @abs(dy) / length else 0;
-        const y_padding = if (length > 0) half_width * @abs(dx) / length else 0;
-        bounds.include(.{
-            .x = @min(x1, x2) - x_padding,
-            .y = @min(y1, y2) - y_padding,
-            .width = @abs(dx) + x_padding * 2,
-            .height = @abs(dy) + y_padding * 2,
-        });
-        if (!ctx.capture_measurement_content) return;
-    }
-    try activeEmitter(ctx).strokeLine(ctx.allocator, .{ .x = x1, .y = y1 }, .{ .x = x2, .y = y2 }, line_width, color, dash_on, dash_off);
-}
-
 fn drawObjectChrome(ctx: *DrawContext, frame: Frame, render: ResolvedRender) !void {
     try drawBox(ctx, frame, render.chrome.radius, render.chrome.fill, render.chrome.stroke, .inside);
     try drawBottomRule(ctx, frame, render.chrome.bottom_rule);
@@ -2468,30 +2449,16 @@ fn drawBottomRule(ctx: *DrawContext, frame: Frame, rule: core.render_paint.RuleP
     try strokeSegment(ctx, frame.x, y, frame.x + frame.width, y, stroke);
 }
 
-/// Strokes a segment in top-down page coordinates. A plain stroke is a
-/// `stroke_line` item; caps, dash offsets, longer dash patterns and opacity
-/// need a vector path.
+/// Strokes a segment in top-down page coordinates.
 fn strokeSegment(ctx: *DrawContext, x1: f32, y1: f32, x2: f32, y2: f32, stroke: core.render_paint.VectorStrokePaint) !void {
-    const dash = stroke.dash.slice();
-    if (stroke.opacity == 1 and stroke.cap == .butt and (dash.len == 0 or (dash.len == 2 and stroke.dash.offset == 0))) {
-        return strokeLine(ctx, x1, y1, x2, y2, stroke.width, stroke.color, if (dash.len == 2) dash[0] else 0, if (dash.len == 2) dash[1] else 0);
-    }
+    const commands = render_ir.path.segment(.{ .x = x1, .y = y1 }, .{ .x = x2, .y = y2 });
+    var dash_storage: [8]f64 = @splat(0);
+    const paint = renderStroke(stroke, &dash_storage);
     if (ctx.measurement_bounds) |bounds| {
-        const half_width = stroke.width / 2;
-        bounds.include(.{
-            .x = @min(x1, x2) - half_width,
-            .y = @min(y1, y2) - half_width,
-            .width = @abs(x2 - x1) + stroke.width,
-            .height = @abs(y2 - y1) + stroke.width,
-        });
+        if (render_ir.path.inkBounds(&commands, paint.outline())) |ink| bounds.include(ink);
         if (!ctx.capture_measurement_content) return;
     }
-    const commands = [_]render_ir.PathCommand{
-        .{ .move_to = .{ .x = x1, .y = y1 } },
-        .{ .line_to = .{ .x = x2, .y = y2 } },
-    };
-    var dash_storage: [8]f64 = @splat(0);
-    try activeEmitter(ctx).vectorPath(ctx.allocator, &commands, .{}, renderStroke(stroke, &dash_storage));
+    try activeEmitter(ctx).vectorPath(ctx.allocator, &commands, .{}, paint);
 }
 
 const BoxStrokePlacement = enum {
@@ -2501,10 +2468,9 @@ const BoxStrokePlacement = enum {
     center,
 };
 
-/// Paints a box with the shared `Fill` and `Stroke` model. Opaque solid
-/// paints become `rounded_rect` items; gradients, patterns, opacity, dashes
-/// and non-miter corners become vector paths over the same rounded
-/// rectangle, with local paints spanning the box.
+/// Paints a box with the shared `Fill` and `Stroke` model as rounded
+/// rectangle paths, with local paints spanning the box. An inside stroke is
+/// a second path inset by half its width.
 fn drawBox(
     ctx: *DrawContext,
     frame: Frame,
@@ -2513,43 +2479,18 @@ fn drawBox(
     maybe_stroke: ?core.render_paint.VectorStrokePaint,
     placement: BoxStrokePlacement,
 ) !void {
-    const visible_fill = fill.isVisible();
-    const solid_fill: ?Color = if (visible_fill) fill.opaqueSolidColor() else null;
-    const stroke_frame = if (maybe_stroke) |stroke| switch (placement) {
-        .inside => insetUniformFrame(frame, stroke.width / 2.0),
-        .center => frame,
-    } else frame;
-    const stroke_radius = if (maybe_stroke) |stroke| switch (placement) {
-        .inside => @max(radius - stroke.width / 2.0, 0),
-        .center => radius,
-    } else radius;
-    const plain_stroke: ?core.render_paint.VectorStrokePaint = if (maybe_stroke) |stroke|
-        if (isPlainBoxStroke(stroke, stroke_radius)) stroke else null
-    else
-        null;
-
-    if (placement == .center and (!visible_fill or solid_fill != null) and (maybe_stroke == null or plain_stroke != null)) {
-        if (solid_fill == null and plain_stroke == null) return;
-        return drawRoundedRect(ctx, frame, radius, solid_fill, if (plain_stroke) |stroke| stroke.color else null, if (plain_stroke) |stroke| stroke.width else 0);
+    const fill_visible = fill.isVisible();
+    const stroke = maybe_stroke orelse {
+        if (fill_visible) try drawBoxPath(ctx, frame, radius, fill, null);
+        return;
+    };
+    switch (placement) {
+        .center => try drawBoxPath(ctx, frame, radius, if (fill_visible) fill else .{}, stroke),
+        .inside => {
+            if (fill_visible) try drawBoxPath(ctx, frame, radius, fill, null);
+            try drawBoxPath(ctx, insetUniformFrame(frame, stroke.width / 2.0), @max(radius - stroke.width / 2.0, 0), .{}, stroke);
+        },
     }
-    if (solid_fill) |color| {
-        try drawRoundedRect(ctx, frame, radius, color, null, 0);
-    } else if (visible_fill) {
-        try drawBoxPath(ctx, frame, radius, fill, null);
-    }
-    const stroke = maybe_stroke orelse return;
-    if (plain_stroke != null) {
-        try drawRoundedRect(ctx, stroke_frame, stroke_radius, null, stroke.color, stroke.width);
-    } else {
-        try drawBoxPath(ctx, stroke_frame, stroke_radius, .{}, stroke);
-    }
-}
-
-/// Whether a `rounded_rect` item draws the stroke: opaque, solid, and with
-/// round corners or mitered square ones.
-fn isPlainBoxStroke(stroke: core.render_paint.VectorStrokePaint, radius: f32) bool {
-    if (stroke.opacity != 1 or stroke.dash.count != 0) return false;
-    return radius > 0 or (stroke.join == .miter and stroke.miter_limit >= std.math.sqrt2);
 }
 
 fn drawBoxPath(
@@ -2571,19 +2512,19 @@ fn paintRect(
     fill: core.render_paint.VectorFillPaint,
     stroke: ?core.render_paint.VectorStrokePaint,
 ) !void {
-    if (rect.width <= 0 or rect.height <= 0) return;
+    if (!(rect.width >= 0 and rect.height >= 0)) return;
+    // Without an area a fill paints nothing, but a stroke still outlines the
+    // degenerate rectangle.
+    const has_area = rect.width > 0 and rect.height > 0;
+    if (!has_area and stroke == null) return;
+    var storage: [10]render_ir.PathCommand = undefined;
+    const commands = render_ir.path.roundedRect(&storage, rect, radius);
     if (ctx.measurement_bounds) |bounds| {
-        const half_width: f64 = if (stroke) |value| value.width / 2 else 0;
-        bounds.include(.{
-            .x = rect.x - half_width,
-            .y = rect.y - half_width,
-            .width = rect.width + half_width * 2,
-            .height = rect.height + half_width * 2,
-        });
+        var dash_storage: [8]f64 = @splat(0);
+        const outline = if (stroke) |value| renderStroke(value, &dash_storage).outline() else null;
+        if (render_ir.path.inkBounds(commands, outline)) |ink| bounds.include(ink);
         if (!ctx.capture_measurement_content) return;
     }
-    var storage: [10]render_ir.PathCommand = undefined;
-    const commands = roundedRectCommands(&storage, rect, radius);
     try emitStyledCommands(ctx, commands, .{
         .xx = rect.width,
         .yx = 0,
@@ -2592,61 +2533,7 @@ fn paintRect(
         .x0 = rect.x,
         .y0 = rect.y,
         .radius_scale = @min(rect.width, rect.height),
-    }, fill, stroke);
-}
-
-fn roundedRectCommands(storage: *[10]render_ir.PathCommand, rect: render_ir.Rect, radius: f64) []const render_ir.PathCommand {
-    const left = rect.x;
-    const top = rect.y;
-    const right = rect.x + rect.width;
-    const bottom = rect.y + rect.height;
-    const r = @min(@max(radius, 0), @min(rect.width, rect.height) / 2);
-    if (r <= 0) {
-        storage[0..5].* = .{
-            .{ .move_to = .{ .x = left, .y = top } },
-            .{ .line_to = .{ .x = right, .y = top } },
-            .{ .line_to = .{ .x = right, .y = bottom } },
-            .{ .line_to = .{ .x = left, .y = bottom } },
-            .{ .close = {} },
-        };
-        return storage[0..5];
-    }
-    // Quarter circles as cubic Béziers.
-    const k = r * 0.5522847498;
-    storage.* = .{
-        .{ .move_to = .{ .x = left + r, .y = top } },
-        .{ .line_to = .{ .x = right - r, .y = top } },
-        .{ .cubic_to = .{ .control1 = .{ .x = right - r + k, .y = top }, .control2 = .{ .x = right, .y = top + r - k }, .end = .{ .x = right, .y = top + r } } },
-        .{ .line_to = .{ .x = right, .y = bottom - r } },
-        .{ .cubic_to = .{ .control1 = .{ .x = right, .y = bottom - r + k }, .control2 = .{ .x = right - r + k, .y = bottom }, .end = .{ .x = right - r, .y = bottom } } },
-        .{ .line_to = .{ .x = left + r, .y = bottom } },
-        .{ .cubic_to = .{ .control1 = .{ .x = left + r - k, .y = bottom }, .control2 = .{ .x = left, .y = bottom - r + k }, .end = .{ .x = left, .y = bottom - r } } },
-        .{ .line_to = .{ .x = left, .y = top + r } },
-        .{ .cubic_to = .{ .control1 = .{ .x = left, .y = top + r - k }, .control2 = .{ .x = left + r - k, .y = top }, .end = .{ .x = left + r, .y = top } } },
-        .{ .close = {} },
-    };
-    return storage[0..];
-}
-
-fn drawRoundedRect(ctx: *DrawContext, frame: Frame, radius: f32, fill: ?Color, stroke: ?Color, line_width: f32) !void {
-    if (ctx.measurement_bounds) |bounds| {
-        const half_width = if (stroke != null) @max(line_width / 2, 0) else 0;
-        bounds.include(.{
-            .x = frame.x - half_width,
-            .y = topOf(frame) - half_width,
-            .width = frame.width + half_width * 2,
-            .height = frame.height + half_width * 2,
-        });
-        if (!ctx.capture_measurement_content) return;
-    }
-    try activeEmitter(ctx).roundedRect(
-        ctx.allocator,
-        .{ .x = frame.x, .y = topOf(frame), .width = frame.width, .height = frame.height },
-        radius,
-        fill,
-        stroke,
-        line_width,
-    );
+    }, if (has_area) fill else .{}, stroke);
 }
 
 fn insetUniformFrame(frame: Frame, inset: f32) Frame {
@@ -3313,12 +3200,7 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
 
 fn drawParagraphBackground(ctx: *DrawContext, rect: render_ir.Rect, fill: core.render_paint.VectorFillPaint) !void {
     if (rect.width <= 0 or rect.height <= 0 or !fill.isVisible()) return;
-    const color = fill.opaqueSolidColor() orelse return paintRect(ctx, rect, 0, fill, null);
-    if (ctx.measurement_bounds) |bounds| {
-        bounds.include(rect);
-        if (!ctx.capture_measurement_content) return;
-    }
-    try activeEmitter(ctx).fillRect(ctx.allocator, rect, color);
+    try paintRect(ctx, rect, 0, fill, null);
 }
 
 fn drawParagraphFragment(ctx: *DrawContext, layout: *const render_text.paragraph.Layout, run_index: usize, start: usize, end: usize, span: *InlineSpan, span_start: usize, line_x: f32, top_y: f64, paint: ParagraphPaint) !void {
@@ -3571,16 +3453,11 @@ fn drawCodeSpans(ctx: *DrawContext, x: f32, y_top: f32, width: f32, spans: []Inl
     if (background) |fill| {
         if (ctx.measurement_bounds == null or ctx.capture_measurement_content) {
             const rect = render_ir.Rect{ .x = x, .y = toTopY(baseline) - prepared.layout.default_ascent, .width = width, .height = @max(line_height, prepared.layout.native.logical_bounds.height) };
-            if (fill.opaqueSolidColor()) |color| {
-                try activeEmitter(ctx).fillRect(ctx.allocator, rect, color);
-            } else {
-                // Like the solid line background above, the item itself is
-                // the only ink a captured measurement sees.
-                const bounds = ctx.measurement_bounds;
-                ctx.measurement_bounds = null;
-                defer ctx.measurement_bounds = bounds;
-                try paintRect(ctx, rect, 0, fill, null);
-            }
+            // The item itself is the only ink a captured measurement sees.
+            const bounds = ctx.measurement_bounds;
+            ctx.measurement_bounds = null;
+            defer ctx.measurement_bounds = bounds;
+            try paintRect(ctx, rect, 0, fill, null);
         }
     }
     const placed = try drawPreparedParagraph(ctx, x, baseline, width, spans, paint, &prepared, .left);

@@ -182,8 +182,9 @@ test "a cached gradient follows the path contents and ignores allocation identit
         }
         var ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try layout.document(), options);
         defer ir.deinit(testing.allocator);
+        // The first path is the page's paper.
         const drawn = for (ir.pages[0].items.items) |item| {
-            if (item == .vector_path) break item.vector_path;
+            if (item == .vector_path and item.vector_path.fill.base == .linear) break item.vector_path;
         } else return error.MissingVectorPath;
         try testing.expectEqual(@as(f64, if (iteration < 2) 0 else 25), drawn.commands[0].move_to.x);
         try testing.expectEqual(@as(f32, if (iteration == 3) 1 else 0), drawn.fill.base.linear.stops[1].color.g);
@@ -227,17 +228,24 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
     for (ir.pages) |page| {
         var rows: usize = 0;
         var rules: usize = 0;
-        for (page.items.items) |item| switch (item) {
-            .fill_rect => |rect| if (rect.color.g == 1 and rect.color.r == 0) {
-                rows += 1;
-                try testing.expectApproxEqAbs(@as(f64, 25), rect.rect.height, 0.01);
-            },
-            .stroke_line => |line| if (line.color.r == 1 and line.color.g == 0) {
-                rules += 1;
-                try testing.expectEqual(@as(f64, 3), line.line_width);
-            },
-            else => {},
-        };
+        for (page.items.items) |item| {
+            const path = switch (item) {
+                .vector_path => |value| value,
+                else => continue,
+            };
+            if (path.stroke) |stroke| {
+                if (stroke.color.r == 1 and stroke.color.g == 0) {
+                    rules += 1;
+                    try testing.expectEqual(@as(f64, 3), stroke.width);
+                }
+            } else switch (path.fill.base) {
+                .solid => |color| if (color.g == 1 and color.r == 0) {
+                    rows += 1;
+                    try testing.expectApproxEqAbs(@as(f64, 25), path.header.bounds.height, 0.01);
+                },
+                else => {},
+            }
+        }
         try testing.expectEqual(@as(usize, 1), rows);
         try testing.expectEqual(@as(usize, 1), rules);
     }

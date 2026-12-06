@@ -245,13 +245,14 @@ fn resolveCodeStyle(state: anytype, node: *const Node) paint.CodeStyle {
 fn resolveMarkdownUnderline(state: anytype, node: *const Node) paint.MarkdownUnderlinePaint {
     const rule = recordProperty(state, node, "markdown", &.{"underline"}) orelse return .{};
     const stroke = recordField(rule, "stroke") orelse return .{ .offset = recordNumber(rule, "offset") orelse 0 };
-    const dash = parseDashPattern(recordText(stroke, "dash") orelse "");
+    var dash = parseDashPattern(recordText(stroke, "dash") orelse "");
+    dash.offset = recordNumber(stroke, "dash_offset") orelse 0;
     return .{
         .color = recordColor(stroke, "color"),
         .opacity = normalizedOpacity(recordNumber(stroke, "opacity") orelse 1),
         .width = nonNegativeNumber(recordNumber(stroke, "width")),
         .offset = recordNumber(rule, "offset") orelse 0,
-        .dash = if (dash.count >= 2) .{ .on = dash.values[0], .off = dash.values[1] } else null,
+        .dash = dash,
     };
 }
 

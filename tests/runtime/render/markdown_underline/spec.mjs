@@ -21,10 +21,10 @@ end
 
   expectSuccess(await runSs(["render", "--format", "html", "slide.ss", "deck.html"], project));
   const html = await readFile(path.join(project, "deck.html"), "utf8");
-  assert(html.includes("opacity:0.350000;"), "HTML omitted the Markdown underline opacity");
-  assert(html.includes("height:5.000000pt;"), "HTML omitted the Markdown underline width");
-  assert(/rgb\(80\.[0-9]+% 20\.[0-9]+% 40\.[0-9]+%\)/.test(html), "HTML omitted the Markdown underline color");
-  assert(html.includes("7.000000pt,transparent 7.000000pt,transparent 10.000000pt)"), "HTML omitted the Markdown underline dash pattern");
+  assert(html.includes('stroke-opacity="0.350000"'), "HTML omitted the Markdown underline opacity");
+  assert(html.includes('stroke-width="5.000000000"'), "HTML omitted the Markdown underline width");
+  assert(/stroke="rgb\(80\.[0-9]+% 20\.[0-9]+% 40\.[0-9]+%\)"/.test(html), "HTML omitted the Markdown underline color");
+  assert(html.includes('stroke-dasharray="7.000000000 3.000000000"'), "HTML omitted the Markdown underline dash pattern");
 } finally {
   await rm(project, { recursive: true, force: true });
 }

@@ -23,7 +23,6 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
-#define SS_PI 3.14159265358979323846
 #define SS_FONT_SOURCE_CACHE_MAX_ENTRIES 1024
 
 static GMutex ss_font_registration_mutex;
@@ -833,25 +832,6 @@ static int ss_lock_stable_pango_font_environment_reader(SsFontEnvironment *outpu
     }
 }
 
-static void ss_pdf_rounded_rect_path(cairo_t *cr, double x, double y, double width, double height, double radius) {
-    if (width < 0) width = 0;
-    if (height < 0) height = 0;
-    if (radius < 0) radius = 0;
-    if (radius > width / 2.0) radius = width / 2.0;
-    if (radius > height / 2.0) radius = height / 2.0;
-    if (radius <= 0) {
-        cairo_rectangle(cr, x, y, width, height);
-        return;
-    }
-
-    cairo_new_sub_path(cr);
-    cairo_arc(cr, x + width - radius, y + radius, radius, -SS_PI / 2.0, 0);
-    cairo_arc(cr, x + width - radius, y + height - radius, radius, 0, SS_PI / 2.0);
-    cairo_arc(cr, x + radius, y + height - radius, radius, SS_PI / 2.0, SS_PI);
-    cairo_arc(cr, x + radius, y + radius, radius, SS_PI, SS_PI * 1.5);
-    cairo_close_path(cr);
-}
-
 SsPdf *ss_pdf_create(const char *path, double width, double height) {
     ss_pdf_clear_last_error();
     SsPdf *pdf = (SsPdf *)calloc(1, sizeof(SsPdf));
@@ -1008,46 +988,6 @@ int ss_pdf_end_item(SsPdf *pdf) {
     cairo_restore(pdf->cr);
     pdf->item_active = 0;
     return cairo_status(pdf->cr) == CAIRO_STATUS_SUCCESS ? 0 : 1;
-}
-
-void ss_pdf_fill_rect(SsPdf *pdf, double x, double y, double width, double height, double r, double g, double b) {
-    if (pdf == NULL || pdf->cr == NULL) return;
-    ss_pdf_set_rgb(r, g, b, pdf->cr);
-    cairo_rectangle(pdf->cr, x, y, width, height);
-    cairo_fill(pdf->cr);
-}
-
-void ss_pdf_stroke_line(SsPdf *pdf, const SsPdfStrokeLine *line) {
-    if (pdf == NULL || pdf->cr == NULL || line == NULL) return;
-    ss_pdf_set_rgb(line->r, line->g, line->b, pdf->cr);
-    cairo_set_line_width(pdf->cr, line->line_width);
-    if (line->dash_on > 0 && line->dash_off > 0) {
-        double dashes[2] = { line->dash_on, line->dash_off };
-        cairo_set_dash(pdf->cr, dashes, 2, 0);
-    }
-    cairo_move_to(pdf->cr, line->x1, line->y1);
-    cairo_line_to(pdf->cr, line->x2, line->y2);
-    cairo_stroke(pdf->cr);
-    cairo_set_dash(pdf->cr, NULL, 0, 0);
-}
-
-void ss_pdf_fill_stroke_rounded_rect(SsPdf *pdf, const SsPdfRoundedRect *rect) {
-    if (pdf == NULL || pdf->cr == NULL || rect == NULL) return;
-    if (!rect->has_fill && !rect->has_stroke) return;
-    ss_pdf_rounded_rect_path(pdf->cr, rect->x, rect->y, rect->width, rect->height, rect->radius);
-    if (rect->has_fill) {
-        ss_pdf_set_rgb(rect->fill_r, rect->fill_g, rect->fill_b, pdf->cr);
-        if (rect->has_stroke) {
-            cairo_fill_preserve(pdf->cr);
-        } else {
-            cairo_fill(pdf->cr);
-        }
-    }
-    if (rect->has_stroke) {
-        ss_pdf_set_rgb(rect->stroke_r, rect->stroke_g, rect->stroke_b, pdf->cr);
-        cairo_set_line_width(pdf->cr, rect->line_width);
-        cairo_stroke(pdf->cr);
-    }
 }
 
 void ss_pdf_state_save(SsPdf *pdf) {

@@ -259,7 +259,6 @@ pub fn displayMathGap(text: TextPaint) f32 {
 }
 
 pub fn spanDecoration(span: *const InlineSpan) render_emitter.TextDecoration {
-    const dash = span.underline_paint.dash;
     return .{
         .strikethrough = span.strikethrough,
         .underline = span.underline,
@@ -267,8 +266,7 @@ pub fn spanDecoration(span: *const InlineSpan) render_emitter.TextDecoration {
         .underline_opacity = span.underline_paint.opacity,
         .underline_width = if (span.underline_paint.width) |value| @as(f64, value) else null,
         .underline_offset = span.underline_paint.offset,
-        .underline_dash_on = if (dash) |value| value.on else 0,
-        .underline_dash_off = if (dash) |value| value.off else 0,
+        .underline_dash = span.underline_paint.dash,
     };
 }
 

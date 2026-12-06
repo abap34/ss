@@ -10,6 +10,17 @@ const native_runtime = @import("pdf_ffi").native_runtime;
 
 const testing = std.testing;
 
+/// Fills a black rectangle through the native path calls.
+fn fillNativeRect(pdf: *c.SsPdf, x: f64, y: f64, width: f64, height: f64) void {
+    c.ss_pdf_path_new(pdf);
+    c.ss_pdf_path_move_to(pdf, x, y);
+    c.ss_pdf_path_line_to(pdf, x + width, y);
+    c.ss_pdf_path_line_to(pdf, x + width, y + height);
+    c.ss_pdf_path_line_to(pdf, x, y + height);
+    c.ss_pdf_path_close(pdf);
+    c.ss_pdf_path_fill_solid(pdf, 0, 0, 0, 1, 0);
+}
+
 fn expectContains(haystack: []const u8, needle: []const u8) !void {
     if (std.mem.indexOf(u8, haystack, needle) == null) {
         std.debug.print("missing expected PDF JSON text: {s}\n", .{needle});
@@ -579,8 +590,8 @@ test "render PDF spec: qpdf merge creates link annotations and destinations" {
         defer c.ss_pdf_destroy(pdf);
         try expectCString(c.ss_pdf_status_string(pdf));
         c.ss_pdf_begin_page(pdf, 320, 180);
-        c.ss_pdf_fill_rect(pdf, 20, 20, 120, 24, 0, 0, 0);
-        c.ss_pdf_fill_rect(pdf, 20, 60, 120, 24, 0, 0, 0);
+        fillNativeRect(pdf, 20, 20, 120, 24);
+        fillNativeRect(pdf, 20, 60, 120, 24);
         c.ss_pdf_end_page(pdf);
         try testing.expectEqual(@as(c_int, 0), c.ss_pdf_finish(pdf));
     }
@@ -754,7 +765,7 @@ test "render PDF spec: Cairo item effects preserve drawing state" {
     effects.yy = 1;
     effects.opacity = 1;
     try testing.expectEqual(@as(c_int, 0), c.ss_pdf_begin_item(pdf, &effects));
-    c.ss_pdf_fill_rect(pdf, 20, 20, 120, 24, 0, 0, 0);
+    fillNativeRect(pdf, 20, 20, 120, 24);
     try testing.expectEqual(@as(c_int, 0), c.ss_pdf_end_item(pdf));
     c.ss_pdf_end_page(pdf);
     try testing.expectEqual(@as(c_int, 0), c.ss_pdf_finish(pdf));
@@ -776,30 +787,27 @@ test "render PDF spec: native primitive parameters cross the C boundary intact" 
         .height = 180,
     }};
     defer pages[0].deinit(allocator);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         allocator,
+        &pages[0],
         null,
         .{ .x = 0, .y = 0, .width = 320, .height = 180 },
         .{ .r = 1, .g = 1, .b = 1 },
     );
-    try pages[0].appendStrokeLine(
-        allocator,
-        10,
-        .{ .x = 20, .y = 30 },
-        .{ .x = 300, .y = 150 },
-        7,
-        .{ .r = 0.1, .g = 0.2, .b = 0.3 },
-        11,
-        13,
-    );
-    try pages[0].appendRoundedRect(
+    const segment = render.path.segment(.{ .x = 20, .y = 30 }, .{ .x = 300, .y = 150 });
+    try pages[0].appendVectorPath(allocator, 10, &segment, .{}, .{
+        .color = .{ .r = 0.1, .g = 0.2, .b = 0.3 },
+        .width = 7,
+        .dash = &.{ 11, 13, 3, 5 },
+        .dash_offset = 2,
+    });
+    var corners: [10]render.PathCommand = undefined;
+    try pages[0].appendVectorPath(
         allocator,
         11,
-        .{ .x = 40, .y = 50, .width = 120, .height = 70 },
-        9,
-        .{ .r = 0.2, .g = 0.4, .b = 0.6 },
-        .{ .r = 0.7, .g = 0.8, .b = 0.9 },
-        5,
+        render.path.roundedRect(&corners, .{ .x = 40, .y = 50, .width = 120, .height = 70 }, 9),
+        .{ .base = .{ .solid = .{ .r = 0.2, .g = 0.4, .b = 0.6 } } },
+        .{ .color = .{ .r = 0.7, .g = 0.8, .b = 0.9 }, .width = 5 },
     );
     var semantics = try documentSemantics(allocator, pages.len);
     defer semantics.deinit(allocator);
@@ -809,21 +817,25 @@ test "render PDF spec: native primitive parameters cross the C boundary intact" 
     const qdf = try qpdfQdf(allocator, testing.io, output_path, qdf_path);
     defer allocator.free(qdf);
     try expectContains(qdf, "0.1 0.2 0.3 RG 7 w");
-    try expectContains(qdf, "[ 11 13] 0 d");
+    try expectContains(qdf, "[ 11 13 3 5] 2 d");
     try expectContains(qdf, "20 30 m 300 150 l S");
     try expectContains(qdf, "0.2 0.4 0.6 rg");
     try expectContains(qdf, "0.7 0.8 0.9 RG 5 w");
+    // The rounded corners are the IR's cubic Béziers, as in HTML, at
+    // Cairo's fixed-point precision.
+    try expectContains(qdf, "49 50 m 151 50 l 155.969 50 160 54.031 160 59 c");
 }
 
-test "render PDF spec: invisible rounded rectangles do not join the next fill path" {
+test "render PDF spec: invisible paths do not join the next fill path" {
     const allocator = testing.allocator;
-    const directory = ".test-tmp/render-pdf/invisible-rounded-rect";
+    const directory = ".test-tmp/render-pdf/invisible-path";
     try std.Io.Dir.cwd().createDirPath(testing.io, directory);
     const output = directory ++ "/page.pdf";
     var pages = [_]render.Page{.{ .page_id = 1, .index = 0, .width = 320, .height = 180 }};
     defer pages[0].deinit(allocator);
-    try pages[0].appendRoundedRect(allocator, null, .{ .x = 20, .y = 30, .width = 240, .height = 120 }, 10, null, null, 1);
-    try pages[0].appendFillRect(allocator, null, .{ .x = 50, .y = 60, .width = 80, .height = 20 }, .{ .r = 1, .g = 0, .b = 0 });
+    var corners: [10]render.PathCommand = undefined;
+    try pages[0].appendVectorPath(allocator, null, render.path.roundedRect(&corners, .{ .x = 20, .y = 30, .width = 240, .height = 120 }, 10), .{}, null);
+    try render_support.appendSolidRect(allocator, &pages[0], null, .{ .x = 50, .y = 60, .width = 80, .height = 20 }, .{ .r = 1, .g = 0, .b = 0 });
     var semantics = try documentSemantics(allocator, pages.len);
     defer semantics.deinit(allocator);
     const ir = render.Ir{ .semantics = semantics, .pages = &pages };
@@ -857,7 +869,7 @@ test "render PDF spec: page renderer replays and composes ordered resources" {
         .height = 180,
     }};
     defer source_pages[0].deinit(allocator);
-    try source_pages[0].appendFillRect(allocator, null, .{ .x = 0, .y = 0, .width = 320, .height = 180 }, .{ .r = 1, .g = 1, .b = 1 });
+    try render_support.appendSolidRect(allocator, &source_pages[0], null, .{ .x = 0, .y = 0, .width = 320, .height = 180 }, .{ .r = 1, .g = 1, .b = 1 });
     var source_resource_builder = render_resources.Builder{};
     defer source_resource_builder.deinit(allocator);
     var source_font_builder = render.FontBuilder{};
@@ -902,7 +914,7 @@ test "render PDF spec: page renderer replays and composes ordered resources" {
         .height = 180,
     }};
     defer composed_pages[0].deinit(allocator);
-    try composed_pages[0].appendFillRect(allocator, null, .{ .x = 0, .y = 0, .width = 320, .height = 180 }, .{ .r = 1, .g = 1, .b = 1 });
+    try render_support.appendSolidRect(allocator, &composed_pages[0], null, .{ .x = 0, .y = 0, .width = 320, .height = 180 }, .{ .r = 1, .g = 1, .b = 1 });
     var resource_builder = render_resources.Builder{};
     defer resource_builder.deinit(allocator);
     var composed_font_builder = render.FontBuilder{};
@@ -951,16 +963,8 @@ test "render PDF spec: page renderer replays and composes ordered resources" {
         10,
         .{ .r = 0, .g = 0, .b = 0 },
     );
-    try composed_pages[0].appendStrokeLine(
-        allocator,
-        13,
-        .{ .x = 20, .y = 20 },
-        .{ .x = 300, .y = 160 },
-        2,
-        .{ .r = 1, .g = 0, .b = 0 },
-        0,
-        0,
-    );
+    const rule = render.path.segment(.{ .x = 20, .y = 20 }, .{ .x = 300, .y = 160 });
+    try composed_pages[0].appendVectorPath(allocator, 13, &rule, .{}, .{ .color = .{ .r = 1, .g = 0, .b = 0 }, .width = 2 });
     const composed_catalogs = try render_support.takeCatalogs(allocator, &resource_builder, &composed_font_builder);
     defer {
         var owned_resources = composed_catalogs.resources;
@@ -1125,7 +1129,7 @@ test "render PDF spec: internal annotation changes require full document assembl
         var ir = render.Ir{ .pages = pages };
         defer ir.deinit(allocator);
         ir.semantics = try documentSemantics(allocator, pages.len);
-        for (pages, 0..) |*page, index| try page.appendFillRect(allocator, null, .{
+        for (pages, 0..) |*page, index| try render_support.appendSolidRect(allocator, page, null, .{
             .x = 20,
             .y = 20,
             .width = if (index == 2) variant.unrelated_width else 40,

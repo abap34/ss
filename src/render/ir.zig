@@ -2,6 +2,7 @@ const std = @import("std");
 const core = @import("core");
 const fonts = @import("ir/fonts.zig");
 const geometry = @import("ir/geometry.zig");
+pub const path = @import("ir/path.zig");
 const ir_fingerprint = @import("ir/fingerprint.zig");
 const resources = @import("ir/resources.zig");
 const semantics = @import("ir/semantics.zig");
@@ -76,26 +77,7 @@ pub const ItemHeader = struct {
     paint_index: u32,
 };
 
-pub const StrokeLine = struct {
-    header: ItemHeader,
-    start: Point,
-    end: Point,
-    line_width: f64,
-    color: core.render_paint.Color,
-    dash_on: f64 = 0,
-    dash_off: f64 = 0,
-};
-
-pub const PathCommand = union(enum) {
-    move_to: Point,
-    line_to: Point,
-    cubic_to: struct {
-        control1: Point,
-        control2: Point,
-        end: Point,
-    },
-    close: void,
-};
+pub const PathCommand = path.Command;
 
 pub const LineCap = core.render_paint.LineCap;
 pub const LineJoin = core.render_paint.LineJoin;
@@ -111,6 +93,16 @@ pub const StrokePaint = struct {
     miter_limit: f64 = 10,
     dash: []const f64 = &.{},
     dash_offset: f64 = 0,
+
+    pub fn outline(self: StrokePaint) path.Outline {
+        return .{
+            .width = self.width,
+            .cap = self.cap,
+            .join = self.join,
+            .miter_limit = self.miter_limit,
+            .dashed = self.dash.len != 0,
+        };
+    }
 
     fn clone(self: StrokePaint, allocator: std.mem.Allocator) !StrokePaint {
         var result = self;
@@ -224,21 +216,6 @@ pub const VectorPath = struct {
     }
 };
 
-pub const FillRect = struct {
-    header: ItemHeader,
-    rect: Rect,
-    color: core.render_paint.Color,
-};
-
-pub const RoundedRect = struct {
-    header: ItemHeader,
-    rect: Rect,
-    radius: f64,
-    fill: ?core.render_paint.Color,
-    stroke: ?core.render_paint.Color,
-    line_width: f64,
-};
-
 pub const Text = struct {
     header: ItemHeader,
     x: f64,
@@ -284,10 +261,7 @@ pub const Latex = struct {
 };
 
 pub const Item = union(enum) {
-    fill_rect: FillRect,
-    stroke_line: StrokeLine,
     vector_path: VectorPath,
-    rounded_rect: RoundedRect,
     text: Text,
     raster: Raster,
     svg: Svg,
@@ -298,7 +272,7 @@ pub const Item = union(enum) {
         switch (self.*) {
             .text => |*item| item.deinit(allocator),
             .vector_path => |*item| item.deinit(allocator),
-            .fill_rect, .stroke_line, .rounded_rect, .raster, .svg, .latex, .pdf_page => {},
+            .raster, .svg, .latex, .pdf_page => {},
         }
     }
 
@@ -488,7 +462,7 @@ pub const Page = struct {
                 total +|= fillPaintOwnedByteSize(value.fill);
                 if (value.stroke) |stroke| total +|= stroke.dash.len *| @sizeOf(f64);
             },
-            .fill_rect, .stroke_line, .rounded_rect, .raster, .svg, .latex, .pdf_page => {},
+            .raster, .svg, .latex, .pdf_page => {},
         };
         for (self.links()) |link| total +|= link.target.len +| 1;
         for (self.destinations()) |destination| total +|= destination.name.len +| 1;
@@ -501,102 +475,6 @@ pub const Page = struct {
             if (item == .latex) return true;
         }
         return false;
-    }
-
-    pub fn appendFillRect(self: *Page, allocator: std.mem.Allocator, node_id: ?core.NodeId, rect: Rect, color: core.render_paint.Color) !void {
-        try self.requireOwnedContent();
-        try self.items.append(allocator, .{ .fill_rect = .{
-            .header = self.itemHeader(node_id, rect, rect),
-            .rect = rect,
-            .color = color,
-        } });
-    }
-
-    pub fn appendStrokeLine(
-        self: *Page,
-        allocator: std.mem.Allocator,
-        node_id: ?core.NodeId,
-        start: Point,
-        end: Point,
-        line_width: f64,
-        color: core.render_paint.Color,
-        dash_on: f64,
-        dash_off: f64,
-    ) !void {
-        try self.requireOwnedContent();
-        return self.appendStrokeLineWithOpacity(allocator, node_id, start, end, line_width, color, dash_on, dash_off, 1);
-    }
-
-    pub fn appendStrokeLineWithOpacity(
-        self: *Page,
-        allocator: std.mem.Allocator,
-        node_id: ?core.NodeId,
-        start: Point,
-        end: Point,
-        line_width: f64,
-        color: core.render_paint.Color,
-        dash_on: f64,
-        dash_off: f64,
-        opacity: f64,
-    ) !void {
-        try self.requireOwnedContent();
-        const half_width = @max(line_width / 2, 0);
-        const dx = end.x - start.x;
-        const dy = end.y - start.y;
-        const length = @sqrt(dx * dx + dy * dy);
-        const x_padding = if (length > 0) half_width * @abs(dy) / length else 0;
-        const y_padding = if (length > 0) half_width * @abs(dx) / length else 0;
-        const bounds = Rect{
-            .x = @min(start.x, end.x),
-            .y = @min(start.y, end.y),
-            .width = @abs(dx),
-            .height = @abs(dy),
-        };
-        const ink_bounds = Rect{
-            .x = bounds.x - x_padding,
-            .y = bounds.y - y_padding,
-            .width = bounds.width + x_padding * 2,
-            .height = bounds.height + y_padding * 2,
-        };
-        var header = self.itemHeader(node_id, bounds, ink_bounds);
-        header.opacity = opacity;
-        try self.items.append(allocator, .{ .stroke_line = .{
-            .header = header,
-            .start = start,
-            .end = end,
-            .line_width = line_width,
-            .color = color,
-            .dash_on = dash_on,
-            .dash_off = dash_off,
-        } });
-    }
-
-    pub fn appendRoundedRect(
-        self: *Page,
-        allocator: std.mem.Allocator,
-        node_id: ?core.NodeId,
-        rect: Rect,
-        radius: f64,
-        fill: ?core.render_paint.Color,
-        stroke: ?core.render_paint.Color,
-        line_width: f64,
-    ) !void {
-        try self.requireOwnedContent();
-        const half_width = if (stroke != null) @max(line_width / 2, 0) else 0;
-        const ink_bounds = Rect{
-            .x = rect.x - half_width,
-            .y = rect.y - half_width,
-            .width = rect.width + half_width * 2,
-            .height = rect.height + half_width * 2,
-        };
-        try self.items.append(allocator, .{ .rounded_rect = .{
-            .header = self.itemHeader(node_id, rect, ink_bounds),
-            .rect = rect,
-            .radius = radius,
-            .fill = fill,
-            .stroke = stroke,
-            .line_width = line_width,
-        } });
     }
 
     pub fn appendVectorPath(
@@ -615,14 +493,9 @@ pub const Page = struct {
         var owned_stroke: ?StrokePaint = if (stroke) |value| try value.clone(allocator) else null;
         errdefer if (owned_stroke) |*value| value.deinit(allocator);
 
-        const bounds = pathBounds(commands) orelse Rect{ .x = 0, .y = 0, .width = 0, .height = 0 };
-        const stroke_inset = if (stroke) |value| strokeBoundsInset(value) else 0;
-        const ink_bounds = Rect{
-            .x = bounds.x - stroke_inset,
-            .y = bounds.y - stroke_inset,
-            .width = bounds.width + stroke_inset * 2,
-            .height = bounds.height + stroke_inset * 2,
-        };
+        const empty = Rect{ .x = 0, .y = 0, .width = 0, .height = 0 };
+        const bounds = path.bounds(commands) orelse empty;
+        const ink_bounds = path.inkBounds(commands, if (stroke) |value| value.outline() else null) orelse empty;
         try self.items.append(allocator, .{ .vector_path = .{
             .header = self.itemHeader(node_id, bounds, ink_bounds),
             .commands = owned_commands,
@@ -774,7 +647,11 @@ fn fillPaintOwnedByteSize(fill: FillPaint) usize {
 }
 
 pub const Ir = struct {
-    schema_version: u32 = 9,
+    /// The version this build writes and validates. It changes whenever an
+    /// item's meaning or layout changes.
+    pub const current_schema_version: u32 = 10;
+
+    schema_version: u32 = current_schema_version,
     resources: ResourceGraph = .{},
     fonts: FontCatalog = .{},
     semantics: SemanticTree = .{},
@@ -801,83 +678,6 @@ pub const Ir = struct {
         return ir_fingerprint.displayDocument(self);
     }
 };
-
-fn strokeBoundsInset(stroke: StrokePaint) f64 {
-    const half_width = @max(stroke.width / 2, 0);
-    const cap_inset = if (stroke.cap == .square) half_width * std.math.sqrt2 else half_width;
-    // A miter extends at most `miter_limit` half widths from its vertex.
-    const join_inset = if (stroke.join == .miter) @max(half_width * stroke.miter_limit, half_width) else half_width;
-    return @max(cap_inset, join_inset);
-}
-
-fn pathBounds(commands: []const PathCommand) ?Rect {
-    var min_x = std.math.inf(f64);
-    var min_y = std.math.inf(f64);
-    var max_x = -std.math.inf(f64);
-    var max_y = -std.math.inf(f64);
-    var current: ?Point = null;
-    var subpath_start: ?Point = null;
-    for (commands) |command| switch (command) {
-        .move_to => |point| {
-            includePoint(point, &min_x, &min_y, &max_x, &max_y);
-            current = point;
-            subpath_start = point;
-        },
-        .line_to => |point| {
-            includePoint(point, &min_x, &min_y, &max_x, &max_y);
-            if (current) |value| includePoint(value, &min_x, &min_y, &max_x, &max_y);
-            current = point;
-        },
-        .cubic_to => |cubic| {
-            if (current) |start| includeCubicBounds(start, cubic.control1, cubic.control2, cubic.end, &min_x, &min_y, &max_x, &max_y);
-            current = cubic.end;
-        },
-        .close => {
-            if (subpath_start) |point| includePoint(point, &min_x, &min_y, &max_x, &max_y);
-            current = subpath_start;
-        },
-    };
-    if (!std.math.isFinite(min_x)) return null;
-    return .{ .x = min_x, .y = min_y, .width = max_x - min_x, .height = max_y - min_y };
-}
-
-fn includeCubicBounds(p0: Point, p1: Point, p2: Point, p3: Point, min_x: *f64, min_y: *f64, max_x: *f64, max_y: *f64) void {
-    includePoint(p0, min_x, min_y, max_x, max_y);
-    includePoint(p3, min_x, min_y, max_x, max_y);
-    includeCubicAxis(p0.x, p1.x, p2.x, p3.x, p0, p1, p2, p3, min_x, min_y, max_x, max_y);
-    includeCubicAxis(p0.y, p1.y, p2.y, p3.y, p0, p1, p2, p3, min_x, min_y, max_x, max_y);
-}
-
-fn includeCubicAxis(a0: f64, a1: f64, a2: f64, a3: f64, p0: Point, p1: Point, p2: Point, p3: Point, min_x: *f64, min_y: *f64, max_x: *f64, max_y: *f64) void {
-    const qa = -a0 + 3 * a1 - 3 * a2 + a3;
-    const qb = 2 * (a0 - 2 * a1 + a2);
-    const qc = a1 - a0;
-    if (@abs(qa) < 1e-12) {
-        if (@abs(qb) >= 1e-12) includeCubicAt(-qc / qb, p0, p1, p2, p3, min_x, min_y, max_x, max_y);
-        return;
-    }
-    const discriminant = qb * qb - 4 * qa * qc;
-    if (discriminant < 0) return;
-    const root = @sqrt(discriminant);
-    includeCubicAt((-qb + root) / (2 * qa), p0, p1, p2, p3, min_x, min_y, max_x, max_y);
-    includeCubicAt((-qb - root) / (2 * qa), p0, p1, p2, p3, min_x, min_y, max_x, max_y);
-}
-
-fn includeCubicAt(t: f64, p0: Point, p1: Point, p2: Point, p3: Point, min_x: *f64, min_y: *f64, max_x: *f64, max_y: *f64) void {
-    if (t <= 0 or t >= 1 or !std.math.isFinite(t)) return;
-    const u = 1 - t;
-    includePoint(.{
-        .x = u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-        .y = u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-    }, min_x, min_y, max_x, max_y);
-}
-
-fn includePoint(point: Point, min_x: *f64, min_y: *f64, max_x: *f64, max_y: *f64) void {
-    min_x.* = @min(min_x.*, point.x);
-    min_y.* = @min(min_y.*, point.y);
-    max_x.* = @max(max_x.*, point.x);
-    max_y.* = @max(max_y.*, point.y);
-}
 
 pub fn pageFingerprint(page: *const Page) Fingerprint {
     return ir_fingerprint.page(page);

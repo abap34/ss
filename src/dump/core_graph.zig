@@ -313,10 +313,9 @@ fn writeMarkdownUnderlinePaint(object: *json.Object, spec: core.render_paint.Mar
     try underline.floatField("opacity", spec.opacity);
     try underline.optionalFloatField("width", spec.width);
     try underline.floatField("offset", spec.offset);
-    if (spec.dash) |dash| {
+    if (spec.dash.count > 0) {
         var dash_array = try underline.arrayField("dash");
-        try dash_array.floatItem(dash.on);
-        try dash_array.floatItem(dash.off);
+        for (spec.dash.slice()) |length| try dash_array.floatItem(length);
         try dash_array.end();
     } else {
         try underline.nullField("dash");

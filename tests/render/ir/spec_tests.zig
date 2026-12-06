@@ -9,7 +9,7 @@ const testing = std.testing;
 fn sharePageContent(allocator: std.mem.Allocator) !void {
     var page = render_ir.Page{ .page_id = 1, .index = 0, .width = 640, .height = 360 };
     defer page.deinit(allocator);
-    try page.appendFillRect(allocator, 2, .{ .x = 10, .y = 20, .width = 30, .height = 40 }, .{ .r = 1, .g = 0, .b = 0 });
+    try render_support.appendSolidRect(allocator, &page, 2, .{ .x = 10, .y = 20, .width = 30, .height = 40 }, .{ .r = 1, .g = 0, .b = 0 });
     try page.appendLink(allocator, .destination, "section", .{ .x = 10, .y = 20, .width = 30, .height = 40 });
     try page.appendDestination(allocator, "section", .{ .x = 10, .y = 20 });
     const content = try page.takeContent(allocator, allocator);
@@ -30,7 +30,7 @@ fn sharePageContent(allocator: std.mem.Allocator) !void {
     try testing.expectEqualStrings("section", first.links()[0].target);
     try testing.expectEqualStrings("section", second.destinations()[0].name);
     try testing.expectError(error.SharedPageContent, first.appendLink(allocator, .uri, "https://example.com", .{ .x = 0, .y = 0, .width = 1, .height = 1 }));
-    try testing.expectError(error.SharedPageContent, first.appendFillRect(allocator, null, .{ .x = 0, .y = 0, .width = 1, .height = 1 }, .{ .r = 0, .g = 0, .b = 0 }));
+    try testing.expectError(error.SharedPageContent, render_support.appendSolidRect(allocator, &first, null, .{ .x = 0, .y = 0, .width = 1, .height = 1 }, .{ .r = 0, .g = 0, .b = 0 }));
     try testing.expectError(error.SharedPageContent, first.takeContent(allocator, allocator));
 }
 
@@ -57,7 +57,7 @@ test "render IR text links must reference a text item on their page" {
     var ir = render_ir.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(testing.allocator, null, .{ .x = 0, .y = 0, .width = 320, .height = 180 }, .{ .r = 1, .g = 1, .b = 1 });
+    try render_support.appendSolidRect(testing.allocator, &pages[0], null, .{ .x = 0, .y = 0, .width = 320, .height = 180 }, .{ .r = 1, .g = 1, .b = 1 });
     try pages[0].appendLink(testing.allocator, .uri, "https://example.com", .{ .x = 10, .y = 10, .width = 100, .height = 20 });
     try ir.validate();
     const original = ir.fingerprint();
@@ -248,6 +248,13 @@ test "render IR LaTeX items require LaTeX PDF resources" {
     try testing.expectError(error.InvalidResource, ir.validate());
 }
 
+fn expectRectApprox(expected: render_ir.Rect, actual: render_ir.Rect) !void {
+    try testing.expectApproxEqAbs(expected.x, actual.x, 1e-9);
+    try testing.expectApproxEqAbs(expected.y, actual.y, 1e-9);
+    try testing.expectApproxEqAbs(expected.width, actual.width, 1e-9);
+    try testing.expectApproxEqAbs(expected.height, actual.height, 1e-9);
+}
+
 test "stroke ink bounds follow the line normal without extending butt caps" {
     var page = render_ir.Page{
         .page_id = 1,
@@ -257,44 +264,102 @@ test "stroke ink bounds follow the line normal without extending butt caps" {
     };
     defer page.deinit(testing.allocator);
 
-    try page.appendStrokeLine(testing.allocator, null, .{ .x = 10, .y = 20 }, .{ .x = 40, .y = 20 }, 10, .{ .r = 0, .g = 0, .b = 0 }, 0, 0);
-    try page.appendStrokeLine(testing.allocator, null, .{ .x = 10, .y = 20 }, .{ .x = 10, .y = 60 }, 10, .{ .r = 0, .g = 0, .b = 0 }, 0, 0);
-    try page.appendStrokeLine(testing.allocator, null, .{ .x = 10, .y = 20 }, .{ .x = 40, .y = 60 }, 10, .{ .r = 0, .g = 0, .b = 0 }, 0, 0);
+    const black = render_ir.StrokePaint{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 10 };
+    const ends = [_][2]render_ir.Point{
+        .{ .{ .x = 10, .y = 20 }, .{ .x = 40, .y = 20 } },
+        .{ .{ .x = 10, .y = 20 }, .{ .x = 10, .y = 60 } },
+        .{ .{ .x = 10, .y = 20 }, .{ .x = 40, .y = 60 } },
+    };
+    for (ends) |end| {
+        const commands = render_ir.path.segment(end[0], end[1]);
+        try page.appendVectorPath(testing.allocator, null, &commands, .{}, black);
+    }
 
-    const horizontal = page.items.items[0].header().ink_bounds;
-    try testing.expectEqual(render_ir.Rect{ .x = 10, .y = 15, .width = 30, .height = 10 }, horizontal);
-    const vertical = page.items.items[1].header().ink_bounds;
-    try testing.expectEqual(render_ir.Rect{ .x = 5, .y = 20, .width = 10, .height = 40 }, vertical);
-    const diagonal = page.items.items[2].header().ink_bounds;
-    try testing.expectEqual(render_ir.Rect{ .x = 6, .y = 17, .width = 38, .height = 46 }, diagonal);
+    try testing.expectEqual(render_ir.Rect{ .x = 10, .y = 15, .width = 30, .height = 10 }, page.items.items[0].header().ink_bounds);
+    try testing.expectEqual(render_ir.Rect{ .x = 5, .y = 20, .width = 10, .height = 40 }, page.items.items[1].header().ink_bounds);
+    try expectRectApprox(.{ .x = 6, .y = 17, .width = 38, .height = 46 }, page.items.items[2].header().ink_bounds);
+    try testing.expectEqual(render_ir.Rect{ .x = 10, .y = 20, .width = 30, .height = 40 }, page.items.items[2].header().bounds);
 }
 
 test "vector path ink bounds cover the stroke's joins and caps" {
-    var page = render_ir.Page{ .page_id = 1, .index = 0, .width = 1280, .height = 720 };
-    defer page.deinit(testing.allocator);
-    const square = [_]render_ir.PathCommand{
+    const black = render_ir.StrokePaint{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 4 };
+    const triangle = [_]render_ir.PathCommand{
         .{ .move_to = .{ .x = 100, .y = 100 } },
         .{ .line_to = .{ .x = 140, .y = 100 } },
         .{ .line_to = .{ .x = 140, .y = 140 } },
         .{ .close = {} },
     };
-    const black = render_ir.StrokePaint{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 4 };
+    // The 45 degree corners miter 2 / sin(22.5 degrees) from their vertex,
+    // within a limit of 4 but beyond one of 2.
+    const miter_reach: f64 = 2.0 / @sin(std.math.pi / 8.0);
+    const miter_offset = miter_reach * @cos(std.math.pi / 8.0) - 2;
     var mitered = black;
     mitered.miter_limit = 4;
+    try expectRectApprox(
+        .{ .x = 100 - 2 - miter_offset, .y = 98, .width = 42 + 2 + miter_offset, .height = 42 + 2 + miter_offset },
+        render_ir.path.inkBounds(&triangle, mitered.outline()).?,
+    );
+    var beveled = black;
+    beveled.miter_limit = 2;
+    const bevel_inset = 2 * @sqrt(0.5);
+    try expectRectApprox(
+        .{ .x = 100 - bevel_inset, .y = 98, .width = 42 + bevel_inset, .height = 42 + bevel_inset },
+        render_ir.path.inkBounds(&triangle, beveled.outline()).?,
+    );
     var rounded = black;
     rounded.join = .round;
+    try testing.expectEqual(render_ir.Rect{ .x = 98, .y = 98, .width = 44, .height = 44 }, render_ir.path.inkBounds(&triangle, rounded.outline()).?);
+
+    // A closed path has no caps; an open one has them at both ends.
     var squared = rounded;
     squared.cap = .square;
-    for ([_]render_ir.StrokePaint{ mitered, rounded, squared }) |stroke| {
-        try page.appendVectorPath(testing.allocator, null, &square, .{}, stroke);
+    try testing.expectEqual(render_ir.Rect{ .x = 98, .y = 98, .width = 44, .height = 44 }, render_ir.path.inkBounds(&triangle, squared.outline()).?);
+    const segment = render_ir.path.segment(.{ .x = 10, .y = 20 }, .{ .x = 40, .y = 20 });
+    try testing.expectEqual(render_ir.Rect{ .x = 8, .y = 18, .width = 34, .height = 4 }, render_ir.path.inkBounds(&segment, squared.outline()).?);
+    var round_capped = black;
+    round_capped.cap = .round;
+    const diagonal = render_ir.path.segment(.{ .x = 10, .y = 20 }, .{ .x = 40, .y = 60 });
+    try testing.expectEqual(render_ir.Rect{ .x = 8, .y = 18, .width = 34, .height = 44 }, render_ir.path.inkBounds(&diagonal, round_capped.outline()).?);
+}
+
+test "vector path ink bounds cover curves, dashes and rectangles" {
+    const black = render_ir.StrokePaint{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 4 };
+    const arch = [_]render_ir.PathCommand{
+        .{ .move_to = .{ .x = 0, .y = 0 } },
+        .{ .cubic_to = .{ .control1 = .{ .x = 0, .y = -40 }, .control2 = .{ .x = 40, .y = -40 }, .end = .{ .x = 40, .y = 0 } } },
+    };
+    // The curve peaks at three quarters of its control height; its stroke
+    // is bounded by the curve's bounds grown by half the width.
+    try expectRectApprox(.{ .x = 0, .y = -30, .width = 40, .height = 30 }, render_ir.path.bounds(&arch).?);
+    try expectRectApprox(.{ .x = -2, .y = -32, .width = 44, .height = 34 }, render_ir.path.inkBounds(&arch, black.outline()).?);
+
+    // A dash may end anywhere along the curve, and a square dash cap
+    // reaches its corner half a width diagonally from there.
+    var dashed = black;
+    dashed.cap = .square;
+    dashed.dash = &.{ 6, 3 };
+    const reach = 2 * std.math.sqrt2;
+    try expectRectApprox(
+        .{ .x = -reach, .y = -30 - reach, .width = 40 + 2 * reach, .height = 30 + 2 * reach },
+        render_ir.path.inkBounds(&arch, dashed.outline()).?,
+    );
+
+    // A stroked rectangle reaches half the stroke width beyond its sides,
+    // whatever its corners.
+    var storage: [10]render_ir.PathCommand = undefined;
+    const box = render_ir.Rect{ .x = 20, .y = 30, .width = 100, .height = 50 };
+    for ([_]f64{ 0, 8 }) |radius| {
+        const commands = render_ir.path.roundedRect(&storage, box, radius);
+        try testing.expectEqual(box, render_ir.path.bounds(commands).?);
+        for ([_]render_ir.LineJoin{ .miter, .round, .bevel }) |join| {
+            var stroke = black;
+            stroke.join = join;
+            try expectRectApprox(.{ .x = 18, .y = 28, .width = 104, .height = 54 }, render_ir.path.inkBounds(commands, stroke.outline()).?);
+        }
+        try testing.expectEqual(box, render_ir.path.inkBounds(commands, null).?);
     }
-    // A miter reaches `miter_limit` half widths from its vertex.
-    try testing.expectEqual(render_ir.Rect{ .x = 92, .y = 92, .width = 56, .height = 56 }, page.items.items[0].header().ink_bounds);
-    try testing.expectEqual(render_ir.Rect{ .x = 98, .y = 98, .width = 44, .height = 44 }, page.items.items[1].header().ink_bounds);
-    const square_inset = 2 * std.math.sqrt2;
-    const squared_bounds = page.items.items[2].header().ink_bounds;
-    try testing.expectApproxEqAbs(100 - square_inset, squared_bounds.x, 1e-9);
-    try testing.expectApproxEqAbs(40 + 2 * square_inset, squared_bounds.width, 1e-9);
+    try testing.expectEqual(@as(usize, 5), render_ir.path.roundedRect(&storage, box, 0).len);
+    try testing.expectEqual(@as(usize, 10), render_ir.path.roundedRect(&storage, box, 60).len);
 }
 
 test "render IR validates stroke opacity" {
@@ -322,8 +387,9 @@ test "render IR validation accepts deterministic page and item order" {
     var ir = render_ir.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         null,
         .{ .x = 0, .y = 0, .width = 1280, .height = 720 },
         .{ .r = 1, .g = 1, .b = 1 },
@@ -371,17 +437,18 @@ test "render IR validation rejects non-finite geometry and unstable ordering" {
     var ir = render_ir.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         null,
         .{ .x = 0, .y = 0, .width = 10, .height = 10 },
         .{ .r = 1, .g = 1, .b = 1 },
     );
 
-    pages[0].items.items[0].fill_rect.header.paint_index = 2;
+    pages[0].items.items[0].vector_path.header.paint_index = 2;
     try testing.expectError(error.InvalidPaintIndex, ir.validate());
-    pages[0].items.items[0].fill_rect.header.paint_index = 0;
-    pages[0].items.items[0].fill_rect.rect.x = std.math.nan(f64);
+    pages[0].items.items[0].vector_path.header.paint_index = 0;
+    @constCast(pages[0].items.items[0].vector_path.commands)[1].line_to.x = std.math.nan(f64);
     try testing.expectError(error.InvalidItemGeometry, ir.validate());
 }
 
@@ -391,17 +458,18 @@ test "render IR validation rejects invalid colors and page names" {
     var ir = render_ir.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         null,
         .{ .x = 0, .y = 0, .width = 10, .height = 10 },
         .{ .r = 1, .g = 1, .b = 1 },
     );
 
     try ir.validate();
-    pages[0].items.items[0].fill_rect.color.r = 1.01;
+    pages[0].items.items[0].vector_path.fill.base.solid.r = 1.01;
     try testing.expectError(error.InvalidItemGeometry, ir.validate());
-    pages[0].items.items[0].fill_rect.color.r = 1;
+    pages[0].items.items[0].vector_path.fill.base.solid.r = 1;
     pages[0].name = try testing.allocator.dupe(u8, &.{0xff});
     try testing.expectError(error.InvalidPageName, ir.validate());
 }
@@ -511,13 +579,14 @@ test "render IR fingerprints page source and visual effect metadata" {
     var ir = render_ir.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         7,
         .{ .x = 10, .y = 20, .width = 30, .height = 40 },
         .{ .r = 1, .g = 1, .b = 1 },
     );
-    const header = &pages[0].items.items[0].fill_rect.header;
+    const header = &pages[0].items.items[0].vector_path.header;
     header.source = .{ .module_id = 2, .start = 10, .end = 20 };
     header.transform.x0 = 4;
     header.clip = .{ .rect = .{ .x = 12, .y = 22, .width = 20, .height = 30 } };
@@ -553,8 +622,9 @@ test "render IR buffered page fingerprints match the unbuffered reference" {
 
     for (0..512) |index| {
         const offset: f64 = @floatFromInt(index);
-        try page.appendFillRect(
+        try render_support.appendSolidRect(
             testing.allocator,
+            &page,
             @intCast(index + 1),
             .{ .x = offset, .y = offset / 2, .width = 20, .height = 10 },
             .{ .r = 0.25, .g = 0.5, .b = 0.75 },
@@ -586,13 +656,14 @@ test "render IR validation rejects invalid source and clip ranges" {
     var ir = render_ir.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         7,
         .{ .x = 10, .y = 20, .width = 30, .height = 40 },
         .{ .r = 1, .g = 1, .b = 1 },
     );
-    const header = &pages[0].items.items[0].fill_rect.header;
+    const header = &pages[0].items.items[0].vector_path.header;
     header.source = .{ .module_id = 2, .start = 20, .end = 10 };
     try testing.expectError(error.InvalidItemGeometry, ir.validate());
     header.source.?.end = 20;
@@ -834,8 +905,9 @@ test "semantic validation rejects multiple parents and disconnected cycles" {
 test "semantic validation requires a one-to-one item claim" {
     var pages = try testing.allocator.alloc(render_ir.Page, 1);
     pages[0] = .{ .page_id = 1, .index = 0, .width = 320, .height = 180 };
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         1,
         .{ .x = 10, .y = 10, .width = 20, .height = 20 },
         .{ .r = 0, .g = 0, .b = 0 },
@@ -864,8 +936,9 @@ test "semantic validation rejects item claims from another page" {
     var pages = try testing.allocator.alloc(render_ir.Page, 2);
     pages[0] = .{ .page_id = 1, .index = 0, .width = 320, .height = 180 };
     pages[1] = .{ .page_id = 2, .index = 1, .width = 320, .height = 180 };
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         1,
         .{ .x = 10, .y = 10, .width = 20, .height = 20 },
         .{ .r = 0, .g = 0, .b = 0 },

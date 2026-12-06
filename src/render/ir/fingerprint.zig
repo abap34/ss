@@ -179,30 +179,11 @@ fn pageDigestWithHash(
         hash.tag(item);
         hashHeader(&hash, item.header(), include_metadata, include_source_ranges);
         switch (item) {
-            .fill_rect => |value| {
-                hashRect(&hash, value.rect);
-                hashColor(&hash, value.color);
-            },
-            .stroke_line => |value| {
-                hashPoint(&hash, value.start);
-                hashPoint(&hash, value.end);
-                hash.float(value.line_width);
-                hashColor(&hash, value.color);
-                hash.float(value.dash_on);
-                hash.float(value.dash_off);
-            },
             .vector_path => |value| {
                 hashPathCommands(&hash, value.commands);
                 hashFill(&hash, value.fill);
                 hash.boolean(value.stroke != null);
                 if (value.stroke) |stroke| hashStroke(&hash, stroke);
-            },
-            .rounded_rect => |value| {
-                hashRect(&hash, value.rect);
-                hash.float(value.radius);
-                hashOptionalColor(&hash, value.fill);
-                hashOptionalColor(&hash, value.stroke);
-                hash.float(value.line_width);
             },
             .text => |value| hashText(&hash, value),
             .raster => |value| {

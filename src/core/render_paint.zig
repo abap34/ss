@@ -5,11 +5,6 @@ pub const CodeRole = @import("utils").highlight.CaptureRole;
 
 pub const Color = @import("utils").color.Rgb;
 
-pub const Dash = struct {
-    on: f32,
-    off: f32,
-};
-
 pub const RenderKind = enum {
     text,
     code,
@@ -143,7 +138,7 @@ pub const MarkdownUnderlinePaint = struct {
     opacity: f32 = 1,
     width: ?f32 = null,
     offset: f32 = 0,
-    dash: ?Dash = null,
+    dash: DashPattern = .{},
 };
 
 pub const MarkdownQuotePaint = struct {

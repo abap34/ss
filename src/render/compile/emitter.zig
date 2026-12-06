@@ -14,8 +14,7 @@ pub const TextDecoration = struct {
     underline_opacity: f64 = 1,
     underline_width: ?f64 = null,
     underline_offset: f64 = 0,
-    underline_dash_on: f64 = 0,
-    underline_dash_off: f64 = 0,
+    underline_dash: core.render_paint.DashPattern = .{},
 };
 
 const DecorationSegment = struct {
@@ -24,9 +23,21 @@ const DecorationSegment = struct {
     line_width: f64,
     color: Color,
     opacity: f64,
-    dash_on: f64,
-    dash_off: f64,
+    dash: core.render_paint.DashPattern,
     behind_text: bool,
+
+    fn append(self: DecorationSegment, allocator: Allocator, page: *render.Page, node_id: ?core.NodeId) !void {
+        var dash: [8]f64 = undefined;
+        for (self.dash.slice(), 0..) |length, index| dash[index] = length;
+        const commands = render.path.segment(self.start, self.end);
+        try page.appendVectorPath(allocator, node_id, &commands, .{}, .{
+            .color = self.color,
+            .width = self.line_width,
+            .opacity = self.opacity,
+            .dash = dash[0..self.dash.count],
+            .dash_offset = self.dash.offset,
+        });
+    }
 };
 
 pub const Emitter = struct {
@@ -42,35 +53,6 @@ pub const Emitter = struct {
         const previous = self.node_id;
         self.node_id = node_id;
         return previous;
-    }
-
-    pub fn fillRect(self: *Emitter, allocator: Allocator, rect: render.Rect, color: Color) !void {
-        try self.page.appendFillRect(allocator, self.node_id, rect, color);
-    }
-
-    pub fn strokeLine(
-        self: *Emitter,
-        allocator: Allocator,
-        start: render.Point,
-        end: render.Point,
-        line_width: f64,
-        color: Color,
-        dash_on: f64,
-        dash_off: f64,
-    ) !void {
-        try self.page.appendStrokeLine(allocator, self.node_id, start, end, line_width, color, dash_on, dash_off);
-    }
-
-    pub fn roundedRect(
-        self: *Emitter,
-        allocator: Allocator,
-        rect: render.Rect,
-        radius: f64,
-        fill: ?Color,
-        stroke: ?Color,
-        line_width: f64,
-    ) !void {
-        try self.page.appendRoundedRect(allocator, self.node_id, rect, radius, fill, stroke, line_width);
     }
 
     pub fn vectorPath(
@@ -168,8 +150,7 @@ pub const Emitter = struct {
                     1,
                     null,
                     0,
-                    0,
-                    0,
+                    .{},
                     false,
                 );
                 if (decoration.underline) try appendDecorationSegment(
@@ -184,25 +165,14 @@ pub const Emitter = struct {
                     decoration.underline_opacity,
                     decoration.underline_width,
                     decoration.underline_offset,
-                    decoration.underline_dash_on,
-                    decoration.underline_dash_off,
+                    decoration.underline_dash,
                     true,
                 );
             }
         }
         for (segments.items) |segment| {
             if (!segment.behind_text) continue;
-            try self.page.appendStrokeLineWithOpacity(
-                allocator,
-                self.node_id,
-                segment.start,
-                segment.end,
-                segment.line_width,
-                segment.color,
-                segment.dash_on,
-                segment.dash_off,
-                segment.opacity,
-            );
+            try segment.append(allocator, self.page, self.node_id);
         }
         owns_layout = false;
         try self.page.appendTextLayout(
@@ -218,17 +188,7 @@ pub const Emitter = struct {
         const item_id = self.page.items.items[self.page.items.items.len - 1].header().item_id;
         for (segments.items) |segment| {
             if (segment.behind_text) continue;
-            try self.page.appendStrokeLineWithOpacity(
-                allocator,
-                self.node_id,
-                segment.start,
-                segment.end,
-                segment.line_width,
-                segment.color,
-                segment.dash_on,
-                segment.dash_off,
-                segment.opacity,
-            );
+            try segment.append(allocator, self.page, self.node_id);
         }
         return item_id;
     }
@@ -280,8 +240,7 @@ fn appendDecorationSegment(
     opacity: f64,
     width: ?f64,
     offset: f64,
-    dash_on: f64,
-    dash_off: f64,
+    dash: core.render_paint.DashPattern,
     behind_text: bool,
 ) !void {
     const bounds = decorationBounds(x, baseline_y, advance, position, native_thickness, width, offset, opacity) orelse return;
@@ -293,8 +252,7 @@ fn appendDecorationSegment(
         .line_width = thickness,
         .color = color,
         .opacity = opacity,
-        .dash_on = dash_on,
-        .dash_off = dash_off,
+        .dash = dash,
         .behind_text = behind_text,
     });
 }

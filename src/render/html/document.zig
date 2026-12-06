@@ -24,7 +24,6 @@ pub const fragment_css =
     \\.ss-text-paint { display: contents; user-select: none; pointer-events: none; }
     \\.ss-text-select { position: absolute; left: 0; top: 0; box-sizing: content-box; width: max-content; padding-inline-end: 1em; color: transparent; white-space: pre; text-decoration: none; font-kerning: normal; transform-origin: 0 0; user-select: text; cursor: text; }
     \\.ss-text-select::selection { color: transparent; background: Highlight; }
-    \\.ss-line { display: block; }
     \\.ss-image { display: block; object-fit: fill; max-width: none; max-height: none; }
     \\.ss-latex { display: block; }
     \\.ss-pdf { overflow: hidden; }
@@ -378,63 +377,6 @@ fn appendItem(
 ) !void {
     const header = item.header();
     switch (item) {
-        .fill_rect => |value| {
-            try appendItemStart(allocator, out, "div", "ss-box", header, .{ .x = value.rect.x, .y = value.rect.y }, null, .{});
-            try appendRectStyle(allocator, out, value.rect);
-            try out.appendSlice(allocator, "background:");
-            try appendColor(allocator, out, value.color);
-            try out.appendSlice(allocator, "\"></div>");
-        },
-        .rounded_rect => |value| {
-            const half_stroke = if (value.stroke != null) @max(value.line_width / 2, 0) else 0;
-            const css_rect = render.Rect{
-                .x = value.rect.x - half_stroke,
-                .y = value.rect.y - half_stroke,
-                .width = value.rect.width + half_stroke * 2,
-                .height = value.rect.height + half_stroke * 2,
-            };
-            try appendItemStart(allocator, out, "div", "ss-box", header, .{ .x = css_rect.x, .y = css_rect.y }, null, .{});
-            try appendRectStyle(allocator, out, css_rect);
-            if (value.fill) |fill| {
-                try out.appendSlice(allocator, "background:");
-                try appendColor(allocator, out, fill);
-                try out.append(allocator, ';');
-            }
-            if (value.stroke) |stroke| {
-                try appendFormat(allocator, out, "border:{d:.6}pt solid ", .{normalized(value.line_width)});
-                try appendColor(allocator, out, stroke);
-                try out.append(allocator, ';');
-            }
-            try appendFormat(allocator, out, "border-radius:{d:.6}pt\"></div>", .{normalized(value.radius + half_stroke)});
-        },
-        .stroke_line => |value| {
-            const dx = value.end.x - value.start.x;
-            const dy = value.end.y - value.start.y;
-            const rotation = std.math.atan2(dy, dx);
-            try appendItemStart(allocator, out, "div", "ss-line", header, value.start, .{
-                .rotation = rotation,
-                .translate_y = -value.line_width / 2,
-            }, .{});
-            try appendFormat(allocator, out, "left:{d:.6}pt;top:{d:.6}pt;width:{d:.6}pt;height:{d:.6}pt;", .{
-                normalized(value.start.x), normalized(value.start.y), normalized(@sqrt(dx * dx + dy * dy)), normalized(value.line_width),
-            });
-            if (value.dash_on > 0 and value.dash_off > 0) {
-                try out.appendSlice(allocator, "background:repeating-linear-gradient(to right,");
-                try appendColor(allocator, out, value.color);
-                try out.appendSlice(allocator, " 0,");
-                try appendColor(allocator, out, value.color);
-                try appendFormat(allocator, out, " {d:.6}pt,transparent {d:.6}pt,transparent {d:.6}pt);", .{
-                    normalized(value.dash_on),
-                    normalized(value.dash_on),
-                    normalized(value.dash_on + value.dash_off),
-                });
-            } else {
-                try out.appendSlice(allocator, "background:");
-                try appendColor(allocator, out, value.color);
-                try out.append(allocator, ';');
-            }
-            try out.appendSlice(allocator, "\"></div>");
-        },
         .vector_path => |value| try appendVectorPathItem(allocator, out, header, value),
         .text => |value| {
             const origin = render.Point{ .x = value.x + value.layout.logical_bounds.x, .y = value.y + value.layout.logical_bounds.y };
@@ -504,14 +446,20 @@ fn appendVectorPathItem(
         normalized(rect.x), normalized(rect.y), normalized(rect.width), normalized(rect.height),
         normalized(rect.x), normalized(rect.y), normalized(rect.width), normalized(rect.height),
     });
-    try out.appendSlice(allocator, "<defs>");
-    switch (value.fill.base) {
-        .linear => |gradient| try appendLinearGradient(allocator, out, header.item_id, gradient),
-        .radial => |gradient| try appendRadialGradient(allocator, out, header.item_id, gradient),
-        .none, .solid => {},
+    const has_definitions = value.fill.overlay != null or switch (value.fill.base) {
+        .linear, .radial => true,
+        .none, .solid => false,
+    };
+    if (has_definitions) {
+        try out.appendSlice(allocator, "<defs>");
+        switch (value.fill.base) {
+            .linear => |gradient| try appendLinearGradient(allocator, out, header.item_id, gradient),
+            .radial => |gradient| try appendRadialGradient(allocator, out, header.item_id, gradient),
+            .none, .solid => {},
+        }
+        if (value.fill.overlay) |pattern| try appendTilePattern(allocator, out, header.item_id, pattern);
+        try out.appendSlice(allocator, "</defs>");
     }
-    if (value.fill.overlay) |pattern| try appendTilePattern(allocator, out, header.item_id, pattern);
-    try out.appendSlice(allocator, "</defs>");
 
     if (value.fill.base != .none) {
         try out.appendSlice(allocator, "<path d=\"");

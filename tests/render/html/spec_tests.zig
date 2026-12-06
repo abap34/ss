@@ -76,8 +76,9 @@ test "HTML renderer writes deterministic normal elements with escaped text" {
     var ir = render.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         null,
         .{ .x = 0, .y = 0, .width = 1280, .height = 720 },
         .{ .r = 1, .g = 1, .b = 1 },
@@ -115,7 +116,10 @@ test "HTML renderer writes deterministic normal elements with escaped text" {
     try testing.expect(std.mem.indexOf(u8, first, "&lt;") != null);
     try testing.expect(std.mem.indexOf(u8, first, "&amp;") != null);
     try testing.expect(std.mem.indexOf(u8, first, "&gt;") != null);
-    try testing.expect(std.mem.indexOf(u8, first, "<svg") == null);
+    // The background is a vector path; text stays HTML rather than SVG text.
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, first, "<svg class=\"ss-item ss-vector-path\""));
+    try testing.expect(std.mem.indexOf(u8, first, "<defs>") == null);
+    try testing.expect(std.mem.indexOf(u8, first, "<text") == null);
     try testing.expect(std.mem.indexOf(u8, first, "foreignObject") == null);
     try testing.expect(std.mem.indexOf(u8, first, "application/pdf") == null);
     try testing.expect(std.mem.indexOf(u8, first, "ss.js") == null);
@@ -203,8 +207,9 @@ test "HTML fragment cache reuses display text and invalidates visual changes" {
     var ir = render.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         7,
         .{ .x = 10, .y = 20, .width = 30, .height = 40 },
         .{ .r = 1, .g = 0, .b = 0 },
@@ -222,16 +227,16 @@ test "HTML fragment cache reuses display text and invalidates visual changes" {
     const first_html = try testing.allocator.dupe(u8, first.html);
     defer testing.allocator.free(first_html);
 
-    pages[0].items.items[0].fill_rect.color = .{ .r = 0, .g = 0, .b = 1 };
+    pages[0].items.items[0].vector_path.fill.base = .{ .solid = .{ .r = 0, .g = 0, .b = 1 } };
     var changed = try html.prepareFragment(testing.allocator, &ir, ir.displayFingerprint(), &cache);
     defer changed.deinit(testing.allocator);
     try testing.expect(@intFromPtr(first.html.ptr) != @intFromPtr(changed.html.ptr));
     for (0..3) |index| {
-        pages[0].items.items[0].fill_rect.color = .{
+        pages[0].items.items[0].vector_path.fill.base = .{ .solid = .{
             .r = @as(f32, @floatFromInt(index + 1)) / 10,
             .g = 0.25,
             .b = 0.75,
-        };
+        } };
         var replacement = try html.prepareFragment(testing.allocator, &ir, ir.displayFingerprint(), &cache);
         replacement.deinit(testing.allocator);
     }
@@ -432,25 +437,25 @@ test "HTML renderer applies page labels transforms clips opacity and blending" {
     var ir = render.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(
+    try render_support.appendSolidRect(
         testing.allocator,
+        &pages[0],
         42,
         .{ .x = 20, .y = 30, .width = 80, .height = 40 },
         .{ .r = 1, .g = 0, .b = 0 },
     );
-    const header = &pages[0].items.items[0].fill_rect.header;
+    const header = &pages[0].items.items[0].vector_path.header;
     header.transform = .{ .xx = 2, .yy = 1.5, .x0 = 5, .y0 = 7 };
     header.clip = .{ .rect = .{ .x = 30, .y = 35, .width = 50, .height = 20 } };
     header.opacity = 0.5;
     header.blend_mode = .screen;
-    try pages[0].appendRoundedRect(
+    var corners: [10]render.PathCommand = undefined;
+    try pages[0].appendVectorPath(
         testing.allocator,
         43,
-        .{ .x = 120, .y = 60, .width = 80, .height = 40 },
-        10,
-        null,
-        .{ .r = 0, .g = 0, .b = 1 },
-        6,
+        render.path.roundedRect(&corners, .{ .x = 120, .y = 60, .width = 80, .height = 40 }, 10),
+        .{},
+        .{ .color = .{ .r = 0, .g = 0, .b = 1 }, .width = 6 },
     );
 
     try html.write(testing.allocator, testing.io, &ir, output);
@@ -460,8 +465,12 @@ test "HTML renderer applies page labels transforms clips opacity and blending" {
     try testing.expect(std.mem.indexOf(u8, generated, "opacity:0.500000;mix-blend-mode:screen;") != null);
     try testing.expect(std.mem.indexOf(u8, generated, "transform:translate(25.000000000pt,22.000000000pt) matrix(2.000000000000,0.000000000000,0.000000000000,1.500000000000,0,0);") != null);
     try testing.expect(std.mem.indexOf(u8, generated, "clip-path:polygon(10.000000pt 5.000000pt,60.000000pt 5.000000pt,60.000000pt 25.000000pt,10.000000pt 25.000000pt);") != null);
-    try testing.expect(std.mem.indexOf(u8, generated, "left:117.000000pt;top:57.000000pt;width:86.000000pt;height:46.000000pt;border:6.000000pt solid") != null);
-    try testing.expect(std.mem.indexOf(u8, generated, "border-radius:13.000000pt") != null);
+    // The stroked rounded rectangle is the same path the PDF backend
+    // strokes, framed by its ink bounds.
+    try testing.expect(std.mem.indexOf(u8, generated, "left:117.000000pt;top:57.000000pt;width:86.000000pt;height:46.000000pt\" viewBox=\"117.000000000 57.000000000 86.000000000 46.000000000\"") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "d=\"M 130.000000000 60.000000000 L 190.000000000 60.000000000 C 195.522847498 60.000000000 200.000000000 64.477152502 200.000000000 70.000000000 ") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "stroke-width=\"6.000000000\"") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "border-radius") == null);
 }
 
 test "HTML renderer writes translucent vector strokes" {
@@ -636,7 +645,7 @@ test "HTML renderer separates link targets from clickable rectangle styles" {
     var ir = render.Ir{ .pages = pages };
     defer ir.deinit(testing.allocator);
     try addDocumentSemantics(&ir);
-    try pages[0].appendFillRect(testing.allocator, null, .{
+    try render_support.appendSolidRect(testing.allocator, &pages[0], null, .{
         .x = 0,
         .y = 0,
         .width = 320,
