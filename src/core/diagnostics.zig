@@ -176,26 +176,13 @@ fn constraintFailureDetailScore(failure: ConstraintFailure) usize {
 }
 
 fn constraintFailureConstraintPairSame(a: ConstraintFailure, b: ConstraintFailure) bool {
-    if (!constraintEq(a.constraint, b.constraint)) {
+    if (!a.constraint.sameRelation(b.constraint)) {
         if (a.existing_constraint == null or b.existing_constraint == null) return false;
-        return constraintEq(a.constraint, b.existing_constraint.?) and constraintEq(a.existing_constraint.?, b.constraint);
+        return a.constraint.sameRelation(b.existing_constraint.?) and a.existing_constraint.?.sameRelation(b.constraint);
     }
     if ((a.existing_constraint == null) != (b.existing_constraint == null)) return false;
     if (a.existing_constraint) |existing_a| {
-        if (!constraintEq(existing_a, b.existing_constraint.?)) return false;
+        if (!existing_a.sameRelation(b.existing_constraint.?)) return false;
     }
     return true;
-}
-
-fn constraintEq(a: Constraint, b: Constraint) bool {
-    if (a.page_id != b.page_id) return false;
-    if (a.target_node != b.target_node) return false;
-    if (a.target_anchor != b.target_anchor) return false;
-    if (a.offset != b.offset) return false;
-    if (a.source_extent_factor != b.source_extent_factor) return false;
-    if (a.extent_node != b.extent_node) return false;
-    if (a.default_alignment != b.default_alignment) return false;
-    if (a.group_split != b.group_split) return false;
-    if (!a.source.eql(b.source)) return false;
-    return model.SourceOrigin.optionalEql(a.origin, b.origin);
 }

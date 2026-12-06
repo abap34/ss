@@ -43,7 +43,7 @@ pub fn canApply(snapshot: *AnalysisSnapshot, path: []const u8, generated: *const
         const constraint = state.constraints.active.items[replacement.index];
         const origin = constraint.origin orelse return false;
         if (origin.span == null) return false;
-        if (!constraintEql(constraint, replacement.expected) or
+        if (!constraint.identical(replacement.expected) or
             constraint.target_node != generated.node_id or
             constraint.role != .position or
             !canSyncConstraintUpdate(state, replacement))
@@ -103,21 +103,6 @@ pub fn stateModuleForPathMutable(state: *core.DocumentState, path: []const u8) ?
     return null;
 }
 
-fn constraintEql(left: core.Constraint, right: core.Constraint) bool {
-    return left.target_node == right.target_node and
-        left.target_anchor == right.target_anchor and
-        left.source.eql(right.source) and
-        left.offset == right.offset and
-        left.source_extent_factor == right.source_extent_factor and
-        left.extent_node == right.extent_node and
-        core.SourceOrigin.optionalEql(left.origin, right.origin) and
-        left.role == right.role and
-        left.scope_depth == right.scope_depth and
-        left.from_update == right.from_update and
-        left.default_alignment == right.default_alignment and
-        left.group_split == right.group_split;
-}
-
 fn canSyncConstraintUpdate(
     state: *const core.DocumentState,
     replacement: generated_edit.Replacement,
@@ -127,7 +112,7 @@ fn canSyncConstraintUpdate(
     for (state.constraints.updates.items) |update| {
         if (!update.active) continue;
         const active_replacement = update.replacement orelse continue;
-        if (!constraintEql(active_replacement, replacement.expected)) continue;
+        if (!active_replacement.identical(replacement.expected)) continue;
         match_count += 1;
     }
     return match_count == 1;
@@ -141,7 +126,7 @@ pub fn syncConstraintUpdate(
     for (state.constraints.updates.items) |*update| {
         if (!update.active) continue;
         const active_replacement = if (update.replacement) |*value| value else continue;
-        if (!constraintEql(active_replacement.*, replacement.expected)) continue;
+        if (!active_replacement.identical(replacement.expected)) continue;
         active_replacement.offset = replacement.new_offset;
         return;
     }

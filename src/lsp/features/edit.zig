@@ -290,6 +290,7 @@ fn fastConstraintReplacements(
         try replacements.append(allocator, .{
             .index = constraint_index,
             .expected = .{
+                .page_id = relation.page_id,
                 .target_node = relation.target_node,
                 .target_anchor = relation.target_anchor,
                 .source = relation.source,

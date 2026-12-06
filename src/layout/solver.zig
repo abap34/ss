@@ -816,20 +816,11 @@ fn pickReconcileExistingSource(state: *const AxisState, incoming: ?Constraint) ?
     for (candidates) |candidate| {
         const c = candidate orelse continue;
         if (incoming) |inc| {
-            if (constraintsSame(c, inc)) continue;
+            if (c.sameRelation(inc)) continue;
         }
         return c;
     }
     return null;
-}
-
-fn constraintsSame(a: Constraint, b: Constraint) bool {
-    if (a.target_node != b.target_node) return false;
-    if (a.target_anchor != b.target_anchor) return false;
-    if (a.offset != b.offset) return false;
-    if (a.source_extent_factor != b.source_extent_factor) return false;
-    if (a.extent_node != b.extent_node) return false;
-    return a.source.eql(b.source);
 }
 
 fn applyAxisConstraint(
@@ -957,7 +948,7 @@ fn applyAxisConstraint(
 
     if (is_soft and graph.axisAnchorValue(workspace.states[target_index], constraint.target_anchor) != null) {
         const existing = graph.axisAnchorSource(workspace.states[target_index], constraint.target_anchor);
-        if (!constraint.default_alignment or existing == null or !constraintsSame(existing.?, constraint)) return false;
+        if (!constraint.default_alignment or existing == null or !existing.?.sameRelation(constraint)) return false;
     }
 
     const source_value = try graph.constraintAffineSourceValue(state, workspace, constraint);
@@ -1093,7 +1084,7 @@ fn shouldReplaceDefaultGeometry(workspace: *const graph.AxisWorkspace, target_in
 
 fn constraintInSlice(constraints: []const Constraint, needle: Constraint) bool {
     for (constraints) |constraint| {
-        if (constraintsSame(constraint, needle)) return true;
+        if (constraint.sameRelation(needle)) return true;
     }
     return false;
 }
@@ -1126,7 +1117,7 @@ fn applyReverseAxisConstraint(
     const source_state = workspace.states[source_index];
     if (graph.axisAnchorValue(source_state, node_source.anchor) != null) {
         if (graph.axisAnchorSource(source_state, node_source.anchor)) |source| {
-            if (!constraintsSame(source, constraint)) return false;
+            if (!source.sameRelation(constraint)) return false;
         } else if (!source_state.size_is_default) return false;
     }
 
@@ -1940,7 +1931,7 @@ fn appendCycleConstraintLine(state: *Workspace, trace: *graph.PropagationTrace, 
 
 fn constraintAlreadyFailed(state: *Workspace, constraint: Constraint) bool {
     for (state.diagnostics.constraint_failures.items) |failure| {
-        if (constraintsSame(failure.constraint, constraint)) return true;
+        if (failure.constraint.sameRelation(constraint)) return true;
     }
     return false;
 }
@@ -1950,7 +1941,7 @@ fn validationRelatedConstraint(page_graph: *const graph.PageLayoutGraph, failure
         const candidate = page_graph.constraints[index];
         if (candidate.target_node != failure.target_node) continue;
         if (candidate.target_anchor != failure.target_anchor) continue;
-        if (constraintsSame(candidate, failure)) continue;
+        if (candidate.sameRelation(failure)) continue;
         return candidate;
     }
     return null;

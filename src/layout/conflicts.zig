@@ -50,6 +50,7 @@ pub const Object = struct {
 pub const Relation = struct {
     kind: RelationKind,
     constraint_index: ?usize,
+    page_id: ?NodeId,
     target_node: NodeId,
     target_anchor: Anchor,
     source: ConstraintSource,
@@ -208,6 +209,7 @@ fn initRelation(
     return .{
         .kind = kind,
         .constraint_index = constraint_index,
+        .page_id = constraint.page_id,
         .target_node = constraint.target_node,
         .target_anchor = constraint.target_anchor,
         .source = constraint.source,
@@ -561,20 +563,11 @@ fn nodeLabel(state: anytype, node_id: NodeId) []const u8 {
 
 fn constraintIndex(state: anytype, needle: Constraint) ?usize {
     for (state.constraints.active.items, 0..) |constraint, index| {
-        if (constraintsSame(constraint, needle)) return index;
+        if (constraint.identical(needle)) return index;
     }
     return null;
 }
 
-fn constraintsSame(a: Constraint, b: Constraint) bool {
-    if (a.target_node != b.target_node) return false;
-    if (a.target_anchor != b.target_anchor) return false;
-    if (!graph.approxEq(a.offset, b.offset)) return false;
-    if (a.source_extent_factor != b.source_extent_factor) return false;
-    if (a.extent_node != b.extent_node) return false;
-    if (!model.SourceOrigin.optionalEql(a.origin, b.origin)) return false;
-    return a.source.eql(b.source);
-}
 
 fn failureCode(kind: model.ConstraintFailureKind) []const u8 {
     return switch (kind) {

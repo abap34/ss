@@ -169,7 +169,47 @@ pub const Constraint = struct {
     default_alignment: bool = false,
     /// Applied after natural group measurement; normalized with ordinary updates.
     group_split: bool = false,
+
+    /// Exact identity: every field agrees, including the origin and the
+    /// solver's bookkeeping. Use it to find a stored constraint again, such
+    /// as the copy that a failure or an editor replacement carries.
+    pub fn identical(a: Constraint, b: Constraint) bool {
+        return a.page_id == b.page_id and
+            a.target_node == b.target_node and
+            a.target_anchor == b.target_anchor and
+            a.source.eql(b.source) and
+            a.offset == b.offset and
+            a.source_extent_factor == b.source_extent_factor and
+            a.extent_node == b.extent_node and
+            SourceOrigin.optionalEql(a.origin, b.origin) and
+            a.role == b.role and
+            a.scope_depth == b.scope_depth and
+            a.from_update == b.from_update and
+            a.default_alignment == b.default_alignment and
+            a.group_split == b.group_split;
+    }
+
+    /// Same relation: the same target and source endpoints and affine term,
+    /// with offsets equal within `ConstraintTolerance`. Where and how the
+    /// relation was written is ignored, so deduplication and conflict
+    /// grouping treat two writes of one relation as one.
+    pub fn sameRelation(a: Constraint, b: Constraint) bool {
+        return a.target_node == b.target_node and
+            a.target_anchor == b.target_anchor and
+            a.source.eql(b.source) and
+            a.source_extent_factor == b.source_extent_factor and
+            a.extent_node == b.extent_node and
+            lengthsEqual(a.offset, b.offset);
+    }
 };
+
+/// Two layout lengths closer than this are equal. Constraint solving,
+/// `Constraint.sameRelation` and the overflow checks all compare with it.
+pub const ConstraintTolerance: f32 = 0.01;
+
+pub fn lengthsEqual(a: f32, b: f32) bool {
+    return @abs(a - b) < ConstraintTolerance;
+}
 
 pub const ConstraintUpdate = struct {
     target_node: NodeId,

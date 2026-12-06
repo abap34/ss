@@ -12,7 +12,8 @@ const Constraint = model.Constraint;
 const ConstraintSource = model.ConstraintSource;
 const Frame = model.Frame;
 
-pub const ConstraintTolerance: f32 = 0.01;
+/// The one layout tolerance; see `model.ConstraintTolerance`.
+pub const ConstraintTolerance = model.ConstraintTolerance;
 
 pub const ConstraintEndpoint = struct {
     node_id: NodeId,
@@ -1156,7 +1157,7 @@ fn updateSourcedAxisAnchor(state: *AxisState, anchor: Anchor, value: f32, source
         .right, .top => state.end_source,
         .center_x, .center_y => state.center_source,
     } orelse return null;
-    if (!constraintsEquivalent(current_source, source_value)) return null;
+    if (!current_source.sameRelation(source_value)) return null;
 
     switch (anchor) {
         .left, .bottom => {
@@ -1283,7 +1284,7 @@ pub fn replaceAxisAnchor(state: *AxisState, anchor: Anchor, value: f32, source: 
     switch (anchor) {
         .left, .bottom => {
             if (state.start) |current| {
-                if (approxEq(current, value) and constraintsEquivalentOptional(state.start_source, source)) return false;
+                if (approxEq(current, value) and sameOptionalRelation(state.start_source, source)) return false;
             }
             state.start = value;
             state.start_source = source;
@@ -1297,7 +1298,7 @@ pub fn replaceAxisAnchor(state: *AxisState, anchor: Anchor, value: f32, source: 
         },
         .right, .top => {
             if (state.end) |current| {
-                if (approxEq(current, value) and constraintsEquivalentOptional(state.end_source, source)) return false;
+                if (approxEq(current, value) and sameOptionalRelation(state.end_source, source)) return false;
             }
             state.end = value;
             state.end_source = source;
@@ -1311,7 +1312,7 @@ pub fn replaceAxisAnchor(state: *AxisState, anchor: Anchor, value: f32, source: 
         },
         .center_x, .center_y => {
             if (state.center) |current| {
-                if (approxEq(current, value) and constraintsEquivalentOptional(state.center_source, source)) return false;
+                if (approxEq(current, value) and sameOptionalRelation(state.center_source, source)) return false;
             }
             state.center = value;
             state.center_source = source;
@@ -1392,18 +1393,9 @@ fn setOptionalFloat(slot: *?f32, source_slot: *?Constraint, value: f32, source: 
     return true;
 }
 
-fn constraintsEquivalent(a: Constraint, b: Constraint) bool {
-    if (a.target_node != b.target_node) return false;
-    if (a.target_anchor != b.target_anchor) return false;
-    if (!approxEq(a.offset, b.offset)) return false;
-    if (a.source_extent_factor != b.source_extent_factor) return false;
-    if (a.extent_node != b.extent_node) return false;
-    return a.source.eql(b.source);
-}
-
-fn constraintsEquivalentOptional(a: ?Constraint, b: ?Constraint) bool {
+fn sameOptionalRelation(a: ?Constraint, b: ?Constraint) bool {
     if (a == null or b == null) return a == null and b == null;
-    return constraintsEquivalent(a.?, b.?);
+    return a.?.sameRelation(b.?);
 }
 
 /// Apply a size that depends on another extent. Anchors that were only
@@ -1411,7 +1403,7 @@ fn constraintsEquivalentOptional(a: ?Constraint, b: ?Constraint) bool {
 pub fn setRelativeAxisSize(state: *AxisState, value: f32, source: Constraint) !bool {
     if (state.size) |current| {
         if (approxEq(current, value)) return false;
-        const same_source = if (state.size_source) |existing| constraintsEquivalent(existing, source) else false;
+        const same_source = if (state.size_source) |existing| existing.sameRelation(source) else false;
         if (!state.size_is_default and !same_source) return error.ConstraintConflict;
     }
     if (state.start_source == null) state.start = null;
@@ -1510,7 +1502,4 @@ pub fn shiftAxisState(state: *AxisState, delta: f32) bool {
     return changed;
 }
 
-pub fn approxEq(a: f32, b: f32) bool {
-    const diff = if (a > b) a - b else b - a;
-    return diff < ConstraintTolerance;
-}
+pub const approxEq = model.lengthsEqual;

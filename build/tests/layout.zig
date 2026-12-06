@@ -13,6 +13,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules) void {
         import("language_type", modules.language_type),
     }, true);
     _ = suite.add(document_state_spec_mod, .{ .document_fixture = true, .name = "test-document-state", .description = "Run focused document state tests" });
+    const constraint_spec_mod = createModule(ctx, "tests/core/constraint/spec_tests.zig", &.{
+        import("model", modules.model),
+    }, null);
+    _ = suite.add(constraint_spec_mod, .{ .name = "test-core-constraint", .description = "Check constraint identity and relation equality" });
     const markdown_spec_mod = createModule(ctx, "tests/core/markdown/spec_tests.zig", &.{
         import("core", modules.core),
     }, true);
