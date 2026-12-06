@@ -9,6 +9,6 @@ fn label(doc: Document) -> String
   return "missing"
 end
 page main
-  text!(label(docctx()))
-  apply_to(docctx(), mark)
+  text!(label(current_document()))
+  apply_to(current_document(), mark)
 end

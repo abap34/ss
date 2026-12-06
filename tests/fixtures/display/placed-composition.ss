@@ -35,8 +35,8 @@ page natural
 end
 
 page selected
-  let items = select<Text>(pagectx())
-  let g = group!(items)
+  let items = select<Text>(current_page())
+  let g = enclose!(items)
   let a = text!("Selected A")
   let b = text!("Selected B")
   ~ a.left == page.left + 80
@@ -51,7 +51,7 @@ page ordered
   let a = text!("Paint A")
   let decoration = text!("Decoration")
   let b = text!("Paint B")
-  let g = group!(b, a)
+  let g = enclose!(b, a)
   let first_text = first(select<Text>(g))
   ~ b.width == 180
   ~ first_text.width == 140
@@ -59,7 +59,7 @@ end
 
 page expanded
   let badge = place!(Badge { title = "Title" })
-  let g = group!(badge)
+  let g = enclose!(badge)
   let nested = first(select<Badge>(g))
   let leaf = first(select<Text>(nested))
   ~ leaf.width == 240
@@ -80,14 +80,14 @@ page flat
 end
 
 page empty
-  let g = group!(filter(select<Text>(pagectx()), (item: Placed<Text>) |-> false))
-  let other = group!()
+  let g = enclose!(filter(select<Text>(current_page()), (item: Placed<Text>) |-> false))
+  let other = enclose!()
 end
 
 page generic
-  let groups = select<Group<Text, Text>>(pagectx())
+  let groups = select<Group<Text, Text>>(current_page())
   let g = pair!(text!("Generic A"), text!("Generic B"))
-  let report = text!(str(selection_count(groups)))
+  let report = text!(to_string(count(groups)))
 end
 
 page vertical
@@ -112,7 +112,7 @@ page evaluation_order
 end
 
 page dependencies
-  let ctx = pagectx()
+  let ctx = current_page()
   let spacing = ctx.layout_h_center_offset
   let row = (text!("Dependent left") || text!("Dependent right")) with { gap = spacing }
   ctx.layout_h_center_offset = 40

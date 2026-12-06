@@ -8,8 +8,8 @@ pub fn formatPrimitiveSignature(
     descriptor: registry.PrimitiveDescriptor,
 ) ![]const u8 {
     switch (descriptor.op) {
-        .group => return allocator.dupe(u8, "group(value1: T1, ...) -> Group<T1, ...>"),
-        .group_placed => return allocator.dupe(u8, "group!(child1: Placed<T1>, ...) -> Placed<Group<T1, ...>>"),
+        .group => return allocator.dupe(u8, "group(children...) -> Group<T1, ...>"),
+        .enclose => return allocator.dupe(u8, "enclose!(placements...) -> Placed<Group<T1, ...>>"),
         .place_on => return allocator.dupe(u8, "place_on!(page: Page, value: T) -> Placed<T>"),
         .select => return allocator.dupe(u8, "select<T>(scope) -> Selection<Placed<T>>"),
         else => {},
@@ -36,7 +36,6 @@ pub fn formatPrimitiveParam(
     index: usize,
 ) ![]const u8 {
     const name = descriptor.arg_names[index];
-    if (descriptor.op == .anchor and index == 0) return std.fmt.allocPrint(allocator, "{s}: Placed<T>", .{name});
     if (descriptor.op == .place_on and index == 1) return std.fmt.allocPrint(allocator, "{s}: T", .{name});
     if (registry.primitiveArgType(descriptor, index)) |ty| {
         const label = try ty.formatAlloc(allocator);

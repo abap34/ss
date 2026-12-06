@@ -429,7 +429,7 @@ test "compiler semantics: imported function return inference diagnostics keep ca
         \\  return min(1)
         \\end
         \\
-    , "lib/bad.ss:bytes:", "MissingArgument: missing argument for parameter 'right' of 'min'");
+    , "lib/bad.ss:bytes:", "MissingArgument: missing argument for parameter 'b' of 'min'");
 }
 
 test "compiler semantics: default import introduces an alias and bare names" {
@@ -451,7 +451,7 @@ test "compiler semantics: editor variable info preserves nominal value types thr
         \\fn wrap() -> Thing = make(2)
         \\page ok
         \\  let t = wrap()
-        \\  text!(str(t.size))
+        \\  text!(to_string(t.size))
         \\end
     , &.{
         .{ .name = "t", .scope_kind = "page", .scope_name = "ok", .type_label = "Thing" },
@@ -461,9 +461,9 @@ test "compiler semantics: editor variable info preserves nominal value types thr
 test "compiler semantics: typed return annotations preserve selection element types" {
     try expectVariableTypes(
         \\type Card { size: Number = 1 }
-        \\fn display(self: Placed<Card>) -> Text = text(str(self.value.size))
+        \\fn display(self: Placed<Card>) -> Text = text(to_string(self.value.size))
         \\fn make_card() -> Card = Card {}
-        \\fn cards() -> Selection<Placed<Card>> = select<Card>(pagectx())
+        \\fn cards() -> Selection<Placed<Card>> = select<Card>(current_page())
         \\page ok
         \\  let direct = make_card()
         \\  let source = place!(make_card())
@@ -495,7 +495,7 @@ test "compiler semantics: fact-complete return annotations still validate functi
 test "compiler semantics: paired placement calls preserve nominal input types" {
     try expectVariableTypes(
         \\type Thing { size: Number = 1 }
-        \\fn display(self: Placed<Thing>) -> Text = text(str(self.value.size))
+        \\fn display(self: Placed<Thing>) -> Text = text(to_string(self.value.size))
         \\fn/! thing() -> Thing = Thing {}
         \\page ok
         \\  let t = thing!()
@@ -597,14 +597,14 @@ test "compiler semantics: dependency query comments report statement summaries" 
 
     const property_source =
         \\fn heading_title(item: Placed<Heading>) -> String
-        \\  return item.value.title ++ str(item.document.layout_h_center_offset)
+        \\  return item.value.title ++ to_string(item.document.layout_h_center_offset)
         \\end
         \\
         \\page sample
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\  ;; ^dep?
         \\  heading!("A")
-        \\  text!(join(select<Heading>(docctx()), "", heading_title))
+        \\  text!(join(select<Heading>(current_document()), "", heading_title))
         \\  ;; ^dep?
         \\end
         \\
@@ -615,7 +615,7 @@ test "compiler semantics: dependency query comments report statement summaries" 
 
     const nested_source =
         \\fn offset(value: Number) -> Number
-        \\  docctx().layout_h_center_offset = value
+        \\  current_document().layout_h_center_offset = value
         \\  ;; ^dep?
         \\  return value
         \\end
@@ -818,7 +818,7 @@ test "compiler semantics: implicit prelude does not propagate through bare-name 
         \\
     ,
         \\fn place!(obj: Text) -> Placed<Text>
-        \\  return place_on!(pagectx(), obj with { style = default_text_style with { size = 41 } })
+        \\  return place_on!(current_page(), obj with { style = default_text_style with { size = 41 } })
         \\end
         \\
     );
@@ -918,8 +918,8 @@ test "compiler semantics: string search primitives evaluate" {
         \\
         \\page strings
         \\  let source = "abc target xyz"
-        \\  text!(str_before(source, "target") ++ "|" ++ str_after(source, "target"))
-        \\  if not str_contains(source, "target")
+        \\  text!(before(source, "target") ++ "|" ++ after(source, "target"))
+        \\  if not contains(source, "target")
         \\    report_error("missing")
         \\  end
         \\end
@@ -1030,8 +1030,8 @@ test "compiler semantics: selection values can be reused after lookup" {
         \\
         \\document
         \\  let all = pages()
-        \\  let first_count = selection_count(all)
-        \\  let second_count = selection_count(all)
+        \\  let first_count = count(all)
+        \\  let second_count = count(all)
         \\end
         \\
         \\page ok
@@ -1876,7 +1876,7 @@ test "compiler semantics: function defaults and closures use callee bindings" {
         \\    }
         \\  })
         \\  let read_size = make_reader(selected)
-        \\  text!(str(read_size(0)))
+        \\  text!(to_string(read_size(0)))
         \\end
         \\
     , "31");
@@ -1899,7 +1899,7 @@ test "compiler semantics: nested record member reads preserve their source value
         \\  let changed = base with {
         \\    body.size = 33
         \\  }
-        \\  text!(str(base.body.size) ++ ":" ++ str(changed.body.size) ++ ":" ++ str(base.body.size))
+        \\  text!(to_string(base.body.size) ++ ":" ++ to_string(changed.body.size) ++ ":" ++ to_string(base.body.size))
         \\end
         \\
     , "20:33:20");
@@ -2546,7 +2546,7 @@ test "compiler semantics: if branch checks do not depend on optional types" {
         \\  if use_pages
         \\    return pages()
         \\  else
-        \\    return select<Text>(docctx())
+        \\    return select<Text>(current_document())
         \\  end
         \\end
         \\
@@ -2682,19 +2682,19 @@ test "compiler semantics: enum optional values reject strings and other enums" {
 test "compiler semantics: document and page settings require declared fields" {
     try expectDiagnostic(
         \\document
-        \\  docctx().no_such_field = 1
+        \\  current_document().no_such_field = 1
         \\end
     , "case.ss:bytes:", "UnknownField");
 
     try expectDiagnostic(
         \\page main
-        \\  let invalid = pagectx().no_such_field
+        \\  let invalid = current_page().no_such_field
         \\end
     , "case.ss:bytes:", "UnknownField");
 
     try expectDiagnostic(
         \\page main
-        \\  pagectx().no_such_field = 1
+        \\  current_page().no_such_field = 1
         \\end
     , "case.ss:bytes:", "UnknownField");
 }
@@ -2702,13 +2702,13 @@ test "compiler semantics: document and page settings require declared fields" {
 test "compiler semantics: typed settings and value updates reject incompatible values" {
     try expectDiagnostic(
         \\page main
-        \\  pagectx().notes = 123
+        \\  current_page().notes = 123
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'notes' expects String, got Number");
 
     try expectDiagnostic(
         \\document
-        \\  docctx().background_fill = "white"
+        \\  current_document().background_fill = "white"
         \\end
         \\page main
         \\end
@@ -2716,13 +2716,13 @@ test "compiler semantics: typed settings and value updates reject incompatible v
 
     try expectDiagnostic(
         \\page main
-        \\  pagectx().layout_h_center_offset = none
+        \\  current_page().layout_h_center_offset = none
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h_center_offset' expects Number, got None");
 
     try expectDiagnostic(
         \\page main
-        \\  pagectx().background_fill = 1
+        \\  current_page().background_fill = 1
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'background_fill' expects Color?, got Number");
 
@@ -2850,12 +2850,12 @@ test "compiler semantics: flow settings distinguish horizontal and vertical poli
     , "case.ss:bytes:", "TypeMismatch: expected VerticalFlow, got HorizontalFlow");
     try expectDiagnostic(
         \\page main
-        \\  pagectx().layout_h = VerticalFlow.center
+        \\  current_page().layout_h = VerticalFlow.center
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects HorizontalFlow, got VerticalFlow");
     try expectDiagnostic(
         \\document
-        \\  docctx().layout_v = HorizontalFlow.center
+        \\  current_document().layout_v = HorizontalFlow.center
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'layout_v' expects VerticalFlow, got HorizontalFlow");
 }
@@ -2864,16 +2864,16 @@ test "compiler semantics: resource settings and immutable styles retain declared
     try expectObjectContent(
         \\fn label(policy: HorizontalFlow) -> String = "center"
         \\document
-        \\  docctx().layout_h = HorizontalFlow.center
+        \\  current_document().layout_h = HorizontalFlow.center
         \\end
         \\page main
-        \\  text!(label(docctx().layout_h))
+        \\  text!(label(current_document().layout_h))
         \\end
     , "center");
 
     try expectDiagnostic(
         \\document
-        \\  docctx().layout_h = "left"
+        \\  current_document().layout_h = "left"
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h' expects HorizontalFlow, got String");
 
@@ -2916,8 +2916,8 @@ test "compiler semantics: member access distinguishes immutable inputs and resou
 
     try expectObjectContent(
         \\document
-        \\  docctx().layout_h_center_offset = 42
-        \\  foreach(pages(), (p: Page) |-> place_on!(p, text(str(docctx().layout_h_center_offset))))
+        \\  current_document().layout_h_center_offset = 42
+        \\  foreach(pages(), (p: Page) |-> place_on!(p, text(to_string(current_document().layout_h_center_offset))))
         \\end
         \\page main
         \\end
@@ -2930,8 +2930,8 @@ test "compiler semantics: nested value fields preserve resource references for a
         \\type Outer { inner: Inner }
         \\fn wrap(target: Page) -> Outer = Outer { inner = Inner { target = target } }
         \\page main
-        \\  let wrapper = wrap(pagectx())
-        \\  text!(str(pagectx().layout_h_center_offset))
+        \\  let wrapper = wrap(current_page())
+        \\  text!(to_string(current_page().layout_h_center_offset))
         \\  wrapper.inner.target.layout_h_center_offset = 42
         \\end
     , "42");
@@ -2947,7 +2947,7 @@ test "compiler semantics: member reads preserve concrete field types" {
         \\    content = "custom"
         \\    style = default_text_style with { layout.wrap = WrapMode.off size = 24 }
         \\  }
-        \\  text!(wrap_label(target.style.layout.wrap) ++ ":" ++ str(target.style.size) ++ ":" ++ link_label(target.content))
+        \\  text!(wrap_label(target.style.layout.wrap) ++ ":" ++ to_string(target.style.size) ++ ":" ++ link_label(target.content))
         \\end
     , "wrap:24:custom");
 }
@@ -3029,7 +3029,7 @@ test "compiler semantics: page numbers accept default and custom format function
         \\end
     , "1/2");
     try expectObjectContent(
-        \\fn label(p: Page, d: Document) -> String = str(page_index(p)) ++ " of " ++ str(page_count(d))
+        \\fn label(p: Page, d: Document) -> String = to_string(page_index(p)) ++ " of " ++ to_string(page_count())
         \\document
         \\  foreach(pages(), (p: Page) |-> place_on!(p, pageno(TextBlockStyle {}, label)))
         \\end
@@ -3097,11 +3097,11 @@ test "compiler semantics: document property writes schedule before reads" {
         \\import std:themes/default as *
         \\
         \\document
-        \\  docctx().layout_h_center_offset = 11
+        \\  current_document().layout_h_center_offset = 11
         \\end
         \\
         \\page first
-        \\  text!(str(docctx().layout_h_center_offset))
+        \\  text!(to_string(current_document().layout_h_center_offset))
         \\end
         \\
     , "11");
@@ -3110,11 +3110,11 @@ test "compiler semantics: document property writes schedule before reads" {
         \\import std:themes/default as *
         \\
         \\page first
-        \\  text!(str(docctx().layout_h_center_offset))
+        \\  text!(to_string(current_document().layout_h_center_offset))
         \\end
         \\
         \\document
-        \\  docctx().layout_h_center_offset = 22
+        \\  current_document().layout_h_center_offset = 22
         \\end
         \\
     , "22");
@@ -3146,10 +3146,10 @@ test "compiler semantics: immutable claim inputs combine with construction order
         \\fn display(self: Placed<Claim>) -> Text = text(self.value.title ++ self.value.suffix)
         \\fn claim_text(item: Placed<Claim>) -> String
         \\  let index = number_of(item, select<Claim>(item.document)) ?? 0
-        \\  return str(index) ++ ":" ++ item.value.title ++ item.value.suffix
+        \\  return to_string(index) ++ ":" ++ item.value.title ++ item.value.suffix
         \\end
         \\page summary
-        \\  text!(join(select<Claim>(docctx()), ",", claim_text))
+        \\  text!(join(select<Claim>(current_document()), ",", claim_text))
         \\end
         \\page one
         \\  let original = Claim { title = "A" }
@@ -3204,12 +3204,12 @@ test "compiler semantics: imported display helpers use their definition environm
         \\end
     ,
         \\type Label {}
-        \\fn helper() -> String = readlines("missing.txt")
+        \\fn helper() -> String = read_text("missing.txt")
         \\fn display(self: Placed<Label>) -> Text = text(helper())
     , "lib/bad.ss:bytes:", "ImpureDisplayFunction");
     try buildSourceWithOverlay(
         \\import "./lib/types" as lib
-        \\fn helper() -> String = readlines("missing.txt")
+        \\fn helper() -> String = read_text("missing.txt")
         \\page main
         \\  place!(lib::Label {})
         \\end
@@ -3255,7 +3255,7 @@ test "compiler semantics: displays cannot create pages or read external files" {
     try expectDiagnostic(
         \\type Label {}
         \\fn display(self: Placed<Label>) -> Text
-        \\  new_page(self.document, "unexpected")
+        \\  new_page("unexpected")
         \\  return text("label")
         \\end
         \\page main
@@ -3264,7 +3264,7 @@ test "compiler semantics: displays cannot create pages or read external files" {
     , "case.ss:bytes:", "ImpureDisplayFunction");
     try expectDiagnostic(
         \\type Label {}
-        \\fn display(self: Placed<Label>) -> Text = text(readlines("unavailable.txt"))
+        \\fn display(self: Placed<Label>) -> Text = text(read_text("unavailable.txt"))
         \\page main
         \\  place!(Label {})
         \\end
@@ -3274,8 +3274,8 @@ test "compiler semantics: displays cannot create pages or read external files" {
 test "compiler semantics: variable and property dependencies reject inverse cycles" {
     try expectLoweringErrorDiagnostic(
         \\document
-        \\  let current = docctx().layout_h_center_offset
-        \\  docctx().layout_h_center_offset = current
+        \\  let current = current_document().layout_h_center_offset
+        \\  current_document().layout_h_center_offset = current
         \\end
         \\page main
         \\end
@@ -3287,7 +3287,7 @@ test "compiler semantics: void functions may finish without explicit return" {
         \\import std:themes/default as *
         \\
         \\fn remember() -> Void
-        \\  docctx().layout_h_center_offset = 45
+        \\  current_document().layout_h_center_offset = 45
         \\end
         \\
         \\document
@@ -3295,7 +3295,7 @@ test "compiler semantics: void functions may finish without explicit return" {
         \\end
         \\
         \\page one
-        \\  text!(str(docctx().layout_h_center_offset))
+        \\  text!(to_string(current_document().layout_h_center_offset))
         \\end
         \\
     , "45");
@@ -3315,7 +3315,7 @@ test "compiler semantics: expression-bodied functions evaluate like return state
         \\end
         \\
         \\page one
-        \\  text!(bang(str(docctx().layout_h_center_offset)))
+        \\  text!(bang(to_string(current_document().layout_h_center_offset)))
         \\end
         \\
     , "41!");
@@ -3458,7 +3458,7 @@ test "compiler semantics: closures returned through branch scopes own captured r
         \\  let callback = make()
         \\  let first = callback(2)
         \\  let second = callback(4)
-        \\  text!(str(first.value) ++ ":" ++ str(second.value))
+        \\  text!(to_string(first.value) ++ ":" ++ to_string(second.value))
         \\end
     , "13:15");
 }
@@ -3477,7 +3477,7 @@ test "compiler semantics: borrowed arguments and defaults preserve record update
         \\  let direct = update(original)
         \\  let callback = (input: Box) |-> update(input)
         \\  let indirect = callback(original)
-        \\  text!(str(original.value) ++ ":" ++ str(direct.value) ++ ":" ++ str(indirect.value))
+        \\  text!(to_string(original.value) ++ ":" ++ to_string(direct.value) ++ ":" ++ to_string(indirect.value))
         \\end
     , "7:9:9");
 }
@@ -3499,7 +3499,7 @@ test "compiler semantics: nested captured frames survive growth of the closure s
         defer std.testing.allocator.free(statement);
         try source.appendSlice(std.testing.allocator, statement);
     }
-    try source.appendSlice(std.testing.allocator, "  text!(str(saved(5)))\nend\n");
+    try source.appendSlice(std.testing.allocator, "  text!(to_string(saved(5)))\nend\n");
     try expectObjectContent(source.items, "12");
 }
 
@@ -3516,7 +3516,7 @@ test "compiler semantics: function values use ordinary application" {
         \\end
         \\
         \\page ok
-        \\  text!(str(apply(inc, 2)))
+        \\  text!(to_string(apply(inc, 2)))
         \\end
         \\
     , "3");
@@ -3527,7 +3527,7 @@ test "compiler semantics: direct lambda application works" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  text!(str(((x: Number) |-> x + 4)(1)))
+        \\  text!(to_string(((x: Number) |-> x + 4)(1)))
         \\end
         \\
     , "5");
@@ -3540,7 +3540,7 @@ test "compiler semantics: constants can hold function values" {
         \\const plus_one: Number -> Number = (x: Number) |-> x + 1
         \\
         \\page ok
-        \\  text!(str(plus_one(2)))
+        \\  text!(to_string(plus_one(2)))
         \\end
         \\
     , "3");
@@ -3548,27 +3548,27 @@ test "compiler semantics: constants can hold function values" {
 
 test "compiler semantics: constants are evaluated once as value bindings" {
     try expectObjectContent(
-        \\const target: Page = new_page(docctx(), "constant")
+        \\const target: Page = new_page("constant")
         \\document
         \\  place_on!(target, text("First"))
         \\  place_on!(target, text("Second"))
         \\end
         \\page main
-        \\  text!("pages=" ++ str(page_count(docctx())))
+        \\  text!("pages=" ++ to_string(page_count()))
         \\end
     , "pages=2");
 }
 
 test "compiler semantics: constant initializers use document scope" {
     try expectDiagnostic(
-        \\const unused: Page = pagectx()
+        \\const unused: Page = current_page()
         \\page ok
         \\end
-    , "case.ss:bytes:21-28", "NoCurrentPage: 'pagectx' requires the current page");
+    , "case.ss:bytes:21-33", "NoCurrentPage: 'current_page' requires the current page");
     try expectObjectContent(
-        \\const deferred: () -> Page = () |-> pagectx()
+        \\const deferred: () -> Page = () |-> current_page()
         \\page ok
-        \\  text!(str(page_index(deferred())))
+        \\  text!(to_string(page_index(deferred())))
         \\end
     , "1");
 }
@@ -3577,15 +3577,15 @@ test "compiler semantics: page capability follows reachable branches and invoked
     try expectObjectContent(
         \\fn choose(flag: Bool) -> Number
         \\  if flag
-        \\    return page_index(pagectx())
+        \\    return page_index(current_page())
         \\  end
         \\  return 42
         \\end
-        \\const deferred: () -> Page = () |-> pagectx()
+        \\const deferred: () -> Page = () |-> current_page()
         \\document
-        \\  let unused = () |-> pagectx()
-        \\  let target = new_page(docctx(), "Result")
-        \\  place_on!(target, text(str(choose(false))))
+        \\  let unused = () |-> current_page()
+        \\  let target = new_page("Result")
+        \\  place_on!(target, text(to_string(choose(false))))
         \\end
         \\page ok
         \\  let valid = deferred()
@@ -3594,14 +3594,14 @@ test "compiler semantics: page capability follows reachable branches and invoked
     try expectDiagnostic(
         \\fn choose(flag: Bool) -> Number
         \\  if flag
-        \\    return page_index(pagectx())
+        \\    return page_index(current_page())
         \\  end
         \\  return 42
         \\end
         \\fn flip(flag: Bool) -> Bool = not flag
         \\document
-        \\  let target = new_page(docctx(), "Result")
-        \\  place_on!(target, text(str(choose(flip(false)))))
+        \\  let target = new_page("Result")
+        \\  place_on!(target, text(to_string(choose(flip(false)))))
         \\end
     , "case.ss:bytes:", "NoCurrentPage: 'choose' requires the current page");
 }
@@ -3609,7 +3609,7 @@ test "compiler semantics: page capability follows reachable branches and invoked
 test "compiler semantics: document scope rejects the contextual page at its use" {
     try expectDiagnostic(
         \\document
-        \\  let p = new_page(docctx(), "Generated")
+        \\  let p = new_page("Generated")
         \\  let item = place_on!(p, text("Item"))
         \\  ~ item.left == page.left + 10
         \\end
@@ -3632,7 +3632,7 @@ test "compiler semantics: returned lambdas are directly applicable" {
         \\end
         \\
         \\page ok
-        \\  text!(str(add_two()(1)))
+        \\  text!(to_string(add_two()(1)))
         \\end
         \\
     , "3");
@@ -3659,7 +3659,7 @@ test "compiler semantics: returned named functions flow through branches" {
         \\end
         \\
         \\page ok
-        \\  text!(str(choose(true)(2)) ++ "," ++ str(choose(false)(2)))
+        \\  text!(to_string(choose(true)(2)) ++ "," ++ to_string(choose(false)(2)))
         \\end
         \\
     , "3,1");
@@ -3670,7 +3670,7 @@ test "compiler semantics: join accepts an inline typed lambda" {
         \\import std:themes/default as *
         \\
         \\page one
-        \\  text!(join(pages(), ",", (page_value: Page) |-> str(page_index(page_value))))
+        \\  text!(join(pages(), ",", (page_value: Page) |-> to_string(page_index(page_value))))
         \\end
         \\
         \\page two
@@ -3684,7 +3684,7 @@ test "compiler semantics: fold accepts an inline typed lambda" {
         \\import std:themes/default as *
         \\
         \\page one
-        \\  text!(fold(pages(), "", (acc: String, page_value: Page) |-> acc ++ str(page_index(page_value))))
+        \\  text!(fold(pages(), "", (acc: String, page_value: Page) |-> acc ++ to_string(page_index(page_value))))
         \\end
         \\
         \\page two
@@ -3693,14 +3693,14 @@ test "compiler semantics: fold accepts an inline typed lambda" {
     , "12");
 }
 
-test "compiler semantics: foreach_enumerate passes one-based indices" {
+test "compiler semantics: foreach_indexed passes one-based indices" {
     try expectObjectContent(
         \\fn number_page(target: Page, index: Number) -> Void
         \\  target.layout_h_center_offset = index
         \\end
-        \\fn label(target: Page) -> String = str(target.layout_h_center_offset)
+        \\fn label(target: Page) -> String = to_string(target.layout_h_center_offset)
         \\document
-        \\  foreach_enumerate(pages(), number_page)
+        \\  foreach_indexed(pages(), number_page)
         \\end
         \\page one
         \\  text!(join(pages(), ",", label))
@@ -3710,11 +3710,11 @@ test "compiler semantics: foreach_enumerate passes one-based indices" {
     , "1,2");
 }
 
-test "compiler semantics: foreach_enumerate checks callback argument order" {
+test "compiler semantics: foreach_indexed checks callback argument order" {
     try expectDiagnostic(
         \\fn wrong(index: Number, item: Page) -> Page = item
         \\document
-        \\  foreach_enumerate(pages(), wrong)
+        \\  foreach_indexed(pages(), wrong)
         \\end
         \\page main
         \\end
@@ -3731,7 +3731,7 @@ const numbered_claim_source =
     \\fn display(self: Placed<Claim>) -> Text
     \\  let series = self.value.series
     \\  let items = filter(select<Claim>(self.document), (item: Placed<Claim>) |-> item.value.series == series)
-    \\  return text(self.value.label ++ " " ++ str(number_of(self, items) ?? 0) ++ ": " ++ self.value.title, self.value.style)
+    \\  return text(self.value.label ++ " " ++ to_string(number_of(self, items) ?? 0) ++ ": " ++ self.value.title, self.value.style)
     \\end
     \\fn/! claim(title: String) -> Claim = Claim { title = title }
     \\
@@ -3766,7 +3766,7 @@ test "compiler semantics: number_of includes explicitly placed inputs" {
     try expectObjectContent(numbered_claim_source ++
         \\page one
         \\  let item = claim("A")
-        \\  place_on!(pagectx(), item)
+        \\  place_on!(current_page(), item)
         \\end
     , "Claim 1: A");
 }
@@ -3777,8 +3777,8 @@ test "compiler semantics: document object counts wait for titles on any page" {
         \\
         \\page one
         \\  let bonus = 100
-        \\  let n_title_plus_bonus = selection_count(select<Heading>(docctx())) + bonus
-        \\  text!(str(n_title_plus_bonus))
+        \\  let n_title_plus_bonus = count(select<Heading>(current_document())) + bonus
+        \\  text!(to_string(n_title_plus_bonus))
         \\  heading!("A")
         \\end
         \\
@@ -3793,10 +3793,10 @@ test "compiler semantics: number_of can be read repeatedly without mutating the 
     try expectObjectContent(numbered_claim_source ++
         \\page one
         \\  let item = claim!("A")
-        \\  let items = select<Claim>(docctx())
+        \\  let items = select<Claim>(current_document())
         \\  let first = number_of(item, items) ?? 0
         \\  let again = number_of(item, items) ?? 0
-        \\  text!(str(first) ++ ":" ++ str(again) ++ ":" ++ item.value.title)
+        \\  text!(to_string(first) ++ ":" ++ to_string(again) ++ ":" ++ item.value.title)
         \\end
     , "1:1:A");
 }
@@ -3836,7 +3836,7 @@ test "compiler semantics: function value application checks argument types" {
         \\
         \\page bad
         \\  let f = (x: Number) |-> x + 1
-        \\  text!(str(f("oops")))
+        \\  text!(to_string(f("oops")))
         \\end
         \\
     );
@@ -3846,7 +3846,7 @@ test "compiler semantics: function value application checks argument types" {
         \\
         \\page bad
         \\  let value = 1
-        \\  text!(str(value(2)))
+        \\  text!(to_string(value(2)))
         \\end
         \\
     );
@@ -3861,7 +3861,7 @@ test "compiler semantics: function return annotations are checked for function v
         \\end
         \\
         \\page bad
-        \\  text!(str(bad()(1)))
+        \\  text!(to_string(bad()(1)))
         \\end
         \\
     );
@@ -3871,7 +3871,7 @@ test "compiler semantics: resource settings cannot store function values" {
     try expectDiagnostic(
         \\fn identity(value: Number) -> Number = value
         \\page main
-        \\  pagectx().layout_h_center_offset = identity
+        \\  current_page().layout_h_center_offset = identity
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 }
@@ -3886,7 +3886,7 @@ test "compiler semantics: function-value recursion is rejected" {
         \\end
         \\
         \\page bad
-        \\  text!(str(bad(1)))
+        \\  text!(to_string(bad(1)))
         \\end
         \\
     );
@@ -3903,7 +3903,7 @@ test "compiler semantics: function-value recursion is rejected" {
         \\end
         \\
         \\page bad
-        \\  text!(str(bad(1)))
+        \\  text!(to_string(bad(1)))
         \\end
         \\
     );
@@ -3956,7 +3956,7 @@ test "compiler semantics: equal lambda spans in different modules remain distinc
         \\  return x + 1
         \\end
         \\page main
-        \\  text!(str(a::wrap(b::wrap(inc))(1)))
+        \\  text!(to_string(a::wrap(b::wrap(inc))(1)))
         \\end
     , library, library, "2");
 }
@@ -4046,7 +4046,7 @@ test "compiler semantics: record and optional function arguments retain terminat
         \\  return b.f((f ?? inc)(x))
         \\end
         \\page main
-        \\  text!(str(invoke(Box { f = inc }, inc, 1)) ++ ":" ++ str(invoke(Box { f = inc }, none, 1)))
+        \\  text!(to_string(invoke(Box { f = inc }, inc, 1)) ++ ":" ++ to_string(invoke(Box { f = inc }, none, 1)))
         \\end
     , "3:3");
 }
@@ -4069,7 +4069,7 @@ test "compiler semantics: record fields do not mix callable candidates" {
         \\  return first(Pair { first = inc, second = good }, x)
         \\end
         \\page main
-        \\  text!(str(good(1)))
+        \\  text!(to_string(good(1)))
         \\end
     , "2");
 }
@@ -4094,7 +4094,7 @@ test "compiler semantics: nested record updates replace only the selected callab
         \\  return invoke(changed, x)
         \\end
         \\page main
-        \\  text!(str(good(1)))
+        \\  text!(to_string(good(1)))
         \\end
     , "2");
 }
@@ -4161,7 +4161,7 @@ test "compiler semantics: returned captured records retain terminating candidate
         \\  return n
         \\end
         \\page main
-        \\  text!(str(wrap(identity(Nested { box = Box { f = inc } }))(1)))
+        \\  text!(to_string(wrap(identity(Nested { box = Box { f = inc } }))(1)))
         \\end
     , "2");
 }
@@ -4219,7 +4219,7 @@ test "compiler semantics: optional record defaults preserve explicit function fi
         \\  return invoke()
         \\end
         \\page main
-        \\  text!(str(good(1)))
+        \\  text!(to_string(good(1)))
         \\end
     , "2");
 }
@@ -4280,7 +4280,7 @@ test "compiler semantics: record updates replace recursive function fields befor
         \\end
         \\fn replaced(x: Number) -> Number = invoke(Box { f = replaced })
         \\page main
-        \\  text!(str(replaced(1)))
+        \\  text!(to_string(replaced(1)))
         \\end
     , "2");
 }
@@ -4338,7 +4338,7 @@ test "compiler semantics: branch closures preserve callbacks from shared paramet
         \\  let handlers = Handlers { current = inc backup = twice }
         \\  let changed = choose(handlers, true)
         \\  let original = choose(handlers, false)
-        \\  text!(str(changed(5)) ++ "/" ++ str(original(5)))
+        \\  text!(to_string(changed(5)) ++ "/" ++ to_string(original(5)))
         \\end
     , "10/6");
 }
@@ -4382,7 +4382,7 @@ test "compiler semantics: joining nested constant facts preserves the original c
         \\end
         \\fn again(value: Number) -> Number = read(value)
         \\page main
-        \\  text!(str(read(2)))
+        \\  text!(to_string(read(2)))
         \\end
     , "6");
 }
@@ -4421,7 +4421,7 @@ test "compiler semantics: coalescing callback facts does not change a captured c
         \\end
         \\fn again(value: Number) -> Number = read(value)
         \\page main
-        \\  text!(str(read(2)))
+        \\  text!(to_string(read(2)))
         \\end
     , "3");
 }
@@ -4432,10 +4432,10 @@ test "compiler semantics: joined display inputs preserve distinct callback depen
         \\type Summary {}
         \\fn left(document: Document) -> Number = document.layout_h_center_offset
         \\fn right(document: Document) -> Number = document.layout_v_center_offset
-        \\fn display(self: Placed<Item>) -> Text = text(str(self.value.read(self.document)))
+        \\fn display(self: Placed<Item>) -> Text = text(to_string(self.value.read(self.document)))
         \\fn display(self: Placed<Summary>) -> Text
         \\  let items = select<Item>(self.document)
-        \\  let values = fold(items, "", (acc: String, item: Placed<Item>) |-> acc ++ str(item.value.read(self.document)) ++ "/")
+        \\  let values = fold(items, "", (acc: String, item: Placed<Item>) |-> acc ++ to_string(item.value.read(self.document)) ++ "/")
         \\  return text(values)
         \\end
         \\page main
@@ -4446,8 +4446,8 @@ test "compiler semantics: joined display inputs preserve distinct callback depen
         \\  place!(Item { read = right })
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 12
-        \\  docctx().layout_v_center_offset = 34
+        \\  current_document().layout_h_center_offset = 12
+        \\  current_document().layout_v_center_offset = 34
         \\end
     , "12/34/");
 }
@@ -4461,9 +4461,9 @@ test "compiler semantics: unchanged record updates preserve shared branches and 
         \\const original: Settings = Settings { size = 10 choice = Choice { enabled = false label = "off" read = twice } }
         \\fn describe(settings: Settings) -> String
         \\  if settings.choice.enabled
-        \\    return settings.choice.label ++ ":" ++ str(settings.choice.read(3))
+        \\    return settings.choice.label ++ ":" ++ to_string(settings.choice.read(3))
         \\  end
-        \\  return "disabled:" ++ settings.choice.label ++ ":" ++ str(settings.choice.read(3))
+        \\  return "disabled:" ++ settings.choice.label ++ ":" ++ to_string(settings.choice.read(3))
         \\end
         \\page main
         \\  let resized = original with { size = 20 }
@@ -4483,7 +4483,7 @@ test "compiler semantics: unchanged record updates retain recursive callback can
         \\  return invoke(resized, x)
         \\end
         \\page main
-        \\  text!(str(bad(1)))
+        \\  text!(to_string(bad(1)))
         \\end
     , "case.ss:bytes:", "RecursiveFunction");
 }
@@ -4509,14 +4509,14 @@ test "compiler semantics: record call keys retain boolean changes across shared 
         \\  return first + second
         \\end
         \\page main
-        \\  text!(str(read(3)))
+        \\  text!(to_string(read(3)))
         \\end
     , "6");
     try expectDiagnostic(source ++
         \\  return invoke(muted with { enabled = true }, value)
         \\end
         \\page main
-        \\  text!(str(read(3)))
+        \\  text!(to_string(read(3)))
         \\end
     , "case.ss:bytes:", "RecursiveFunction");
 }
@@ -4571,7 +4571,7 @@ test "compiler semantics: cross-module captured record closures remain distinct"
         \\page main
         \\  let first = a::wrap(a::pack(inc))
         \\  let second = a::wrap(a::pack(twice))
-        \\  text!(str(b::invoke(first, 3)) ++ ":" ++ str(b::invoke(second, 3)))
+        \\  text!(to_string(b::invoke(first, 3)) ++ ":" ++ to_string(b::invoke(second, 3)))
         \\end
     ,
         \\type Box { f: Number -> Number }
@@ -4619,7 +4619,7 @@ test "compiler semantics: a known branch discards unreachable recursive fields" 
         \\end
         \\fn recursive(x: Number) -> Number = choose(Box { f = recursive }, true).f(x)
         \\page main
-        \\  text!(str(recursive(1)))
+        \\  text!(to_string(recursive(1)))
         \\end
     , "2");
 }
@@ -4673,7 +4673,7 @@ test "compiler semantics: mutual recursion is rejected" {
         \\end
         \\
         \\page bad
-        \\  text!(str(first(1)))
+        \\  text!(to_string(first(1)))
         \\end
         \\
     );
@@ -4688,7 +4688,7 @@ test "compiler semantics: function-returning lambda recursion is rejected" {
         \\end
         \\
         \\page bad
-        \\  text!(str(make_bad()(1)))
+        \\  text!(to_string(make_bad()(1)))
         \\end
         \\
     );
@@ -4702,7 +4702,7 @@ test "compiler semantics: foreach cannot add placements to its selected input ty
         \\end
         \\page bad
         \\  heading!("A")
-        \\  foreach(select<Heading>(pagectx()), duplicate)
+        \\  foreach(select<Heading>(current_page()), duplicate)
         \\end
     );
 }
@@ -4718,8 +4718,8 @@ test "compiler semantics: foreach permits unplaced values without changing membe
         \\end
         \\page main
         \\  heading!("A")
-        \\  let items = visit(select<Heading>(pagectx()))
-        \\  text!(str(selection_count(items)))
+        \\  let items = visit(select<Heading>(current_page()))
+        \\  text!(to_string(count(items)))
         \\end
     , "1");
 }
@@ -4729,7 +4729,7 @@ test "compiler semantics: foreach cannot create pages while iterating pages" {
         \\import std:themes/default as *
         \\
         \\document
-        \\  foreach(pages(), (page_value: Page) |-> new_page(docctx(), "extra"))
+        \\  foreach(pages(), (page_value: Page) |-> new_page("extra"))
         \\end
         \\
         \\page bad
@@ -4738,12 +4738,12 @@ test "compiler semantics: foreach cannot create pages while iterating pages" {
     );
 }
 
-test "compiler semantics: foreach_enumerate cannot create pages while iterating pages" {
+test "compiler semantics: foreach_indexed cannot create pages while iterating pages" {
     try expectBuildFails(
         \\import std:themes/default as *
         \\
         \\document
-        \\  foreach_enumerate(pages(), (page_value: Page, index: Number) |-> new_page(docctx(), str(index)))
+        \\  foreach_indexed(pages(), (page_value: Page, index: Number) |-> new_page(to_string(index)))
         \\end
         \\
         \\page bad
@@ -4757,7 +4757,7 @@ test "compiler semantics: fold cannot mutate the iterated page selection" {
         \\import std:themes/default as *
         \\
         \\fn add_page(acc: String, page_value: Page) -> String
-        \\  new_page(docctx(), "extra")
+        \\  new_page("extra")
         \\  return acc
         \\end
         \\
@@ -4773,8 +4773,8 @@ test "compiler semantics: join cannot mutate the iterated page selection" {
         \\import std:themes/default as *
         \\
         \\fn add_page(page_value: Page) -> String
-        \\  new_page(docctx(), "extra")
-        \\  return str(page_index(page_value))
+        \\  new_page("extra")
+        \\  return to_string(page_index(page_value))
         \\end
         \\
         \\page bad
@@ -4811,13 +4811,13 @@ test "compiler semantics: page-only primitives are rejected in document context"
         \\import std:themes/default as *
         \\
         \\document
-        \\  let p = pagectx()
+        \\  let p = current_page()
         \\end
         \\
         \\page ok
         \\end
         \\
-    , "NoCurrentPage: 'pagectx' requires the current page");
+    , "NoCurrentPage: 'current_page' requires the current page");
 
     try expectLoweringErrorDiagnostic(
         \\import std:themes/default as *
@@ -4847,7 +4847,7 @@ test "compiler semantics: page-only primitives are rejected in document context"
 test "compiler semantics: missing page relationships return none" {
     try expectObjectContent(
         \\page first
-        \\  let previous: Page? = previous_page(pagectx())
+        \\  let previous: Page? = previous_page(current_page())
         \\  if previous?
         \\    text!("Unexpected page")
         \\  else
@@ -4891,14 +4891,14 @@ test "compiler semantics: document callbacks reject current page access" {
         \\document
         \\  foreach(
         \\    pages(),
-        \\    (page_value: Page) |-> pagectx()
+        \\    (page_value: Page) |-> current_page()
         \\  )
         \\end
         \\
         \\page ok
         \\end
         \\
-    , "NoCurrentPage: 'pagectx' requires the current page");
+    , "NoCurrentPage: 'current_page' requires the current page");
 
     try expectLoweringErrorDiagnostic(
         \\import std:themes/default as *
@@ -5021,8 +5021,8 @@ test "compiler semantics: discard bindings keep placements created by their init
     try expectObjectState(
         \\page main
         \\  text!("selected")
-        \\  let _ = select<Text>(pagectx())
-        \\  let _ = first(select<Text>(pagectx()))
+        \\  let _ = select<Text>(current_page())
+        \\  let _ = first(select<Text>(current_page()))
         \\end
     , .{ .content = "selected", .attached = true, .count = 1 });
 }
@@ -5036,13 +5036,13 @@ test "compiler semantics: page overflow points at generated object call site" {
         \\end
         \\
         \\page overflow
-        \\  let box = place_on!(pagectx(), make_box())
+        \\  let box = place_on!(current_page(), make_box())
         \\  ~ box.left == page.right + 10
         \\  ~ box.bottom == page.bottom + 20
         \\end
         \\
     ;
-    const marker = "let box = place_on!(pagectx(), make_box())";
+    const marker = "let box = place_on!(current_page(), make_box())";
     const start = std.mem.indexOf(u8, source, marker) orelse return error.ExpectedMarker;
 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
@@ -5161,7 +5161,7 @@ test "compiler semantics: constructing a function value has no placement effect"
         \\page main
         \\  let action = delayed()
         \\  let unused = value()
-        \\  action(pagectx())
+        \\  action(current_page())
         \\end
     );
 }
@@ -5172,7 +5172,7 @@ test "compiler semantics: returning a constant function value has no placement e
         \\const delayed_place: Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })
         \\fn delayed() -> Page -> Placed<native::Text> = delayed_place
         \\page main
-        \\  delayed()(pagectx())
+        \\  delayed()(current_page())
         \\end
     );
 }
@@ -5185,7 +5185,7 @@ test "compiler semantics: placing function references retain effects through ali
         \\page main
         \\  let callback = delayed()
         \\  let action = Action { run = callback }
-        \\  action.run(pagectx())
+        \\  action.run(current_page())
         \\end
     , "painted");
 }
@@ -5206,10 +5206,10 @@ test "compiler semantics: placement effect follows named primitive callbacks" {
 test "compiler semantics: non-placement effects do not require bang-marked functions" {
     try buildSource(
         \\fn add_page(doc: Document) -> Void
-        \\  let _ = new_page(doc, "generated")
+        \\  let _ = new_page("generated")
         \\end
         \\document
-        \\  add_page(docctx())
+        \\  add_page(current_document())
         \\end
         \\page main
         \\end
@@ -5220,8 +5220,8 @@ test "compiler semantics: non-placement effects do not require bang-marked funct
         \\  return target
         \\end
         \\page main
-        \\  let target = mark(pagectx())
-        \\  text!(str(target.layout_h_center_offset))
+        \\  let target = mark(current_page())
+        \\  text!(to_string(target.layout_h_center_offset))
         \\end
     , "42");
 }
@@ -5248,11 +5248,11 @@ test "compiler semantics: operators do not resolve ordinary functions with inter
         \\  if not (1 + 2 * 3 == 7)
         \\    report_error("operator resolved a user function")
         \\  end
-        \\  text!(str(-2 - (-3)) ++ ":" ++ str(8 / 2) ++ ":" ++ concat("a", "b"))
+        \\  text!(to_string(-2 - (-3)) ++ ":" ++ to_string(8 / 2) ++ ":" ++ concat("a", "b"))
         \\end
     , "1:4:custom");
     try buildSource(
-        \\fn pagectx() -> Number = 0
+        \\fn current_page() -> Number = 0
         \\fn eq(a: Number, b: Number) -> Constraints = constraints()
         \\page main
         \\  let a = text!("A")
@@ -5427,7 +5427,7 @@ test "compiler semantics: selections preserve nominal placement types through ca
         \\fn first_card(items: Selection<Placed<Card>>) -> Placed<Card> = first(items)
         \\page main
         \\  place!(Card { label = "A" })
-        \\  let selected = first_card(select<Card>(pagectx()))
+        \\  let selected = first_card(select<Card>(current_page()))
         \\  text!("Selected " ++ selected.value.label)
         \\end
     , "Selected A");
@@ -5438,7 +5438,7 @@ test "compiler semantics: selections preserve nominal placement types through ca
         \\fn accept_text(item: Placed<Text>) -> Number = 1
         \\page main
         \\  place!(Card {})
-        \\  foreach(select<Card>(pagectx()), accept_text)
+        \\  foreach(select<Card>(current_page()), accept_text)
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Placed<Text>, got Placed<Card>");
 }
@@ -5481,7 +5481,7 @@ test "compiler semantics: nominal optional and selection mismatches are rejected
         \\fn first_card(items: Selection<Placed<Card>>) -> Placed<Card> = first(items)
         \\page main
         \\  text!("Body")
-        \\  first_card(keep_text(select<Text>(pagectx())))
+        \\  first_card(keep_text(select<Text>(current_page())))
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Selection<Placed<Card>>, got Selection<Placed<Text>>");
 
@@ -5499,7 +5499,7 @@ test "compiler semantics: selection item annotations reject unknown type names" 
         \\import std:themes/default as *
         \\
         \\fn count_missing(items: Selection<Missing>) -> Number
-        \\  return selection_count(items)
+        \\  return count(items)
         \\end
         \\
         \\page bad
@@ -5585,7 +5585,7 @@ test "compiler semantics: numeric comparisons require numeric operands" {
 test "compiler semantics: local callable wins in statement and expression positions" {
     try expectObjectContent(
         \\fn label(n: Number) -> String
-        \\  return str(n)
+        \\  return to_string(n)
         \\end
         \\page main
         \\  let label = (s: String) |-> s
@@ -5607,20 +5607,20 @@ test "compiler semantics: non-callable locals shadow functions and primitives" {
     , "case.ss:bytes:", "local binding 'label' is not callable");
     try expectDiagnostic(
         \\page main
-        \\  let str = 1
-        \\  str(2)
+        \\  let to_string = 1
+        \\  to_string(2)
         \\end
-    , "case.ss:bytes:", "local binding 'str' is not callable");
+    , "case.ss:bytes:", "local binding 'to_string' is not callable");
 }
 
 test "compiler semantics: scheduled local object wins over same-named constructor" {
     try expectObjectContent(
         \\page main
-        \\  let figure = text(str(docctx().layout_h_center_offset))
-        \\  place_on!(pagectx(), figure)
+        \\  let figure = text(to_string(current_document().layout_h_center_offset))
+        \\  place_on!(current_page(), figure)
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 22
+        \\  current_document().layout_h_center_offset = 22
         \\end
     , "22");
 }
@@ -5644,21 +5644,21 @@ test "compiler semantics: scheduled bindings remain visible across document bloc
 test "compiler semantics: page requirement follows the selected callable" {
     try buildSource(
         \\fn f(n: Number) -> Number
-        \\  let p = pagectx()
+        \\  let p = current_page()
         \\  return n
         \\end
         \\document
         \\  let f = (n: Number) |-> n
         \\  let result = f(1)
-        \\  let pagectx = (n: Number) |-> n
-        \\  let other = pagectx(2)
+        \\  let current_page = (n: Number) |-> n
+        \\  let other = current_page(2)
         \\end
         \\page main
         \\end
     );
     try expectLoweringErrorDiagnostic(
         \\document
-        \\  let f = (n: Number) |-> pagectx()
+        \\  let f = (n: Number) |-> current_page()
         \\  let result = f(1)
         \\end
     , "NoCurrentPage: 'f' requires the current page");
@@ -5672,7 +5672,7 @@ test "compiler semantics: constants shadow enum receivers in expressions" {
         \\}
         \\const Mode: Settings = Settings {}
         \\page main
-        \\  text!(str(Mode.size))
+        \\  text!(to_string(Mode.size))
         \\end
     , "17");
 }
@@ -5700,9 +5700,9 @@ test "compiler semantics: local function values shadow constants" {
 
 test "compiler semantics: constant function values shadow primitive calls" {
     try expectObjectContent(
-        \\const str: Number -> String = (n: Number) |-> "constant"
+        \\const to_string: Number -> String = (n: Number) |-> "constant"
         \\page main
-        \\  text!(str(7))
+        \\  text!(to_string(7))
         \\end
     , "constant");
 }
@@ -5760,7 +5760,7 @@ test "compiler semantics: query filters preserve nested and fallthrough field re
         \\  return 0
         \\end
         \\page summary
-        \\  let matches = filter(select<Tagged>(docctx()), (item: Placed<Tagged>) |-> item.value.tag == 1)
+        \\  let matches = filter(select<Tagged>(current_document()), (item: Placed<Tagged>) |-> item.value.tag == 1)
         \\  text!("claims=" ++ join(matches, ",", (item: Placed<Tagged>) |-> item.value.content))
         \\end
         \\page body
@@ -5780,7 +5780,7 @@ test "compiler semantics: query filters wait for computed input fields" {
         \\  return 0
         \\end
         \\page summary
-        \\  let matches = filter(select<Tagged>(docctx()), (item: Placed<Tagged>) |-> item.value.tag == 123)
+        \\  let matches = filter(select<Tagged>(current_document()), (item: Placed<Tagged>) |-> item.value.tag == 123)
         \\  text!("items=" ++ join(matches, ",", (item: Placed<Tagged>) |-> item.value.content))
         \\end
         \\page body
@@ -5798,9 +5798,9 @@ test "compiler semantics: property target returns join page identities across br
         \\  return b
         \\end
         \\document
-        \\  let a = new_page(docctx(), "first")
-        \\  let b = new_page(docctx(), "second")
-        \\  place_on!(a, text("picked=" ++ str(pick(page_index(a) == 1, a, b).layout_h_center_offset)))
+        \\  let a = new_page("first")
+        \\  let b = new_page("second")
+        \\  place_on!(a, text("picked=" ++ to_string(pick(page_index(a) == 1, a, b).layout_h_center_offset)))
         \\  a.layout_h_center_offset = 42
         \\  b.layout_h_center_offset = 17
         \\end
@@ -5818,7 +5818,7 @@ test "compiler semantics: typed queries include values returned by branching con
         \\  return Tagged { content = "B" tag = 0 }
         \\end
         \\page summary
-        \\  let matches = filter(select<Tagged>(docctx()), (item: Placed<Tagged>) |-> item.value.tag == 1)
+        \\  let matches = filter(select<Tagged>(current_document()), (item: Placed<Tagged>) |-> item.value.tag == 1)
         \\  text!("claims=" ++ join(matches, ",", (item: Placed<Tagged>) |-> item.value.content))
         \\end
         \\page body
@@ -5840,10 +5840,10 @@ test "compiler semantics: higher order writes determine execution order" {
 test "compiler semantics: returned closures keep captured property targets" {
     try expectObjectContent(
         \\fn reader(item: Page) -> (() -> String)
-        \\  return () |-> str(item.layout_h_center_offset)
+        \\  return () |-> to_string(item.layout_h_center_offset)
         \\end
         \\page main
-        \\  let item = pagectx()
+        \\  let item = current_page()
         \\  let read = reader(item)
         \\  text!(read())
         \\  item.layout_h_center_offset = 42
@@ -5864,8 +5864,8 @@ test "compiler semantics: record and optional function calls retain write effect
         \\  return callback(item)
         \\end
         \\page main
-        \\  let item = docctx()
-        \\  text!(str(item.layout_h_center_offset))
+        \\  let item = current_document()
+        \\  text!(to_string(item.layout_h_center_offset))
         \\  apply_to(item, Action { run = mark })
         \\end
     , "42");
@@ -5878,19 +5878,19 @@ test "compiler semantics: unused closures do not execute property writes" {
         \\  return item
         \\end
         \\page main
-        \\  let item = docctx()
+        \\  let item = current_document()
         \\  let unused = () |-> unused_write(item)
         \\  item.layout_h_center_offset = 42
-        \\  text!(str(item.layout_h_center_offset))
+        \\  text!(to_string(item.layout_h_center_offset))
         \\end
     , "42");
 }
 
 test "compiler semantics: selected callback aliases retain transitive reads" {
     try expectObjectContent(
-        \\fn label(item: Page) -> String = str(item.layout_h_center_offset)
+        \\fn label(item: Page) -> String = to_string(item.layout_h_center_offset)
         \\page main
-        \\  let item = pagectx()
+        \\  let item = current_page()
         \\  let callback = label
         \\  text!(join(pages(), ",", callback))
         \\  item.layout_h_center_offset = 42
@@ -5909,13 +5909,13 @@ test "compiler semantics: nested imported closures preserve callback effects and
         \\end
         \\fn helper(item: Document) -> String = "wrong"
         \\page main
-        \\  let item = docctx()
+        \\  let item = current_document()
         \\  let callback = a::wrap(mark)
         \\  text!(a::reader(item)())
         \\  b::invoke(callback, item)
         \\end
     ,
-        \\fn helper(item: Document) -> String = (str(item.layout_h_center_offset))
+        \\fn helper(item: Document) -> String = (to_string(item.layout_h_center_offset))
         \\fn wrap(callback: Document -> Document) -> Document -> Document
         \\  return (item: Document) |-> callback(item)
         \\end
@@ -5936,8 +5936,8 @@ test "compiler semantics: default callbacks contribute effects in their definiti
         \\end
         \\fn apply_to(item: Document, callback: Document -> Document = mark) -> Document = callback(item)
         \\page main
-        \\  let item = docctx()
-        \\  text!(str(item.layout_h_center_offset))
+        \\  let item = current_document()
+        \\  text!(to_string(item.layout_h_center_offset))
         \\  apply_to(item)
         \\end
     , "42");
@@ -5955,8 +5955,8 @@ test "compiler semantics: unused default arguments still contribute writes" {
         \\end
         \\fn initialize(item: Document, ignored: Document = prepare(item)) -> String = "done"
         \\page main
-        \\  let item = docctx()
-        \\  text!(str(item.layout_h_center_offset))
+        \\  let item = current_document()
+        \\  text!(to_string(item.layout_h_center_offset))
         \\  text!(initialize(item))
         \\end
     , "42");
@@ -5966,9 +5966,9 @@ test "compiler semantics: default reads use preceding parameters and distinguish
     try expectObjectContent(
         \\fn read(item: Page, selected: Page = item, value: Number = selected.layout_h_center_offset) -> Number = value
         \\document
-        \\  let first = new_page(docctx(), "first")
-        \\  let second = new_page(docctx(), "second")
-        \\  place_on!(first, text(str(read(first)) ++ ":" ++ str(read(second))))
+        \\  let first = new_page("first")
+        \\  let second = new_page("second")
+        \\  place_on!(first, text(to_string(read(first)) ++ ":" ++ to_string(read(second))))
         \\  first.layout_h_center_offset = 17
         \\  second.layout_h_center_offset = 42
         \\end
@@ -5979,9 +5979,9 @@ test "compiler semantics: explicit arguments do not evaluate default effects" {
     try expectObjectContent(
         \\fn label(item: Document, value: Number = item.layout_h_center_offset) -> Number = value
         \\page main
-        \\  let item = docctx()
+        \\  let item = current_document()
         \\  item.layout_h_center_offset = label(item, 42)
-        \\  text!(str(item.layout_h_center_offset))
+        \\  text!(to_string(item.layout_h_center_offset))
         \\end
     , "42");
 }
@@ -5992,7 +5992,7 @@ test "compiler semantics: default arguments construct distinct placements" {
         \\page main
         \\  let first = make!()
         \\  let second = make!()
-        \\  text!(str(selection_count(selection(first) | selection(second))) ++ ":" ++ str(selection_count(selection(first) & selection(second))))
+        \\  text!(to_string(count(selection(first) | selection(second))) ++ ":" ++ to_string(count(selection(first) & selection(second))))
         \\end
     , "2:0");
 }
@@ -6000,7 +6000,7 @@ test "compiler semantics: default arguments construct distinct placements" {
 test "compiler semantics: default selections retain collection dependencies" {
     try expectObjectContent(
         \\fn label(item: Placed<Heading>) -> String = item.value.title
-        \\fn labels(items: Selection<Placed<Heading>> = select<Heading>(docctx())) -> String = join(items, ",", label)
+        \\fn labels(items: Selection<Placed<Heading>> = select<Heading>(current_document())) -> String = join(items, ",", label)
         \\page main
         \\  text!(labels())
         \\  heading!("A")
@@ -6014,8 +6014,8 @@ test "compiler semantics: later parameters do not shadow names in earlier defaul
         \\fn other(item: Document) -> Number = 17
         \\fn read(item: Document, value: Number = source(item), source: Document -> Number = other) -> Number = value
         \\page main
-        \\  let item = docctx()
-        \\  text!(str(read(item)))
+        \\  let item = current_document()
+        \\  text!(to_string(read(item)))
         \\  item.layout_h_center_offset = 42
         \\end
     , "42");
@@ -6027,7 +6027,7 @@ test "compiler semantics: default facts and effects use the definition module" {
         \\import ./lib/b as b
         \\const selected_level: Number = 2
         \\page main
-        \\  let item = pagectx()
+        \\  let item = current_page()
         \\  text!(b::read(item))
         \\  item.layout_h_center_offset = 42
         \\  heading!("A")
@@ -6040,8 +6040,8 @@ test "compiler semantics: default facts and effects use the definition module" {
         \\import ./a as a
         \\const selected_level: Number = 99
         \\fn read(item: Page, value: Number = a::identity(item).layout_h_center_offset) -> String
-        \\  let selected = filter(select<Heading>(docctx()), (item: Placed<Heading>) |-> item.value.level == a::level())
-        \\  return str(value) ++ ":" ++ str(selection_count(selected))
+        \\  let selected = filter(select<Heading>(current_document()), (item: Placed<Heading>) |-> item.value.level == a::level())
+        \\  return to_string(value) ++ ":" ++ to_string(count(selected))
         \\end
     , "42:1");
 }
@@ -6058,9 +6058,9 @@ test "compiler semantics: callback effects distinguish specializations and retur
         \\fn pack(callback: Document -> Document) -> Action = Action { run = callback }
         \\fn apply_to(item: Document, action: Action) -> Document = action.run(item)
         \\page main
-        \\  let item = docctx()
+        \\  let item = current_document()
         \\  apply_to(item, pack(identity))
-        \\  text!(str(item.layout_h_center_offset))
+        \\  text!(to_string(item.layout_h_center_offset))
         \\  apply_to(item, pack(identity) with { run = mark })
         \\end
     , "42");
@@ -6069,16 +6069,16 @@ test "compiler semantics: callback effects distinguish specializations and retur
 test "compiler semantics: function aliases retain effects across document blocks" {
     try expectObjectContent(
         \\import std:themes/default as *
-        \\fn label(item: Document) -> String = (str(item.layout_h_center_offset))
+        \\fn label(item: Document) -> String = (to_string(item.layout_h_center_offset))
         \\document
         \\  let callback = label
         \\end
         \\document
-        \\  let item = docctx()
+        \\  let item = current_document()
         \\  let value = callback(item)
         \\  item.layout_h_center_offset = 42
         \\  let output = text(value)
-        \\  place_on!(new_page(docctx(), "main"), output)
+        \\  place_on!(new_page("main"), output)
         \\end
     , "42");
 }
@@ -6093,8 +6093,8 @@ test "compiler semantics: finite higher order reentry retains inner callback eff
         \\fn apply_to(item: Document, callback: Document -> Document) -> Document = callback(item)
         \\fn indirect(item: Document) -> Document = apply_to(item, mark)
         \\page main
-        \\  let item = docctx()
-        \\  text!(str(item.layout_h_center_offset))
+        \\  let item = current_document()
+        \\  text!(to_string(item.layout_h_center_offset))
         \\  apply_to(item, indirect)
         \\end
     , "42");
@@ -6103,12 +6103,12 @@ test "compiler semantics: finite higher order reentry retains inner callback eff
 test "compiler semantics: finite higher order reentry preserves returned function effects" {
     try expectObjectContent(
         \\import std:themes/default as *
-        \\fn label(item: Document) -> String = str(item.layout_h_center_offset)
+        \\fn label(item: Document) -> String = to_string(item.layout_h_center_offset)
         \\fn direct() -> Document -> String = label
         \\fn apply_factory(factory: () -> (Document -> String)) -> Document -> String = factory()
         \\fn nested() -> Document -> String = apply_factory(direct)
         \\page main
-        \\  let item = docctx()
+        \\  let item = current_document()
         \\  let callback = apply_factory(nested)
         \\  text!(callback(item))
         \\  item.layout_h_center_offset = 42
@@ -6119,12 +6119,12 @@ test "compiler semantics: finite higher order reentry preserves returned functio
 test "compiler semantics: broad page reads survive narrower overlapping reads" {
     try expectObjectContent(
         \\page first
-        \\  let a = pagectx()
-        \\  text!(str(a.layout_h_center_offset) ++ join(pages(), ",", (item: Page) |-> str(item.layout_h_center_offset)))
+        \\  let a = current_page()
+        \\  text!(to_string(a.layout_h_center_offset) ++ join(pages(), ",", (item: Page) |-> to_string(item.layout_h_center_offset)))
         \\  a.layout_h_center_offset = 1
         \\end
         \\page second
-        \\  pagectx().layout_h_center_offset = 2
+        \\  current_page().layout_h_center_offset = 2
         \\end
     , "11,2");
 }
@@ -6133,8 +6133,8 @@ test "compiler semantics: selected page aliases retain property dependencies" {
     try expectObjectContent(
         \\fn identity(item: Page) -> Page = item
         \\page main
-        \\  let a = pagectx()
-        \\  let label = str(a.layout_h_center_offset)
+        \\  let a = current_page()
+        \\  let label = to_string(a.layout_h_center_offset)
         \\  let b = identity(first(pages()))
         \\  b.layout_h_center_offset = 42
         \\  text!("label=" ++ label)
@@ -6149,7 +6149,7 @@ test "compiler semantics: constant presentation values create independent placem
         \\page main
         \\  let a = place!(shared)
         \\  let b = place!(identity(shared))
-        \\  text!(str(selection_count(selection(a) | selection(b))) ++ ":" ++ str(selection_count(selection(a) & selection(b))))
+        \\  text!(to_string(count(selection(a) | selection(b))) ++ ":" ++ to_string(count(selection(a) & selection(b))))
         \\end
     , "2:0");
 }
@@ -6160,7 +6160,7 @@ test "compiler semantics: separate placing calls retain distinct identities" {
         \\page main
         \\  let a = make!()
         \\  let b = make!()
-        \\  text!(str(selection_count(selection(a) | selection(b))) ++ ":" ++ str(selection_count(selection(a) & selection(b))))
+        \\  text!(to_string(count(selection(a) | selection(b))) ++ ":" ++ to_string(count(selection(a) & selection(b))))
         \\end
     , "2:0");
 }
@@ -6172,7 +6172,7 @@ test "compiler semantics: typed display callbacks wait for captured document pro
 test "compiler semantics: typed display collection reads wait for all matching inputs" {
     try expectObjectContent(
         \\type Item {}
-        \\fn display(self: Placed<Item>) -> Text = text(str(selection_count(select<Item>(self.document))))
+        \\fn display(self: Placed<Item>) -> Text = text(to_string(count(select<Item>(self.document))))
         \\page main
         \\  place!(Item {})
         \\end
@@ -6189,7 +6189,7 @@ test "compiler semantics: typed displays combine selected input fields with sche
         \\fn display(self: Placed<Item>) -> Text = text(self.value.prefix)
         \\fn display(self: Placed<Summary>) -> Text
         \\  let item = first(select<Item>(self.document))
-        \\  return text("selected=" ++ item.value.prefix ++ str(self.document.layout_h_center_offset))
+        \\  return text("selected=" ++ item.value.prefix ++ to_string(self.document.layout_h_center_offset))
         \\end
         \\page main
         \\  place!(Summary {})
@@ -6198,7 +6198,7 @@ test "compiler semantics: typed displays combine selected input fields with sche
         \\  place!(Item { prefix = "A" })
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\end
     , "selected=A42");
 }
@@ -6226,7 +6226,7 @@ test "compiler semantics: explicit none and declared defaults satisfy record fie
         \\}
         \\page main
         \\  let settings = Settings { size = 2 } with { size = 3 }
-        \\  text!(str(settings.size) ++ (settings.suffix ?? "!"))
+        \\  text!(to_string(settings.size) ++ (settings.suffix ?? "!"))
         \\end
     , "3!");
     try buildSource(
@@ -6240,14 +6240,14 @@ test "compiler semantics: explicit none and declared defaults satisfy record fie
 test "compiler semantics: callbacks must accept every supplied argument" {
     try expectDiagnostic(
         \\fn call_with_none(callback: (Number?) -> String) -> String = callback(none)
-        \\fn describe(value: Number) -> String = str(value)
+        \\fn describe(value: Number) -> String = to_string(value)
         \\page main
         \\  text!(call_with_none(describe))
         \\end
     , "bytes:", "TypeMismatch");
     try expectObjectContent(
         \\fn apply(callback: Number -> String) -> String = callback(3)
-        \\fn describe(value: Number?) -> String = str(value ?? 0)
+        \\fn describe(value: Number?) -> String = to_string(value ?? 0)
         \\page main
         \\  text!(apply(describe))
         \\end
@@ -6259,7 +6259,7 @@ test "compiler semantics: primitive callbacks accept broader parameter types" {
         \\fn label(item: Placed<Heading>?) -> String = "X"
         \\page main
         \\  heading!("A")
-        \\  text!(join(select<Heading>(docctx()), "", label))
+        \\  text!(join(select<Heading>(current_document()), "", label))
         \\end
     , "X");
 }
@@ -6267,7 +6267,7 @@ test "compiler semantics: primitive callbacks accept broader parameter types" {
 test "compiler semantics: property reads require a value or a single resource reference" {
     try expectDiagnostic(
         \\page main
-        \\  let invalid = select<Text>(docctx()).value
+        \\  let invalid = select<Text>(current_document()).value
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 }
@@ -6281,7 +6281,7 @@ test "compiler semantics: finite callbacks can write selected page settings" {
         \\  foreach(pages(), mark)
         \\end
         \\page main
-        \\  text!(str(pagectx().layout_h_center_offset))
+        \\  text!(to_string(current_page().layout_h_center_offset))
         \\end
     , "42");
 }
@@ -6292,7 +6292,7 @@ test "compiler semantics: immutable types retain callable fields through nested 
         \\fn increment(value: Number) -> Number = value + 1
         \\page main
         \\  let holder = Holder { callback = increment }
-        \\  text!(str(holder.callback(2)))
+        \\  text!(to_string(holder.callback(2)))
         \\end
     , "3");
     try expectObjectContent(
@@ -6307,7 +6307,7 @@ test "compiler semantics: immutable types retain callable fields through nested 
         \\end
         \\page main
         \\  let holder = Holder { wrapper = Wrapper { action = Action { callback = increment } } }
-        \\  text!(str(invoke(holder)) ++ ":" ++ str(invoke(Holder {})))
+        \\  text!(to_string(invoke(holder)) ++ ":" ++ to_string(invoke(Holder {})))
         \\end
     , "3:3");
 }
@@ -6316,7 +6316,7 @@ test "compiler semantics: resource settings reject nested function values" {
     try expectDiagnostic(
         \\fn identity(value: Number) -> Number = value
         \\page main
-        \\  pagectx().background_fill = identity
+        \\  current_page().background_fill = identity
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 
@@ -6325,7 +6325,7 @@ test "compiler semantics: resource settings reject nested function values" {
         \\type Wrapper { action: Action }
         \\fn identity(value: Number) -> Number = value
         \\page main
-        \\  pagectx().background_fill = Wrapper { action = Action { callback = identity } }
+        \\  current_page().background_fill = Wrapper { action = Action { callback = identity } }
         \\end
     , "case.ss:bytes:", "InvalidProperty");
 }
@@ -6345,7 +6345,7 @@ test "compiler semantics: optional records require explicit optional member acce
     try expectDiagnostic(
         \\page main
         \\  let style = LineStyle {}
-        \\  text!(str(style.marker_start.width ?? 0))
+        \\  text!(to_string(style.marker_start.width ?? 0))
         \\end
     , "bytes:", "InvalidOptionalMember");
     try expectObjectContent(
@@ -6355,14 +6355,14 @@ test "compiler semantics: optional records require explicit optional member acce
         \\page main
         \\  let missing = Branch {}
         \\  let present = Branch { leaf = Leaf {} }
-        \\  text!(str(width(none)) ++ ":" ++ str(width(missing)) ++ ":" ++ str(width(present)))
+        \\  text!(to_string(width(none)) ++ ":" ++ to_string(width(missing)) ++ ":" ++ to_string(width(present)))
         \\end
     , "0:0:5");
     try expectObjectContent(
         \\type Leaf { width: Number = 5 }
         \\fn width(leaf: Leaf) -> Number = leaf?.width
         \\page main
-        \\  text!(str(width(Leaf {})))
+        \\  text!(to_string(width(Leaf {})))
         \\end
     , "5");
     try expectDiagnostic(
@@ -6381,10 +6381,10 @@ test "compiler semantics: optional records require explicit optional member acce
 
 test "compiler semantics: optional resource members retain property dependencies" {
     try expectObjectContent(
-        \\fn label(target: Page?) -> String = str(target?.layout_h_center_offset ?? 0)
+        \\fn label(target: Page?) -> String = to_string(target?.layout_h_center_offset ?? 0)
         \\page main
-        \\  text!(label(pagectx()))
-        \\  pagectx().layout_h_center_offset = 42
+        \\  text!(label(current_page()))
+        \\  current_page().layout_h_center_offset = 42
         \\end
     , "42");
     try expectObjectContent(
@@ -6401,7 +6401,7 @@ test "compiler semantics: optional function members retain termination checking"
         \\fn identity(value: Number) -> Number = value
         \\fn apply(action: Action?) -> Number = (action?.callback ?? identity)(3)
         \\page main
-        \\  text!(str(apply(none)) ++ ":" ++ str(apply(Action { callback = identity })))
+        \\  text!(to_string(apply(none)) ++ ":" ++ to_string(apply(Action { callback = identity })))
         \\end
     , "3:3");
     try expectDiagnostic(
@@ -6410,7 +6410,7 @@ test "compiler semantics: optional function members retain termination checking"
         \\fn apply(action: Action?, value: Number) -> Number = (action?.callback ?? identity)(value)
         \\fn recursive(value: Number) -> Number = apply(Action { callback = recursive }, value)
         \\page main
-        \\  text!(str(recursive(1)))
+        \\  text!(to_string(recursive(1)))
         \\end
     , "bytes:", "RecursiveFunction");
 }
@@ -6419,7 +6419,7 @@ test "compiler semantics: optional member results cannot be assignment targets" 
     try expectDiagnostic(
         \\type Holder { item: Page? = none }
         \\page main
-        \\  let holder = Holder { item = pagectx() }
+        \\  let holder = Holder { item = current_page() }
         \\  (holder?.item).layout_h_center_offset = 42
         \\end
     , "bytes:", "InvalidProperty");
@@ -6435,12 +6435,12 @@ test "compiler semantics: void calls share direct indirect apply record and call
         \\  action(target, value)
         \\end
         \\document
-        \\  let a = new_page(docctx(), "A")
-        \\  let b = new_page(docctx(), "B")
-        \\  let c = new_page(docctx(), "C")
-        \\  let d = new_page(docctx(), "D")
-        \\  let e = new_page(docctx(), "E")
-        \\  let f = new_page(docctx(), "F")
+        \\  let a = new_page("A")
+        \\  let b = new_page("B")
+        \\  let c = new_page("C")
+        \\  let d = new_page("D")
+        \\  let e = new_page("E")
+        \\  let f = new_page("F")
         \\  mark(a, 1)
         \\  let apply_mark = mark
         \\  apply_mark(b, 2)
@@ -6450,7 +6450,7 @@ test "compiler semantics: void calls share direct indirect apply record and call
         \\  invoke(mark, e, 5)
         \\  let lambda = (target: Page, value: Number) |-> mark(target, value)
         \\  lambda(f, 6)
-        \\  place_on!(a, text(str(a.layout_h_center_offset) ++ ":" ++ str(b.layout_h_center_offset) ++ ":" ++ str(c.layout_h_center_offset) ++ ":" ++ str(d.layout_h_center_offset) ++ ":" ++ str(e.layout_h_center_offset) ++ ":" ++ str(f.layout_h_center_offset)))
+        \\  place_on!(a, text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset) ++ ":" ++ to_string(c.layout_h_center_offset) ++ ":" ++ to_string(d.layout_h_center_offset) ++ ":" ++ to_string(e.layout_h_center_offset) ++ ":" ++ to_string(f.layout_h_center_offset)))
         \\end
     , "1:2:3:4:5:6");
 }
@@ -6459,16 +6459,16 @@ test "compiler semantics: void indirect bare returns stop the body" {
     try expectObjectContent(
         \\import std:themes/default as *
         \\fn stop() -> Void
-        \\  docctx().layout_h_center_offset = 7
+        \\  current_document().layout_h_center_offset = 7
         \\  return
-        \\  docctx().layout_h_center_offset = 99
+        \\  current_document().layout_h_center_offset = 99
         \\end
         \\document
         \\  let f = stop
         \\  f()
         \\end
         \\page main
-        \\  text!(str(docctx().layout_h_center_offset))
+        \\  text!(to_string(current_document().layout_h_center_offset))
         \\end
     , "7");
 }
@@ -6490,7 +6490,7 @@ test "compiler semantics: void calls cannot supply primitive argument values" {
         \\fn noop() -> Void
         \\end
         \\page main
-        \\  str(noop())
+        \\  to_string(noop())
         \\end
     , "case.ss:bytes:", "VoidValue");
 }
@@ -6527,12 +6527,12 @@ test "compiler semantics: imported void function values keep definition module d
     try buildSourceWithOverlay(
         \\import "./lib/types" as lib
         \\document
-        \\  let a = new_page(docctx(), "A")
-        \\  let b = new_page(docctx(), "B")
+        \\  let a = new_page("A")
+        \\  let b = new_page("B")
         \\  lib::mark(a)
         \\  let f = lib::action()
         \\  f(b, 9)
-        \\  place_on!(a, text(str(a.layout_h_center_offset) ++ ":" ++ str(b.layout_h_center_offset)))
+        \\  place_on!(a, text(to_string(a.layout_h_center_offset) ++ ":" ++ to_string(b.layout_h_center_offset)))
         \\end
     ,
         \\const offset: Number = 7
@@ -6550,8 +6550,8 @@ test "compiler semantics: explicit constraints solve a representative layout" {
 test "compiler semantics: constraint registration rejects page anchor mismatches" {
     try expectLoweringErrorDiagnostic(
         \\document
-        \\  let p = new_page(docctx(), "First")
-        \\  let q = new_page(docctx(), "Second")
+        \\  let p = new_page("First")
+        \\  let q = new_page("Second")
         \\  let item = place_on!(p, text("Item"))
         \\  ~ (item.left == q.left + 40)
         \\end
@@ -6564,7 +6564,7 @@ test "compiler semantics: functions with constraint statements require a current
         \\  ~ item.left == page.left + 40
         \\end
         \\document
-        \\  let target = new_page(docctx(), "Generated")
+        \\  let target = new_page("Generated")
         \\  let item = place_on!(target, text("Item"))
         \\  pin(item)
         \\end
@@ -6605,11 +6605,11 @@ test "compiler semantics: constraint registration in display helpers is an effec
 test "compiler semantics: constraint anchors wait for delayed object bindings" {
     try buildSource(
         \\page main
-        \\  let item = text!(str(docctx().layout_h_center_offset))
+        \\  let item = text!(to_string(current_document().layout_h_center_offset))
         \\  ~ item.left == page.left + 40
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\end
     );
 }
@@ -6619,13 +6619,13 @@ test "compiler semantics: nested record anchors wait for both delayed root bindi
         \\type Inner { item: Placed<Text> }
         \\type Outer { inner: Inner }
         \\page main
-        \\  let target = Outer { inner = Inner { item = text!(str(docctx().layout_h_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
-        \\  let source = Outer { inner = Inner { item = text!(str(docctx().layout_v_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().layout_h_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().layout_v_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
         \\  ~ target.inner.item.left == source.inner.item.right + 24
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
-        \\  docctx().layout_v_center_offset = 84
+        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().layout_v_center_offset = 84
         \\end
     );
 }
@@ -6634,13 +6634,13 @@ test "compiler semantics: generic anchor paths retain nested arguments and delay
     try buildSource(
         \\type Box<T> { value: T }
         \\page main
-        \\  let target = Box { value = Box { value = text!(str(docctx().layout_h_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
-        \\  let source = Box { value = Box { value = text!(str(docctx().layout_v_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let target = Box { value = Box { value = text!(to_string(current_document().layout_h_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
+        \\  let source = Box { value = Box { value = text!(to_string(current_document().layout_v_center_offset), default_text_style with { layout.wrap = WrapMode.off }) } }
         \\  ~ target.value.value.left == source.value.value.right + 24
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
-        \\  docctx().layout_v_center_offset = 84
+        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().layout_v_center_offset = 84
         \\end
     );
 }
@@ -6674,10 +6674,10 @@ test "compiler semantics: constraint anchor paths reject ordinary input fields" 
 test "compiler semantics: erased selections support counting without exposing elements" {
     try expectObjectContent(
         \\fn size(items: Selection) -> Number
-        \\  return selection_count(items)
+        \\  return count(items)
         \\end
         \\page main
-        \\  text!(str(size(pages())))
+        \\  text!(to_string(size(pages())))
         \\end
     , "1");
 }
@@ -6685,7 +6685,7 @@ test "compiler semantics: erased selections support counting without exposing el
 test "compiler semantics: first and callbacks retain explicit page element types" {
     try expectObjectContent(
         \\fn ids(items: Selection<Page>) -> String
-        \\  return str(page_index(first(items))) ++ ":" ++ join(items, ",", (p: Page) |-> str(page_index(p)))
+        \\  return to_string(page_index(first(items))) ++ ":" ++ join(items, ",", (p: Page) |-> to_string(page_index(p)))
         \\end
         \\page main
         \\  text!(ids(pages()))
@@ -6713,7 +6713,7 @@ test "compiler semantics: first requires a known selection element type" {
 test "compiler semantics: selection callbacks require known element types" {
     const operations = [_][]const u8{
         "foreach(items, (item: Placed<Text>) |-> \"item\")",
-        "foreach_enumerate(items, (item: Placed<Text>, index: Number) |-> \"item\")",
+        "foreach_indexed(items, (item: Placed<Text>, index: Number) |-> \"item\")",
         "join(items, \",\", (item: Placed<Text>) |-> \"item\")",
         "fold(items, \"\", (acc: String, item: Placed<Text>) |-> acc ++ \"item\")",
     };
@@ -6778,7 +6778,7 @@ test "compiler semantics: lambda parameters shadow captured names in their own s
         \\page main
         \\  let x = "Outer"
         \\  let f = (x: Number) |-> ((x: Number) |-> x + 1)(x)
-        \\  text!(str(f(2)) ++ ":" ++ x)
+        \\  text!(to_string(f(2)) ++ ":" ++ x)
         \\end
     , "3:Outer");
     try expectDiagnostic(
@@ -6797,11 +6797,11 @@ test "compiler semantics: document and page settings take repeated definitions i
         "a.layout_h_center_offset = 150\na.layout_h_center_offset = a.layout_h_center_offset + 50",
     };
     for (definitions) |definition| {
-        const in_document = try std.fmt.allocPrint(testing.allocator, "document\nlet a = docctx()\n{s}\nend\npage main\ntext!(str(docctx().layout_h_center_offset))\nend\n", .{definition});
+        const in_document = try std.fmt.allocPrint(testing.allocator, "document\nlet a = current_document()\n{s}\nend\npage main\ntext!(to_string(current_document().layout_h_center_offset))\nend\n", .{definition});
         defer testing.allocator.free(in_document);
         try expectObjectContent(in_document, "200");
         // A reader before the writes still reads the value they leave.
-        const in_page = try std.fmt.allocPrint(testing.allocator, "page main\nlet a = pagectx()\ntext!(str(pagectx().layout_h_center_offset))\n{s}\nend\n", .{definition});
+        const in_page = try std.fmt.allocPrint(testing.allocator, "page main\nlet a = current_page()\ntext!(to_string(current_page().layout_h_center_offset))\n{s}\nend\n", .{definition});
         defer testing.allocator.free(in_page);
         try expectObjectContent(in_page, "200");
     }
@@ -6831,11 +6831,11 @@ test "compiler semantics: writes through nested aliases apply in source order" {
         \\type Inner { target: Page }
         \\type Outer { inner: Inner }
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  let alias = Outer { inner = Inner { target = target } }
         \\  target.layout_h_center_offset = 100
         \\  alias.inner.target.layout_h_center_offset = 200
-        \\  text!(str(target.layout_h_center_offset))
+        \\  text!(to_string(target.layout_h_center_offset))
         \\end
     , "200");
 }
@@ -6845,9 +6845,9 @@ test "compiler semantics: computed value fields wait for resource definitions" {
         \\type Settings { offset: Number }
         \\fn settings(target: Page) -> Settings = Settings { offset = target.layout_h_center_offset }
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  let value = settings(target)
-        \\  text!("x=" ++ str(value.offset))
+        \\  text!("x=" ++ to_string(value.offset))
         \\  target.layout_h_center_offset = 300
         \\end
     , "x=300");
@@ -6860,9 +6860,9 @@ test "compiler semantics: computed aggregates wait for every resource field they
         \\  return Settings { horizontal = target.layout_h_center_offset vertical = target.layout_v_center_offset }
         \\end
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  let value = settings(target)
-        \\  text!("x=" ++ str(value.horizontal) ++ ",y=" ++ str(value.vertical))
+        \\  text!("x=" ++ to_string(value.horizontal) ++ ",y=" ++ to_string(value.vertical))
         \\  target.layout_h_center_offset = 300
         \\  target.layout_v_center_offset = 200
         \\end
@@ -6874,9 +6874,9 @@ test "compiler semantics: property paths preserve resources carried through retu
         \\type Box { item: Page }
         \\fn wrap(item: Page) -> Box = Box { item = item }
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  let box = wrap(target)
-        \\  text!("x=" ++ str(box.item.layout_h_center_offset))
+        \\  text!("x=" ++ to_string(box.item.layout_h_center_offset))
         \\  box.item.layout_h_center_offset = 300
         \\end
     , "x=300");
@@ -6886,11 +6886,11 @@ test "compiler semantics: property paths order writes through value aliases of a
     try expectObjectContent(
         \\type Box { item: Page }
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  let box = Box { item = target }
         \\  target.layout_h_center_offset = 100
         \\  box.item.layout_h_center_offset = box.item.layout_h_center_offset + 100
-        \\  text!(str(target.layout_h_center_offset))
+        \\  text!(to_string(target.layout_h_center_offset))
         \\end
     , "200");
 }
@@ -6899,7 +6899,7 @@ test "compiler semantics: fresh value construction satisfies subsequent local re
     try expectObjectContent(
         \\fn make_label() -> String
         \\  let style = TextBlockStyle { size = 123 }
-        \\  return "x=" ++ str(style.size)
+        \\  return "x=" ++ to_string(style.size)
         \\end
         \\page main
         \\  text!(make_label())
@@ -6913,7 +6913,7 @@ test "compiler semantics: fresh value updates preserve prior local reads" {
         \\  let original = TextBlockStyle { size = 0 }
         \\  let before = original.size
         \\  let changed = original with { size = 123 }
-        \\  return str(before) ++ ":" ++ str(changed.size)
+        \\  return to_string(before) ++ ":" ++ to_string(changed.size)
         \\end
         \\page main
         \\  text!(make_label())
@@ -6924,9 +6924,9 @@ test "compiler semantics: fresh value updates preserve prior local reads" {
 test "compiler semantics: a property definition reads the value before it, not its own" {
     try expectObjectContent(
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  target.layout_h_center_offset = target.layout_h_center_offset + 1
-        \\  text!(str(target.layout_h_center_offset))
+        \\  text!(to_string(target.layout_h_center_offset))
         \\end
     , "1");
 }
@@ -6935,11 +6935,11 @@ test "compiler semantics: optional nested reads retain sibling property precisio
     try expectObjectContent(
         \\type Wrapper { target: Page? = none }
         \\page main
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  let wrapper = Wrapper { target = target }
         \\  target.layout_h_center_offset = (wrapper.target?.layout_v_center_offset ?? 0) + 1
         \\  target.layout_v_center_offset = 123
-        \\  text!(str(target.layout_h_center_offset))
+        \\  text!(to_string(target.layout_h_center_offset))
         \\end
     , "124");
 }
@@ -6960,7 +6960,7 @@ test "compiler semantics: returned initialized values retain fields derived from
         \\type Item { input: Text label: String }
         \\fn make() -> Item
         \\  let input = text("A", default_text_style with { size = 123 })
-        \\  return Item { input = input label = str((default_text_style with input.style).size) }
+        \\  return Item { input = input label = to_string((default_text_style with input.style).size) }
         \\end
         \\page main
         \\  let result = make()
@@ -6992,7 +6992,7 @@ test "compiler semantics: explicit none refines an optional callable in a record
         \\end
         \\fn unused(x: Number) -> Number = cleared(Box { callback = unused })
         \\page main
-        \\  text!(str(unused(1)))
+        \\  text!(to_string(unused(1)))
         \\end
     , "2");
 }
@@ -7001,9 +7001,9 @@ test "compiler semantics: nested optional page references retain the referenced 
     try expectObjectContent(
         \\type Linked { peer: Page? = none }
         \\page main
-        \\  let b = pagectx()
+        \\  let b = current_page()
         \\  let a = Linked { peer = b }
-        \\  text!("peer=" ++ str(a.peer?.layout_h_center_offset ?? 0))
+        \\  text!("peer=" ++ to_string(a.peer?.layout_h_center_offset ?? 0))
         \\  b.layout_h_center_offset = 432
         \\end
     , "peer=432");
@@ -7014,8 +7014,8 @@ test "compiler semantics: numbering queries wait for nested typed group descenda
         \\page main
         \\  let a = claim("First")
         \\  let b = claim("Second")
-        \\  text!("items=" ++ join(select<Claim>(docctx()), ",", (item: Placed<Claim>) |-> item.value.title))
-        \\  place_on!(pagectx(), group(a, group(b)))
+        \\  text!("items=" ++ join(select<Claim>(current_document()), ",", (item: Placed<Claim>) |-> item.value.title))
+        \\  place_on!(current_page(), group(a, group(b)))
         \\end
     ;
     try expectObjectContent(source, "Claim 1: First");
@@ -7028,7 +7028,7 @@ test "compiler semantics: child page reads follow typed group display expansion"
         \\page main
         \\  let root = place!(group(text("A")))
         \\  let child = first(select<Text>(root))
-        \\  text!(str(page_index(child.page)))
+        \\  text!(to_string(page_index(child.page)))
         \\end
     , "1");
 }
@@ -7037,7 +7037,7 @@ test "compiler semantics: unplaced values do not belong to document queries" {
     try expectObjectContent(
         \\page main
         \\  let unused = heading("Detached")
-        \\  text!("members=" ++ str(selection_count(select<Heading>(docctx()))))
+        \\  text!("members=" ++ to_string(count(select<Heading>(current_document()))))
         \\end
     , "members=0");
 }
@@ -7052,7 +7052,7 @@ test "compiler semantics: placement facts follow returned groups and ordinary va
         \\  let a = heading("A")
         \\  let b = heading("B")
         \\  let parts = bundle(a, b)
-        \\  text!("members=" ++ str(selection_count(select<Heading>(docctx()))))
+        \\  text!("members=" ++ to_string(count(select<Heading>(current_document()))))
         \\  place!(parts.root)
         \\end
     , "members=2");
@@ -7069,7 +7069,7 @@ test "compiler semantics: returned placements retain their page ownership" {
         \\end
         \\page main
         \\  let item = make_item!()
-        \\  text!(item.value.content.source ++ ":page=" ++ str(page_index(item.page)))
+        \\  text!(item.value.content.source ++ ":page=" ++ to_string(page_index(item.page)))
         \\end
     , "placed:page=1");
 }
@@ -7078,7 +7078,7 @@ test "compiler semantics: placed references cannot be placed again" {
     try expectDiagnostic(
         \\page main
         \\  let item = text!("A")
-        \\  place_on!(pagectx(), item)
+        \\  place_on!(current_page(), item)
         \\end
     , "case.ss:bytes:", "InvalidPlacementInput");
 }
@@ -7087,11 +7087,11 @@ test "compiler semantics: cached placement summaries retain their caller page" {
     try expectDumpContains(
         \\import std:themes/default as *
         \\page first
-        \\  text!("first=" ++ str(selection_count(select<Heading>(pagectx()))))
+        \\  text!("first=" ++ to_string(count(select<Heading>(current_page()))))
         \\  heading!("A")
         \\end
         \\page second
-        \\  text!("second=" ++ str(selection_count(select<Heading>(pagectx()))))
+        \\  text!("second=" ++ to_string(count(select<Heading>(current_page()))))
         \\  heading!("B")
         \\end
     , &.{ "first=1", "second=1" });
@@ -7100,12 +7100,12 @@ test "compiler semantics: cached placement summaries retain their caller page" {
 test "compiler semantics: queries retain placement order across dependency scheduling" {
     try expectDumpContains(
         \\page main
-        \\  heading!(str(docctx().layout_h_center_offset))
+        \\  heading!(to_string(current_document().layout_h_center_offset))
         \\  heading!("Second")
-        \\  text!("order=" ++ join(select<Heading>(pagectx()), ",", (item: Placed<Heading>) |-> item.value.title))
+        \\  text!("order=" ++ join(select<Heading>(current_page()), ",", (item: Placed<Heading>) |-> item.value.title))
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\end
     , &.{"order=42,Second"});
 }
@@ -7117,7 +7117,7 @@ test "compiler semantics: explicit group argument order determines descendant qu
         \\  let b = heading("B")
         \\  let c = heading("C")
         \\  place!(group(c, group(b, a)))
-        \\  text!("order=" ++ join(select<Heading>(pagectx()), ",", (item: Placed<Heading>) |-> item.value.title))
+        \\  text!("order=" ++ join(select<Heading>(current_page()), ",", (item: Placed<Heading>) |-> item.value.title))
         \\end
     , "order=C,B,A");
 }
@@ -7125,19 +7125,19 @@ test "compiler semantics: explicit group argument order determines descendant qu
 test "compiler semantics: dynamic pages retain authored positions among static pages" {
     try expectDumpContains(
         \\document
-        \\  let first = new_page(docctx(), str(docctx().layout_h_center_offset))
+        \\  let first = new_page(to_string(current_document().layout_h_center_offset))
         \\  place_on!(first, heading("Dynamic first"))
         \\end
         \\page middle
-        \\  text!("middle=" ++ str(page_index(pagectx())))
+        \\  text!("middle=" ++ to_string(page_index(current_page())))
         \\end
         \\document
-        \\  let last = new_page(docctx(), "last")
+        \\  let last = new_page("last")
         \\  place_on!(last, heading("Dynamic last"))
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\end
         \\page report
-        \\  text!("order=" ++ join(select<Heading>(docctx()), ",", (item: Placed<Heading>) |-> item.value.title))
+        \\  text!("order=" ++ join(select<Heading>(current_document()), ",", (item: Placed<Heading>) |-> item.value.title))
         \\end
     , &.{ "middle=2", "order=Dynamic first,Dynamic last" });
 }
@@ -7329,12 +7329,12 @@ test "compiler semantics: foreach rejects callbacks that build unregistered cons
     try expectDiagnostic(
         \\fn frame(target: Page, index: Number) -> Constraints = target.left == target.right
         \\document
-        \\  foreach_enumerate(pages(), frame)
+        \\  foreach_indexed(pages(), frame)
         \\end
         \\page main
         \\end
         \\
-    , "case.ss:bytes:", "UnregisteredConstraint: 'foreach_enumerate' discards its callback results");
+    , "case.ss:bytes:", "UnregisteredConstraint: 'foreach_indexed' discards its callback results");
 }
 
 test "compiler semantics: registered, bound and returned constraint values stay valid" {
@@ -7375,7 +7375,7 @@ test "compiler semantics: numbers stay finite" {
     try expectLoweringErrorDiagnostic(
         \\page main
         \\  let big = 300000000000000000000000000000000000000 * 10
-        \\  text!(str(big))
+        \\  text!(to_string(big))
         \\end
     , "NonFiniteNumber");
     try expectLoweringErrorDiagnostic(
@@ -7396,7 +7396,7 @@ test "compiler semantics: numbers stay finite" {
 test "compiler semantics: ordinary input fields and placement anchors have separate types" {
     try expectObjectContent(
         \\type Card { left: Number = 10 right: Number = 20 }
-        \\fn display(self: Placed<Card>) -> Text = text(str(self.value.left) ++ ":" ++ str(self.value.right))
+        \\fn display(self: Placed<Card>) -> Text = text(to_string(self.value.left) ++ ":" ++ to_string(self.value.right))
         \\page main
         \\  let item = place!(Card { left = 42 })
         \\  ~ item.left == page.left + item.value.left
@@ -7559,9 +7559,9 @@ test "compiler semantics: generic calls reject mismatches and polymorphic values
 
 test "compiler semantics: generic concrete bodies preserve deferred property reads" {
     try expectObjectContent(
-        \\fn read<T>(value: T) -> String = str(value.layout_h_center_offset)
+        \\fn read<T>(value: T) -> String = to_string(value.layout_h_center_offset)
         \\page main
-        \\  let input = pagectx()
+        \\  let input = current_page()
         \\  text!(read(input))
         \\  input.layout_h_center_offset = 42
         \\end
@@ -7664,11 +7664,11 @@ test "compiler semantics: concrete type defaults own distinct generic callbacks"
 test "compiler semantics: generic type defaults preserve deferred callback reads" {
     try expectObjectContent(
         \\type Reader<T> {
-        \\  read: (T) -> String = (value: T) |-> str(value.layout_h_center_offset)
+        \\  read: (T) -> String = (value: T) |-> to_string(value.layout_h_center_offset)
         \\}
         \\page main
         \\  let reader = Reader<Page> {}
-        \\  let input = pagectx()
+        \\  let input = current_page()
         \\  text!(reader.read(input))
         \\  input.layout_h_center_offset = 42
         \\end
@@ -7716,10 +7716,10 @@ test "compiler semantics: generic type defaults cannot expand without terminatio
 
 test "compiler semantics: type defaults read document collections in dependency order" {
     try expectDumpContains(
-        \\type Count<T> { amount: Number = selection_count(select<Heading>(docctx())) }
+        \\type Count<T> { amount: Number = count(select<Heading>(current_document())) }
         \\page first
         \\  let count = Count<Number> {}
-        \\  text!(str(count.amount))
+        \\  text!(to_string(count.amount))
         \\end
         \\page second
         \\  heading!("First heading")
@@ -7897,7 +7897,7 @@ test "compiler semantics: fold preserves numeric and record accumulator types" {
         \\  let numeric = fold(all, 0, (acc: Number, p: Page) |-> acc + page_index(p))
         \\  let seed = Count { total = 10 }
         \\  let result = fold(all, seed, (acc: Count, p: Page) |-> add(acc, p, 2))
-        \\  text!(str(numeric) ++ "/" ++ str(result.total) ++ "/" ++ str(seed.total))
+        \\  text!(to_string(numeric) ++ "/" ++ to_string(result.total) ++ "/" ++ to_string(seed.total))
         \\end
         \\page second
         \\end
@@ -7917,7 +7917,7 @@ test "compiler semantics: fold callbacks capture immutable record accumulators" 
         \\page first
         \\  let seed = Handlers { run = inc }
         \\  let result = fold(pages(), seed, step)
-        \\  text!(str(result.run(5)) ++ "/" ++ str(seed.run(5)))
+        \\  text!(to_string(result.run(5)) ++ "/" ++ to_string(seed.run(5)))
         \\end
         \\page second
         \\end
@@ -7931,7 +7931,7 @@ test "compiler semantics: fold on an empty selection returns an independent seed
         \\page example
         \\  let all = pages()
         \\  let result = fold(all - all, Count {}, unreachable_step)
-        \\  text!(str(result.total))
+        \\  text!(to_string(result.total))
         \\end
     , "12");
 }
@@ -7961,14 +7961,14 @@ test "compiler semantics: public display type names agree with constructors and 
             \\const latex_body: Latex = latex("unused")
             \\const shape: PathShape = rectangle()
             \\page example
-            \\  let words = select<Text>(pagectx())
-            \\  let programs = select<Code>(pagectx())
-            \\  let pictures = select<Image>(pagectx())
-            \\  let sheets = select<Pdf>(pagectx())
-            \\  let symbols = select<Icon>(pagectx())
-            \\  let formulas = select<Math>(pagectx())
-            \\  let latex_bodies = select<Latex>(pagectx())
-            \\  let shapes = select<PathShape>(pagectx())
+            \\  let words = select<Text>(current_page())
+            \\  let programs = select<Code>(current_page())
+            \\  let pictures = select<Image>(current_page())
+            \\  let sheets = select<Pdf>(current_page())
+            \\  let symbols = select<Icon>(current_page())
+            \\  let formulas = select<Math>(current_page())
+            \\  let latex_bodies = select<Latex>(current_page())
+            \\  let shapes = select<PathShape>(current_page())
             \\end
         ;
         const source = try std.fmt.allocPrint(testing.allocator, "{s}{s}", .{ imports, body });
@@ -7984,7 +7984,7 @@ test "compiler semantics: qualified constants preserve nominal values updates an
         \\page main
         \\  let defaults = "local"
         \\  let changed = styles::defaults with { size = 24 }
-        \\  text!(defaults ++ ":" ++ str(styles::defaults.size) ++ ":" ++ str(changed.size))
+        \\  text!(defaults ++ ":" ++ to_string(styles::defaults.size) ++ ":" ++ to_string(changed.size))
         \\end
     ,
         \\import ./b as { defaults }
@@ -8030,14 +8030,14 @@ test "compiler semantics: qualified constants preserve scheduled reads" {
         \\  text!(config::caption)
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\end
     ,
         \\import ./b as values
         \\const caption: String = values::caption
     ,
         \\import std:prelude as *
-        \\const caption: String = str(docctx().layout_h_center_offset)
+        \\const caption: String = to_string(current_document().layout_h_center_offset)
     , "42");
 }
 
@@ -8057,7 +8057,7 @@ test "compiler semantics: qualified values cannot bypass display purity" {
     ,
         \\import std:prelude as *
         \\fn change() -> Void
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\end
     , "lib/bad.ss:bytes:", "ImpureDisplayFunction");
 }
@@ -8084,7 +8084,7 @@ test "compiler semantics: placement effects follow invoked function values and d
         \\fn bad(target: Page) -> Placed<native::Text> = apply((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }), target)
         ,
     }) |declarations| {
-        const source = try std.fmt.allocPrint(testing.allocator, "import std:text/content as native\n{s}\npage main\nbad(pagectx())\nend\n", .{declarations});
+        const source = try std.fmt.allocPrint(testing.allocator, "import std:text/content as native\n{s}\npage main\nbad(current_page())\nend\n", .{declarations});
         defer testing.allocator.free(source);
         try expectDiagnostic(source, "case.ss:bytes:", "PlacementEffect: function 'bad' calls a placing operation and must end with '!'");
     }
@@ -8092,7 +8092,7 @@ test "compiler semantics: placement effects follow invoked function values and d
         \\import std:text/content as native
         \\fn bad(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })) -> Placed<native::Text> = value
         \\page main
-        \\  bad(pagectx())
+        \\  bad(current_page())
         \\end
     , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'bad' places objects");
 }
@@ -8102,7 +8102,7 @@ test "compiler semantics: higher order functions forward placement effects from 
         \\import std:text/content as native
         \\fn execute(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
-        \\  execute((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), pagectx())
+        \\  execute((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), current_page())
         \\end
     );
     // Applying a callback it receives is not a function's own placement.
@@ -8110,7 +8110,7 @@ test "compiler semantics: higher order functions forward placement effects from 
         \\import std:text/content as native
         \\fn execute!(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
-        \\  execute!((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), pagectx())
+        \\  execute!((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), current_page())
         \\end
     , "case.ss:bytes:", "UnusedPlacementMarker: function 'execute!' never places objects itself");
 }
@@ -8125,7 +8125,7 @@ test "compiler semantics: display may construct an unused placing callback" {
         \\  return native::Text { content = native::TextContent { source = "Visible" } }
         \\end
         \\page main
-        \\  place_on!(pagectx(), Badge {})
+        \\  place_on!(current_page(), Badge {})
         \\end
     );
 }
@@ -8153,8 +8153,8 @@ test "compiler semantics: placement effects follow callback fields and returned 
         \\fn factory() -> Page -> Placed<native::Text> = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })
         \\fn create(make: () -> Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = make()(target)
         \\page main
-        \\  forward(factory(), pagectx())
-        \\  create(factory, pagectx())
+        \\  forward(factory(), current_page())
+        \\  create(factory, current_page())
         \\end
     );
     try expectDiagnostic(
@@ -8165,7 +8165,7 @@ test "compiler semantics: placement effects follow callback fields and returned 
         \\  return execute(Action { run = (target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }) }, target)
         \\end
         \\page main
-        \\  bad(pagectx())
+        \\  bad(current_page())
         \\end
     , "case.ss:bytes:", "PlacementEffect: function 'bad' calls a placing operation and must end with '!'");
 }
@@ -8182,8 +8182,8 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
         declarations,
         \\fn bad(target: Page) -> Placed<native::Text> = execute(action, target)
         \\page main
-        \\  warmup!(pagectx())
-        \\  bad(pagectx())
+        \\  warmup!(current_page())
+        \\  bad(current_page())
         \\end
     });
     defer testing.allocator.free(bad_source);
@@ -8196,8 +8196,8 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
         \\  return native::Text { content = native::TextContent { source = "Visible" } }
         \\end
         \\page main
-        \\  warmup!(pagectx())
-        \\  place_on!(pagectx(), Badge {})
+        \\  warmup!(current_page())
+        \\  place_on!(current_page(), Badge {})
         \\end
     });
     defer testing.allocator.free(display_source);
@@ -8209,7 +8209,7 @@ test "compiler semantics: function defaults cannot place and recursive defaults 
         \\import std:text/content as native
         \\fn value!(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })) -> Placed<native::Text> = value
         \\page main
-        \\  value!(pagectx())
+        \\  value!(current_page())
         \\end
     , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'value!' places objects");
     try buildSource(
@@ -8231,29 +8231,29 @@ test "compiler semantics: document and page settings use the shared nominal valu
         \\type PageSettings { layout_h: String = "Unrelated" }
         \\fn offset(value: Number) -> Number = value
         \\document
-        \\  let horizontal: HorizontalFlow = docctx().layout_h
-        \\  let vertical: VerticalFlow = docctx().layout_v
-        \\  let x: Number = offset(docctx().layout_h_center_offset)
-        \\  let y: Number = offset(docctx().layout_v_center_offset)
-        \\  let fill: Color? = docctx().background_fill
+        \\  let horizontal: HorizontalFlow = current_document().layout_h
+        \\  let vertical: VerticalFlow = current_document().layout_v
+        \\  let x: Number = offset(current_document().layout_h_center_offset)
+        \\  let y: Number = offset(current_document().layout_v_center_offset)
+        \\  let fill: Color? = current_document().background_fill
         \\end
         \\page main
-        \\  let horizontal: HorizontalFlow = pagectx().layout_h
-        \\  let vertical: VerticalFlow = pagectx().layout_v
-        \\  let x: Number = offset(pagectx().layout_h_center_offset)
-        \\  let y: Number = offset(pagectx().layout_v_center_offset)
-        \\  let fill: Color? = pagectx().background_fill
-        \\  pagectx().layout_h = HorizontalFlow.center
+        \\  let horizontal: HorizontalFlow = current_page().layout_h
+        \\  let vertical: VerticalFlow = current_page().layout_v
+        \\  let x: Number = offset(current_page().layout_h_center_offset)
+        \\  let y: Number = offset(current_page().layout_v_center_offset)
+        \\  let fill: Color? = current_page().background_fill
+        \\  current_page().layout_h = HorizontalFlow.center
         \\end
     );
     try expectDiagnostic(
         \\page main
-        \\  pagectx().layout_h_center_offset = "Wrong"
+        \\  current_page().layout_h_center_offset = "Wrong"
         \\end
     , "case.ss:bytes:", "InvalidFieldValue: field 'layout_h_center_offset' expects Number, got String");
     try expectDiagnostic(
         \\page main
-        \\  let value = docctx().layout_h_center_offset ?? 0
+        \\  let value = current_document().layout_h_center_offset ?? 0
         \\end
     , "case.ss:bytes:", "TypeMismatch: '??' expects an optional value");
 }
@@ -8267,7 +8267,7 @@ test "compiler semantics: variable dumps preserve generic values and placement t
         \\  let placed = place!(value)
         \\  let input = placed.value
         \\  let all: Placed<Box<Number>> = placed
-        \\  let selected = select<Box<Number>>(pagectx())
+        \\  let selected = select<Box<Number>>(current_page())
         \\end
     , &.{
         .{ .name = "value", .scope_kind = "page", .scope_name = "main", .type_label = "Box<Number>" },
@@ -8348,14 +8348,14 @@ test "compiler semantics: combined call facts preserve returned closures default
         \\  end
         \\end
         \\page first
-        \\  let value = action(pagectx())
-        \\  text!(str(value.read()))
-        \\  pagectx().layout_h_center_offset = 42
+        \\  let value = action(current_page())
+        \\  text!(to_string(value.read()))
+        \\  current_page().layout_h_center_offset = 42
         \\end
         \\page second
-        \\  let value = action(pagectx())
-        \\  text!(str(value.read()))
-        \\  pagectx().layout_h_center_offset = 24
+        \\  let value = action(current_page())
+        \\  text!(to_string(value.read()))
+        \\  current_page().layout_h_center_offset = 24
         \\end
     , "42");
 }
@@ -8369,8 +8369,8 @@ test "compiler semantics: combined call facts keep effects of ignored defaults" 
         \\end
         \\fn result(target: Page, ignored: Number = prepare(target)) -> Result = Result { label = "ready" }
         \\page main
-        \\  text!(str(pagectx().layout_h_center_offset))
-        \\  let value = result(pagectx())
+        \\  text!(to_string(current_page().layout_h_center_offset))
+        \\  let value = result(current_page())
         \\end
     , "42");
 }
@@ -8378,7 +8378,7 @@ test "compiler semantics: combined call facts keep effects of ignored defaults" 
 test "compiler semantics: higher-order primitives pass callbacks only what they supply" {
     for ([_][]const u8{
         "  foreach(pages(), mark, 1)",
-        "  foreach_enumerate(pages(), mark, 1)",
+        "  foreach_indexed(pages(), mark, 1)",
         "  let total = fold(pages(), 0, count, 1)",
         "  let names = join(pages(), \",\", name, 1)",
     }) |line| {
@@ -8387,7 +8387,7 @@ test "compiler semantics: higher-order primitives pass callbacks only what they 
             \\  return
             \\end
             \\fn count(total: Number, p: Page, extra: Number) -> Number = total + extra
-            \\fn name(p: Page, extra: Number) -> String = str(extra)
+            \\fn name(p: Page, extra: Number) -> String = to_string(extra)
             \\page main
             \\{s}
             \\end
@@ -8405,7 +8405,7 @@ test "compiler semantics: higher-order primitives pass callbacks only what they 
         \\end
     , "case.ss:bytes:", "callback receives 1 arguments here, but its function type has 2; capture other values in a lambda");
     try expectObjectContent(
-        \\fn name(p: Page, prefix: String) -> String = prefix ++ str(page_index(p))
+        \\fn name(p: Page, prefix: String) -> String = prefix ++ to_string(page_index(p))
         \\page first
         \\  let prefix = "p"
         \\  text!(join(pages(), ",", (p: Page) |-> name(p, prefix)))

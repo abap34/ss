@@ -22,7 +22,7 @@ await mkdir(output, { recursive: true });
 await writeFile(path.join(output, "asset.pdf"), pdfAsset());
 await writeFile(path.join(output, "slide.ss"), `import std:themes/default as *
 page first
-pagectx().notes = <<
+current_page().notes = <<
 ${firstNotes}
 >>
 text!("Presentation test")
@@ -30,7 +30,7 @@ text!("Regular **bold** and emoji 👋 🎉")
 ${canRenderLatex ? 'text!("Inline mathematics: $x_1^2 + \\alpha$.")' : ""}
 end
 page second
-pagectx().notes = <<
+current_page().notes = <<
 ${secondNotes}
 >>
 pdf!("font.pdf", ImageStyle {} with { scale = 0.5 })

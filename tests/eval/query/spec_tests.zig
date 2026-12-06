@@ -50,11 +50,11 @@ fn queryWithAllocator(allocator: std.mem.Allocator, state: *core.DocumentState, 
 
 test "typed queries: adopted subtrees keep their original display dependencies through helpers" {
     const cases = [_]struct { expression: []const u8, expected: []const u8 }{
-        .{ .expression = "selection_count(select<Text>(root))", .expected = "2" },
-        .{ .expression = "selection_count(select<Badge>(root))", .expected = "1" },
-        .{ .expression = "selection_count(select<Text>(first(select<Badge>(root))))", .expected = "2" },
-        .{ .expression = "selection_count(select<Group>(first(select<Badge>(root))))", .expected = "1" },
-        .{ .expression = "selection_count(select<Text>(first(select<Group>(root))))", .expected = "2" },
+        .{ .expression = "count(select<Text>(root))", .expected = "2" },
+        .{ .expression = "count(select<Badge>(root))", .expected = "1" },
+        .{ .expression = "count(select<Text>(first(select<Badge>(root))))", .expected = "2" },
+        .{ .expression = "count(select<Group>(first(select<Badge>(root))))", .expected = "1" },
+        .{ .expression = "count(select<Text>(first(select<Group>(root))))", .expected = "2" },
     };
     for (cases) |case| {
         const source = try std.fmt.allocPrint(testing.allocator,
@@ -62,12 +62,12 @@ test "typed queries: adopted subtrees keep their original display dependencies t
             \\fn display(self: Placed<Badge>) -> Group<Text, Text>
             \\  return text(self.value.title) // text("Detail")
             \\end
-            \\fn wrap!<T>(item: Placed<T>) -> Placed<Group<T>> = group!(item)
-            \\fn count<T>(root: Placed<T>) -> Number = {s}
+            \\fn wrap!<T>(item: Placed<T>) -> Placed<Group<T>> = enclose!(item)
+            \\fn tally<T>(root: Placed<T>) -> Number = {s}
             \\page main
             \\  let badge = place!(Badge {{ title = "Title" }})
             \\  let root = wrap!(badge)
-            \\  let report = text!(str(count(root)))
+            \\  let report = text!(to_string(tally(root)))
             \\end
         , .{case.expression});
         defer testing.allocator.free(source);
@@ -88,10 +88,10 @@ test "typed queries: selected dynamic groups retain the adopted display origins"
         \\  return text(self.value.title) // text("Detail")
         \\end
         \\page main
-        \\  let badges = select<Badge>(pagectx())
-        \\  let root = group!(badges)
-        \\  let groups = select<Group<Badge>>(pagectx())
-        \\  let report = text!(str(selection_count(select<Text>(first(groups)))))
+        \\  let badges = select<Badge>(current_page())
+        \\  let root = enclose!(badges)
+        \\  let groups = select<Group<Badge>>(current_page())
+        \\  let report = text!(to_string(count(select<Text>(first(groups)))))
         \\  let badge = place!(Badge { title = "Title" })
         \\end
     );
@@ -110,11 +110,11 @@ test "typed queries: selected dynamic groups follow nested adoption origins" {
         \\  return text(self.value.title) // text("Detail")
         \\end
         \\page main
-        \\  let badges = select<Badge>(pagectx())
-        \\  let inner = group!(first(badges))
-        \\  let outer = group!(selection(inner))
-        \\  let groups = select<Group<Group<Badge>>>(pagectx())
-        \\  let report = text!(str(selection_count(select<Text>(first(groups)))))
+        \\  let badges = select<Badge>(current_page())
+        \\  let inner = enclose!(first(badges))
+        \\  let outer = enclose!(selection(inner))
+        \\  let groups = select<Group<Group<Badge>>>(current_page())
+        \\  let report = text!(to_string(count(select<Text>(first(groups)))))
         \\  let badge = place!(Badge { title = "Title" })
         \\end
     );
@@ -131,13 +131,13 @@ test "typed queries: placing functions can read the children of their own groups
         \\import std:prelude as *
         \\fn make_pair!(target: Page) -> Placed<Group<Text, Text>>
         \\  let root = place_on!(target, group(text("First"), text("Second")))
-        \\  let count = selection_count(select<Text>(root))
-        \\  place_on!(target, text(str(count)))
+        \\  let total = count(select<Text>(root))
+        \\  place_on!(target, text(to_string(total)))
         \\  return root
         \\end
         \\page main
-        \\  make_pair!(pagectx())
-        \\  make_pair!(pagectx())
+        \\  make_pair!(current_page())
+        \\  make_pair!(current_page())
         \\end
     );
     defer state.deinit();
@@ -159,11 +159,11 @@ test "typed queries: placing functions can read the children of their own groups
 
 test "typed queries: structural group reads compose through nested scopes and helpers" {
     const cases = [_]struct { expression: []const u8, expected: []const u8 }{
-        .{ .expression = "selection_count(select<Group>(root))", .expected = "1" },
-        .{ .expression = "selection_count(select<Group<Text, Text>>(root))", .expected = "1" },
-        .{ .expression = "selection_count(select<Text>(root))", .expected = "3" },
-        .{ .expression = "selection_count(select<Text>(first(select<Group<Text, Text>>(root))))", .expected = "2" },
-        .{ .expression = "selection_count(select<Text>(first(select<Text>(root))))", .expected = "0" },
+        .{ .expression = "count(select<Group>(root))", .expected = "1" },
+        .{ .expression = "count(select<Group<Text, Text>>(root))", .expected = "1" },
+        .{ .expression = "count(select<Text>(root))", .expected = "3" },
+        .{ .expression = "count(select<Text>(first(select<Group<Text, Text>>(root))))", .expected = "2" },
+        .{ .expression = "count(select<Text>(first(select<Text>(root))))", .expected = "0" },
         .{ .expression = "count_texts(root)", .expected = "3" },
         .{ .expression = "count_texts(first(select<Group<Text, Text>>(root)))", .expected = "2" },
         .{ .expression = "(() |-> count_texts(root))()", .expected = "3" },
@@ -171,14 +171,14 @@ test "typed queries: structural group reads compose through nested scopes and he
     for (cases) |case| {
         const source = try std.fmt.allocPrint(testing.allocator,
             \\import std:prelude as *
-            \\fn count_texts<T>(target: Placed<T>) -> Number = selection_count(select<Text>(target))
+            \\fn count_texts<T>(target: Placed<T>) -> Number = count(select<Text>(target))
             \\fn inspect!(target: Page) -> Placed<Text>
             \\  let root = place_on!(target, group(text("First"), group(text("Second"), text("Third"))))
-            \\  return place_on!(target, text(str({s})))
+            \\  return place_on!(target, text(to_string({s})))
             \\end
             \\page main
-            \\  inspect!(pagectx())
-            \\  inspect!(pagectx())
+            \\  inspect!(current_page())
+            \\  inspect!(current_page())
             \\end
         , .{case.expression});
         defer testing.allocator.free(source);
@@ -197,10 +197,10 @@ test "typed queries: inline group registration supplies children before querying
     var state = try document(
         \\import std:prelude as *
         \\fn count!(target: Page) -> Placed<Text>
-        \\  return place_on!(target, text(str(selection_count(select<Text>(place_on!(target, group(text("First"), text("Second"))))))))
+        \\  return place_on!(target, text(to_string(count(select<Text>(place_on!(target, group(text("First"), text("Second"))))))))
         \\end
         \\page main
-        \\  count!(pagectx())
+        \\  count!(current_page())
         \\end
     );
     defer state.deinit();
@@ -256,8 +256,8 @@ test "typed queries: exact generic input types and selection algebra keep typed 
         \\  let sub = 7
         \\  let a = label!(1)
         \\  let b = label!("Second")
-        \\  let numbers: Selection<Placed<Label<Number>>> = select<Label<Number>>(pagectx())
-        \\  let words = select<Label<String>>(pagectx())
+        \\  let numbers: Selection<Placed<Label<Number>>> = select<Label<Number>>(current_page())
+        \\  let words = select<Label<String>>(current_page())
         \\  let mixed: Selection<Placed<Label<Number>>> = numbers | numbers
         \\  let remaining: Selection<Placed<Label<Number>>> = numbers - (numbers - numbers)
         \\  let common: Selection<Placed<Label<Number>>> = mixed & numbers
@@ -265,8 +265,8 @@ test "typed queries: exact generic input types and selection algebra keep typed 
         \\  ~ first_item.left == page.left + 12
         \\  let empty = difference(numbers, numbers)
         \\  let unique = numbers | numbers
-        \\  let result = str(selection_count(mixed)) ++ ":" ++ str(selection_count(remaining)) ++ ":" ++ str(selection_count(common)) ++ ":" ++ str(selection_count(empty)) ++ ":" ++ str(selection_count(unique)) ++ ":" ++ str(5 - 2) ++ ":" ++ str(selection_union(1, 2))
-        \\  place_on!(pagectx(), native::Text { content = native::TextContent { source = result } })
+        \\  let result = to_string(count(mixed)) ++ ":" ++ to_string(count(remaining)) ++ ":" ++ to_string(count(common)) ++ ":" ++ to_string(count(empty)) ++ ":" ++ to_string(count(unique)) ++ ":" ++ to_string(5 - 2) ++ ":" ++ to_string(selection_union(1, 2))
+        \\  place_on!(current_page(), native::Text { content = native::TextContent { source = result } })
         \\end
     );
     defer state.deinit();
@@ -298,10 +298,10 @@ test "typed queries: querying the collection produced by the same display is a d
         \\type Summary {}
         \\fn display(self: Placed<Summary>) -> native::Text
         \\  let items = select<native::Text>(self.document)
-        \\  return native::Text { content = native::TextContent { source = str(selection_count(items)) } }
+        \\  return native::Text { content = native::TextContent { source = to_string(count(items)) } }
         \\end
         \\page main
-        \\  place_on!(pagectx(), Summary {})
+        \\  place_on!(current_page(), Summary {})
         \\end
     );
     defer state.deinit();
@@ -327,8 +327,8 @@ test "typed queries: shared display helpers retain each input subtree without de
         \\page main
         \\  let first_target = label!("First")
         \\  let second_target = label!("Second")
-        \\  place_on!(pagectx(), Reader { target = first_target })
-        \\  place_on!(pagectx(), Reader { target = second_target })
+        \\  place_on!(current_page(), Reader { target = first_target })
+        \\  place_on!(current_page(), Reader { target = second_target })
         \\end
     );
     defer state.deinit();
@@ -353,7 +353,7 @@ test "typed queries: iterating a completed collection cannot add matching placem
         \\fn/! label(title: String) -> Label = Label { title = title }
         \\page main
         \\  label!("Initial")
-        \\  foreach(select<Label>(pagectx()), (item: Placed<Label>) |-> label!(item.value.title))
+        \\  foreach(select<Label>(current_page()), (item: Placed<Label>) |-> label!(item.value.title))
         \\end
     );
     defer state.deinit();
@@ -368,7 +368,7 @@ test "typed queries: invalid types scopes and arities fail before evaluation" {
         .{ .expression = "select<Heading, Heading>(document)", .code = "InvalidTypeArity" },
         .{ .expression = "select(document)", .code = "MissingTypeArguments" },
     }) |case| {
-        const source = try std.fmt.allocPrint(testing.allocator, "type Heading {{ title: String }}\npage main\n  let document = docctx()\n  let items = {s}\nend\n", .{case.expression});
+        const source = try std.fmt.allocPrint(testing.allocator, "type Heading {{ title: String }}\npage main\n  let document = current_document()\n  let items = {s}\nend\n", .{case.expression});
         defer testing.allocator.free(source);
         var state = try document(source);
         defer state.deinit();
@@ -383,7 +383,7 @@ test "typed queries: invalid types scopes and arities fail before evaluation" {
 }
 
 test "typed queries: selection operators reject scalar operands before evaluation" {
-    for ([_][]const u8{ "3 | 4", "3 & 4", "select<Heading>(docctx()) | 4", "select<Heading>(docctx()) - 4", "4 - select<Heading>(docctx())" }) |expression| {
+    for ([_][]const u8{ "3 | 4", "3 & 4", "select<Heading>(current_document()) | 4", "select<Heading>(current_document()) - 4", "4 - select<Heading>(current_document())" }) |expression| {
         const source = try std.fmt.allocPrint(testing.allocator, "type Heading {{ title: String }}\npage Main\nlet result = {s}\nend\n", .{expression});
         defer testing.allocator.free(source);
         var state = try document(source);
@@ -418,22 +418,21 @@ fn childQueriesWithAllocator(allocator: std.mem.Allocator, state: *core.Document
 test "typed queries: previous pages are optional and page filtering keeps construction order" {
     var state = try document(
         \\import std:text/content as native
-        \\import std:query as query
         \\type PageLabel {}
         \\fn display(self: Placed<PageLabel>) -> native::Text
         \\  let previous: Page? = previous_page(self.page)
-        \\  let body: Selection<Page> = query::filter(pages(), (p: Page) |-> page_index(p) > 1)
-        \\  let labels = join(body, ",", (p: Page) |-> str(page_index(p)))
-        \\  return native::Text { content = native::TextContent { source = str(page_index(previous ?? self.page)) ++ ":" ++ labels } }
+        \\  let body: Selection<Page> = filter(pages(), (p: Page) |-> page_index(p) > 1)
+        \\  let labels = join(body, ",", (p: Page) |-> to_string(page_index(p)))
+        \\  return native::Text { content = native::TextContent { source = to_string(page_index(previous ?? self.page)) ++ ":" ++ labels } }
         \\end
         \\page cover
-        \\  place_on!(pagectx(), PageLabel {})
+        \\  place_on!(current_page(), PageLabel {})
         \\end
         \\page first
-        \\  place_on!(pagectx(), PageLabel {})
+        \\  place_on!(current_page(), PageLabel {})
         \\end
         \\page second
-        \\  place_on!(pagectx(), PageLabel {})
+        \\  place_on!(current_page(), PageLabel {})
         \\end
     );
     defer state.deinit();
@@ -456,20 +455,20 @@ test "typed queries: filtering evaluates each predicate once and leaves the inpu
         \\fn/! heading(title: String, level: Number) -> Heading = Heading { title = title level = level }
         \\fn display(self: Placed<Heading>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
         \\fn visit!(item: Placed<Heading>) -> Bool
-        \\  place_on!(pagectx(), native::Text { content = native::TextContent { source = "Visit " ++ item.value.title } })
+        \\  place_on!(current_page(), native::Text { content = native::TextContent { source = "Visit " ++ item.value.title } })
         \\  return item.value.level == 1
         \\end
         \\page main
         \\  heading!("First", 1)
         \\  heading!("Second", 2)
         \\  heading!("Third", 1)
-        \\  let input = select<Heading>(pagectx())
+        \\  let input = select<Heading>(current_page())
         \\  let selected: Selection<Placed<Heading>> = filter(input, (h: Placed<Heading>) |-> visit!(h))
         \\  let empty = filter(input, (h: Placed<Heading>) |-> false)
         \\  let still_empty = filter(empty, (h: Placed<Heading>) |-> visit!(h))
         \\  let titles = join(selected, ",", (h: Placed<Heading>) |-> h.value.title)
-        \\  let result = titles ++ ":" ++ str(selection_count(input)) ++ ":" ++ str(selection_count(still_empty))
-        \\  place_on!(pagectx(), native::Text { content = native::TextContent { source = result } })
+        \\  let result = titles ++ ":" ++ to_string(count(input)) ++ ":" ++ to_string(count(still_empty))
+        \\  place_on!(current_page(), native::Text { content = native::TextContent { source = result } })
         \\end
     );
     defer state.deinit();
@@ -491,15 +490,15 @@ test "typed queries: filtering preserves subtree facts for predicates and return
         \\fn/! label(title: String) -> Label = Label { title = title }
         \\fn display(self: Placed<Label>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
         \\fn display(self: Placed<Reader>) -> native::Text
-        \\  let chosen: Selection<Placed<Label>> = filter(selection(self.value.target), (p: Placed<Label>) |-> selection_count(select<native::Text>(p)) > 0)
+        \\  let chosen: Selection<Placed<Label>> = filter(selection(self.value.target), (p: Placed<Label>) |-> count(select<native::Text>(p)) > 0)
         \\  let leaves = select<native::Text>(first(chosen))
         \\  return native::Text { content = native::TextContent { source = join(leaves, ",", (t: Placed<native::Text>) |-> t.value.content.source) } }
         \\end
         \\page main
         \\  let first_target = label!("First")
         \\  let second_target = label!("Second")
-        \\  place_on!(pagectx(), Reader { target = first_target })
-        \\  place_on!(pagectx(), Reader { target = second_target })
+        \\  place_on!(current_page(), Reader { target = first_target })
+        \\  place_on!(current_page(), Reader { target = second_target })
         \\end
     );
     defer state.deinit();
@@ -529,16 +528,16 @@ test "typed queries: predicates cannot grow their selected collection or mutate 
         const body = if (in_display)
             \\fn display(self: Placed<Summary>) -> native::Text
             \\  let items = filter(select<Heading>(self.document), (h: Placed<Heading>) |-> mutate!(h))
-            \\  return native::Text { content = native::TextContent { source = str(selection_count(items)) } }
+            \\  return native::Text { content = native::TextContent { source = to_string(count(items)) } }
             \\end
             \\page main
             \\  heading!("Initial")
-            \\  place_on!(pagectx(), Summary {})
+            \\  place_on!(current_page(), Summary {})
             \\end
         else
             \\page main
             \\  heading!("Initial")
-            \\  let items = filter(select<Heading>(pagectx()), (h: Placed<Heading>) |-> mutate!(h))
+            \\  let items = filter(select<Heading>(current_page()), (h: Placed<Heading>) |-> mutate!(h))
             \\end
         ;
         const source = try std.mem.concat(testing.allocator, u8, &.{ definitions, body });
@@ -551,7 +550,7 @@ test "typed queries: predicates cannot grow their selected collection or mutate 
 }
 
 test "typed queries: filtering rejects invalid predicate types before evaluation" {
-    for ([_][]const u8{ "filter", "selection_filter" }) |operation| {
+    for ([_][]const u8{"filter"}) |operation| {
         for ([_][]const u8{ "(p: Page) |-> 1", "() |-> true", "(n: Number) |-> true", "nothing" }) |predicate| {
             const source = try std.fmt.allocPrint(testing.allocator,
                 \\fn nothing(page_value: Page) -> Void
@@ -599,21 +598,21 @@ test "typed queries: child helpers wait for displays and preserve each captured 
         \\fn/! wrapped(title: String) -> Wrapped = Wrapped { content = Heading { title = title } }
         \\fn display(self: Placed<Heading>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
         \\fn display(self: Placed<Wrapped>) -> Heading = self.value.content
-        \\fn child_count<T>(target: Placed<T>) -> Number = selection_count(select<Heading>(target))
+        \\fn child_count<T>(target: Placed<T>) -> Number = count(select<Heading>(target))
         \\fn display<T>(self: Placed<Reader<T>>) -> native::Text
         \\  let same: Placed<Reader<T>> = first(selection(self))
         \\  let target = same.value.target
         \\  let read = () |-> child_count(target)
         \\  let direct: Selection<Placed<Heading>> = select<Heading>(target)
         \\  let all: Selection<Placed<native::Text>> = select<native::Text>(target)
-        \\  let result = str(read()) ++ ":" ++ str(selection_count(all)) ++ ":" ++ str(selection_count(selection(self)))
+        \\  let result = to_string(read()) ++ ":" ++ to_string(count(all)) ++ ":" ++ to_string(count(selection(self)))
         \\  return native::Text { content = native::TextContent { source = result } }
         \\end
         \\page main
         \\  let first_target = wrapped!("First")
-        \\  let second_target = place_on!(pagectx(), native::Text { content = native::TextContent { source = "Second" } })
-        \\  place_on!(pagectx(), Reader { target = first_target })
-        \\  place_on!(pagectx(), Reader { target = second_target })
+        \\  let second_target = place_on!(current_page(), native::Text { content = native::TextContent { source = "Second" } })
+        \\  place_on!(current_page(), Reader { target = first_target })
+        \\  place_on!(current_page(), Reader { target = second_target })
         \\  let child = first(select<Heading>(first_target))
         \\  let leaf = first(select<native::Text>(child))
         \\  ~ leaf.left == page.left + 24
@@ -643,10 +642,10 @@ test "typed queries: reading one's own children during display rejects a depende
             \\type Reader {{}}
             \\fn texts<T>(target: Placed<T>) -> Selection<Placed<native::Text>> = select<native::Text>(target)
             \\fn display(self: Placed<Reader>) -> native::Text
-            \\  return native::Text {{ content = native::TextContent {{ source = str(selection_count({s}(self))) }} }}
+            \\  return native::Text {{ content = native::TextContent {{ source = to_string(count({s}(self))) }} }}
             \\end
             \\page main
-            \\  place_on!(pagectx(), Reader {{}})
+            \\  place_on!(current_page(), Reader {{}})
             \\end
         , .{query});
         defer testing.allocator.free(source);
@@ -659,7 +658,7 @@ test "typed queries: reading one's own children during display rejects a depende
 
 test "typed queries: singleton queries require a placed input" {
     for ([_][]const u8{"selection"}) |query| {
-        for ([_][]const u8{ "7", "Heading { title = \"Value\" }", "pagectx()", "text(\"Value\")" }) |input| {
+        for ([_][]const u8{ "7", "Heading { title = \"Value\" }", "current_page()", "text(\"Value\")" }) |input| {
             const source = try std.fmt.allocPrint(testing.allocator,
                 \\type Heading {{ title: String }}
                 \\page main
@@ -685,10 +684,10 @@ test "typed queries: a child display can count typed siblings but not its unfini
             \\fn display(self: Placed<Parent>) -> Child = Child {{ parent = self }}
             \\fn display(self: Placed<Child>) -> native::Text
             \\  let peers = {s}(self.value.parent)
-            \\  return native::Text {{ content = native::TextContent {{ source = str(selection_count(peers)) }} }}
+            \\  return native::Text {{ content = native::TextContent {{ source = to_string(count(peers)) }} }}
             \\end
             \\page main
-            \\  place_on!(pagectx(), Parent {{}})
+            \\  place_on!(current_page(), Parent {{}})
             \\end
         , .{query});
         defer testing.allocator.free(source);
@@ -713,14 +712,14 @@ test "typed queries: shared typed subtree helpers preserve the receiver path and
         \\type Parent {}
         \\type Child { parent: Placed<Parent> }
         \\fn display(self: Placed<Parent>) -> Child = Child { parent = self }
-        \\fn count_children<T>(target: Placed<T>) -> Number = selection_count(select<Child>(target))
+        \\fn count_children<T>(target: Placed<T>) -> Number = count(select<Child>(target))
         \\fn display(self: Placed<Child>) -> native::Text
         \\  let peers = count_children(self.value.parent)
         \\  let nested = count_children(self)
-        \\  return native::Text { content = native::TextContent { source = str(peers) ++ ":" ++ str(nested) } }
+        \\  return native::Text { content = native::TextContent { source = to_string(peers) ++ ":" ++ to_string(nested) } }
         \\end
         \\page main
-        \\  place_on!(pagectx(), Parent {})
+        \\  place_on!(current_page(), Parent {})
         \\end
     );
     defer state.deinit();
@@ -774,7 +773,7 @@ test "typed queries: generated compositions preserve dependency and document ord
         \\page body
         \\  let bundle = place!(Bundle {})
         \\  let groups = select<Group<Heading, Group<Heading, Heading>>>(bundle)
-        \\  place!(native::Text { content = native::TextContent { source = str(selection_count(groups)) } })
+        \\  place!(native::Text { content = native::TextContent { source = to_string(count(groups)) } })
         \\end
     );
     defer state.deinit();
@@ -801,7 +800,7 @@ test "typed queries: group child captures distinguish dependency summaries" {
         \\end
         \\fn display(self: Placed<Reader>) -> native::Text = native::Text { content = native::TextContent { source = self.value.read() } }
         \\fn reader<T>(target: Placed<T>) -> Reader
-        \\  return Reader { read = () |-> str(selection_count(select<native::Text>(target))) }
+        \\  return Reader { read = () |-> to_string(count(select<native::Text>(target))) }
         \\end
         \\fn reuse(value: Group<Reader>) -> Group<Reader> = value
         \\page main
@@ -835,14 +834,14 @@ test "typed queries: stored closures retain captures and wait for document prope
         \\  return native::Text { content = native::TextContent { source = last.format() ++ ":" ++ join(items, ",", (item: Placed<Item>) |-> item.value.format()) } }
         \\end
         \\fn item(label: String, context: Document) -> Item
-        \\  return Item { format = () |-> str(context.layout_h_center_offset) ++ label }
+        \\  return Item { format = () |-> to_string(context.layout_h_center_offset) ++ label }
         \\end
         \\page summary
-        \\  place_on!(pagectx(), Summary {})
+        \\  place_on!(current_page(), Summary {})
         \\end
         \\page body
-        \\  place_on!(pagectx(), group(item("A", docctx()), item("B", docctx())))
-        \\  docctx().layout_h_center_offset = 42
+        \\  place_on!(current_page(), group(item("A", current_document()), item("B", current_document())))
+        \\  current_document().layout_h_center_offset = 42
         \\end
     );
     defer state.deinit();
@@ -862,11 +861,11 @@ test "typed queries: ordinary calls through filtered unions retain all function 
         \\fn display(self: Placed<Wrapped>) -> Item = self.value.value
         \\fn item(label: String) -> Item = Item { format = () |-> label }
         \\page main
-        \\  let selected = select<Item>(pagectx())
+        \\  let selected = select<Item>(current_page())
         \\  let filtered = filter((selected | selected) - select<Item>(first(selected)), (item: Placed<Item>) |-> true)
-        \\  place_on!(pagectx(), native::Text { content = native::TextContent { source = first(filtered).value.format() } })
-        \\  place_on!(pagectx(), Wrapped { value = item("First") })
-        \\  place_on!(pagectx(), item("Unused") with { format = () |-> "Second" })
+        \\  place_on!(current_page(), native::Text { content = native::TextContent { source = first(filtered).value.format() } })
+        \\  place_on!(current_page(), Wrapped { value = item("First") })
+        \\  place_on!(current_page(), item("Unused") with { format = () |-> "Second" })
         \\end
     );
     defer state.deinit();
@@ -887,13 +886,13 @@ test "typed queries: callback candidates respect exact generic input types" {
         \\  return native::Text { content = native::TextContent { source = first(select<Item<String>>(self.document)).value.format() } }
         \\end
         \\fn mutate() -> String
-        \\  new_page(docctx(), "Unexpected")
+        \\  new_page("Unexpected")
         \\  return "Bad"
         \\end
         \\page main
-        \\  place_on!(pagectx(), Summary {})
-        \\  place_on!(pagectx(), Item<Number> { value = 1 format = mutate })
-        \\  place_on!(pagectx(), Item<String> { value = "Text" format = () |-> "Good" })
+        \\  place_on!(current_page(), Summary {})
+        \\  place_on!(current_page(), Item<Number> { value = 1 format = mutate })
+        \\  place_on!(current_page(), Item<String> { value = "Text" format = () |-> "Good" })
         \\end
     );
     defer state.deinit();
@@ -914,13 +913,13 @@ test "typed queries: display rejects an impure candidate reached through a selec
         \\  return native::Text { content = native::TextContent { source = first(select<Item>(self.document)).value.format() } }
         \\end
         \\fn mutate() -> String
-        \\  new_page(docctx(), "Unexpected")
+        \\  new_page("Unexpected")
         \\  return "Bad"
         \\end
         \\page main
-        \\  place_on!(pagectx(), Summary {})
-        \\  place_on!(pagectx(), Item { format = () |-> "Good" })
-        \\  place_on!(pagectx(), Item { format = mutate })
+        \\  place_on!(current_page(), Summary {})
+        \\  place_on!(current_page(), Item { format = () |-> "Good" })
+        \\  place_on!(current_page(), Item { format = mutate })
         \\end
     );
     defer state.deinit();
@@ -933,10 +932,10 @@ test "typed queries: recursion through an input callback is rejected before eval
         \\import std:text/content as native
         \\type Item { format: () -> String }
         \\fn display(self: Placed<Item>) -> native::Text = native::Text { content = native::TextContent { source = "Item" } }
-        \\fn recursive() -> String = first(select<Item>(docctx())).value.format()
+        \\fn recursive() -> String = first(select<Item>(current_document())).value.format()
         \\page main
-        \\  place_on!(pagectx(), Item { format = recursive })
-        \\  place_on!(pagectx(), native::Text { content = native::TextContent { source = recursive() } })
+        \\  place_on!(current_page(), Item { format = recursive })
+        \\  place_on!(current_page(), native::Text { content = native::TextContent { source = recursive() } })
         \\end
     );
     defer state.deinit();
@@ -952,13 +951,13 @@ test "typed queries: captured selections cannot be mutated through stored callba
         \\fn display(self: Placed<Item>) -> native::Text = native::Text { content = native::TextContent { source = "Item" } }
         \\fn display(self: Placed<Action>) -> native::Text = native::Text { content = native::TextContent { source = "Action" } }
         \\fn add!(item: Placed<Item>) -> Void
-        \\  place_on!(pagectx(), Item {})
+        \\  place_on!(current_page(), Item {})
         \\end
         \\page main
-        \\  first(select<Action>(pagectx())).value.run()
-        \\  let items = select<Item>(pagectx())
-        \\  place_on!(pagectx(), Action { run = () |-> foreach(items, (item: Placed<Item>) |-> add!(item)) })
-        \\  place_on!(pagectx(), Item {})
+        \\  first(select<Action>(current_page())).value.run()
+        \\  let items = select<Item>(current_page())
+        \\  place_on!(current_page(), Action { run = () |-> foreach(items, (item: Placed<Item>) |-> add!(item)) })
+        \\  place_on!(current_page(), Item {})
         \\end
     );
     defer state.deinit();
@@ -980,13 +979,13 @@ test "typed queries: fold checks callbacks obtained after the initial accumulato
         \\  return native::Text { content = native::TextContent { source = "Summary" } }
         \\end
         \\fn mutate() -> String
-        \\  new_page(docctx(), "Unexpected")
+        \\  new_page("Unexpected")
         \\  return "Bad"
         \\end
         \\page main
-        \\  place_on!(pagectx(), Summary {})
-        \\  place_on!(pagectx(), Item { format = mutate })
-        \\  place_on!(pagectx(), Item { format = () |-> "Good" })
+        \\  place_on!(current_page(), Summary {})
+        \\  place_on!(current_page(), Item { format = mutate })
+        \\  place_on!(current_page(), Item { format = () |-> "Good" })
         \\end
     );
     defer state.deinit();
@@ -1012,15 +1011,15 @@ test "typed queries: placement input joins retain late nested callback captures"
         \\  return native::Text { content = native::TextContent { source = join(entries, ",", (item: Placed<Entry>) |-> item.value.payload.format()) ++ ":" ++ last.payload.format() } }
         \\end
         \\fn entry(label: String, context: Document) -> Entry
-        \\  return Entry { payload = Payload { format = () |-> str(context.layout_h_center_offset) ++ label } }
+        \\  return Entry { payload = Payload { format = () |-> to_string(context.layout_h_center_offset) ++ label } }
         \\end
         \\page summary
         \\  place!(Summary {})
         \\end
         \\page body
-        \\  place!(Pair { first = entry("A", docctx()), second = entry("B", docctx()) })
-        \\  place!(entry("C", docctx()))
-        \\  docctx().layout_h_center_offset = 42
+        \\  place!(Pair { first = entry("A", current_document()), second = entry("B", current_document()) })
+        \\  place!(entry("C", current_document()))
+        \\  current_document().layout_h_center_offset = 42
         \\end
     );
     defer state.deinit();

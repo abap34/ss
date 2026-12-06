@@ -83,7 +83,7 @@ test "operator overloads: checking records one implementation per operator use" 
         \\  let b = text!("B")
         \\  ~ b.left == a.right + shift(1)
         \\  ~ b.width == a.width * 2
-        \\  let label = "n=" ++ str(-shift(3))
+        \\  let label = "n=" ++ to_string(-shift(3))
         \\end
     );
     defer state.deinit();
@@ -103,7 +103,7 @@ test "resolved references: evaluation uses the declarations the checker recorded
         \\const offset: Number = 3
         \\fn shift(value: Number) -> Number = value + offset
         \\page main
-        \\  let label = text!(str(shift(1)))
+        \\  let label = text!(to_string(shift(1)))
         \\end
     );
     defer state.deinit();
@@ -270,7 +270,7 @@ test "equality: values compare by value, spelling-independent color and identity
         \\  let b = text!("A")
         \\  check(a == a and a != b, "placements compare by identity")
         \\  check(page == a.page and a.page == b.page, "pages compare by identity")
-        \\  check(a.document == docctx(), "documents compare by identity")
+        \\  check(a.document == current_document(), "documents compare by identity")
         \\  check("x" ++ "y" == "xy" and "x" != "y", "strings compare by value")
         \\  check(true == (1 < 2) and false != true, "booleans compare by value")
         \\  check(c"#ff0000" == c"red" and c"red" != c"blue", "colors compare by color")

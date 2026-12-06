@@ -38,7 +38,7 @@ test "prepared backgrounds use the same page theme fallback as display functions
         \\  theme(Theme {} with { page.background_fill = c"#00ff00" })
         \\end
         \\page explicit
-        \\  pagectx().background_fill = c"#0000ff"
+        \\  current_page().background_fill = c"#0000ff"
         \\end
         \\document
         \\  theme(Theme {} with { page.background_fill = c"#ff0000" })
@@ -78,7 +78,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\end
         \\page special
         \\  examples!()
-        \\  theme(docctx().theme with {
+        \\  theme(current_document().theme with {
         \\    text.font.family = "DejaVu Serif"
         \\    text.align = Align.right
         \\    text.emoji_spacing = 0.5

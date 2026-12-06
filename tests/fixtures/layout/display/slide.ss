@@ -19,7 +19,7 @@ fn head!(title: String) -> Placed<Group<Heading, PathShape>>
   ~ label.top == page.top - 56
   ~ rule.left == label.left
   ~ rule.top == label.bottom
-  return group!(label, rule)
+  return enclose!(label, rule)
 end
 
 page list_and_pdf

@@ -78,9 +78,6 @@ import std:document as {
 import std:themes/default as {
   default_theme,
 }
-import std:query as {
-  filter,
-}
 import std:graphics as {
   PathShape,
   rectangle,

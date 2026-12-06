@@ -5,7 +5,7 @@ import std:math/types as { LatexConfig }
 
 const accent: Color = c"#4682b4"
 const theme: Theme = item061()
-const latex_config: LatexConfig = LatexConfig { preamble = readlines("preamble.tex") }
+const latex_config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 
 fn item061() -> Theme
   let value = default_theme(ThemeOptions {
@@ -72,7 +72,7 @@ fn item066!(title: String, level: Number = 3) -> Placed<Group<Heading, PathShape
   ~ item067.left == label.left
   ~ item067.right == page.right - 72
   ~ item067.top == label.bottom
-  return group!(label, item067)
+  return enclose!(label, item067)
 end
 
 fn item068!(title: String) -> Placed<Group<Heading, PathShape>>
@@ -100,7 +100,7 @@ fn item070!(title: String, subtitle: String, author: String) -> Placed<Group<Tex
   ~ item073.top == item072.bottom - 40
   ~ item067.left == page.left + 72
   ~ item067.top == item073.bottom - 32
-  return group!(item071, item072, item073, item067)
+  return enclose!(item071, item072, item073, item067)
 end
 
 fn item074!(content: String) -> Placed<Text>

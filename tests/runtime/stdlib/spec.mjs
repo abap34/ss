@@ -19,7 +19,7 @@ try {
 page first
 text!("A" ++ NEWLINE ++ "B", with {}, LatexConfig {}, TextParseMode.plain)
 text!("C" ++ text_api::NEWLINE ++ "D", with {}, LatexConfig {}, TextParseMode.plain)
-text!(join(pages(), NEWLINE, (p: Page) |-> str(page_index(p))), with {}, LatexConfig {}, TextParseMode.plain)
+text!(join(pages(), NEWLINE, (p: Page) |-> to_string(page_index(p))), with {}, LatexConfig {}, TextParseMode.plain)
 text!("A\\nB", with {}, LatexConfig {}, TextParseMode.plain)
 end
 page second

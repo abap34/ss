@@ -8,8 +8,8 @@ const utils_color = @import("utils").color;
 
 pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.PrimitiveDescriptor) anyerror!core.Value {
     return switch (descriptor.op) {
-        .pagectx => ctx.currentPageValue(),
-        .docctx => ctx.currentDocumentValue(),
+        .current_page => ctx.currentPageValue(),
+        .current_document => ctx.currentDocumentValue(),
         .current_scope => ctx.currentScopeValue(),
         .select => try ctx.runSelectCall(call),
         .selection => blk: {
@@ -24,21 +24,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         },
         .pages => try ctx.state.select(ctx.state.allocator, ctx.currentDocumentValue(), core.Query.documentPages()),
         .draw_when => try ctx.runDrawingCall(call),
-        .anchor => blk: {
-            const node_id = try ctx.evalObjectArg(call, 0);
-            const anchor_name = try ctx.evalStringArg(call, 1);
-            break :blk try ctx.anchorValueForObject(node_id, anchor_name);
-        },
-        .page_anchor => blk: {
-            var page_value = try ctx.argument(call, 0);
-            defer page_value.deinit(ctx.state.allocator);
-            const page_id = switch (page_value) {
-                .page => |id| id,
-                else => return error.ExpectedPage,
-            };
-            const anchor_name = try ctx.evalStringArg(call, 1);
-            break :blk try ctx.pageAnchorValue(page_id, anchor_name);
-        },
         .min => blk: {
             const left = try ctx.evalNumberArg(call, 0);
             const right = try ctx.evalNumberArg(call, 1);
@@ -49,7 +34,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             const right = try ctx.evalNumberArg(call, 1);
             break :blk .{ .number = if (left > right) left else right };
         },
-        .str => blk: {
+        .to_string => blk: {
             const value = try ctx.evalNumberArg(call, 0);
             break :blk .{ .string = try ctx.ownString(try std.fmt.allocPrint(ctx.state.allocator, "{d}", .{value})) };
         },
@@ -59,27 +44,27 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             const new = try ctx.evalStringArg(call, 2);
             break :blk .{ .string = try ctx.ownString(try replaceAll(ctx.state.allocator, text, old, new)) };
         },
-        .str_contains => blk: {
+        .contains => blk: {
             const text = try ctx.evalStringArg(call, 0);
             const needle = try ctx.evalStringArg(call, 1);
             break :blk .{ .boolean = std.mem.indexOf(u8, text, needle) != null };
         },
-        .str_before => blk: {
+        .before => blk: {
             const text = try ctx.evalStringArg(call, 0);
             const needle = try ctx.evalStringArg(call, 1);
             const match_start = std.mem.indexOf(u8, text, needle) orelse text.len;
             break :blk .{ .string = try ctx.ownString(try ctx.state.allocator.dupe(u8, text[0..match_start])) };
         },
-        .str_after => blk: {
+        .after => blk: {
             const text = try ctx.evalStringArg(call, 0);
             const needle = try ctx.evalStringArg(call, 1);
             const match_start = std.mem.indexOf(u8, text, needle) orelse text.len;
             const after_start = if (match_start < text.len) match_start + needle.len else text.len;
             break :blk .{ .string = try ctx.ownString(try ctx.state.allocator.dupe(u8, text[after_start..])) };
         },
-        .readlines => blk: {
+        .read_text => blk: {
             const path = try ctx.evalStringArg(call, 0);
-            break :blk .{ .string = try ctx.readlines(path) };
+            break :blk .{ .string = try ctx.readText(path) };
         },
         .asset_path => blk: {
             const path = try ctx.evalStringArg(call, 0);
@@ -101,7 +86,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             }
             break :blk target;
         },
-        .selection_filter => blk: {
+        .filter => blk: {
             var target = try ctx.argument(call, 0);
             errdefer target.deinit(ctx.state.allocator);
             const predicate = try evalFunctionArg(ctx, call, 1);
@@ -120,7 +105,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             target.selection.ids.items.len = kept;
             break :blk target;
         },
-        .foreach_enumerate => blk: {
+        .foreach_indexed => blk: {
             var target = try ctx.argument(call, 0);
             errdefer target.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 1);
@@ -201,11 +186,8 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             const page_id = try evalPageArg(ctx, call, 0);
             break :blk .{ .number = @floatFromInt(ctx.pageIndex(page_id)) };
         },
-        .page_count => blk: {
-            _ = try evalDocumentArg(ctx, call, 0);
-            break :blk .{ .number = @floatFromInt(ctx.pageCount()) };
-        },
-        .selection_empty, .selection_count => blk: {
+        .page_count => .{ .number = @floatFromInt(ctx.pageCount()) },
+        .is_empty, .count => blk: {
             var target = try ctx.argument(call, 0);
             defer target.deinit(ctx.state.allocator);
             const selection = switch (target) {
@@ -213,12 +195,12 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
                 else => return error.ExpectedSelection,
             };
             break :blk switch (descriptor.op) {
-                .selection_empty => .{ .boolean = selection.ids.items.len == 0 },
-                .selection_count => .{ .number = @floatFromInt(selection.ids.items.len) },
+                .is_empty => .{ .boolean = selection.ids.items.len == 0 },
+                .count => .{ .number = @floatFromInt(selection.ids.items.len) },
                 else => unreachable,
             };
         },
-        .group, .group_placed => blk: {
+        .group, .enclose => blk: {
             var values = std.ArrayList(core.Value).empty;
             defer {
                 for (values.items) |*value| value.deinit(ctx.state.allocator);
@@ -230,7 +212,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             const children = values.items[0..child_count];
             const gap = if (call.callee.composition != null) try eval_value.number(values.items[child_count]) else 32;
             if (!std.math.isFinite(gap) or gap < 0) return error.InvalidGroupSplit;
-            const placed = descriptor.op == .group_placed or (call.callee.composition != null and children.len > 0 and children[0] == .object);
+            const placed = descriptor.op == .enclose or (call.callee.composition != null and children.len > 0 and children[0] == .object);
             if (placed) {
                 var ids = std.ArrayList(core.NodeId).empty;
                 defer ids.deinit(ctx.state.allocator);
@@ -257,8 +239,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             break :blk .{ .group = result };
         },
         .new_page => blk: {
-            _ = try evalDocumentArg(ctx, call, 0);
-            const title = try ctx.evalStringArg(call, 1);
+            const title = try ctx.evalStringArg(call, 0);
             break :blk .{ .page = try ctx.makePage(title) };
         },
         .place_on => blk: {
@@ -288,12 +269,12 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         .report_error => blk: {
             const message = try ctx.evalStringArg(call, 0);
             try ctx.emitDiagnosticReport(.@"error", message);
-            break :blk .{ .string = message };
+            break :blk .void;
         },
         .report_warning => blk: {
             const message = try ctx.evalStringArg(call, 0);
             try ctx.emitDiagnosticReport(.warning, message);
-            break :blk .{ .string = message };
+            break :blk .void;
         },
         .path => blk: {
             var values = std.ArrayList(core.Value).empty;
@@ -469,15 +450,6 @@ fn evalPageArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.NodeId {
     defer value.deinit(ctx.state.allocator);
     return switch (value) {
         .page => |id| id,
-        else => error.InvalidValueTag,
-    };
-}
-
-fn evalDocumentArg(ctx: anytype, call: ast.CallExpr, index: usize) !core.NodeId {
-    var value = try ctx.argument(call, index);
-    defer value.deinit(ctx.state.allocator);
-    return switch (value) {
-        .document => |id| id,
         else => error.InvalidValueTag,
     };
 }

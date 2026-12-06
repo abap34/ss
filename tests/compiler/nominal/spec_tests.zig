@@ -255,7 +255,7 @@ const first_placed =
     \\type Box { base: Base = Base {} }
     \\fn make() -> Box = Box {}
     \\fn/! box() -> Box = make()
-    \\fn display(self: Placed<Box>) -> Text = text(str(self.value.base.amount))
+    \\fn display(self: Placed<Box>) -> Text = text(to_string(self.value.base.amount))
     \\fn accept(value: Placed<Box>) -> Number = value.value.base.amount
 ;
 const second_placed =

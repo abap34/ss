@@ -64,12 +64,12 @@ end
   await writeFile(integers, `page Range
   stages i { 1:12 }
   show i >= 2
-    text!(str(i))
+    text!(to_string(i))
   end
 end
 page List
   stages i { 7 1 -3 0 }
-  text!(str(i))
+  text!(to_string(i))
 end
 page Multiline
   stages i {
@@ -125,7 +125,7 @@ end
   }
   const combinations = path.join(directory, "combinations.ss");
   await writeFile(combinations, variants.map((entries, index) =>
-    `page Variant${index}\n  stages i { ${entries} }\n  text!(str(i))\nend\n`).join("\n"));
+    `page Variant${index}\n  stages i { ${entries} }\n  text!(to_string(i))\nend\n`).join("\n"));
   const combinationsParsed = await exec(cli, ["parse", combinations], options);
   assert.doesNotMatch(combinationsParsed.stdout, /\((?:ERROR|MISSING)\b/, "valid integer spellings and trivia combinations must parse without recovery");
   assert.equal((combinationsParsed.stdout.match(/\(stages_declaration\b/g) ?? []).length, variants.length);

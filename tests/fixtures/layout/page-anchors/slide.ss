@@ -11,13 +11,13 @@ fn block!(label: String) -> Placed<Text>
 end
 
 fn decoration!() -> Void
-  let badge = place_on!(pagectx(), text("DRAFT", default_theme().text))
+  let badge = place_on!(current_page(), text("DRAFT", default_theme().text))
   ~ badge.width == 140
   ~ badge.height == 32
   ~ badge.right == page.right - 24
   ~ badge.top == page.top - 24
 
-  let note = place_on!(pagectx(), text("Fixed note", default_theme().text))
+  let note = place_on!(current_page(), text("Fixed note", default_theme().text))
   ~ note.width == 200
   ~ note.height == 32
   ~ note.right == badge.right

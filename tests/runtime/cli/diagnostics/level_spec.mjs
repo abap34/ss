@@ -97,7 +97,7 @@ async function writeOffPageSlide(slide) {
     `import std:prelude as *
 
 page offpage
-pagectx().background_fill = c"1,1,1"
+current_page().background_fill = c"1,1,1"
 let marker = rectangle!(200, 200, vector_style(solid_fill(c"1,0,0"), no_stroke()))
 ~ marker.left == page.right + 100
 ~ marker.bottom == page.bottom + 100

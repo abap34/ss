@@ -71,7 +71,7 @@ async function testMarkdownMathUsesPreambleFallback() {
       `import std:themes/default as *
 
 page formula
-text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = readlines("preamble.tex") })
+text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = read_text("preamble.tex") })
 end
 
 `,
@@ -167,7 +167,7 @@ let source = <<
   \\While{condition}{update state\\;}
 \\end{algorithm}
 >>
-let algorithm = latex!(source, formulas::ImageStyle {}, LatexConfig { preamble = readlines("preamble.tex") })
+let algorithm = latex!(source, formulas::ImageStyle {}, LatexConfig { preamble = read_text("preamble.tex") })
 ~ algorithm.left == page.left + 120
 ~ algorithm.right == page.right - 120
 ~ algorithm.top == page.top - 100
@@ -279,7 +279,7 @@ async function testLatexArtifactCacheIsReusedAndInvalidated() {
       `import std:themes/default as *
 import std:math as formulas
 
-const config: LatexConfig = LatexConfig { preamble = readlines("preamble.tex") }
+const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 
 page formula
 text!("Markdown $\\CacheToken$", default_text_style, config)

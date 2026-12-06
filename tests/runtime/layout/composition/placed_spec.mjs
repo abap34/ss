@@ -93,9 +93,9 @@ try {
   assert.deepEqual(painted, [text("Decoration").id, text("Paint B").id, text("Paint A").id]);
 
   for (const [name, body, code] of [
-    ["duplicate", 'let a = text!("A")\nlet g = group!(a, a)', "DuplicateGroupChild"],
+    ["duplicate", 'let a = text!("A")\nlet g = enclose!(a, a)', "DuplicateGroupChild"],
     ["alias", 'let a = text!("A")\nlet alias = a\nlet g = a || alias', "DuplicateGroupChild"],
-    ["parent", 'let a = text!("A")\nlet g = a || text!("B")\nlet h = group!(a)', "DuplicatePlacementParent"],
+    ["parent", 'let a = text!("A")\nlet g = a || text!("B")\nlet h = enclose!(a)', "DuplicatePlacementParent"],
     ["mixed", 'let g = text!("A") || text("B")', "InvalidGroupInput"],
     ["effect", 'let a = text!("A")\nlet g = pure(a)', "PlacementEffect"],
     ["operator-effect", 'let a = text!("A")\nlet g = pure(a)', "PlacementEffect"],
@@ -116,10 +116,10 @@ try {
     ["conflict", 'let g = label!("A") |=| label!("B")\n~ g.width == 900', "ConstraintConflict"],
     ["display", 'let a = place!(Impure {})', "ImpureDisplayFunction"],
     ["operator-display", 'let a = place!(Impure {})', "ImpureDisplayFunction"],
-    ["collection-cycle", 'let g = group!(select<Group>(pagectx()))', "ExecutionDependencyCycle"],
+    ["collection-cycle", 'let g = enclose!(select<Group>(current_page()))', "ExecutionDependencyCycle"],
   ]) {
     const file = path.join(output, `${name}.ss`);
-    const helper = name.endsWith("effect") ? `fn pure(a: Placed<Text>) -> Placed<Group>\nreturn ${name === "effect" ? "group!(a)" : name === "configured-effect" ? "(a || a) with { gap = 24 }" : "a || a"}\nend\n` : name.endsWith("display") ? `type Impure {}\nfn display(self: Placed<Impure>) -> Text\nlet g = ${name === "display" ? "group!(self)" : name === "configured-display" ? "(self || self) with { gap = 24 }" : "self || self"}\nreturn text("Invalid")\nend\n` : '';
+    const helper = name.endsWith("effect") ? `fn pure(a: Placed<Text>) -> Placed<Group>\nreturn ${name === "effect" ? "enclose!(a)" : name === "configured-effect" ? "(a || a) with { gap = 24 }" : "a || a"}\nend\n` : name.endsWith("display") ? `type Impure {}\nfn display(self: Placed<Impure>) -> Text\nlet g = ${name === "display" ? "enclose!(self)" : name === "configured-display" ? "(self || self) with { gap = 24 }" : "self || self"}\nreturn text("Invalid")\nend\n` : '';
     await writeFile(file, `fn label!(s: String) -> Placed<Text>\nlet a = text!(s)\n~ a.width == 320\nreturn a\nend\n${helper}page test\n${body}\nend\n`);
     const result = run(["debug", "dump", "--quiet", file], 1);
     assert(result.includes(code), `${name}: missing ${code}: ${result}`);

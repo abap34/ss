@@ -360,7 +360,7 @@ test "desugar: expression bodies return values and execute Void expressions" {
         \\
         \\fn remember(action: (Document, String, Number) -> Void) -> Void =
         \\  action(
-        \\    docctx(),
+        \\    current_document(),
         \\    "layout_h_center_offset",
         \\    42,
         \\  )
@@ -418,7 +418,7 @@ test "desugar: paired functions retain default arguments and source spans" {
     // The placing variant takes the page last, by default the current one.
     try testing.expectEqualStrings("target", placing.params.items[2].name);
     try testing.expectEqual(ast.Type.Kind.page, placing.params.items[2].ty.kind);
-    _ = try expectCall(placing.params.items[2].default_value.?.*, "pagectx", 0);
+    _ = try expectCall(placing.params.items[2].default_value.?.*, "current_page", 0);
     try testing.expectEqual(note.span.start, placing.span.start);
     try testing.expectEqual(note.span.end, placing.span.end);
 

@@ -80,7 +80,7 @@ try {
 end
 page local
   footnote!("Earlier in source")
-  setup!(docctx().theme with { text.size = 13 })
+  setup!(current_document().theme with { text.size = 13 })
 end
 document
   theme(Theme {} with { text.size = 9 })
@@ -106,11 +106,11 @@ end`);
   footnote!("Inside")
 end
 page first
-  choose!(page_index(pagectx()) == 1)
+  choose!(page_index(current_page()) == 1)
   footnote!("Outside first")
 end
 page second
-  choose!(page_index(pagectx()) == 1)
+  choose!(page_index(current_page()) == 1)
   footnote!("Outside second")
 end
 document
@@ -141,7 +141,7 @@ end`);
       type Flags<T> { enabled: Bool item: T }
       fn capture<T>(value: T) -> () -> T = () |-> value
       const choice: () -> Flags<${type}> = capture(Flags<${type}> { enabled = ${enabled} item = ${payload} })
-      const current: () -> Theme = () |-> pagectx().theme
+      const current: () -> Theme = () |-> current_page().theme
       fn/! label(content: String) -> Text
         let options = choice()
         if options.enabled
@@ -183,13 +183,13 @@ end`);
 
   const documentRead = await source(`fn apply(t: Theme) -> Void
   theme(t)
-  docctx().layout_h_center_offset = docctx().theme.text.size
+  current_document().layout_h_center_offset = current_document().theme.text.size
 end
 document
   apply(Theme {} with { text.size = 26 })
 end
 page first
-  text!(str(docctx().layout_h_center_offset))
+  text!(to_string(current_document().layout_h_center_offset))
 end`);
   assert.equal(text(await json(["debug", "dump", "--quiet", documentRead]))[0].content, "26");
 
@@ -199,18 +199,18 @@ end`);
   theme(Theme {} with { text.size = 27 })
   return 0
 end
-fn label!(n: Number, size: Number = pagectx().theme.text.size) -> Placed<Text>
-  return text!(str(size), pagectx().theme.text)
+fn label!(n: Number, size: Number = current_page().theme.text.size) -> Placed<Text>
+  return text!(to_string(size), current_page().theme.text)
 end
 page first
   label!(define())
 end`;
   const [called] = text(await json(["debug", "dump", "--quiet", await source(callOrder)]));
   assert.deepEqual([called.content, called.render.text.font_size], ["27", 27]);
-  const shown = callOrder.replace("text!(str(size)", "text!(str(n) ++ \" \" ++ str(size)");
-  const [after] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(define(), pagectx().theme.text.size)"))]));
+  const shown = callOrder.replace("text!(to_string(size)", "text!(to_string(n) ++ \" \" ++ to_string(size)");
+  const [after] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(define(), current_page().theme.text.size)"))]));
   assert.deepEqual([after.content, after.render.text.font_size], ["0 27", 27]);
-  const [before] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(pagectx().theme.text.size, define())"))]));
+  const [before] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(current_page().theme.text.size, define())"))]));
   const [initial, defined] = before.content.split(" ");
   assert.notEqual(initial, "27");
   assert.deepEqual([defined, before.render.text.font_size], ["0", 27]);
@@ -218,14 +218,14 @@ end`;
   // The original cross-page reproducer had opposite directions for two
   // settings. These are separate graphs even if all the reads precede writes.
   const separate = await source(`page first
-  text!(str(pagectx().layout_v_center_offset))
-  pagectx().layout_v_center_offset = pagectx().layout_h_center_offset
-  pagectx().layout_h_center_offset = 18
+  text!(to_string(current_page().layout_v_center_offset))
+  current_page().layout_v_center_offset = current_page().layout_h_center_offset
+  current_page().layout_h_center_offset = 18
 end
 page second
-  text!(str(pagectx().layout_h_center_offset))
-  pagectx().layout_h_center_offset = pagectx().layout_v_center_offset
-  pagectx().layout_v_center_offset = 42
+  text!(to_string(current_page().layout_h_center_offset))
+  current_page().layout_h_center_offset = current_page().layout_v_center_offset
+  current_page().layout_v_center_offset = 42
 end`);
   assert.deepEqual(text(await json(["debug", "dump", "--quiet", separate])).map(n => n.content).sort(), ["18", "42"]);
 
@@ -243,11 +243,11 @@ fn panel!(enabled: Bool) -> Void
   footnote!("Reference")
 end
 page first
-  panel!(page_index(pagectx()) == 2)
+  panel!(page_index(current_page()) == 2)
   ${external ? "theme(Theme {} with { text.size = 23 })" : ""}
 end
 page second
-  panel!(page_index(pagectx()) == 2)
+  panel!(page_index(current_page()) == 2)
 end
 document
   theme(Theme {} with { text.size = 12 })
@@ -277,10 +277,10 @@ end`);
   footnote!("Reference")
 end
 page first
-  panel!(page_index(pagectx()) == 2)
+  panel!(page_index(current_page()) == 2)
 end
 page second
-  panel!(page_index(pagectx()) == 2)
+  panel!(page_index(current_page()) == 2)
 end
 document
   theme(Theme {} with { text.size = 12 })
@@ -293,17 +293,17 @@ end`);
 
   const ordinary = await source(`fn position!(compact: Bool) -> Void
   if compact
-    pagectx().layout_h_center_offset = 18
+    current_page().layout_h_center_offset = 18
   end
-  let offset = pagectx().layout_h_center_offset
-  text!(str(offset))
+  let offset = current_page().layout_h_center_offset
+  text!(to_string(offset))
 end
 page first
-  position!(page_index(pagectx()) == 2)
-  pagectx().layout_h_center_offset = 24
+  position!(page_index(current_page()) == 2)
+  current_page().layout_h_center_offset = 24
 end
 page second
-  position!(page_index(pagectx()) == 2)
+  position!(page_index(current_page()) == 2)
 end`);
   // position! may write the setting, so it reads only the earlier writers:
   // the later assignment on the first page does not reach it.
@@ -318,8 +318,8 @@ end`);
   return (total: Number, p: Page) |-> total + size
 end
 fn setup() -> Void
-  let empty = selection_filter(pages(), (p: Page) |-> false)
-  let f = fold(empty, 0, reducer(pagectx().theme.text.size))
+  let empty = filter(pages(), (p: Page) |-> false)
+  let f = fold(empty, 0, reducer(current_page().theme.text.size))
   theme(Theme {})
 end
 page first
@@ -331,14 +331,14 @@ end`;
   // later units see the one it set.
   for (const [body, expected] of [
     ['footnote!("Too early")\n  theme(Theme {})', [["Too early", 12], ["20", 20]]],
-    ['footnote!("Too early")\n  if page_index(pagectx()) == 1\n    theme(Theme {})\n  end', [["Too early", 12], ["20", 20]]],
-    ['if page_index(pagectx()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})', [["Middle", 20], ["20", 20]]],
-    ['theme(pagectx().theme with { text.size = 18 })', [["18", 18]]],
-    ['if page_index(pagectx()) == 1\n    theme(pagectx().theme with { text.size = 18 })\n  end', [["18", 18]]],
-    ['let parent = pagectx().theme\n  theme(parent)', [["12", 12]]],
+    ['footnote!("Too early")\n  if page_index(current_page()) == 1\n    theme(Theme {})\n  end', [["Too early", 12], ["20", 20]]],
+    ['if page_index(current_page()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})', [["Middle", 20], ["20", 20]]],
+    ['theme(current_page().theme with { text.size = 18 })', [["18", 18]]],
+    ['if page_index(current_page()) == 1\n    theme(current_page().theme with { text.size = 18 })\n  end', [["18", 18]]],
+    ['let parent = current_page().theme\n  theme(parent)', [["12", 12]]],
   ]) {
     const name = body.includes("!(") ? "setup!" : "setup";
-    const input = await source(components + `fn ${name}() -> Void\n  ${body}\nend\npage first\n  ${name}()\n  text!(str(pagectx().theme.text.size))\nend\ndocument\n  theme(Theme {} with { text.size = 12 })\nend`);
+    const input = await source(components + `fn ${name}() -> Void\n  ${body}\nend\npage first\n  ${name}()\n  text!(to_string(current_page().theme.text.size))\nend\ndocument\n  theme(Theme {} with { text.size = 12 })\nend`);
     const placed = text(await json(["debug", "dump", "--quiet", input]));
     assert.deepEqual(placed.map(n => [n.content, n.render.text.font_size]), expected, body);
   }
@@ -354,7 +354,7 @@ end`;
 end
 page local
   text!("Conditional")
-  maybe(page_index(pagectx()) ${comparison})
+  maybe(page_index(current_page()) ${comparison})
 end
 document
   theme(Theme {} with { text.size = 23 })
@@ -373,7 +373,7 @@ end`);
     ["(*&destination::anchor).page", true],
   ]) {
     const cross = await source(`type Marker { label: String }
-fn display(self: Placed<Marker>) -> Text = text(self.value.label, pagectx().theme.text)
+fn display(self: Placed<Marker>) -> Text = text(self.value.label, current_page().theme.text)
 page caller
   place_on!(${destination}, Marker { label = "Moved" })
   theme(Theme {} with { text.size = 16 })
@@ -395,17 +395,17 @@ end`);
   // requires the fallback.
   for (const [value, fallback] of [["none", true], ['c"#445566"', false]]) {
     const input = await source(`fn choose() -> Void
-  pagectx().background_fill = ${value}
-  let color = pagectx().background_fill ?? docctx().background_fill
+  current_page().background_fill = ${value}
+  let color = current_page().background_fill ?? current_document().background_fill
 end
 page local
   choose()
 end
 document
-  docctx().background_fill = c"#123456"
+  current_document().background_fill = c"#123456"
 end`);
     const graph = await json(["debug", "schedule", input]);
-    assert.equal(edge(graph, parent(graph, "docctx().background_fill"), parent(graph, "choose(")), fallback);
+    assert.equal(edge(graph, parent(graph, "current_document().background_fill"), parent(graph, "choose(")), fallback);
   }
 
   // A document default is redundant only if every possible arm defines the
@@ -413,22 +413,22 @@ end`);
   for (const [last, fallback] of [['c"#445566"', false], ["none", true]]) {
     const input = await source(`fn choose(flag: Bool) -> Void
   if flag
-    pagectx().background_fill = c"#112233"
+    current_page().background_fill = c"#112233"
   else
-    pagectx().background_fill = ${last}
+    current_page().background_fill = ${last}
   end
 end
 page first
-  let color = pagectx().background_fill ?? docctx().background_fill
-  choose(page_index(pagectx()) == 1)
+  let color = current_page().background_fill ?? current_document().background_fill
+  choose(page_index(current_page()) == 1)
 end
 document
-  docctx().background_fill = c"#123456"
+  current_document().background_fill = c"#123456"
 end`);
     const graph = await json(["debug", "schedule", input]);
     const read = parent(graph, "let color");
     assert(edge(graph, parent(graph, "choose("), read));
-    assert.equal(edge(graph, parent(graph, "docctx().background_fill"), read), fallback);
+    assert.equal(edge(graph, parent(graph, "current_document().background_fill"), read), fallback);
   }
 
   // Repeated writes apply in source order; a patch applies to the theme so
@@ -442,7 +442,7 @@ end
 page first
   text!("Sized")
   theme(Theme {} with { text.size = 30 })
-  extra(page_index(pagectx()) ${test})
+  extra(page_index(current_page()) ${test})
 end`);
     await json(["debug", "schedule", input]);
     const result = await json(["debug", "dump", "--quiet", input]);
@@ -453,7 +453,7 @@ end`);
   const ordered = await source(`page a
   text!("Ordered")
   theme(with { text.size = 30 })
-  theme(with { text.size = pagectx().theme.text.size + 5 })
+  theme(with { text.size = current_page().theme.text.size + 5 })
 end
 document
   theme(with { text.size = 20 })
@@ -466,8 +466,8 @@ end`);
   assert.equal(orderedText.render[orderedText.render.kind].line_height, 50);
 
   for (const src of [
-    'page a\n theme(pagectx().theme)\nend',
-    'document\n theme(docctx().theme)\nend',
+    'page a\n theme(current_page().theme)\nend',
+    'document\n theme(current_document().theme)\nend',
     'page a\n theme(Theme {})\n theme(Theme {})\nend',
     'document\n theme(Theme {})\n theme(Theme {})\nend',
   ]) run(["debug", "dump", "--quiet", await source(src)]);

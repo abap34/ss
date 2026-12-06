@@ -102,25 +102,25 @@ fn documentValue(self: *Interpreter) Value {
 fn value(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.PrimitiveDescriptor, argument_values: []const Value) !Value {
     const allocator = self.allocator;
     const args = argument_values[0 .. argument_values.len - @intFromBool(expr.callee.composition != null)];
-    if (descriptor.op == .group_placed or (descriptor.op == .group and isAdoption(self, expr))) return adoptedGroup(self, expr, args);
+    if (descriptor.op == .enclose or (descriptor.op == .group and isAdoption(self, expr))) return adoptedGroup(self, expr, args);
     switch (descriptor.op) {
         .group => {
             var group = Value.presentValue(allocator);
             group.children = try allocator.dupe(Value, args);
             return group;
         },
-        .selection_empty => {
+        .is_empty => {
             if (self.discovering() and args[0].path.items == .bottom) return Value.init(allocator);
             return Value.boolean(allocator, args[0].path.membership().negate());
         },
-        .docctx => return documentValue(self),
+        .current_document => return documentValue(self),
         // The enclosing block decides the scope, as it decides variables.
         .current_scope => return switch (self.variable_scope) {
             .document => documentValue(self),
             .page => |page| Value.ownerValue(allocator, .{ .page = page }),
             .any => Value.ownerValue(allocator, .any),
         },
-        .pagectx => return Value.ownerValue(allocator, .{ .page = self.current_page }),
+        .current_page => return Value.ownerValue(allocator, .{ .page = self.current_page }),
         .new_page, .pages, .previous_page => {
             // Pages carry no function facts, but their order and members are
             // not known statically.
@@ -301,7 +301,7 @@ fn callback(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.Primiti
             }
             const returned = try self.invokeValue(function, callback_args);
             try invoked.mergeEffects(returned.access);
-            if (descriptor.op == .selection_filter) {
+            if (descriptor.op == .filter) {
                 if (self.discovering() and returned.value.truth == .bottom) {
                     fact.value = Value.init(self.allocator);
                     return fact;

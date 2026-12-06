@@ -25,7 +25,7 @@ pub fn placement(allocator: std.mem.Allocator, func: ast.FunctionDecl) !ast.Func
     {
         const default_page = try allocator.create(ast.Expr);
         errdefer allocator.destroy(default_page);
-        default_page.* = try build.call(allocator, "pagectx", &.{}, func.span);
+        default_page.* = try build.call(allocator, "current_page", &.{}, func.span);
         errdefer default_page.deinit(allocator);
         const target_name = try allocator.dupe(u8, target_parameter);
         errdefer allocator.free(target_name);

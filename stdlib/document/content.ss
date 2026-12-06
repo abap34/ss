@@ -8,7 +8,7 @@ type PageNumber {
 }
 
 fn format_page_number(page: Page, document: Document) -> String
-  return str(page_index(page)) ++ "/" ++ str(page_count(document))
+  return to_string(page_index(page)) ++ "/" ++ to_string(page_count())
 end
 
 fn display(self: Placed<PageNumber>) -> Text

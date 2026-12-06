@@ -146,8 +146,8 @@ test "dump preserves callback and document references without evaluating them ag
         \\  let reference = place!(Reference<Caption> {
         \\    target = target
         \\    candidates = selection(target)
-        \\    page = pagectx()
-        \\    document = docctx()
+        \\    page = current_page()
+        \\    document = current_document()
         \\    format = () |-> target.value.title
         \\  })
         \\end
@@ -286,7 +286,7 @@ test "dump writes patch inputs as flattened entries in declaration order" {
         \\type Font { family: String = "Sans" weight: Number = 400 }
         \\type Style { font: Font = Font {} size: Number = 20 }
         \\type Card { style: Patch<Style> = with {} }
-        \\fn display(self: Placed<Card>) -> Text = text(str((Style {} with self.value.style).size))
+        \\fn display(self: Placed<Card>) -> Text = text(to_string((Style {} with self.value.style).size))
         \\page main
         \\  place!(Card {})
         \\  place!(Card { style = with { size = 30 font with { weight = 700 family = "Serif" } } })

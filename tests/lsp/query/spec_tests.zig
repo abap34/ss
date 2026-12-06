@@ -45,7 +45,7 @@ test "analysis query spec: document and page settings share value fields and the
         \\fn document_offset(doc: Document) -> Number = doc.layout_h_center_offset
         \\fn page_offset(page: Page) -> Number = page.layout_h_center_offset
         \\page main
-        \\  let value: Number = document_offset(docctx()) + page_offset(pagectx())
+        \\  let value: Number = document_offset(current_document()) + page_offset(current_page())
         \\end
     ;
     var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
@@ -836,9 +836,9 @@ test "analysis query spec: filtering preserves generic placement input fields" {
     const path = "stdlib/internal/filtered-selection-query-test.ss";
     const source =
         \\type Heading { title: String }
-        \\fn filter<T>(items: Selection<T>, predicate: T -> Bool) -> Selection<T> = selection_filter(items, predicate)
-        \\fn title(items: Selection<Placed<Heading>>) -> String = first(filter(items, (h: Placed<Heading>) |-> true)).value.title
-        \\fn direct(items: Selection<Placed<Heading>>) -> String = first(selection_filter(items, (h: Placed<Heading>) |-> true)).value.title
+        \\fn keep<T>(items: Selection<T>, predicate: T -> Bool) -> Selection<T> = filter(items, predicate)
+        \\fn title(items: Selection<Placed<Heading>>) -> String = first(keep(items, (h: Placed<Heading>) |-> true)).value.title
+        \\fn direct(items: Selection<Placed<Heading>>) -> String = first(filter(items, (h: Placed<Heading>) |-> true)).value.title
     ;
     var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
@@ -846,8 +846,8 @@ test "analysis query spec: filtering preserves generic placement input fields" {
     var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
     defer snapshot.deinit();
     try testing.expect(!snapshot.diagnostics.hasErrors());
+    try expectAppliedField(&snapshot, path, source, "first(keep(items, (h: Placed<Heading>) |-> true)).value.title", "title", "String", 0);
     try expectAppliedField(&snapshot, path, source, "first(filter(items, (h: Placed<Heading>) |-> true)).value.title", "title", "String", 0);
-    try expectAppliedField(&snapshot, path, source, "first(selection_filter(items, (h: Placed<Heading>) |-> true)).value.title", "title", "String", 0);
 }
 
 test "analysis query spec: public placement retains concrete input fields through imports" {
@@ -987,7 +987,7 @@ test "analysis query spec: member receivers use the types the checker synthesize
         \\fn note(value: String) -> Note = Note { label = value }
         \\page main
         \\  let direct = place_on!(page, Heading { title = "Direct" }).value.title
-        \\  let offset = note(str(2 * 3 + 1) ++ "pt").label
+        \\  let offset = note(to_string(2 * 3 + 1) ++ "pt").label
         \\end
     ;
     var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);

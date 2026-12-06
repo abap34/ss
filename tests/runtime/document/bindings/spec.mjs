@@ -67,7 +67,7 @@ try {
 
   assert.deepEqual(texts(await dump("function-local", `
     fn label(value: Number) -> String
-      let str = str(value)
+      let str = to_string(value)
       return str
     end
     ${page('text!(label(number))\nlet number = 42')}
@@ -110,9 +110,9 @@ try {
       ${page(`text!(${expression})
         write(target)
         let callbacks = Callbacks { read = reader }
-        let reader = () |-> str(target.layout_h_center_offset)
+        let reader = () |-> to_string(target.layout_h_center_offset)
         let write = (item: Page) |-> set_offset(item)
-        let target = pagectx()`)}
+        let target = current_page()`)}
       fn set_offset(item: Page) -> Void
         item.layout_h_center_offset = 42
       end
@@ -120,7 +120,7 @@ try {
   }
 
   assert.deepEqual(texts(await dump("shadow-lambda", page(`
-    text!(str(apply(7)) ++ label)
+    text!(to_string(apply(7)) ++ label)
     let apply = (label: Number) |-> label + 1
     let label = " later"
   `))), ["8 later"]);
@@ -152,16 +152,16 @@ try {
 
   assert.deepEqual(texts(await dump("branch-environment", `
     const prefix: String = "Outer "
-    fn local_label(target: Number, prefix: String) -> String = prefix ++ str(target)
+    fn local_label(target: Number, prefix: String) -> String = prefix ++ to_string(target)
     fn label(target: Page) -> String
       if true
         let prefix = local_label(7, "Inner ")
       end
-      return prefix ++ str(target.layout_h_center_offset)
+      return prefix ++ to_string(target.layout_h_center_offset)
     end
     ${page(`text!(label(target))
       target.layout_h_center_offset = 42
-      let target = pagectx()`)}
+      let target = current_page()`)}
   `)), ["Outer 42"]);
 
   // A function call remains one execution unit. Its sequential locals can
@@ -176,7 +176,7 @@ try {
     end
     document
       add_pageno_all!(document)
-      let document = docctx()
+      let document = current_document()
     end
     page first
       text!("First")
@@ -192,13 +192,13 @@ try {
     type Claim { title: String }
     fn display(self: Placed<Claim>) -> Text
       let all = select<Claim>(self.document)
-      return text(str(number_of(self, all) ?? 0) ++ ": " ++ self.value.title)
+      return text(to_string(number_of(self, all) ?? 0) ++ ": " ++ self.value.title)
     end
     ${page(`text!(join(all, ", ", (item: Placed<Claim>) |-> item.value.title))
       let first_claim = place!(Claim { title = "First " ++ last_claim.value.title })
       let middle_claim = place!(Claim { title = "Middle" })
       let last_claim = place!(Claim { title = "Last" })
-      let all = select<Claim>(docctx())`)}
+      let all = select<Claim>(current_document())`)}
   `);
   for (const value of ["First Last, Middle, Last", "1: First Last", "2: Middle", "3: Last"])
     assert(texts(claims).includes(value), value);
@@ -209,10 +209,10 @@ try {
       fn display(self: Placed<Badge>) -> Group<Text, Text>
         return text(self.value.title) // text("Detail")
       end
-      ${page(`text!(str(selection_count(select<Text>(first(groups)))))
-        let groups = select<${nested ? "Group<Group<Badge>>" : "Group<Badge>"}>(pagectx())
-        ${nested ? "let outer = group!(selection(inner))\nlet inner = group!(first(badges))" : "let root = group!(badges)"}
-        let badges = select<Badge>(pagectx())
+      ${page(`text!(to_string(count(select<Text>(first(groups)))))
+        let groups = select<${nested ? "Group<Group<Badge>>" : "Group<Badge>"}>(current_page())
+        ${nested ? "let outer = enclose!(selection(inner))\nlet inner = enclose!(first(badges))" : "let root = enclose!(badges)"}
+        let badges = select<Badge>(current_page())
         let badge = place!(Badge { title = "Title" })`)}
     `);
     assert.deepEqual(texts(value).sort(), ["2", "Detail", "Title"]);
@@ -222,7 +222,7 @@ try {
     stages phase { 1:3 }
     text!(title.value.content.source ++ " alias")
     show phase >= 2
-      let title = text!("Stage " ++ str(phase))
+      let title = text!("Stage " ++ to_string(phase))
     end
     theme(page_theme)
     let page_theme = Theme {} with { text.size = 14 + phase }
@@ -236,7 +236,7 @@ try {
   }
   assert.deepEqual(texts(await dump("stage-shadow", page(`
     stages i { 1:2 }
-    text!(str(i))
+    text!(to_string(i))
     let i = 42
   `))), ["42", "42"]);
 

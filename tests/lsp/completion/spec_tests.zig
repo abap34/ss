@@ -1652,7 +1652,7 @@ test "analysis queries: unfilled parameters complete as named arguments" {
         \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
         \\page main
         \\  text!(label("p", suffix = "x", b))
-        \\  text!(str(v))
+        \\  text!(to_string(v))
         \\  let shape = path(c)
         \\end
     );
@@ -1668,12 +1668,12 @@ test "analysis queries: unfilled parameters complete as named arguments" {
             try testing.expectEqualStrings("body: String = \"b\"", item.detail.?);
         }
     }
-    var primitive = try case.completeAfter("str(v");
+    var primitive = try case.completeAfter("to_string(v");
     defer primitive.deinit(case.allocator);
     try expectHas(primitive, "value =");
     var variadic = try case.completeAfter("path(c");
     defer variadic.deinit(case.allocator);
-    for (variadic.items) |item| try testing.expect(!std.mem.eql(u8, item.label, "command ="));
+    for (variadic.items) |item| try testing.expect(!std.mem.eql(u8, item.label, "commands ="));
 }
 
 test "analysis queries: signature help follows positional and named arguments" {
@@ -1682,7 +1682,7 @@ test "analysis queries: signature help follows positional and named arguments" {
         \\page main
         \\  text!(label("p", suffix = "x"))
         \\  text!(label("p", body = "y", ))
-        \\  text!(replace("a", new = "b"))
+        \\  text!(replace("a", replacement = "b"))
         \\end
     );
     defer case.deinit();
@@ -1692,7 +1692,7 @@ test "analysis queries: signature help follows positional and named arguments" {
         .{ .needle = "label(", .active = 0 },
         .{ .needle = "label(\"p\", s", .active = 2 },
         .{ .needle = "label(\"p\", body = \"y\", ", .active = 2 },
-        .{ .needle = "new = \"", .active = 2 },
+        .{ .needle = "replacement = \"", .active = 2 },
     }) |expected| {
         var clock = DeadlineClock{};
         var help = (try snapshot_api.signatureHelpAt(testing.allocator, snapshot, .{
@@ -1705,7 +1705,7 @@ test "analysis queries: signature help follows positional and named arguments" {
         try testing.expectEqual(@as(usize, 3), help.parameters.len);
         const active = help.parameters[expected.active.?];
         const label = help.label[active[0]..active[1]];
-        try testing.expect(std.mem.startsWith(u8, label, if (std.mem.startsWith(u8, help.label, "replace")) "new" else switch (expected.active.?) {
+        try testing.expect(std.mem.startsWith(u8, label, if (std.mem.startsWith(u8, help.label, "replace")) "replacement" else switch (expected.active.?) {
             0 => "prefix",
             1 => "body",
             else => "suffix",

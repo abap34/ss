@@ -3,7 +3,6 @@ import std:document/content as { Heading, format_page_number, heading_text }
 import std:math/types as { LatexConfig }
 import std:text/content as { Text, text_content }
 import std:text as { NEWLINE, TextParseMode }
-import std:query as query
 
 type Toc {
   title: String
@@ -20,7 +19,7 @@ end
 
 fn display(self: Placed<Toc>) -> Group<Text, Text>
   let style = self.value.style
-  let headings = query::filter(select<Heading>(self.document), self.value.include)
+  let headings = filter(select<Heading>(self.document), self.value.include)
   let format = self.value.format
   let body = join(headings, NEWLINE, (item: Placed<Heading>) |-> item.value.title ++ " ... " ++ format(item.page, item.document))
   return heading_text(self.value.title, 1, style.title) // Text { content = text_content(body, LatexConfig {}, TextParseMode.plain) style = style.entries }

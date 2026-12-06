@@ -5,14 +5,14 @@ const repeated: Text = text("Repeated")
 
 page overview
   toc!("Contents")
-  text!(join(select<ui::Card>(docctx()), ", ", ui::title))
+  text!(join(select<ui::Card>(current_document()), ", ", ui::title))
   ui::footnote!("Overview note")
 end
 
 page method
   let a = ui::card!("Method", &result::b)
   heading!("Method")
-  let content = group!(a)
+  let content = enclose!(a)
   place!(repeated)
   pageno!()
 end
@@ -27,8 +27,8 @@ end
 
 page staged
   stages phase { 1:3 }
-  let a = ui::card!("First " ++ str(phase), &staged::b)
-  let b = ui::card!("Second " ++ str(phase), &a)
+  let a = ui::card!("First " ++ to_string(phase), &staged::b)
+  let b = ui::card!("Second " ++ to_string(phase), &a)
   theme(deck::regular with { text.size = 17 + phase })
   pageno!()
 end

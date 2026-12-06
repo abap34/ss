@@ -145,7 +145,7 @@ include "body.ss"`);
 
   const documentBlocks = await source("document-blocks", `${helpers}
 document
-  let p = new_page(docctx(), "Generated")
+  let p = new_page("Generated")
   let a = place_on!(p, text("Read " ++ label(&b)))
 end
 document

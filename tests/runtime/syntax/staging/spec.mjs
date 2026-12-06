@@ -43,13 +43,13 @@ const cases = [
   ["MixedStageEntries", "page Demo\nstages i { 1:3 second }\nend\n", "stage names or integers"],
   ["MixedStageEntries", "page Demo\nstages i { first 1:3 }\nend\n", "stage names or integers"],
   ["MixedStageEntries", "page Demo\nstages i { first\n;; Integer follows\n-1 }\nend\n", "stage names or integers"],
-  ["UnknownStage", "page Demo\nstages i { 1:2 }\ntext!(str(i.missing))\nend\n", "declared"],
+  ["UnknownStage", "page Demo\nstages i { 1:2 }\ntext!(to_string(i.missing))\nend\n", "declared"],
   ["UnknownStage", "page Demo\nstages s { first }\nshow s == s.missing\nend\nend\n", "declared"],
   ["DuplicateStagesDeclaration", 'page Demo\nstages s { first }\ntext! "Body"\nstages t { second }\nend\n', "only one stages declaration"],
   ["InvalidStagesLocation", 'page Demo\nshow true\nstages s { first }\nend\nend\n', "directly inside a page"],
   ["DrawingConditionTypeMismatch", 'page Demo\nstages s { first second }\nshow s\ntext! "Body"\nend\nend\n', "Bool condition"],
   ["DrawingConditionHasEffects", 'fn create!() -> Bool\ntext! "Unexpected"\nreturn true\nend\npage Demo\nshow create!()\nend\nend\n', "only read values"],
-  ["DrawingConditionHasEffects", 'fn change() -> Bool\ndocctx().layout_h_center_offset = 42\nreturn true\nend\npage Demo\nshow change()\nend\nend\n', "only read values"],
+  ["DrawingConditionHasEffects", 'fn change() -> Bool\ncurrent_document().layout_h_center_offset = 42\nreturn true\nend\npage Demo\nshow change()\nend\nend\n', "only read values"],
   ["DrawingConditionHasEffects", 'fn constrain(item: Placed<Text>) -> Bool\n~ item.width == 10\nreturn true\nend\npage Demo\nlet item = text! "Body"\nshow constrain(item)\nend\nend\n', "only read values"],
 ];
 try {

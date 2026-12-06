@@ -120,8 +120,8 @@ async function testImmutableShapeConstructors() {
   try {
     const declarations = names.map(name => `const ${name}_value: PathShape = ${name}(180, 90)`).join("\n");
     const pages = names.map(name => `page ${name}
-  let total = selection_count(select<PathShape>(pagectx()))
-  let label = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ str(total) } })
+  let total = count(select<PathShape>(current_page()))
+  let label = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(total) } })
   let original: Placed<PathShape> = ${name}!(180, 90)
   let changed = place!(${name}_value with { width = 90 })
   let copies = place!(duplicate(${name}_value))

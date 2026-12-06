@@ -9,5 +9,5 @@ fn/! code(source: String, language: String = "plain", style: Patch<TextBlockStyl
 end
 
 fn/! code_file(path: String, language: String = "plain", style: Patch<TextBlockStyle> = with {}, highlight_lines: String = "") -> Code
-  return code(readlines(path), language, style, highlight_lines)
+  return code(read_text(path), language, style, highlight_lines)
 end

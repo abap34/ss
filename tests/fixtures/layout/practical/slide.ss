@@ -68,7 +68,7 @@ Each batch produces one compact report with a count and a short explanation.
   ~ content.height == 440
   ~ content.left == page.left + 120
   ~ content.top == page.top - 180
-  page_number!(pagectx())
+  page_number!(current_page())
 end
 
 page matrix
@@ -129,7 +129,7 @@ Read the result and confirm the next step.
   ~ lower_right.right == upper_right.right
   ~ lower_right.top == lower_left.top
   ~ lower_right.bottom == lower_left.bottom
-  page_number!(pagectx())
+  page_number!(current_page())
 end
 
 page table_code
@@ -156,7 +156,7 @@ write_report(valid)
   ~ content.left == page.left + 120
   ~ content.top == page.top - 180
 
-  page_number!(pagectx())
+  page_number!(current_page())
 end
 
 page flow
@@ -172,7 +172,7 @@ page flow
   ~ list.width == 680
   let conclusion = text!("Flow conclusion: each block remains separate and readable.")
   ~ conclusion.width == 680
-  page_number!(pagectx())
+  page_number!(current_page())
 end
 
 page image_caption
@@ -195,7 +195,7 @@ Each bar uses the same baseline. The caption stays below the complete image.
   ~ annotation.center_y == diagram.center_y
   ~ content.left == page.left + 120
   ~ content.top == page.top - 170
-  page_number!(pagectx())
+  page_number!(current_page())
 end
 
 page cards
@@ -212,5 +212,5 @@ page cards
   ~ summary.width == 948
   ~ summary.left == row.left
   ~ summary.top == row.bottom - 28
-  page_number!(pagectx())
+  page_number!(current_page())
 end

@@ -11,7 +11,7 @@ fn make_label(text_value: String) -> Page -> Text
 end
 
 fn use(callback: (Page -> Text) -> Document, pair: (Page, Document) -> Text, thunk: () -> Number) -> Void
-  let label = pair(pagectx(), docctx())
+  let label = pair(current_page(), current_document())
   return
 end
 

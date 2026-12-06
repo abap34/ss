@@ -198,7 +198,7 @@ test "include reference queries map page and binding targets to their physical d
         \\page Repeated
         \\  stages i { 1:2 }
         \\  let self_ref = &Repeated::item
-        \\  let item = text!(str(i))
+        \\  let item = text!(to_string(i))
         \\end
     ;
     var sources = api.SourceSet.init(testing.allocator, testing.io);

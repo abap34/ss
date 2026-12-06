@@ -85,7 +85,7 @@ test "named arguments: generic, paired and standard library functions accept nam
         \\fn first_of<T>(value: T, fallback: T) -> T = value
         \\fn/! tagged(content: String, tag: String = "-") -> Text = text(tag ++ content)
         \\page main
-        \\  text!(str(first_of(fallback = 2, value = 1)))
+        \\  text!(to_string(first_of(fallback = 2, value = 1)))
         \\  tagged!(tag = "#", content = "a")
         \\  text!(content = "plain")
         \\end
@@ -95,10 +95,10 @@ test "named arguments: generic, paired and standard library functions accept nam
 test "named arguments: kernel primitives read named arguments by parameter" {
     try expectContents(
         \\page first
-        \\  text!(replace(new = "b", old = "a", text = "aaa"))
-        \\  text!(join(separator = "-", callback = (p: Page) |-> str(page_index(p)), selection = pages()))
-        \\  text!(str(fold(initial = 10, selection = pages(), callback = (total: Number, p: Page) |-> total + page_index(p))))
-        \\  let found = selection_empty(selection = select<Text>(scope = page))
+        \\  text!(replace(replacement = "b", pattern = "a", text = "aaa"))
+        \\  text!(join(separator = "-", format = (p: Page) |-> to_string(page_index(p)), items = pages()))
+        \\  text!(to_string(fold(initial = 10, items = pages(), step = (total: Number, p: Page) |-> total + page_index(p))))
+        \\  let found = is_empty(items = select<Text>(scope = page))
         \\end
         \\page second
         \\end
@@ -126,9 +126,9 @@ test "named arguments: binding failures are reported at the argument" {
     try expectReported(functions ++ "page main\n  text!(label(\"p\", prefix = \"q\"))\nend\n", "DuplicateArgument", "parameter 'prefix' of 'label' is already given by argument 1", "prefix = \"q\"");
     try expectReported(functions ++ "page main\n  text!(label(body = \"x\"))\nend\n", "MissingArgument", "missing argument for parameter 'prefix' of 'label'", "label");
     try expectReported(functions ++ "page main\n  text!(label(\"a\", \"b\", \"c\"))\nend\n", "TooManyArguments", "'label' takes at most 2 arguments, got 3", "\"c\"");
-    try expectReported("page main\n  text!(str(1, 2))\nend\n", "TooManyArguments", "'str' takes 1 argument, got 2", "2");
-    try expectReported("page main\n  text!(str(number = 1))\nend\n", "UnknownArgument", "'str' has no parameter named 'number'", null);
-    try expectReported("page main\n  let shape = path(command = 1)\nend\n", "VariadicArgumentByName", "'path' takes its 'command' arguments by position only", "command = 1");
+    try expectReported("page main\n  text!(to_string(1, 2))\nend\n", "TooManyArguments", "'to_string' takes 1 argument, got 2", "2");
+    try expectReported("page main\n  text!(to_string(number = 1))\nend\n", "UnknownArgument", "'to_string' has no parameter named 'number'", null);
+    try expectReported("page main\n  let shape = path(commands = 1)\nend\n", "VariadicArgumentByName", "'path' takes its 'commands' arguments by position only", "commands = 1");
     try expectReported(
         \\fn apply(f: (Number) -> Number) -> Number = f(value = 1)
         \\page main

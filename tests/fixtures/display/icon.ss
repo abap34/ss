@@ -30,15 +30,15 @@ end
 
 page reused
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Reusable components" } })
-  let count = place!(text_api::Text { content = text_api::TextContent { source = "Icons: " ++ str(selection_count(select<assets::Icon>(pagectx()))) } })
+  let tally = place!(text_api::Text { content = text_api::TextContent { source = "Icons: " ++ to_string(count(select<assets::Icon>(current_page()))) } })
   let badges = place!((
     Badge { label = "Original" symbol = symbol } ||
     Badge { label = "Independent copy" symbol = symbol }
   ) with { gap = 64 })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
-  ~ count.left == title.left
-  ~ count.top == title.bottom - 32
+  ~ tally.left == title.left
+  ~ tally.top == title.bottom - 32
   ~ badges.left == title.left
-  ~ badges.top == count.bottom - 48
+  ~ badges.top == tally.bottom - 48
 end

@@ -8,7 +8,7 @@ import { applyProtocolEdits, editingTarget, previewBounds, requestEdit } from ".
 
 const scratch = path.join(root, ".test-tmp", "generated-edit-reuse");
 await mkdir(scratch, { recursive: true });
-for (const kind of ["text", "module", "readlines", "svg", "raster"]) await testReuse(kind);
+for (const kind of ["text", "module", "read_text", "svg", "raster"]) await testReuse(kind);
 const tex = spawnSync("pdflatex", ["--version"], { encoding: "utf8", timeout: 5000 });
 if (tex.status === 0) await testReuse("math");
 else console.log("Skipping unchanged TeX input case: pdflatex is unavailable.");
@@ -20,7 +20,7 @@ async function testReuse(kind) {
     const expression = {
       text: 'text!("Move me")',
       module: 'watched_item!()',
-      readlines: 'code_file!("snippet.txt", "plain")',
+      read_text: 'code_file!("snippet.txt", "plain")',
       svg: 'image!("asset.svg")',
       raster: 'image!("asset.png")',
       math: String.raw`text!("$\input{fragment.tex}$")`,

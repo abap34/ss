@@ -54,11 +54,11 @@ console.log(`layout composition: ${caseCount} cases passed`);
 async function testAuthoredPlacementOrder() {
   const { dump } = await dumpSource("authored-placement-order", `import std:themes/default as *
 page main
-  text!(str(docctx().layout_h_center_offset))
+  text!(to_string(current_document().layout_h_center_offset))
   text!("Second")
 end
 document
-  docctx().layout_h_center_offset = 42
+  current_document().layout_h_center_offset = 42
 end
 `);
   const first = node(dump, "42");
@@ -613,7 +613,7 @@ end
   assert.equal(copies.length, 2);
   assert.notEqual(copies[0].id, copies[1].id);
   assertClose(copies[0].width, copies[1].width, "reused values received unequal cells");
-  await expectFailure("group-page-selection", "document\nplace_on!(new_page(docctx(), \"main\"), group(pages()))\nend\n", "InvalidGroupInput");
+  await expectFailure("group-page-selection", "document\nplace_on!(new_page(\"main\"), group(pages()))\nend\n", "InvalidGroupInput");
 }
 
 async function testEqualEvaluation() {
@@ -849,7 +849,7 @@ async function testInvalidOperands() {
   for (const operator of ["||", "//", "|=|", "/=/"]) {
     for (const [name, operand] of [
       ["number", "1"], ["string", '"wrong"'], ["boolean", "true"],
-      ["page", "pagectx()"], ["selection", "select<Text>(pagectx())"], ["optional", "maybe()"],
+      ["page", "current_page()"], ["selection", "select<Text>(current_page())"], ["optional", "maybe()"],
     ]) {
       await expectFailure(`invalid-${operator.replaceAll("/", "v").replaceAll("|", "h")}-${name}`, `fn maybe() -> Text? = none
 page main
@@ -871,8 +871,8 @@ let b = first(select<Box>(placed) - selection(a))
 end
 `, "ConstraintConflict");
   await expectFailure("cross-page-constraint", `document
-let first_page = new_page(docctx(), "first")
-let second_page = new_page(docctx(), "second")
+let first_page = new_page("first")
+let second_page = new_page("second")
 let a = place_on!(first_page, text("A"))
 let b = place_on!(second_page, text("B"))
 ~ b.left == a.right + 32
@@ -973,7 +973,7 @@ end
 async function testPolicyAfterPagePlacement() {
   const { dump } = await dumpSource("policy-after-placement", `${prelude}
 document
-let destination = new_page(docctx(), "generated")
+let destination = new_page("generated")
 place_on!(destination, box("A", 120, 80) || box("B", 180, 60))
 destination.layout_v = VerticalFlow.center
 end

@@ -6,7 +6,7 @@ type Algorithm {
 }
 
 fn number(target: Placed<Algorithm>) -> String
-  return str(doc::number_of(target, select<Algorithm>(target.document)) ?? 0)
+  return to_string(doc::number_of(target, select<Algorithm>(target.document)) ?? 0)
 end
 
 fn display(self: Placed<Algorithm>) -> Text

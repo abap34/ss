@@ -50,7 +50,7 @@ export async function checkForwardBindings({ source, texts, run }) {
     ["pick(flag, &good, &other)", "let flag = true"],
     ["optional ?? &other", "let optional: Ref<Placed<Text>>? = &good"],
     ["fold(items, &good, (acc: Ref<Placed<Text>>, item: Placed<Heading>) |-> &other)",
-      "let items = select<Heading>(pagectx())"],
+      "let items = select<Heading>(current_page())"],
     ["fold(items, &good, (acc: Ref<Placed<Text>>, item: Placed<Text>) |-> &other)",
       "let items = filter(selection(good), (item: Placed<Text>) |-> flag)\nlet flag = false"],
   ]) {

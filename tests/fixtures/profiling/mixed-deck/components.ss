@@ -26,7 +26,7 @@ fn item004<T>(item075: Placed<T>) -> Number
 end
 
 fn item005<T>(item075: Placed<T>) -> String
-  return item075.value.label ++ " " ++ str(item004(item075))
+  return item075.value.label ++ " " ++ to_string(item004(item075))
 end
 
 fn display(self: Placed<Value001>) -> Text
@@ -57,7 +57,7 @@ fn item006!<T>(title: T, content: String, width: Number = 1088) -> Placed<Group<
   ~ body.left == heading.left
   ~ body.top == heading.bottom - 30
   ~ body.width == width - 56
-  return group!(item007, item008, heading, body)
+  return enclose!(item007, item008, heading, body)
 end
 
 fn block!(content: String, width: Number = 1088) -> Placed<Group<PathShape, Text>>
@@ -67,7 +67,7 @@ fn block!(content: String, width: Number = 1088) -> Placed<Group<PathShape, Text
   ~ item007.bottom == body.bottom - 22
   ~ body.left == item007.left + 28
   ~ body.width == width - 56
-  return group!(item007, body)
+  return enclose!(item007, body)
 end
 
 fn item011!(title: String, content: String, width: Number = 1088) -> Placed<Group<PathShape, PathShape, Value001, Text>>
@@ -99,19 +99,19 @@ fn item017(target: Page, document: Document) -> Selection<Placed<Heading>>
   let item019 = item016(document, 2)
   let item020 = page_index(target)
   let item021 = filter(item018, (item075: Placed<Heading>) |-> page_index(item075.page) <= item020)
-  if selection_empty(item021)
+  if is_empty(item021)
     return item019 - item019
   end
   let item022 = filter(item018, (item075: Placed<Heading>) |-> page_index(item075.page) > item020)
   let item023 = fold(item021, 0, (bound: Number, item075: Placed<Heading>) |-> max(bound, page_index(item075.page)))
-  let item024 = fold(item022, page_count(document) + 1, (bound: Number, item075: Placed<Heading>) |-> min(bound, page_index(item075.page)))
+  let item024 = fold(item022, page_count() + 1, (bound: Number, item075: Placed<Heading>) |-> min(bound, page_index(item075.page)))
   let item025 = filter(item019, (item075: Placed<Heading>) |-> page_index(item075.page) >= item023)
   return filter(item025, (item075: Placed<Heading>) |-> page_index(item075.page) < item024)
 end
 
 fn item026(items: Selection<Placed<Heading>>) -> String
   return join(items, "
-", (item075: Placed<Heading>) |-> str(number_of(item075, items) ?? 0) ++ ". " ++ item075.value.title)
+", (item075: Placed<Heading>) |-> to_string(number_of(item075, items) ?? 0) ++ ". " ++ item075.value.title)
 end
 
 fn item027!(items: Selection<Placed<Heading>>, style: TextBlockStyle = theme_api::theme.text) -> Placed<Text>
@@ -119,11 +119,11 @@ fn item027!(items: Selection<Placed<Heading>>, style: TextBlockStyle = theme_api
 end
 
 fn item028!() -> Placed<Text>
-  return item027!(item016(docctx(), 1), theme_api::theme.text with { line_height = 50 })
+  return item027!(item016(current_document(), 1), theme_api::theme.text with { line_height = 50 })
 end
 
 fn item029!() -> Placed<Text>
-  return item027!(item017(pagectx(), docctx()), theme_api::theme.text with { size = 26 line_height = 42 })
+  return item027!(item017(current_page(), current_document()), theme_api::theme.text with { size = 26 line_height = 42 })
 end
 
 fn/! item030(style: TextBlockStyle = theme_api::theme.text) -> Text

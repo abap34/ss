@@ -177,7 +177,7 @@ test "discard bindings: let _ = e checks and evaluates e and only skips the bind
         \\  return 1
         \\end
         \\page main
-        \\  text!(str(pagectx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size))
         \\  let _ = text!("kept")
         \\  let _ = resize()
         \\end

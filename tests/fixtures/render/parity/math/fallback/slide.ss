@@ -1,6 +1,6 @@
 import std:themes/default as *
 
-const config: LatexConfig = LatexConfig { preamble = readlines("preamble.tex") }
+const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 
 page fallback_baselines
 let heading = heading!("LaTeX baselines", 1, default_theme().text)

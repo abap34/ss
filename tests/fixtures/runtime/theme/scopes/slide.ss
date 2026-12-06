@@ -22,7 +22,7 @@ page second
   place!(ui::Badge { label = "Badge" })
   code!("return 1")
   heading!("Subsection", 2)
-  let large = docctx().theme with {
+  let large = current_document().theme with {
     text.size = 35
     text.headings.h2.size = 39
     text.code.size = 22

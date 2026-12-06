@@ -2,7 +2,7 @@ import std:assets as assets
 
 page Frames
   stages i { 7:-2:3 1 }
-  let frame = assets::image!("frame-" ++ str(i) ++ ".svg")
+  let frame = assets::image!("frame-" ++ to_string(i) ++ ".svg")
   ~ frame.width == 180
 end
 

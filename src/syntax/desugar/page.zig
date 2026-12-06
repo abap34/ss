@@ -7,7 +7,7 @@ const build = @import("build.zig");
 /// constant, function, or selected import of the module, binds that name.
 /// Each such reference becomes the intrinsic current-page call named `page`,
 /// so every later phase, including the static page capability check, treats
-/// it like `pagectx()`. Open imports are weaker than the keyword and never
+/// it like `current_page()`. Open imports are weaker than the keyword and never
 /// bind it.
 pub fn resolve(allocator: std.mem.Allocator, module: *ast.Module) !void {
     if (moduleBindsPage(module)) return;

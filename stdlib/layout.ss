@@ -13,6 +13,6 @@ fn vflow(policy: VerticalFlow, center_offset: Number = 0, target: Scope = curren
   target.layout_v_center_offset = center_offset
 end
 
-fn place!<T>(value: T, target: Page = pagectx()) -> Placed<T>
+fn place!<T>(value: T, target: Page = current_page()) -> Placed<T>
   return place_on!(target, value)
 end

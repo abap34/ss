@@ -4,14 +4,14 @@ export async function checkSelectionReads({ source, texts, json, run }) {
   const definitions = `type Link { target: Ref<Placed<Text>> }
 fn display(self: Placed<Link>) -> Text = text("Link")
 fn describe(items: Selection<Placed<Link>>) -> String
-  if selection_empty(items)
+  if is_empty(items)
     return "empty"
   end
   return (*first(items).value.target).value.content.source
 end
 fn append(s: String, link: Placed<Link>) -> String = s ++ (*link.value.target).value.content.source`;
   const sample = body => [definitions, "page main", ...body, "end"].join("\n");
-  const items = "select<Link>(pagectx())";
+  const items = "select<Link>(current_page())";
   for (const [placements, expected] of [
     [[], ["Read empty", "Fold Initial"]],
     [["  place!(Link { target = &later })"], ["Read Initial", "Fold InitialInitial"]],
@@ -50,7 +50,7 @@ end`;
     const input = await source([definitions, uncertain, "page main",
       '  let title = text!("Title")', '  let link = place!(Link { target = &title })',
       '  let r = first(selection(link)).value.target',
-      merge ? '  let chosen = choice(page_index(pagectx()) == 1, &title, r)' : '  let chosen = r',
+      merge ? '  let chosen = choice(page_index(current_page()) == 1, &title, r)' : '  let chosen = r',
       '  text!((*chosen).value.content.source)', "end"].join("\n"));
     assert.deepEqual((await texts(input)).sort(), ["Link", "Title", "Title"]);
   }

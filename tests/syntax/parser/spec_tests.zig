@@ -1077,8 +1077,8 @@ test "syntax spec: expression parsing survives every allocation failure" {
         \\  let updated = Theme { body = tone } with {
         \\    body.text.size = -(1 + 2)
         \\  }
-        \\  if docctx().background_fill?
-        \\    return callback(pagectx()).body ?? updated
+        \\  if current_document().background_fill?
+        \\    return callback(current_page()).body ?? updated
         \\  else
         \\    return applied
         \\  end
@@ -1088,7 +1088,7 @@ test "syntax spec: expression parsing survives every allocation failure" {
         \\end
         \\page Expressions
         \\  let card = Card { label = default_tone }
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\  ~ card.left == page.left - 10
         \\  text "caption"
         \\end
@@ -1118,7 +1118,7 @@ test "syntax spec: module cloning survives every allocation failure" {
         \\fn choose(tone: String = "soft") -> Placed<Text>
         \\  let applied = ((value: String) |-> text(value))(tone)
         \\  let updated = Card { label = tone } with { label = applied }
-        \\  return docctx().background_fill? ?? updated
+        \\  return current_document().background_fill? ?? updated
         \\end
         \\page Expressions
         \\  let value = choose("loud")
@@ -1251,8 +1251,8 @@ test "syntax spec: type field defaults are parsed as expressions" {
 test "syntax spec: member optional and coalesce keep nested targets" {
     var parsed = try parse(
         \\page Members
-        \\  let fill = docctx().background_fill ?? c"0,0,0"
-        \\  let has_fill = docctx().background_fill?
+        \\  let fill = current_document().background_fill ?? c"0,0,0"
+        \\  let has_fill = current_document().background_fill?
         \\  let color = text("x").text_markdown_code_fill ?? c"0,0,0"
         \\end
         \\
@@ -1263,7 +1263,7 @@ test "syntax spec: member optional and coalesce keep nested targets" {
     switch (statements[0].kind.let_binding.expr) {
         .coalesce => |coalesce| {
             const fill = try expectMember(coalesce.target.*, "background_fill");
-            _ = try expectCall(fill.target.*, "docctx", 0);
+            _ = try expectCall(fill.target.*, "current_document", 0);
             try expectColor(coalesce.fallback.*, "0,0,0");
         },
         else => return error.ExpectedCoalesceExpr,
@@ -1271,7 +1271,7 @@ test "syntax spec: member optional and coalesce keep nested targets" {
     switch (statements[1].kind.let_binding.expr) {
         .optional_check => |optional_check| {
             const fill = try expectMember(optional_check.target.*, "background_fill");
-            _ = try expectCall(fill.target.*, "docctx", 0);
+            _ = try expectCall(fill.target.*, "current_document", 0);
         },
         else => return error.ExpectedOptionalCheckExpr,
     }
@@ -1368,7 +1368,7 @@ test "syntax spec: lambda body may start on a later line" {
         \\        place_on!(
         \\          page_value,
         \\          text(
-        \\            str(page_index(page_value))
+        \\            to_string(page_index(page_value))
         \\          )
         \\        )
         \\  )
@@ -2184,7 +2184,7 @@ test "syntax spec: constraint updates accept optional replacement relations" {
 
 test "syntax spec: a page cannot be written before a constraint" {
     try expectParseError(error.ExplicitConstraintPage, "page Bad\n  p ~ a.left == p.left\nend\n");
-    try expectParseError(error.ExplicitConstraintPage, "page Bad\n  pagectx() ~ rule\nend\n");
+    try expectParseError(error.ExplicitConstraintPage, "page Bad\n  current_page() ~ rule\nend\n");
 }
 
 test "syntax spec: page is a contextual expression unless a binding shadows it" {
@@ -2193,7 +2193,7 @@ test "syntax spec: page is a contextual expression unless a binding shadows it" 
         \\fn lambda() -> (Page -> Anchor) = (page: Page) |-> page.left
         \\fn local() -> Anchor
         \\  let before = page.left
-        \\  let page = pagectx()
+        \\  let page = current_page()
         \\  return page.left
         \\end
         \\page main
@@ -2217,9 +2217,9 @@ test "syntax spec: page is a contextual expression unless a binding shadows it" 
 test "syntax spec: member expressions stay in the AST" {
     var parsed = try parse(
         \\page Members
-        \\  let target = pagectx()
+        \\  let target = current_page()
         \\  target.layout_h_center_offset = target.layout_h_center_offset + 1
-        \\  docctx().layout_h_center_offset = 42
+        \\  current_document().layout_h_center_offset = 42
         \\  let color = target.background_fill ?? c"#000000"
         \\  let has_color = target.background_fill?
         \\end
@@ -2236,7 +2236,7 @@ test "syntax spec: member expressions stay in the AST" {
     try expectNumber(add.args.items[1], 1);
 
     const doc_prop = statements[2].kind.property_set;
-    _ = try expectCall(doc_prop.target, "docctx", 0);
+    _ = try expectCall(doc_prop.target, "current_document", 0);
     try expectPath(doc_prop.path.items, &.{"layout_h_center_offset"});
     try expectNumber(doc_prop.value, 42);
 
@@ -2258,7 +2258,7 @@ test "syntax spec: chained member assignment targets the enclosing expression" {
     var parsed = try parse(
         \\type PageRef { page: Page }
         \\page Members
-        \\  let target = PageRef { page = pagectx() }
+        \\  let target = PageRef { page = current_page() }
         \\  target.page.background_fill = c"#ff0000"
         \\  target.page.layout_h_center_offset = target.page.layout_h_center_offset + 1
         \\end

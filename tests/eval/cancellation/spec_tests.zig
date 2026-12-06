@@ -131,7 +131,7 @@ fn canceledRead(_: ?*anyopaque, _: std.Io.File, _: []const []u8, _: u64) std.Io.
     return error.Canceled;
 }
 
-test "document evaluation propagates read cancellation without a readlines diagnostic" {
+test "document evaluation propagates read cancellation without a read_text diagnostic" {
     const root = ".test-tmp/evaluation-file-cancellation";
     std.Io.Dir.cwd().deleteTree(testing.io, root) catch {};
     defer std.Io.Dir.cwd().deleteTree(testing.io, root) catch {};
@@ -141,7 +141,7 @@ test "document evaluation propagates read cancellation without a readlines diagn
     defer arena.deinit();
     var evaluation = try prepare(arena.allocator(),
         \\page cancellation
-        \\let contents = readlines(".test-tmp/evaluation-file-cancellation/input.txt")
+        \\let contents = read_text(".test-tmp/evaluation-file-cancellation/input.txt")
         \\end
     );
     defer evaluation.deinit();
@@ -153,7 +153,7 @@ test "document evaluation propagates read cancellation without a readlines diagn
     try testing.expectEqual(diagnostic_count, evaluation.state.diagnostics.entries.items.len);
 }
 
-test "readlines accepts exactly one MiB and diagnoses larger input" {
+test "read_text accepts exactly one MiB and diagnoses larger input" {
     const root = ".test-tmp/evaluation-file-limit";
     const maximum = 1024 * 1024;
     std.Io.Dir.cwd().deleteTree(testing.io, root) catch {};
@@ -168,7 +168,7 @@ test "readlines accepts exactly one MiB and diagnoses larger input" {
         defer arena.deinit();
         var evaluation = try prepare(arena.allocator(),
             \\page limits
-            \\let contents = readlines(".test-tmp/evaluation-file-limit/input.txt")
+            \\let contents = read_text(".test-tmp/evaluation-file-limit/input.txt")
             \\end
         );
         defer evaluation.deinit();

@@ -57,7 +57,7 @@ try {
     "type Box<T> { item: T }",
     "page first",
     '  let a = text!("A")',
-    "  let r = Box<Ref<Placed<Text>>> { item = pick(page_index(pagectx()) == 1, &a, &b) }",
+    "  let r = Box<Ref<Placed<Text>>> { item = pick(page_index(current_page()) == 1, &a, &b) }",
     "  let show_title = () |-> title(r.item)",
     '  text!("Picked " ++ show_title())',
     '  let b = text!("B")',
@@ -78,10 +78,10 @@ try {
   assert(!feeds.includes(find('let a = text!("C")')));
 
   const stages = await source([title, "page staged", "  stages n { 1:2 }",
-    '  text!("Stage " ++ title(&staged::target))', "  let target = text!(str(n))", "end"].join("\n"));
+    '  text!("Stage " ++ title(&staged::target))', "  let target = text!(to_string(n))", "end"].join("\n"));
   const staged = await texts(stages);
   for (const n of [1, 2]) assert(staged.includes("Stage " + n));
-  const cross = await source([title, "document", '  let p = new_page(docctx(), "Page")',
+  const cross = await source([title, "document", '  let p = new_page("Page")',
     '  let a: Placed<Text> = place_on!(p, text(title(&b)))',
     '  let b: Placed<Text> = place_on!(p, text("Document target"))', "end"].join("\n"));
   assert.deepEqual(await texts(cross), ["Document target", "Document target"]);
@@ -98,7 +98,7 @@ try {
     '  let label = text!("Captured")', "end"].join("\n");
   assert.deepEqual((await texts(await source(callbackPage(title, "() |-> title(&label)")))).sort(), ["Action", "Captured", "Captured"]);
   run(["debug", "dump", "--quiet", await source(callbackPage(
-    'fn mutate() -> String\n  docctx().layout_h_center_offset = 7\n  return "changed"\nend', "mutate"))], "ImpureDisplayFunction");
+    'fn mutate() -> String\n  current_document().layout_h_center_offset = 7\n  return "changed"\nend', "mutate"))], "ImpureDisplayFunction");
   run(["debug", "dump", "--quiet", await source(callbackPage(
     "fn recursive() -> String = (*&main::action).value.run()", "recursive"))], "RecursiveFunction");
 
@@ -112,7 +112,7 @@ try {
     '  let result: Placed<Text> = text!("Picked " ++ title(choose()))',
     '  let other: Placed<Text> = text!(title(&result))', "end"].join("\n");
   assert.deepEqual(await texts(await source(precise("true"))), ["Reachable", "Picked Reachable", "Picked Reachable"]);
-  for (const flag of ["false", "page_index(pagectx()) == 1"]) {
+  for (const flag of ["false", "page_index(current_page()) == 1"]) {
     run(["debug", "dump", "--quiet", await source(precise(flag))], "ExecutionDependencyCycle");
   }
 
@@ -143,7 +143,7 @@ end`);
       "fn number(flag: Bool) -> Number?", "  if flag", "    return 3 + 4", "  end", "  return none", "end",
       "fn chosen(n: Number?, a: Ref<Placed<Text>>, b: Ref<Placed<Text>>) -> Ref<Placed<Text>>",
       "  if n?", "    return a", "  end", "  return b", "end",
-      "page main", "  let result = text!(title(chosen(number(page_index(pagectx()) " + test + "), &a, &b)))",
+      "page main", "  let result = text!(title(chosen(number(page_index(current_page()) " + test + "), &a, &b)))",
       '  let a = text!("A")', '  let b = text!("B")', "end"].join("\n"));
     const schedule = await json(["debug", "schedule", input]);
     const id = prefix => schedule.units.find(u => u.source.startsWith(prefix)).id;
@@ -155,7 +155,7 @@ end`);
   for (const [test, label] of [["== 1", "A"], ["== 2", "B"]]) {
     const input = await source([title, pick, "type Label { text: String }",
       "fn maybe(flag: Bool) -> Label?", "  if flag", '    return Label { text = "ok" }', "  end", "  return none", "end",
-      "page main", "  let field = maybe(page_index(pagectx()) " + test + ")?.text",
+      "page main", "  let field = maybe(page_index(current_page()) " + test + ")?.text",
       "  let result = text!(title(pick(field?, &a, &b)))",
       '  let a = text!("A")', '  let b = text!("B")', "end"].join("\n"));
     const schedule = await json(["debug", "schedule", input]);
@@ -166,7 +166,7 @@ end`);
   }
 
   const previous = await source([title, pick, "page first",
-    '  let result = text!(title(pick(previous_page(pagectx())?, &a, &b)))',
+    '  let result = text!(title(pick(previous_page(current_page())?, &a, &b)))',
     '  let a = text!("A")', '  let b = text!("B")', "end"].join("\n"));
   const prevGraph = await json(["debug", "schedule", previous]);
   const prevId = prefix => prevGraph.units.find(u => u.source.startsWith(prefix)).id;

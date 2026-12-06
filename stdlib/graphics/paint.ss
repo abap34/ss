@@ -22,15 +22,15 @@ fn solid_stroke(color_name: Color = c"#4b5563", width: Number = 1.6, cap: LineCa
 end
 
 fn dashed_stroke(color_name: Color = c"#4b5563", width: Number = 1.6, dash: Number = 8, gap: Number = 5) -> VectorStrokeStyle
-  return vector_stroke(color_name, width, LineCap.butt, LineJoin.miter, str(dash) ++ "," ++ str(gap))
+  return vector_stroke(color_name, width, LineCap.butt, LineJoin.miter, to_string(dash) ++ "," ++ to_string(gap))
 end
 
 fn dotted_stroke(color_name: Color = c"#4b5563", width: Number = 1.6, gap: Number = 4) -> VectorStrokeStyle
-  return vector_stroke(color_name, width, LineCap.round, LineJoin.round, str(width) ++ "," ++ str(gap))
+  return vector_stroke(color_name, width, LineCap.round, LineJoin.round, to_string(width) ++ "," ++ to_string(gap))
 end
 
 fn dash_dot_stroke(color_name: Color = c"#4b5563", width: Number = 1.6, dash: Number = 8, gap: Number = 4) -> VectorStrokeStyle
-  return vector_stroke(color_name, width, LineCap.butt, LineJoin.miter, str(dash) ++ "," ++ str(gap) ++ "," ++ str(width) ++ "," ++ str(gap))
+  return vector_stroke(color_name, width, LineCap.butt, LineJoin.miter, to_string(dash) ++ "," ++ to_string(gap) ++ "," ++ to_string(width) ++ "," ++ to_string(gap))
 end
 
 fn vector_style(fill_value: FillStyle = FillStyle {}, stroke_value: VectorStrokeStyle = VectorStrokeStyle {}) -> VectorStyle

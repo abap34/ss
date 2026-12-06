@@ -124,7 +124,7 @@ automatic = false
 async function testFrameDiagnosticsRespectFitPolicy() {
   for (const policy of [null, "ignore", "error"]) {
     const frameSource = `page example
-${policy ? `pagectx().fit = FitPolicy.${policy}` : ""}
+${policy ? `current_page().fit = FitPolicy.${policy}` : ""}
 let body = text!("SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious", default_text_style with {
   size = 24
   line_height = 30

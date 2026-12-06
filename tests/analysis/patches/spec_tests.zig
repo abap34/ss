@@ -9,7 +9,7 @@ const testing = std.testing;
 const declarations =
     \\type Font { family: String = "Sans" weight: Number = 400 }
     \\type Style { font: Font = Font {} size: Number = 20 }
-    \\fn describe(s: Style) -> String = s.font.family ++ " " ++ str(s.font.weight) ++ " " ++ str(s.size)
+    \\fn describe(s: Style) -> String = s.font.family ++ " " ++ to_string(s.font.weight) ++ " " ++ to_string(s.size)
     \\
 ;
 
@@ -137,7 +137,7 @@ test "patches: effects of functions stored through a patch reach the schedule" {
         \\  return 1
         \\end
         \\page main
-        \\  text!(str(pagectx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size))
         \\  let hp: Patch<Hooks> = with { run = () |-> setter() }
         \\  let h = Hooks {} with hp
         \\  let _ = h.run()
@@ -148,7 +148,7 @@ test "patches: effects of functions stored through a patch reach the schedule" {
     defer state.deinit();
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)) orelse return error.AnalysisFailed;
     defer graph.deinit();
-    const reader = try unitIndex(&graph, "text!(str(pagectx().theme.text.size))");
+    const reader = try unitIndex(&graph, "text!(to_string(current_page().theme.text.size))");
     const writer = try unitIndex(&graph, "let _ = h.run()");
     var found = false;
     for (graph.edges.items) |edge| found = found or (edge.from == writer and edge.to == reader);

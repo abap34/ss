@@ -17,7 +17,7 @@ const second = path.join(outside, "second.data");
 let watch;
 
 function deck(name) {
-  return `import std:themes/default as *\npage main\ntext!(readlines("../outside/" ++ "${name}.data"))\nend\n`;
+  return `import std:themes/default as *\npage main\ntext!(read_text("../outside/" ++ "${name}.data"))\nend\n`;
 }
 
 try {
@@ -48,9 +48,9 @@ try {
   await settle();
   assert.equal(changes(), 2, watch.log);
 
-  const errorsBefore = watch.occurrences("ReadlinesFailed:");
+  const errorsBefore = watch.occurrences("ReadTextFailed:");
   await rm(second);
-  await watch.waitFor(() => watch.occurrences("ReadlinesFailed:") > errorsBefore, "missing input diagnostic");
+  await watch.waitFor(() => watch.occurrences("ReadTextFailed:") > errorsBefore, "missing input diagnostic");
   assert((await readFile(output)).includes("Second input"), "a failed render replaced the preview");
   await replaceFile(second, "Repaired input");
   await waitForText("Repaired input");

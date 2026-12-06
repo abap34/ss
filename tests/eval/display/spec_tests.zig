@@ -566,8 +566,8 @@ test "code constructors: values allocate only at placement and defaults are inde
         \\  let direct: Placed<c::Code> = c::code!("return 1", "python")
         \\  let changed = place!(value with { style = custom.text })
         \\  let copies = place!(duplicate(value))
-        \\  let count = selection_count(select<c::Code>(pagectx()))
-        \\  ~ direct.width == count * 40
+        \\  let total = count(select<c::Code>(current_page()))
+        \\  ~ direct.width == total * 40
         \\end
     );
     defer state.deinit();
@@ -967,9 +967,9 @@ test "typed placement: display dependencies wait for page creation and retain ca
         \\  return native::Text { content = native::TextContent { source = self.value.value() } }
         \\end
         \\document
-        \\  let page = new_page(docctx(), "First")
-        \\  let placed = place_on!(page, Input { value = () |-> str(page_count(docctx())) })
-        \\  let second = new_page(docctx(), "Second")
+        \\  let page = new_page("First")
+        \\  let placed = place_on!(page, Input { value = () |-> to_string(page_count()) })
+        \\  let second = new_page("Second")
         \\end
     );
     defer state.deinit();
@@ -999,15 +999,15 @@ test "page numbers: standard display waits for all pages and retains custom form
     var state = try documentWithModules(
         \\import std:document as document_api
         \\fn body_numbering(prefix: String, excluded: Number) -> (Page, Document) -> String
-        \\  return (page: Page, document: Document) |-> prefix ++ str(page_index(page) - excluded) ++ " of " ++ str(page_count(document) - excluded)
+        \\  return (page: Page, document: Document) |-> prefix ++ to_string(page_index(page) - excluded) ++ " of " ++ to_string(page_count() - excluded)
         \\end
         \\document
-        \\  let first = new_page(docctx(), "First")
+        \\  let first = new_page("First")
         \\  let value = document_api::PageNumber {}
         \\  let first_number = place_on!(first, value)
-        \\  let second = new_page(docctx(), "Second")
+        \\  let second = new_page("Second")
         \\  let second_number = place_on!(second, value)
-        \\  let third = new_page(docctx(), "Third")
+        \\  let third = new_page("Third")
         \\  let custom = value with { format = body_numbering("Slide ", 1) }
         \\  let third_number = place_on!(third, custom)
         \\end
@@ -1035,7 +1035,7 @@ test "page numbers: formatting callbacks cannot modify the document" {
     var state = try documentWithModules(
         \\import std:document as document_api
         \\fn mutate(page: Page, document: Document) -> String
-        \\  new_page(document, "Unexpected")
+        \\  new_page("Unexpected")
         \\  return "bad"
         \\end
         \\page first
@@ -1052,14 +1052,14 @@ test "typed placement: indirect display writes are rejected with the concrete in
         \\import std:text/content as native
         \\type Input { value: () -> String }
         \\fn mutate() -> String
-        \\  new_page(docctx(), "Unexpected")
+        \\  new_page("Unexpected")
         \\  return "bad"
         \\end
         \\fn display(self: Placed<Input>) -> native::Text
         \\  return native::Text { content = native::TextContent { source = self.value.value() } }
         \\end
         \\page first
-        \\  place_on!(pagectx(), Input { value = mutate })
+        \\  place_on!(current_page(), Input { value = mutate })
         \\end
     );
     defer state.deinit();
@@ -1101,10 +1101,10 @@ test "typed placement: authored root order survives dependency ordering and grap
         \\  return native::Text { content = native::TextContent { source = self.value.title } }
         \\end
         \\document
-        \\  let page = new_page(docctx(), "First")
-        \\  let first = place_on!(page, Label { title = str(page_count(docctx())) })
+        \\  let page = new_page("First")
+        \\  let first = place_on!(page, Label { title = to_string(page_count()) })
         \\  let later = place_on!(page, Label { title = "Later" })
-        \\  let extra = new_page(docctx(), "Second")
+        \\  let extra = new_page("Second")
         \\end
     );
     defer state.deinit();
@@ -1128,7 +1128,7 @@ test "typed placement: generic displays run each concrete stage through the exec
         \\page first
         \\  let text = native::Text { content = native::TextContent { source = "Nested" } }
         \\  let input = Wrapper<Wrapper<native::Text>> { value = Wrapper<native::Text> { value = text } }
-        \\  place_on!(pagectx(), input)
+        \\  place_on!(current_page(), input)
         \\end
     );
     defer state.deinit();
@@ -1197,7 +1197,7 @@ test "public placement: inferred explicit and forwarded type arguments preserve 
         \\import std:text as text_api
         \\type Label { title: String }
         \\fn display(self: Placed<Label>) -> text_api::Text
-        \\  return text_api::Text { content = text_api::TextContent { source = self.value.title ++ ":" ++ str(page_index(self.page)) } }
+        \\  return text_api::Text { content = text_api::TextContent { source = self.value.title ++ ":" ++ to_string(page_index(self.page)) } }
         \\end
         \\fn forward!<T>(value: T) -> Placed<T>
         \\  return layout::place!<T>(value)
@@ -1212,7 +1212,7 @@ test "public placement: inferred explicit and forwarded type arguments preserve 
         \\end
         \\page second
         \\  let c: Placed<Label> = forward!(shared)
-        \\  let selection: Selection<Placed<Label>> = select<Label>(pagectx())
+        \\  let selection: Selection<Placed<Label>> = select<Label>(current_page())
         \\  let title: String = first(selection).value.title
         \\end
     );
@@ -1339,7 +1339,7 @@ test "math display: public constructors preserve source, configuration and typed
         \\    config.preamble = "Other preamble"
         \\  })
         \\  let direct: Placed<Math> = math!("y^2")
-        \\  place!(t::Text { content = t::TextContent { source = str(selection_count(select<Math>(pagectx()))) ++ ":" ++ str(selection_count(select<formulas::Latex>(pagectx()))) } })
+        \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<Math>(current_page()))) ++ ":" ++ to_string(count(select<formulas::Latex>(current_page()))) } })
         \\end
         \\page second
         \\  place!(Formula { value = shared })
@@ -1506,7 +1506,7 @@ test "typed groups: child callbacks retain captures and reject document mutation
         \\type Label { format: () -> String }
         \\fn display(self: Placed<Label>) -> text_api::Text = text_api::Text { content = text_api::TextContent { source = self.value.format() } }
         \\fn mutate() -> String
-        \\  new_page(docctx(), "Unexpected")
+        \\  new_page("Unexpected")
         \\  return "bad"
         \\end
         \\page first
@@ -1628,7 +1628,7 @@ test "typed compositions: operators preserve inputs, nested structure and immuta
         \\  place!(original)
         \\  place!(updated)
         \\  place!(updated)
-        \\  place!(t::Text { content = t::TextContent { source = str(original.content.gap) ++ "/" ++ str(updated.content.gap) } })
+        \\  place!(t::Text { content = t::TextContent { source = to_string(original.content.gap) ++ "/" ++ to_string(updated.content.gap) } })
         \\  place!(a |=| b |=| a)
         \\  place!((a |=| b) |=| a)
         \\  place!((a // b) with { gap = 12 })
@@ -1707,7 +1707,7 @@ test "native path display: immutable geometry, paint and markers survive reuse a
         \\  marker_end = g::marker_arrow_open()
         \\}
         \\page first
-        \\  place!(t::Text { content = t::TextContent { source = str(selection_count(select<g::PathShape>(pagectx()))) } })
+        \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<g::PathShape>(current_page()))) } })
         \\  place!(input)
         \\  place!(input with { width = 240 style = g::VectorStyle {} with { stroke.width = 4 } marker_start = g::MarkerStyle { path = path(p::move_to(0, 0), p::line_to(1, 1)) } })
         \\end
@@ -1983,7 +1983,7 @@ test "fold evaluation: aggregate accumulators own nested selections independentl
         \\  let initial = Total { count = 10 selected = selected }
         \\  let total = fold(selected, initial, accumulate)
         \\  let empty = fold(selected - selected, initial, accumulate)
-        \\  text!(str(total.count) ++ "/" ++ str(initial.count) ++ "/" ++ str(selection_count(total.selected)) ++ "/" ++ str(empty.count))
+        \\  text!(to_string(total.count) ++ "/" ++ to_string(initial.count) ++ "/" ++ to_string(count(total.selected)) ++ "/" ++ to_string(empty.count))
         \\end
         \\page second
         \\end
@@ -2001,13 +2001,13 @@ test "fold evaluation: aggregate accumulators own nested selections independentl
 test "paired placement: generated references bypass shadowing without changing default bindings" {
     var state = try documentWithModules(
         \\import std:text as text_api
-        \\fn pagectx() -> Number = 0
+        \\fn current_page() -> Number = 0
         \\fn place_on!(page: Number, value: Number) -> Number
         \\  text_api::text!("Shadowed")
         \\  return page + value
         \\end
-        \\fn/! label(label: String, pagectx: String = "", suffix: String = label) -> text_api::Text
-        \\  return text_api::text(label ++ pagectx ++ suffix)
+        \\fn/! label(label: String, current_page: String = "", suffix: String = label) -> text_api::Text
+        \\  return text_api::text(label ++ current_page ++ suffix)
         \\end
         \\page Demo
         \\  label!("Body", "/", "!")
@@ -2031,8 +2031,8 @@ test "display analysis: plans are prepared after inference and missing displays 
             \\type Note { title: String }
             \\fn display(self: Placed<Note>) -> native::Text = native::Text { content = native::TextContent { source = self.value.title } }
             \\page main
-            \\  let a = place_on!(pagectx(), Note { title = "A" })
-            \\  let b = place_on!(pagectx(), Note { title = "B" })
+            \\  let a = place_on!(current_page(), Note { title = "A" })
+            \\  let b = place_on!(current_page(), Note { title = "B" })
             \\end
         );
         defer state.deinit();
@@ -2052,7 +2052,7 @@ test "display analysis: plans are prepared after inference and missing displays 
     var state = try documentWithModules(
         \\type Plain { value: Number }
         \\page main
-        \\  let missing = place_on!(pagectx(), Plain { value = 1 })
+        \\  let missing = place_on!(current_page(), Plain { value = 1 })
         \\  let wrong: String = 1
         \\end
     );

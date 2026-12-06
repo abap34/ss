@@ -86,7 +86,7 @@ async function testDebugLayoutTracePreservesPreambleReadFailure() {
       `import std:themes/default as *
 
 page formula
-text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = readlines("preamble.tex") })
+text!("Inline $\\ArchiveMacro$ fallback", default_text_style, LatexConfig { preamble = read_text("preamble.tex") })
 end
 
 `,
@@ -100,7 +100,7 @@ end
     );
     const output = `${result.stdout}\n${result.stderr}`;
     assert(result.code !== 0, "layout trace should fail when its LaTeX preamble path is a directory");
-    assert(output.includes("ReadlinesFailed:"), `preamble failure did not produce a source diagnostic:\n${output}`);
+    assert(output.includes("ReadTextFailed:"), `preamble failure did not produce a source diagnostic:\n${output}`);
     assert(output.includes("could not read preamble.tex"), `preamble failure omitted its operation:\n${output}`);
     assert(output.includes(preamblePath), `preamble failure omitted the resolved path:\n${output}`);
     assert(output.includes("file was expected"), `preamble failure omitted the actual cause:\n${output}`);

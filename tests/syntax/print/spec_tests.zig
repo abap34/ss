@@ -82,7 +82,7 @@ test "print: declarations paired functions and every expanded expression retain 
         "enum Tone { soft strong }",
         "count: Number = add(1, 2)",
         "const color: Color = c\"0,0,0\"",
-        "fn label!<T>(value: T, target: Page = pagectx()) -> Placed<Box<T>>",
+        "fn label!<T>(value: T, target: Page = current_page()) -> Placed<Box<T>>",
         "return place_on!(target, label<T>(value))",
         "let current = 1.2345678",
         "let a: Box<Number> = label<Number>(42)",

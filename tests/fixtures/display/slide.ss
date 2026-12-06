@@ -10,7 +10,7 @@ fn/! heading(title: String) -> Heading = Heading { title = title }
 
 fn display(self: Placed<Heading>) -> content::Text
   return content::Text {
-    content = content::TextContent { source = self.value.title ++ " / page " ++ str(page_index(self.page)) }
+    content = content::TextContent { source = self.value.title ++ " / page " ++ to_string(page_index(self.page)) }
     style = TextBlockStyle { layout = TextLayout { wrap = WrapMode.off } }
   }
 end

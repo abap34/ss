@@ -104,6 +104,7 @@ pub const Type = struct {
     pub const boolean = Type{ .kind = .boolean };
     pub const constraints = Type{ .kind = .constraints };
     pub const path = Type{ .kind = .path };
+    pub const void_type = Type{ .kind = .void };
 
     /// A source-level name awaiting resolution in its declaration environment.
     pub fn unresolvedNameAt(name: []const u8, span: SourceSpan) Type {

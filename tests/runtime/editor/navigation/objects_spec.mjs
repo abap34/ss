@@ -21,7 +21,7 @@ fn card!() -> Placed<Text>
   return text!("Card")
 end
 fn pair!() -> Placed<Group<Text, Text>>
-  return group!(text!("First"), text!("Second"))
+  return enclose!(text!("First"), text!("Second"))
 end
 fn identity!(value: Placed<Text>) -> Placed<Text>
   decorate!()

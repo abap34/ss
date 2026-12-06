@@ -31,7 +31,7 @@ test "staging: integer ranges and lists evaluate expressions and drawing conditi
     var state = try document(
         \\page Range
         \\  stages i { 1:3 }
-        \\  text!("frame-" ++ str(i) ++ ".png")
+        \\  text!("frame-" ++ to_string(i) ++ ".png")
         \\  show i >= 2
         \\    text! "Detail"
         \\  end
@@ -39,8 +39,8 @@ test "staging: integer ranges and lists evaluate expressions and drawing conditi
         \\page List
         \\  stages i { 7:-2:3 1 }
         \\  let identity = (i: Number) |-> i
-        \\  text!(str(identity(42)))
-        \\  text!(str(i))
+        \\  text!(to_string(identity(42)))
+        \\  text!(to_string(i))
         \\end
     );
     defer state.deinit();
@@ -72,17 +72,17 @@ test "staging: numeric values survive captures, record updates, branches, and le
         \\  let offset = ((i: Number) |-> i + 1)(40)
         \\  if i < 0
         \\    let i = i + 100
-        \\    text!(str(i))
+        \\    text!(to_string(i))
         \\  else
-        \\    text!(str(i))
+        \\    text!(to_string(i))
         \\  end
-        \\  text!(str(captured()))
-        \\  text!(str(sample.value))
-        \\  text!(str(updated.value))
-        \\  text!(str(offset))
+        \\  text!(to_string(captured()))
+        \\  text!(to_string(sample.value))
+        \\  text!(to_string(updated.value))
+        \\  text!(to_string(offset))
         \\  let adjusted = i + 20
-        \\  text!(str(adjusted))
-        \\  text!(str(captured()))
+        \\  text!(to_string(adjusted))
+        \\  text!(to_string(captured()))
         \\end
     );
     defer state.deinit();
@@ -104,7 +104,7 @@ test "staging: descending signed ranges drive nested drawing predicates by value
     var state = try document(
         \\page Example
         \\  stages i { 3:-1:-3 }
-        \\  text!(str(i))
+        \\  text!(to_string(i))
         \\  show i >= 0
         \\    text! "Nonnegative"
         \\    show i <= 2
@@ -178,9 +178,9 @@ test "staging: flattened scopes preserve stage predicates and captured values" {
         \\  stages s { first second }
         \\  show s == s.second
         \\    let value = 42
-        \\    text!(str(value))
+        \\    text!(to_string(value))
         \\  end
-        \\  text!(str(value))
+        \\  text!(to_string(value))
         \\  content!(false)
         \\end
     );
@@ -210,8 +210,8 @@ test "staging: arbitrary expressions and lambda shadowing preserve lexical bindi
         \\page Demo
         \\  stages s { first second third }
         \\  let identity = (s: Number) |-> s
-        \\  text!(str(identity(42)))
-        \\  text!(str(advance(s)))
+        \\  text!(to_string(identity(42)))
+        \\  text!(to_string(advance(s)))
         \\  show advance(s) >= advance(s.second)
         \\    text! "Reveal"
         \\  end
@@ -238,7 +238,7 @@ test "staging: a predicate can query its body and late display descendants" {
         \\  return text(self.value.title) // text("Detail")
         \\end
         \\page Demo
-        \\  show selection_count(select<Text>(pagectx())) == 2
+        \\  show count(select<Text>(current_page())) == 2
         \\    place!(Badge { title = "Title" })
         \\  end
         \\end
@@ -288,7 +288,7 @@ test "staging: ordinary Void calls retain all placements and return control" {
         \\  end
         \\end
         \\page Demo
-        \\  show selection_count(select<Text>(pagectx())) == 4
+        \\  show count(select<Text>(current_page())) == 4
         \\    body!(false)
         \\    body!(true)
         \\  end
@@ -351,7 +351,7 @@ test "staging: conditions require Bool and reject document mutations" {
         .{ .source = "page Demo\nshow 1\ntext! \"Body\"\nend\nend\n", .code = "DrawingConditionTypeMismatch" },
         .{ .source = "fn create!() -> Bool\ntext! \"Unexpected\"\nreturn true\nend\npage Demo\nshow create!()\ntext! \"Body\"\nend\nend\n", .code = "DrawingConditionHasEffects" },
         .{ .source = "page Demo\nshow false\ntext!(unknown)\nend\nend\n", .code = "UnknownIdentifier" },
-        .{ .source = "fn invalid() -> Number\nshow true\nend\nreturn 1\nend\npage Demo\ntext!(str(invalid()))\nend\n", .code = "PlacementEffect" },
+        .{ .source = "fn invalid() -> Number\nshow true\nend\nreturn 1\nend\npage Demo\ntext!(to_string(invalid()))\nend\n", .code = "PlacementEffect" },
     };
     for (cases) |case| {
         var state = try document(case.source);
@@ -387,7 +387,7 @@ test "staging: default arguments, local computations, and return use ordinary fu
         \\  show enough(s)
         \\    text! "Computed"
         \\  end
-        \\  text!(str(details!()))
+        \\  text!(to_string(details!()))
         \\end
     );
     defer state.deinit();
@@ -408,7 +408,7 @@ test "staging: a hidden adopted group suppresses existing children" {
         \\  let first = text! "First"
         \\  let second = text! "Second"
         \\  show false
-        \\    group!(first, second)
+        \\    enclose!(first, second)
         \\  end
         \\end
     );

@@ -1,7 +1,7 @@
 import std:themes/default as *
 
 page introduction
-pagectx().notes = <<
+current_page().notes = <<
 Introduce the problem.
 Explain what the audience should take away.
 >>
@@ -11,7 +11,7 @@ text!("Regular text, **bold text**, and emoji 👋 🎉")
 end
 
 page conclusion
-pagectx().notes = <<
+current_page().notes = <<
 Summarize the result.
 Leave time for questions.
 >>

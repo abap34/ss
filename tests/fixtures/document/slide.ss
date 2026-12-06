@@ -13,11 +13,11 @@ const body_style: TextBlockStyle = theme.text with {
 }
 
 fn body_page_number(page: Page, document: Document) -> String
-  return str(page_index(page) - 1)
+  return to_string(page_index(page) - 1)
 end
 
 fn footer_number(page: Page, document: Document) -> String
-  return body_page_number(page, document) ++ "/" ++ str(page_count(document) - 1)
+  return body_page_number(page, document) ++ "/" ++ to_string(page_count() - 1)
 end
 
 const footer: document_api::PageNumber = document_api::pageno(theme.text, footer_number)
@@ -88,7 +88,7 @@ def compile_report(source):
     language = "python"
     style = theme.text with { code.size = 22 }
   })
-  let architecture = first(select<Heading>(docctx()))
+  let architecture = first(select<Heading>(current_document()))
   let reference = place!(text_api::Text {
     content = text_api::TextContent { source = "See the architecture on page " ++ body_page_number(architecture.page, architecture.document) ++ "." }
     style = body_style

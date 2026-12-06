@@ -117,7 +117,7 @@ test "dependency cycle diagnostics retain source locations in both graph constru
     for ([_]compiler.analysis.AnalysisMode{ .diagnostics_only, .evaluation }) |mode| {
         var state = try document(
             \\page bad
-            \\  let target = pagectx()
+            \\  let target = current_page()
             \\  target.layout_h_center_offset = target.layout_v_center_offset + 1
             \\  target.layout_v_center_offset = target.layout_h_center_offset + 1
             \\end
@@ -139,10 +139,10 @@ test "dependency cycle diagnostics retain source locations in both graph constru
 
 test "display expansion cycles retain structural edge reasons after graph teardown" {
     const source =
-        \\type Count<T> { amount: Number = selection_count(select<Text>(docctx())) }
+        \\type Count<T> { amount: Number = count(select<Text>(current_document())) }
         \\page first
         \\  let count = Count<Number> {}
-        \\  heading!(str(count.amount))
+        \\  heading!(to_string(count.amount))
         \\end
         \\page second
         \\  text!("Body")
@@ -212,13 +212,13 @@ fn expectCycleResources(source: []const u8, statements: []const []const u8, keys
 test "cycle diagnostics identify the cycle instead of an earlier downstream statement" {
     try expectCyclePath(
         \\document
-        \\  let downstream = docctx().layout_h_center_offset
-        \\  docctx().layout_h_center_offset = docctx().layout_v_center_offset
-        \\  docctx().layout_v_center_offset = docctx().layout_h_center_offset
+        \\  let downstream = current_document().layout_h_center_offset
+        \\  current_document().layout_h_center_offset = current_document().layout_v_center_offset
+        \\  current_document().layout_v_center_offset = current_document().layout_h_center_offset
         \\end
     , &.{
-        "docctx().layout_h_center_offset = docctx().layout_v_center_offset",
-        "docctx().layout_v_center_offset = docctx().layout_h_center_offset",
+        "current_document().layout_h_center_offset = current_document().layout_v_center_offset",
+        "current_document().layout_v_center_offset = current_document().layout_h_center_offset",
     }, &.{ "layout_h_center_offset", "layout_v_center_offset" });
 }
 
@@ -229,23 +229,23 @@ test "cycle diagnostics include the resource of a self dependency" {
         \\page main
         \\  let independent = 2
         \\  text!("A")
-        \\  text!(str(selection_count(select<Text>(pagectx()))))
+        \\  text!(to_string(count(select<Text>(current_page()))))
         \\end
-    , &.{"text!(str(selection_count(select<Text>(pagectx()))))"}, &.{}, &.{"Placements(type=Text"});
+    , &.{"text!(to_string(count(select<Text>(current_page()))))"}, &.{}, &.{"Placements(type=Text"});
 }
 
 test "cycle diagnostics retain every edge of a longer closed path" {
     try expectCyclePath(
         \\document
-        \\  let downstream = docctx().layout_h_center_offset
-        \\  let third = docctx().layout_h_center_offset
-        \\  docctx().layout_h_center_offset = docctx().layout_v_center_offset
-        \\  docctx().layout_v_center_offset = third
+        \\  let downstream = current_document().layout_h_center_offset
+        \\  let third = current_document().layout_h_center_offset
+        \\  current_document().layout_h_center_offset = current_document().layout_v_center_offset
+        \\  current_document().layout_v_center_offset = third
         \\end
     , &.{
-        "let third = docctx().layout_h_center_offset",
-        "docctx().layout_h_center_offset = docctx().layout_v_center_offset",
-        "docctx().layout_v_center_offset = third",
+        "let third = current_document().layout_h_center_offset",
+        "current_document().layout_h_center_offset = current_document().layout_v_center_offset",
+        "current_document().layout_v_center_offset = third",
     }, &.{ "layout_h_center_offset", "layout_v_center_offset" });
 }
 
@@ -254,13 +254,13 @@ test "nested record anchors depend on both immutable root bindings" {
         \\type Inner { item: Placed<Text> }
         \\type Outer { inner: Inner }
         \\page main
-        \\  let target = Outer { inner = Inner { item = text!(str(docctx().layout_h_center_offset)) } }
-        \\  let source = Outer { inner = Inner { item = text!(str(docctx().layout_v_center_offset)) } }
+        \\  let target = Outer { inner = Inner { item = text!(to_string(current_document().layout_h_center_offset)) } }
+        \\  let source = Outer { inner = Inner { item = text!(to_string(current_document().layout_v_center_offset)) } }
         \\  ~ target.inner.item.left == source.inner.item.right + 24
         \\end
         \\document
-        \\  docctx().layout_h_center_offset = 42
-        \\  docctx().layout_v_center_offset = 84
+        \\  current_document().layout_h_center_offset = 42
+        \\  current_document().layout_v_center_offset = 84
         \\end
     );
     defer state.deinit();
@@ -323,7 +323,7 @@ test "execution graph owns computed resource names after analyzers and cached su
     // The testing allocator also checks that the graph's string storage is freed.
     for ([_]std.mem.Allocator{ poison.allocator(), testing.allocator }) |allocator| {
         var state = try document(
-            \\fn read_offset() -> Number = docctx().layout.center_offset
+            \\fn read_offset() -> Number = current_document().layout.center_offset
             \\document
             \\  let first = read_offset()
             \\end
@@ -331,7 +331,7 @@ test "execution graph owns computed resource names after analyzers and cached su
             \\  let second = read_offset()
             \\end
             \\document
-            \\  docctx().layout.center_offset = 24
+            \\  current_document().layout.center_offset = 24
             \\end
         );
         defer state.deinit();
@@ -397,7 +397,7 @@ test "effect analysis preserves dependencies through a long finite call chain" {
     for (0..100) |index| {
         try source.writer.print("fn helper{d}() -> Number = helper{d}()\n", .{ index, index + 1 });
     }
-    try source.writer.writeAll("fn helper100() -> Number = docctx().width\npage main\n  let value = helper0()\nend");
+    try source.writer.writeAll("fn helper100() -> Number = current_document().width\npage main\n  let value = helper0()\nend");
     var state = try document(source.written());
     defer state.deinit();
     var declarations = try compiler.declarations.build(testing.allocator, &state);
@@ -445,7 +445,7 @@ fn expectOwnedDiagnostic(source: []const u8, expected_code: []const u8, expected
 test "validation diagnostics own messages independently of analysis storage" {
     try expectOwnedDiagnostic(
         \\type Label {}
-        \\fn display(self: Placed<Label>) -> Text = Text { content = TextContent { source = readlines("missing.txt") } }
+        \\fn display(self: Placed<Label>) -> Text = Text { content = TextContent { source = read_text("missing.txt") } }
         \\page main
         \\  place!(Label {})
         \\end
@@ -523,13 +523,13 @@ test "execution graph owns typed display summaries after temporary analysis stor
         var state = try document(
             \\type Label {}
             \\fn display(self: Placed<Label>) -> Text
-            \\  return Text { content = TextContent { source = str(self.document.layout_h_center_offset) } }
+            \\  return Text { content = TextContent { source = to_string(self.document.layout_h_center_offset) } }
             \\end
             \\page main
             \\  place!(Label {})
             \\end
             \\document
-            \\  docctx().layout_h_center_offset = 42
+            \\  current_document().layout_h_center_offset = 42
             \\end
         );
         defer state.deinit();
@@ -569,7 +569,7 @@ const closure_source =
     \\end
     \\fn invoke(action: Action) -> Number = action.read()
     \\document
-    \\  let action = make(docctx())
+    \\  let action = make(current_document())
     \\  let value = invoke(action)
     \\end
 ;
@@ -594,7 +594,7 @@ test "constant closures and their captured records keep their facts in every act
         \\const choose: () -> Bool = make(Captured {})
         \\fn apply!() -> Void
         \\  if choose()
-        \\    docctx().layout_h_center_offset = 12
+        \\    current_document().layout_h_center_offset = 12
         \\  end
         \\end
         \\document
@@ -633,10 +633,10 @@ test "a closure applied on another page reads the variables of the page that mad
         \\fn display(self: Placed<Action>) -> Text = Text { content = TextContent { source = "Action" } }
         \\page first
         \\  let title = "A"
-        \\  place_on!(pagectx(), Action { run = () |-> title })
+        \\  place_on!(current_page(), Action { run = () |-> title })
         \\end
         \\page second
-        \\  let label = first(select<Action>(docctx())).value.run()
+        \\  let label = first(select<Action>(current_document())).value.run()
         \\end
     );
     defer state.deinit();

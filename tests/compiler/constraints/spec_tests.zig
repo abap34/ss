@@ -95,14 +95,14 @@ test "constraint registration is explicit and a bundle is reusable" {
     }
 }
 
-test "the contextual page and pagectx denote the same page" {
+test "the contextual page and current_page denote the same page" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\page main
         \\  let item = text!("Item")
         \\  ~ item.left == page.left + 40
-        \\  ~ (item.left == pagectx().left + 40)
+        \\  ~ (item.left == current_page().left + 40)
         \\end
     );
     defer state.deinit();
@@ -146,8 +146,8 @@ test "registration rejects endpoints on different pages" {
     defer arena.deinit();
     var page_anchor = try evaluate(arena.allocator(),
         \\document
-        \\  let p = new_page(docctx(), "First")
-        \\  let q = new_page(docctx(), "Second")
+        \\  let p = new_page("First")
+        \\  let q = new_page("Second")
         \\  let item = place_on!(q, text("Item"))
         \\  ~ item.left == p.left + 40
         \\end
@@ -158,8 +158,8 @@ test "registration rejects endpoints on different pages" {
 
     var placements = try evaluate(arena.allocator(),
         \\document
-        \\  let p = new_page(docctx(), "First")
-        \\  let q = new_page(docctx(), "Second")
+        \\  let p = new_page("First")
+        \\  let q = new_page("Second")
         \\  let a = place_on!(p, text("A"))
         \\  let b = place_on!(q, text("B"))
         \\  ~ b.width == a.width
@@ -174,7 +174,7 @@ test "a helper called from document scope registers on the page of its placement
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\fn add_page_number!(target: Page) -> Void
-        \\  let number = place_on!(target, text(str(page_index(target))))
+        \\  let number = place_on!(target, text(to_string(page_index(target))))
         \\  ~ number.right == target.right - 24
         \\end
         \\document
@@ -338,7 +338,7 @@ test "constraint construction has no layout write effect but registration does" 
     var text = try allocator.dupe(u8,
         \\page main
         \\  let item = text!("Item")
-        \\  let rules = (item.left == pagectx().left + 40)
+        \\  let rules = (item.left == current_page().left + 40)
         \\  ~ rules
         \\end
     );
@@ -398,7 +398,7 @@ test "a relation value registers on a generated page" {
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
         \\document
-        \\  let p = new_page(docctx(), "Generated")
+        \\  let p = new_page("Generated")
         \\  let a = place_on!(p, text("A"))
         \\  let rule = a.left == p.left + 40
         \\  ~ rule

@@ -64,11 +64,11 @@ fn expectReported(text: []const u8, code: []const u8) !void {
 test "settings: a page reads its own setting, then the document's, then the default" {
     try expectPages(
         \\page first
-        \\  text!(str(pagectx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size))
         \\end
         \\page second
         \\  theme(Theme {} with { text.size = 12 })
-        \\  text!(str(pagectx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size))
         \\end
         \\document
         \\  theme(Theme {} with { text.size = 30 })
@@ -76,7 +76,7 @@ test "settings: a page reads its own setting, then the document's, then the defa
     , "30/12");
     try expectPages(
         \\page only
-        \\  text!(str(pagectx().theme.text.size) ++ " " ++ str(docctx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size) ++ " " ++ to_string(current_document().theme.text.size))
         \\end
     , "20 20");
 }
@@ -92,10 +92,10 @@ test "settings: setters write the scope of the block that calls them" {
         \\end
         \\page first
         \\  notes_for("first")
-        \\  text!(pagectx().notes ++ " " ++ docctx().notes)
+        \\  text!(current_page().notes ++ " " ++ current_document().notes)
         \\end
         \\page second
-        \\  text!(pagectx().notes ++ " " ++ str(pagectx().layout_h_center_offset))
+        \\  text!(current_page().notes ++ " " ++ to_string(current_page().layout_h_center_offset))
         \\end
     , "first deck/deck 7");
 }
@@ -107,16 +107,16 @@ test "settings: a Scope target accepts pages and documents" {
         \\end
         \\page first
         \\  offset(current_scope(), 3)
-        \\  vflow(VerticalFlow.top, target = docctx())
+        \\  vflow(VerticalFlow.top, target = current_document())
         \\  speaker_notes("moved", target = first(pages()))
         \\end
         \\page second
-        \\  text!(str(pagectx().layout_v_center_offset) ++ " " ++ docctx().notes)
+        \\  text!(to_string(current_page().layout_v_center_offset) ++ " " ++ current_document().notes)
         \\end
         \\page third
         \\  let s: Scope = current_scope()
         \\  s.layout_v_center_offset = 5
-        \\  text!(str(pagectx().layout_v_center_offset))
+        \\  text!(to_string(current_page().layout_v_center_offset))
         \\end
     , "/0 /5");
 }
@@ -142,22 +142,22 @@ test "settings: Scope is not a Page and current_scope has no page in document bl
 test "settings: repeated setters apply in source order and a patch updates the value so far" {
     try expectPages(
         \\page first
-        \\  text!(str(pagectx().theme.text.size) ++ " " ++ pagectx().notes)
+        \\  text!(to_string(current_page().theme.text.size) ++ " " ++ current_page().notes)
         \\  theme(with { text.size = 30 })
-        \\  theme(with { text.size = pagectx().theme.text.size + 2 })
+        \\  theme(with { text.size = current_page().theme.text.size + 2 })
         \\  speaker_notes("one")
         \\  speaker_notes("two")
         \\end
         \\page second
-        \\  text!(str(pagectx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size))
         \\end
         \\page third
         \\  theme(with { text.line_height = 40 })
-        \\  text!(str(pagectx().theme.text.size) ++ " " ++ str(pagectx().theme.text.line_height ?? 0))
+        \\  text!(to_string(current_page().theme.text.size) ++ " " ++ to_string(current_page().theme.text.line_height ?? 0))
         \\end
         \\document
         \\  theme(Theme {} with { text.size = 20 })
-        \\  theme(with { text.size = docctx().theme.text.size + 1 })
+        \\  theme(with { text.size = current_document().theme.text.size + 1 })
         \\end
     , "32 two/21/21 40");
 }
@@ -179,7 +179,7 @@ fn hasEdge(graph: anytype, from: usize, to: usize) bool {
 test "settings: writes follow source order and an update reads only earlier writes" {
     var state = try document(
         \\page first
-        \\  text!(str(pagectx().theme.text.size))
+        \\  text!(to_string(current_page().theme.text.size))
         \\  theme(with { text.size = 30 })
         \\  theme(with { text.size = 31 })
         \\end
@@ -190,7 +190,7 @@ test "settings: writes follow source order and an update reads only earlier writ
     defer state.deinit();
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)) orelse return error.AnalysisFailed;
     defer graph.deinit();
-    const reader = try unitIndex(&graph, "text!(str(pagectx().theme.text.size))");
+    const reader = try unitIndex(&graph, "text!(to_string(current_page().theme.text.size))");
     const first = try unitIndex(&graph, "theme(with { text.size = 30 })");
     const second = try unitIndex(&graph, "theme(with { text.size = 31 })");
     const document_write = try unitIndex(&graph, "theme(with { text.size = 20 })");

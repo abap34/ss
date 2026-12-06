@@ -23,7 +23,7 @@ const Statement = ast.Statement;
 const Expr = ast.Expr;
 const CallExpr = ast.CallExpr;
 const SemanticEnv = semantic_env.SemanticEnv;
-const MAX_READLINES_BYTES = 1024 * 1024;
+const MAX_READ_TEXT_BYTES = 1024 * 1024;
 
 const ExecFlow = union(enum) {
     none,
@@ -1234,14 +1234,14 @@ const BuiltinContext = struct {
         return try self.state.ownStringWithProvenance(text, entries);
     }
 
-    pub fn readlines(self: *BuiltinContext, requested: []const u8) ![]const u8 {
+    pub fn readText(self: *BuiltinContext, requested: []const u8) ![]const u8 {
         if (self.state.file_inputs) |inputs| try inputs.record(self.state.asset_base_dir, requested, .file);
         const resolved = try resolveAssetPath(self.state.allocator, self.state.asset_base_dir, requested);
         defer self.state.allocator.free(resolved);
 
         const bytes = utils.fs.readFileAllocWithOptions(self.evaluation.io, self.state.allocator, resolved, .{
-            // Reader limits exclude the boundary; readlines allows this exact size.
-            .limit = .limited(MAX_READLINES_BYTES + 1),
+            // Reader limits exclude the boundary; read_text allows this exact size.
+            .limit = .limited(MAX_READ_TEXT_BYTES + 1),
             .cancellation = self.evaluation.cancellation,
         }) catch |err| {
             if (err == error.Canceled or err == error.OutOfMemory) return err;
@@ -1249,14 +1249,14 @@ const BuiltinContext = struct {
             const reason = switch (err) {
                 error.StreamTooLong => std.fmt.bufPrint(
                     &reason_buf,
-                    "the file exceeds the {d}-byte readlines limit",
-                    .{MAX_READLINES_BYTES},
-                ) catch "the file exceeds the readlines size limit",
+                    "the file exceeds the {d}-byte read_text limit",
+                    .{MAX_READ_TEXT_BYTES},
+                ) catch "the file exceeds the read_text size limit",
                 else => utils.err.formatErrorReason(&reason_buf, err),
             };
             const message = try std.fmt.allocPrint(
                 self.state.allocator,
-                "ReadlinesFailed: could not read {s} (resolved to {s}): {s}",
+                "ReadTextFailed: could not read {s} (resolved to {s}): {s}",
                 .{ requested, resolved, reason },
             );
             defer self.state.allocator.free(message);
@@ -1271,22 +1271,6 @@ const BuiltinContext = struct {
         const base = if (module.kind == .project) self.state.asset_base_dir else if (module.path) |path| std.fs.path.dirname(path) orelse "." else self.state.asset_base_dir;
         const resolved = try resolveAssetPath(self.state.allocator, base, requested);
         return self.ownString(resolved);
-    }
-
-    pub fn anchorValueForObject(self: *BuiltinContext, node_id: core.NodeId, anchor_name: []const u8) !core.Value {
-        const anchor = names.parseAnchorName(anchor_name) orelse {
-            try reportNamedResolutionError(self.state, error.UnknownAnchor, "anchor", anchor_name, self.current_origin);
-            return error.UnknownAnchor;
-        };
-        return .{ .anchor = .{ .node = .{ .node_id = node_id, .anchor = anchor } } };
-    }
-
-    pub fn pageAnchorValue(self: *BuiltinContext, page_id: core.NodeId, anchor_name: []const u8) !core.Value {
-        const anchor = names.parseAnchorName(anchor_name) orelse {
-            try reportNamedResolutionError(self.state, error.UnknownAnchor, "anchor", anchor_name, self.current_origin);
-            return error.UnknownAnchor;
-        };
-        return .{ .anchor = .{ .page = .{ .page_id = page_id, .anchor = anchor } } };
     }
 
     pub fn makePage(self: *BuiltinContext, title: []const u8) !core.NodeId {

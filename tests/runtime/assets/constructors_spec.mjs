@@ -52,10 +52,10 @@ fn duplicate<T>(item: T) -> Group<T, T> = item || item
 type Wrapped { source: String }
 fn display(self: Placed<Wrapped>) -> a::${type} = a::${name}(self.value.source)
 page first
-  let count = selection_count(select<a::${type}>(pagectx()))
+  let total = count(select<a::${type}>(current_page()))
   let direct: Placed<a::${type}> = a::${name}!("${input}")
   let changed = place!(value with { style = a::ImageStyle {} with { scale = 0.5 } })
-  ~ direct.left == page.left + count * 32
+  ~ direct.left == page.left + total * 32
   ~ direct.top == page.top - 64
   ~ changed.left == direct.right + 32
   ~ changed.top == direct.top

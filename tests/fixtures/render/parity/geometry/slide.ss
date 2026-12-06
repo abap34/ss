@@ -1,7 +1,7 @@
 import std:themes/default as *
 
 page geometry
-pagectx().background_fill = c"0.96,0.97,0.99"
+current_page().background_fill = c"0.96,0.97,0.99"
 let card = code!("", "plain", TextBlockStyle {
   chrome = BoxStyle {
     fill = c"0.89,0.94,0.97"

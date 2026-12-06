@@ -31,7 +31,7 @@ end
 
 page combined
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Reusable formula composition" } })
-  let summary = place!(text_api::Text { content = text_api::TextContent { source = "Formulas: " ++ str(selection_count(select<Math>(pagectx()))) } })
+  let summary = place!(text_api::Text { content = text_api::TextContent { source = "Formulas: " ++ to_string(count(select<Math>(current_page()))) } })
   let row = place!((shared || shared) with { gap = 64 })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48

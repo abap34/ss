@@ -52,17 +52,17 @@ end
 
 page reused
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Composition and typed queries" } })
-  let count = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ str(selection_count(select<graphics::PathShape>(pagectx()))) } })
+  let tally = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(count(select<graphics::PathShape>(current_page()))) } })
   let row = place!((
     Diagram { label = "Original" shape = shape } ||
     Diagram { label = "Independent copy" shape = shape }
   ) with { gap = 64 })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
-  ~ count.left == title.left
-  ~ count.top == title.bottom - 32
+  ~ tally.left == title.left
+  ~ tally.top == title.bottom - 32
   ~ row.left == title.left
-  ~ row.top == count.bottom - 48
+  ~ row.top == tally.bottom - 48
 end
 
 page resized

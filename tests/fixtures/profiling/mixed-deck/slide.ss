@@ -1457,7 +1457,7 @@ fn item049!(caption: String, path: String) -> Placed<Group<Text, Pdf>>
   ~ item050.top == page.top - 160
   ~ item051.center_x == page.center_x
   ~ item051.top == page.top - 220
-  return group!(item050, item051)
+  return enclose!(item050, item051)
 end
 
 page _

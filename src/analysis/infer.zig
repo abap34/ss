@@ -1481,7 +1481,7 @@ fn inferPrimitiveCallInfo(
             },
             .declared => switch (descriptor.op) {
                 // Groups inspect their arguments.
-                .group, .group_placed => {},
+                .group, .enclose => {},
                 else => return infoFromType(registry.primitiveResultType(descriptor) orelse return error.InvalidType),
             },
         }
@@ -1498,13 +1498,13 @@ fn inferPrimitiveCallInfo(
             return error.InvalidType;
         }
     }
-    if (descriptor.op == .group or descriptor.op == .group_placed) {
+    if (descriptor.op == .group or descriptor.op == .enclose) {
         if (call.callee.composition != null) {
             try ensureType(state, allocator, argument_infos[argument_count], Type.number, callArgumentOrigin(call, argument_count, origin));
         }
         const child_infos = argument_infos[0..argument_count];
         const selection = child_infos.len == 1 and child_infos[0].ty.kind == .selection;
-        const placed = descriptor.op == .group_placed or (call.callee.composition != null and child_infos.len > 0 and
+        const placed = descriptor.op == .enclose or (call.callee.composition != null and child_infos.len > 0 and
             argument_infos[0].ty.kind == .placed);
         const children = try allocator.alloc(Type, if (selection) 0 else child_infos.len);
         defer allocator.free(children);
@@ -1526,7 +1526,7 @@ fn inferPrimitiveCallInfo(
                     if (call.callee.composition) |composition| {
                         try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
                     } else {
-                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "{s} requires unplaced presentation values; use group! for existing placements", .{call.callee.name});
+                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "{s} requires unplaced presentation values; use enclose! for existing placements", .{call.callee.name});
                     }
                     return error.InvalidType;
                 }
@@ -1550,9 +1550,6 @@ fn inferPrimitiveCallInfo(
         if (sema.primitiveArgType(descriptor, index)) |expected| {
             try ensureType(state, allocator, actual, expected, origin);
         }
-    }
-    if (descriptor.op == .anchor) {
-        try semantic_types.ensurePlaced(state, allocator, argument_infos[0], callArgumentOrigin(call, 0, origin));
     }
     if (descriptor.result_policy == .placement) {
         const input = argument_infos[descriptor.result_arg_index];
@@ -1771,7 +1768,7 @@ fn validateCallbackShape(
                 try ensureType(state, allocator, infoFromType(callback_info.ty.fn_result.?.*), argument_infos[1].ty, origin);
                 try ensureType(state, allocator, infoFromType(item_type), callback_info.ty.fn_params[1], origin);
             },
-            .foreach_enumerate => {
+            .foreach_indexed => {
                 try ensureType(state, allocator, infoFromType(item_type), callback_info.ty.fn_params[0], origin);
                 try ensureType(state, allocator, infoFromType(Type.number), callback_info.ty.fn_params[1], origin);
             },
@@ -1781,7 +1778,7 @@ fn validateCallbackShape(
     // These primitives discard callback results; only `~` registers a
     // `Constraints` value, so a callback that builds one has no effect.
     switch (descriptor.op) {
-        .foreach, .foreach_enumerate => if (callback_info.ty.fn_result.?.kind == .constraints) {
+        .foreach, .foreach_indexed => if (callback_info.ty.fn_result.?.kind == .constraints) {
             try addUserReport(state, origin, "UnregisteredConstraint", "'{s}' discards its callback results, so these relations are never registered; register them with '~' in a Void callback", .{descriptor.name});
             return error.InvalidType;
         },

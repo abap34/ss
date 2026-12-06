@@ -24,7 +24,7 @@ await testMalformedProjectEntryIsActionable();
 await testMissingProjectEntryReportsPath();
 await testDirectoryImportReportsPath();
 await testImportSymlinkLoopReportsReason();
-await testReadlinesSymlinkLoopReportsReason();
+await testReadTextSymlinkLoopReportsReason();
 await testStandardLibraryEvaluationReportsItsSource();
 await testDirectoryOutputReportsPath();
 await testDumpWriteFailureReportsPath();
@@ -511,15 +511,15 @@ end
   }
 }
 
-async function testReadlinesSymlinkLoopReportsReason() {
-  const project = await mkdtempProject("ss-cli-readlines-symlink-loop-");
+async function testReadTextSymlinkLoopReportsReason() {
+  const project = await mkdtempProject("ss-cli-read_text-symlink-loop-");
   try {
     const loopPath = path.join(project, "loop.txt");
     await symlink(loopPath, loopPath);
     await writeFile(
       path.join(project, "slide.ss"),
       `page main
-let contents = readlines("loop.txt")
+let contents = read_text("loop.txt")
 end
 `,
       "utf8",
@@ -527,11 +527,11 @@ end
 
     const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
-    assert(result.code !== 0, "dump should fail when readlines encounters a symbolic-link cycle");
-    assert(output.includes("ReadlinesFailed:"), `readlines diagnostic omitted its operation:\n${output}`);
-    assert(output.includes(loopPath), `readlines diagnostic omitted the resolved path:\n${output}`);
-    assert(output.includes("symbolic-link cycle"), `readlines diagnostic omitted the actual cause:\n${output}`);
-    assert(!output.includes("FileNotFound"), `readlines misdiagnosed a symbolic-link cycle as a missing file:\n${output}`);
+    assert(result.code !== 0, "dump should fail when read_text encounters a symbolic-link cycle");
+    assert(output.includes("ReadTextFailed:"), `read_text diagnostic omitted its operation:\n${output}`);
+    assert(output.includes(loopPath), `read_text diagnostic omitted the resolved path:\n${output}`);
+    assert(output.includes("symbolic-link cycle"), `read_text diagnostic omitted the actual cause:\n${output}`);
+    assert(!output.includes("FileNotFound"), `read_text misdiagnosed a symbolic-link cycle as a missing file:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
@@ -554,10 +554,10 @@ end
     const result = await runSs(["debug", "dump", "slide.ss"], project);
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail when a standard-library helper cannot read its input");
-    const diagnostic = output.split("\n").find((line) => line.includes("ReadlinesFailed:"));
+    const diagnostic = output.split("\n").find((line) => line.includes("ReadTextFailed:"));
     assert(diagnostic?.includes("std:code:"), `standard-library diagnostic used the wrong source path:\n${output}`);
     assert(
-      output.includes("|   return code(readlines(path),"),
+      output.includes("|   return code(read_text(path),"),
       `standard-library diagnostic omitted its source excerpt:\n${output}`,
     );
   } finally {
@@ -1205,7 +1205,7 @@ async function testHoleCallbackSuppressesInvalidCallback() {
     await writeFile(
       path.join(project, "slide.ss"),
       `page broken
-foreach(select<Text>(pagectx()), )
+foreach(select<Text>(current_page()), )
 end
 `,
       "utf8",

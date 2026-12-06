@@ -151,7 +151,7 @@ automatic = false
 await testContinuousPositionEdits();
 await testSignedZeroPositionEdits();
 await testPageSpaceFillForcesFullDisplay();
-await testReadlinesForcesFullDisplay();
+await testReadTextForcesFullDisplay();
 await testWatchedModuleChangeForcesFullDisplay();
 await testExternalVectorAssetForcesFullDisplay();
 
@@ -433,9 +433,9 @@ automatic = false
   }
 }
 
-async function testReadlinesForcesFullDisplay() {
+async function testReadTextForcesFullDisplay() {
   const fixture = await mkdtemp(
-    path.join(os.tmpdir(), "ss-lsp-manual-readlines-"),
+    path.join(os.tmpdir(), "ss-lsp-manual-read_text-"),
   );
   try {
     const slide = path.join(fixture, "slide.ss");
@@ -464,7 +464,7 @@ automatic = false
       client.openDocument({ uri, text: source, version: 1 });
       assert(
         (await initialDiagnostics).params.diagnostics.length === 0,
-        "readlines fixture produced diagnostics",
+        "read_text fixture produced diagnostics",
       );
 
       const initial = await client.request("ss/editorSnapshot", {
@@ -485,7 +485,7 @@ automatic = false
       );
       assert(
         edit.status === "ok",
-        `readlines position edit failed: ${JSON.stringify(edit)}`,
+        `read_text position edit failed: ${JSON.stringify(edit)}`,
       );
       source = applyProtocolEdits(
         source,
@@ -505,7 +505,7 @@ automatic = false
           moved.display.html.includes("UPDATED_EXTERNAL_INPUT"),
         `external evaluation input reused retained state: ${JSON.stringify(moved.display)}`,
       );
-      assertPosition(moved, "item", 60, 80, "readlines edit");
+      assertPosition(moved, "item", 60, 80, "read_text edit");
     });
   } finally {
     await rm(fixture, { recursive: true, force: true });
