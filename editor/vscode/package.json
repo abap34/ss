@@ -153,7 +153,8 @@
         "ss.cli.path": {
           "type": "string",
           "default": "ss",
-          "description": "Path to the ss executable used to launch `ss lsp`."
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the `ss` executable used to launch `ss lsp`. A per-machine preference: VS Code settings hold per-user and per-machine preferences; project behaviour shared by everyone on the project lives in `ss.toml` (`[editor.lsp]`, `[editor.wysiwyg]` and `[editor.page_guide]`), and no setting exists in both places."
         },
         "ss.lsp.trace.server": {
           "type": "string",
@@ -163,7 +164,8 @@
             "messages",
             "verbose"
           ],
-          "description": "Trace communication with the ss language server."
+          "scope": "window",
+          "markdownDescription": "Trace communication with the ss language server. A per-user preference: VS Code settings hold per-user and per-machine preferences; project behaviour shared by everyone on the project lives in `ss.toml` (`[editor.lsp]`, `[editor.wysiwyg]` and `[editor.page_guide]`), and no setting exists in both places."
         },
         "ss.pageGuide.palette": {
           "type": "string",
@@ -177,7 +179,7 @@
             "Meadow green, blue, peach, and lilac."
           ],
           "scope": "window",
-          "description": "Color palette for page guide decorations."
+          "markdownDescription": "Color palette for page guide decorations. A per-user preference; whether page guides are shown is project behaviour, set by `[editor.page_guide] enabled` in `ss.toml`. VS Code settings hold per-user and per-machine preferences; project behaviour shared by everyone on the project lives in `ss.toml` (`[editor.lsp]`, `[editor.wysiwyg]` and `[editor.page_guide]`), and no setting exists in both places."
         }
       }
     }

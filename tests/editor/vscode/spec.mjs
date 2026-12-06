@@ -18,6 +18,7 @@ await testCompletionDefaults();
 await testManualBuildCommand();
 await testPresentationCommand();
 await testRestartCommand();
+await testSettingsOwnership();
 await testLineCommentSyntax();
 await testCompositionOperatorSyntax();
 await testCompoundOperatorSyntax();
@@ -27,6 +28,33 @@ await testTypeDeclarationSyntax();
 await testBuiltinTypeSyntax();
 await testBlockStringSyntax();
 await testNamedArgumentSyntax();
+
+// Project behaviour lives in ss.toml and per-user preferences in VS Code
+// settings: no setting exists in both places, and each VS Code setting says so.
+async function testSettingsOwnership() {
+  const manifest = JSON.parse(await readFile(path.join(root, "editor/vscode/package.json"), "utf8"));
+  const schema = JSON.parse(await readFile(path.join(root, "src/project/ss-toml.schema.json"), "utf8"));
+  const normalize = (key) => key.replaceAll("_", "").toLowerCase();
+  const projectKeys = new Set();
+  const collect = (prefix, properties) => {
+    for (const [name, value] of Object.entries(properties)) {
+      const key = `${prefix}.${normalize(name)}`;
+      if (value.properties) collect(key, value.properties);
+      else projectKeys.add(key);
+    }
+  };
+  collect("ss", schema.properties.editor.properties);
+  const settings = manifest.contributes.configuration.properties;
+  assert(Object.keys(settings).length > 0, "the extension contributes no settings");
+  for (const [key, setting] of Object.entries(settings)) {
+    assert(!projectKeys.has(normalize(key)), `${key} duplicates an [editor] setting of ss.toml`);
+    const description = setting.markdownDescription ?? "";
+    for (const section of ["[editor.lsp]", "[editor.wysiwyg]", "[editor.page_guide]"]) {
+      assert(description.includes(section), `${key} does not state that ${section} belongs to ss.toml`);
+    }
+    assert(/per-(user|machine) preference/.test(description), `${key} does not say whose preference it is`);
+  }
+}
 
 async function testRestartCommand() {
   const manifest = JSON.parse(await readFile(path.join(root, "editor/vscode/package.json"), "utf8"));
