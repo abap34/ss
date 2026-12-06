@@ -277,6 +277,22 @@ test "analysis completion: normal position follows import visibility" {
     try expectMissing(result, "link");
 }
 
+test "analysis completion: settings setters write the current scope" {
+    var case = try CompletionCase.init(
+        \\document
+        \\
+        \\end
+        \\
+    );
+    defer case.deinit();
+
+    var result = try case.completeAfter("document\n");
+    defer result.deinit(case.allocator);
+    try expectUnique(result);
+    for ([_][]const u8{ "theme", "hflow", "vflow", "speaker_notes", "current_scope" }) |label| try expectHas(result, label);
+    for ([_][]const u8{ "theme!", "note!", "hflow_doc", "vflow_doc", "define_theme!", "theme_for" }) |label| try expectMissing(result, label);
+}
+
 test "analysis completion: visible function prefers imported module definitions over re-exported names" {
     var case = try CompletionCase.init(
         \\import std:text as *
