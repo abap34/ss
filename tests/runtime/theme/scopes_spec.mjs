@@ -253,7 +253,7 @@ end`);
   }
 
   const exclusive = await source(components + `fn panel!(emphasis: Bool) -> Void
-  if !emphasis
+  if not emphasis
     footnote!("Reference")
     return
   end
@@ -325,7 +325,7 @@ end`;
   // provider even when the conditional writer is present in the same graph.
   for (const [comparison, size] of [["== 1", 42], ["== 2", 23]]) {
     const input = await source(`fn maybe!(flag: Bool) -> Void
-  if !flag
+  if not flag
     return
   end
   theme!(Theme {} with { text.size = 42 })
