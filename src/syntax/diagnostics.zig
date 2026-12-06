@@ -60,6 +60,7 @@ pub fn expected(err: anyerror) ?[]const u8 {
         error.ExpectedConstraintMember => "an anchor or dimension member such as 'item.left' or 'item.width'",
         error.ReservedPageNamePrefix => "page name not starting with '#'",
         error.PairedFunctionNameCannotEndWithBang => "function name without '!'",
+        error.ReservedParameterName => "a parameter name other than 'target', which 'fn/!' adds to the placing function",
         else => null,
     };
 }

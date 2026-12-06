@@ -231,14 +231,14 @@ test "constraint endpoints are ordinary expressions" {
     var state = try evaluate(arena.allocator(),
         \\const inset: Number = 12
         \\fn edge(item: Placed<Text>) -> Anchor = item.right
-        \\fn beside!(item: Placed<Text>, other: Placed<Text>) -> Void
+        \\fn beside(item: Placed<Text>, other: Placed<Text>) -> Void
         \\  let rule = item.left == edge(other) + inset
         \\  ~ rule
         \\end
         \\page main
         \\  let a = text!("A")
         \\  let b = text!("B")
-        \\  beside!(b, a)
+        \\  beside(b, a)
         \\end
     );
     defer state.deinit();
@@ -252,12 +252,12 @@ test "a parameter named page shadows the current page" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
-        \\fn pin!(item: Placed<Text>, page: Page) -> Void
+        \\fn pin(item: Placed<Text>, page: Page) -> Void
         \\  ~ item.left == page.left + 30
         \\end
         \\document
         \\  let p = first(pages())
-        \\  pin!(place_on!(p, text("Item")), p)
+        \\  pin(place_on!(p, text("Item")), p)
         \\end
         \\page main
         \\end

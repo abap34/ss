@@ -91,7 +91,10 @@ test "desugar: the surface tree retains syntax and expansion produces only core 
     const placing = expanded.functions.items[1].statements.items[0].kind.return_expr.call;
     try testing.expectEqualStrings("place_on!", placing.callee.name);
     try testing.expect(placing.callee.resolution == .intrinsic);
-    try testing.expect(placing.args.items[0].call.callee.resolution == .intrinsic);
+    // The page is the generated trailing parameter, whose default is intrinsic.
+    try testing.expectEqualStrings("target", placing.args.items[0].ident.name);
+    const target = expanded.functions.items[1].params.items[expanded.functions.items[1].params.items.len - 1];
+    try testing.expect(target.default_value.?.call.callee.resolution == .intrinsic);
     try testing.expect(placing.args.items[1].call.callee.resolution == .function);
     try testing.expectEqualStrings("T", placing.args.items[1].call.type_args.items[0].type_name.?);
     const double = expanded.functions.items[2];
@@ -387,7 +390,7 @@ test "desugar: expression bodies return values and execute Void expressions" {
     const placing = parsed.functions.items[3];
     try testing.expectEqualStrings("badge!", placing.name);
     const place_on = try expectCall(placing.statements.items[0].kind.return_expr, "place_on!", 2);
-    _ = try expectCall(place_on.args.items[0], "pagectx", 0);
+    try testing.expectEqualStrings("target", place_on.args.items[0].ident.name);
     _ = try expectCall(place_on.args.items[1], "badge", 1);
 }
 
@@ -409,15 +412,19 @@ test "desugar: paired functions retain default arguments and source spans" {
 
     const placing = parsed.functions.items[1];
     try testing.expectEqualStrings("note!", placing.name);
-    try testing.expectEqual(@as(usize, 2), placing.params.items.len);
+    try testing.expectEqual(@as(usize, 3), placing.params.items.len);
     try testing.expectEqualStrings("tone", placing.params.items[1].name);
     try expectString(placing.params.items[1].default_value.?.*, "soft");
+    // The placing variant takes the page last, by default the current one.
+    try testing.expectEqualStrings("target", placing.params.items[2].name);
+    try testing.expectEqual(ast.Type.Kind.page, placing.params.items[2].ty.kind);
+    _ = try expectCall(placing.params.items[2].default_value.?.*, "pagectx", 0);
     try testing.expectEqual(note.span.start, placing.span.start);
     try testing.expectEqual(note.span.end, placing.span.end);
 
     const return_expr = placing.statements.items[0].kind.return_expr;
     const place_call = try expectCall(return_expr, "place_on!", 2);
-    _ = try expectCall(place_call.args.items[0], "pagectx", 0);
+    try testing.expectEqualStrings("target", place_call.args.items[0].ident.name);
     const inner_call = try expectCall(place_call.args.items[1], "note", 2);
     switch (inner_call.args.items[0]) {
         .ident => |ident| try testing.expectEqualStrings("text_value", ident.name),

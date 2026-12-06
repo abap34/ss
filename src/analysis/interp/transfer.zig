@@ -374,7 +374,8 @@ fn callFact(self: *Interpreter, call: ast.CallExpr, env: *const Env) !Fact {
             var fact = self.emptyFact();
             if (local.binding) |id| try self.addRead(&fact.access, Resource.makeVariable(self.bindingScope(id), call.callee.name));
             for (local.value.selection_reads) |read| try self.addSelectionRead(&fact.access, read);
-            return applyCallee(self, call, env, fact, local.value);
+            const callback = local.binding == null and self.isCallbackParameter(call.callee.name);
+            return applyCalleeWith(self, call, env, fact, local.value, callback);
         },
         .constant => |resolved| {
             const callee = try self.constant(resolved);
@@ -410,11 +411,16 @@ fn callFact(self: *Interpreter, call: ast.CallExpr, env: *const Env) !Fact {
 }
 
 fn applyCallee(self: *Interpreter, call: ast.CallExpr, env: *const Env, fact_in: Fact, callee: Value) !Fact {
+    return applyCalleeWith(self, call, env, fact_in, callee, false);
+}
+
+fn applyCalleeWith(self: *Interpreter, call: ast.CallExpr, env: *const Env, fact_in: Fact, callee: Value, callback: bool) !Fact {
     var fact = fact_in;
     const args = try arguments(self, call.args.items, env, .sequential);
     try fact.access.appendSequential(args.access);
     const previous = self.enterCallSite(call);
     defer self.leaveCallSite(previous);
+    self.applying_parameter = callback;
     const invoked = try self.invokeValue(callee, args.values);
     try fact.access.appendSequential(invoked.access);
     fact.value = invoked.value;

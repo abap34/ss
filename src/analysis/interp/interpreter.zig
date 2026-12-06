@@ -78,6 +78,9 @@ pub const EffectFrame = struct {
     places_own: bool = false,
     /// It places objects only by applying function values it received.
     places_forwarded: bool = false,
+    /// It applies a function value whose candidates are unknown and which
+    /// is not one of its parameters, so it may place objects itself.
+    may_place: bool = false,
     /// The activation evaluates an operation that requires the current page.
     needs_page: bool = false,
     parameter_functions: ?LabelMap = null,
@@ -93,6 +96,7 @@ pub const Summary = struct {
     access: AccessSummary,
     places: bool,
     needs_page: bool,
+    may_place: bool = false,
 };
 
 const ActivationState = union(enum) { active, complete: Summary };
@@ -131,6 +135,11 @@ pub const Interpreter = struct {
     root_call: ?RootCall = null,
     /// Function declarations whose open activation places objects itself.
     own_placements: std.HashMap(core.FunctionKey, void, core.FunctionKeyContext, std.hash_map.default_max_load_percentage),
+    /// Function declarations whose open activation applies unknown functions.
+    unknown_placements: std.HashMap(core.FunctionKey, void, core.FunctionKeyContext, std.hash_map.default_max_load_percentage),
+    /// Set by a call of a function-typed parameter of the innermost function
+    /// just before its value is applied: a callback, not an unknown callee.
+    applying_parameter: bool = false,
     /// A statement whose access summary a dependency query inspects.
     probe: ?Probe = null,
     /// Owns the setting names of resources, which outlive the pass.
@@ -158,6 +167,7 @@ pub const Interpreter = struct {
             .capture_index = captures.Index.init(allocator),
             .bindings = .{ .allocator = allocator },
             .own_placements = .init(allocator),
+            .unknown_placements = .init(allocator),
             .strings = allocator,
             .type_values = .init(allocator),
         };
@@ -287,11 +297,39 @@ pub const Interpreter = struct {
             if (frame.forwarding_depth != 0) continue;
             if (self.mode == .declarations) try self.own_placements.put(key, {});
             if (std.mem.endsWith(u8, function.name, "!")) continue;
-            try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(key.module_id, function.span), .{
+            try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(key.module_id, function.name_span orelse function.span), .{
                 .user_report = .{ .code = "PlacementEffect", .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' calls a placing operation and must end with '!'", .{function.name}) },
             });
             return error.DiagnosticsFailed;
         }
+    }
+
+    /// Record that an activation applies a function value with unknown
+    /// candidates. Its caller cannot tell whether it places objects, so the
+    /// placement marker of every enclosing function is not checked as unused.
+    pub fn recordUnknownCall(self: *Interpreter) !void {
+        if (self.mode != .declarations) return;
+        for (self.effect_frames.items) |*frame| {
+            if (frame.forwarding_depth != 0) continue;
+            frame.may_place = true;
+            if (frame.function) |key| try self.unknown_placements.put(key, {});
+        }
+    }
+
+    /// Whether `name` is a function-typed parameter of the innermost named
+    /// function: applying it applies a callback the caller supplied.
+    pub fn isCallbackParameter(self: *const Interpreter, name: []const u8) bool {
+        var index = self.effect_frames.items.len;
+        while (index > 0) {
+            index -= 1;
+            const key = self.effect_frames.items[index].function orelse continue;
+            const function = self.sema.functions.get(key) orelse return false;
+            for (function.params.items) |param| {
+                if (std.mem.eql(u8, param.name, name)) return param.ty.kind == .function;
+            }
+            return false;
+        }
+        return false;
     }
 
     /// Record that evaluation requires the current page. In document scope
@@ -372,6 +410,9 @@ pub const Interpreter = struct {
 
     /// Apply each function a value may denote to `args`.
     pub fn invokeValue(self: *Interpreter, callee: Value, args: []const Value) anyerror!Fact {
+        const parameter = self.applying_parameter;
+        self.applying_parameter = false;
+        if (callee.unknown and !parameter) try self.recordUnknownCall();
         if (callee.unknown and self.strict()) {
             try self.state.addValidationDiagnostic(.@"error", null, null, self.current_origin, .{
                 .user_report = .{ .code = "UnresolvedFunctionCall", .message = try self.state.allocator.dupe(u8, "cannot establish termination: function call candidates are unknown") },
@@ -515,6 +556,11 @@ pub const Interpreter = struct {
                     defer self.effect_frames.items[frame_index].forwarding_depth -= 1;
                     try self.recordPlacement();
                 }
+                if (cached.may_place) {
+                    self.effect_frames.items[frame_index].forwarding_depth += 1;
+                    defer self.effect_frames.items[frame_index].forwarding_depth -= 1;
+                    try self.recordUnknownCall();
+                }
                 if (cached.needs_page) try self.requirePage(activationOrigin(self.state, label), switch (label) {
                     .function => |function_key| function_key.name,
                     .lambda => "this function value",
@@ -548,7 +594,7 @@ pub const Interpreter = struct {
             },
         }
         const effects = self.effect_frames.items[frame_index];
-        const summary = Summary{ .value = result, .access = access, .places = effects.places(), .needs_page = effects.needs_page };
+        const summary = Summary{ .value = result, .access = access, .places = effects.places(), .needs_page = effects.needs_page, .may_place = effects.may_place };
         if (memoize) try self.activations.put(stored_key, .{ .complete = summary });
         return summary;
     }
@@ -596,6 +642,13 @@ pub const Interpreter = struct {
             self.root_call = previous_call;
         }
         var fact = try self.expr(resolved.decl.value, &env);
+        // A constant has no name ending in '!': its initializer may not place.
+        if (self.effect_frames.items[frame_index].places()) {
+            try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(resolved.module_id, resolved.decl.name_span orelse resolved.decl.span), .{
+                .user_report = .{ .code = "PlacementInConstant", .message = try std.fmt.allocPrint(self.state.allocator, "the initializer of constant '{s}' places objects; place the value from a function whose name ends with '!' or from a page block", .{resolved.decl.name}) },
+            });
+            return error.DiagnosticsFailed;
+        }
         fact.access.defined_settings.clear();
         fact.property = null;
         if (memoize) try self.const_values.put(resolved.key, .{ .value = fact.value, .access = fact.access, .places = self.effect_frames.items[frame_index].places(), .needs_page = false });

@@ -194,7 +194,7 @@ ${filler}
         position: positionAt(slideSource, "ultra_big!", 1),
       });
       assert(
-        hover.contents?.value?.includes("ultra_big!(content: String) -> Placed<Text>"),
+        hover.contents?.value?.includes("ultra_big!(content: String, target: Page = pagectx()) -> Placed<Text>"),
         `large hover did not use local theme signature: ${JSON.stringify(hover)}`,
       );
 

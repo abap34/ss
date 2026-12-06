@@ -1145,7 +1145,7 @@ test "paired placement: imported constructors preserve values defaults and concr
     var state = try documentWithModules(
         \\import ./tests/fixtures/display/constructors as widgets
         \\fn default_prefix() -> String = "Caller: "
-        \\fn invoke!(action: (String, String) -> Placed<widgets::Label>) -> Placed<widgets::Label>
+        \\fn invoke(action: (String, String) -> Placed<widgets::Label>) -> Placed<widgets::Label>
         \\  return action("Indirect", "Callback: ")
         \\end
         \\page first
@@ -1153,7 +1153,7 @@ test "paired placement: imported constructors preserve values defaults and concr
         \\  widgets::label("Discarded")
         \\  let first: Placed<widgets::Label> = widgets::label!(value.content)
         \\  let second = widgets::label!("Explicit", "Chosen: ")
-        \\  let indirect = invoke!((content: String, prefix: String) |-> widgets::label!(content, prefix))
+        \\  let indirect = invoke((content: String, prefix: String) |-> widgets::label!(content, prefix))
         \\  let nested = widgets::wrap(widgets::wrap(value))
         \\  let third = widgets::wrap!<widgets::Wrapper<widgets::Wrapper<widgets::Label>>>(nested)
         \\  let fourth = widgets::wrap!(nested)
@@ -2000,7 +2000,10 @@ test "paired placement: generated references bypass shadowing without changing d
     var state = try documentWithModules(
         \\import std:text as text_api
         \\fn pagectx() -> Number = 0
-        \\fn place_on!(page: Number, value: Number) -> Number = page + value
+        \\fn place_on!(page: Number, value: Number) -> Number
+        \\  text_api::text!("Shadowed")
+        \\  return page + value
+        \\end
         \\fn/! label(label: String, pagectx: String = "", suffix: String = label) -> text_api::Text
         \\  return text_api::text(label ++ pagectx ++ suffix)
         \\end

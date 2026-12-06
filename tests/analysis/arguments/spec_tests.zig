@@ -107,8 +107,8 @@ test "named arguments: kernel primitives read named arguments by parameter" {
 
 test "named arguments: arguments run in source order before defaults" {
     try expectContents(
-        \\fn pair!(first: Placed<Text>, second: Placed<Text>, last: Placed<Text> = text!("default")) -> Void
-        \\  return
+        \\fn pair!(first: Placed<Text>, second: Placed<Text>, last: Text = text("default")) -> Void
+        \\  place!(last)
         \\end
         \\page main
         \\  pair!(second = text!("written first"), first = text!("written second"))

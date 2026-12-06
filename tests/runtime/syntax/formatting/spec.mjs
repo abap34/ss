@@ -25,7 +25,7 @@ const output = path.join(root, ".test-tmp/syntax/formatting");
 await mkdir(output, { recursive: true });
 const directory = await mkdtemp(path.join(output, "run-"));
 const prelude = `import std:prelude as *
-fn mark!(label: String) -> Text
+fn mark(label: String) -> Text
   return text(label)
 end
 `;
@@ -92,10 +92,10 @@ function print(tree, format) {
     } else {
       const label = labels[node.leaf];
       switch (format ? (format.literal + node.leaf) % 4 : 0) {
-        case 0: text = `mark!(${gap}"${label}"${gap})`; break;
-        case 1: text = `mark! "${label}"`; break;
-        case 2: text = `mark!(<<\n${label}\n\t>>${gap})`; break;
-        case 3: text = `mark! << ;; generated header\n${label}\n\t>>`; break;
+        case 0: text = `mark(${gap}"${label}"${gap})`; break;
+        case 1: text = `mark "${label}"`; break;
+        case 2: text = `mark(<<\n${label}\n\t>>${gap})`; break;
+        case 3: text = `mark << ;; generated header\n${label}\n\t>>`; break;
       }
     }
     for (let index = 0; index < depth; index += 1) text = `(${gap}${text}${gap})`;

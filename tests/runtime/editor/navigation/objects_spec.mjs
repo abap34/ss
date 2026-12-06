@@ -27,16 +27,12 @@ fn identity!(value: Placed<Text>) -> Placed<Text>
   decorate!()
   return value
 end
-fn default_item!(value: Placed<Text> = text!("Default")) -> Placed<Text>
-  return value
-end
 `;
 const cases = [
   ["void_result", "lib::decorate!()"],
   ["early_return", "lib::early!()"],
   ["returned_and_extra", "let item = lib::card!()"],
   ["returned_group", "let item = lib::pair!()"],
-  ["default_argument", "let item = lib::default_item!()"],
   ["callback", "callback()", "let callback = () |-> lib::decorate!()"],
   ["standard_component", 'let item = code!("x = 1", "julia")'],
 ];

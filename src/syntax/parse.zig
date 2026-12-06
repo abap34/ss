@@ -362,6 +362,8 @@ const Parser = struct {
             const param_name = try self.parseIdentifierWithSpan();
             var param_name_owned = true;
             errdefer if (param_name_owned) self.allocator.free(param_name.text);
+            // The placing function of a pair adds this parameter itself.
+            if (options.paired and std.mem.eql(u8, param_name.text, "target")) return self.failSpan(param_name.span, error.ReservedParameterName);
             source.skipInlineSpaces(self.source, &self.pos);
             if (self.eof() or self.source[self.pos] != ':') return self.fail(error.ExpectedTypeAnnotation);
             self.pos += 1;

@@ -174,12 +174,12 @@ end`);
     }
   }
 
-  const documentRead = await source(`fn apply!(t: Theme) -> Void
+  const documentRead = await source(`fn apply(t: Theme) -> Void
   theme(t)
   docctx().layout_h_center_offset = docctx().theme.text.size
 end
 document
-  apply!(Theme {} with { text.size = 26 })
+  apply(Theme {} with { text.size = 26 })
 end
 page first
   text!(str(docctx().layout_h_center_offset))
@@ -188,7 +188,7 @@ end`);
 
   // Arguments run before omitted defaults and the callee's body. Defining a
   // theme in an argument cannot supply an earlier argument's read.
-  const callOrder = `fn define!() -> Number
+  const callOrder = `fn define() -> Number
   theme(Theme {} with { text.size = 27 })
   return 0
 end
@@ -196,11 +196,11 @@ fn label!(n: Number, size: Number = pagectx().theme.text.size) -> Placed<Text>
   return text!(str(size), pagectx().theme.text)
 end
 page first
-  label!(define!())
+  label!(define())
 end`;
   const [called] = text(await json(["debug", "dump", "--quiet", await source(callOrder)]));
   assert.deepEqual([called.content, called.render.text.font_size], ["27", 27]);
-  run(["debug", "dump", "--quiet", await source(callOrder.replace("label!(define!())", "label!(pagectx().theme.text.size, define!())"))],
+  run(["debug", "dump", "--quiet", await source(callOrder.replace("label!(define())", "label!(pagectx().theme.text.size, define())"))],
     "ExecutionDependencyCycle");
 
   // The original cross-page reproducer had opposite directions for two
@@ -220,13 +220,13 @@ end`);
   // A conditional writer preceding a read is not a reason to wait for the
   // current unit. The read can still need another unit on the unwritten path.
   for (const external of [false, true]) {
-    const local = await source(components + `fn accent!(enabled: Bool) -> Void
+    const local = await source(components + `fn accent(enabled: Bool) -> Void
   if enabled
     theme(Theme {} with { text.size = 17 })
   end
 end
 fn panel!(enabled: Bool) -> Void
-  accent!(enabled)
+  accent(enabled)
   footnote!("Reference")
 end
 page first
@@ -299,13 +299,13 @@ end`);
   const reducer = `fn reducer(size: Number) -> (Number, Page) -> Number
   return (total: Number, p: Page) |-> total + size
 end
-fn setup!() -> Void
+fn setup() -> Void
   let empty = selection_filter(pages(), (p: Page) |-> false)
   let f = fold(empty, 0, reducer(pagectx().theme.text.size))
   theme(Theme {})
 end
 page first
-  setup!()
+  setup()
 end`;
   run(["debug", "dump", "--quiet", await source(reducer)], "ExecutionDependencyCycle");
 
@@ -317,14 +317,15 @@ end`;
     'if page_index(pagectx()) == 1\n    theme(pagectx().theme with { text.size = 18 })\n  end',
     'let parent = pagectx().theme\n  theme(parent)',
   ]) {
-    const input = await source(components + `fn setup!() -> Void\n  ${body}\nend\npage first\n  setup!()\nend`);
+    const name = body.includes("!(") ? "setup!" : "setup";
+    const input = await source(components + `fn ${name}() -> Void\n  ${body}\nend\npage first\n  ${name}()\nend`);
     run(["debug", "dump", "--quiet", input], "ExecutionDependencyCycle");
   }
 
   // An unknown condition may leave the page theme unset. Keep the parent
   // provider even when the conditional writer is present in the same graph.
   for (const [comparison, size] of [["== 1", 42], ["== 2", 23]]) {
-    const input = await source(`fn maybe!(flag: Bool) -> Void
+    const input = await source(`fn maybe(flag: Bool) -> Void
   if not flag
     return
   end
@@ -332,14 +333,14 @@ end`;
 end
 page local
   text!("Conditional")
-  maybe!(page_index(pagectx()) ${comparison})
+  maybe(page_index(pagectx()) ${comparison})
 end
 document
   theme(Theme {} with { text.size = 23 })
 end`);
     const graph = await json(["debug", "schedule", input]);
     const target = display(graph, parent(graph, 'text!("Conditional")'));
-    assert(edge(graph, parent(graph, "maybe!("), target));
+    assert(edge(graph, parent(graph, "maybe("), target));
     assert(edge(graph, parent(graph, "theme("), target));
     assert.equal(text(await json(["debug", "dump", "--quiet", input]))[0].render.text.font_size, size);
   }
@@ -372,24 +373,24 @@ end`);
   // Defining an optional setting as none settles the local read but still
   // requires the fallback.
   for (const [value, fallback] of [["none", true], ['c"#445566"', false]]) {
-    const input = await source(`fn choose!() -> Void
+    const input = await source(`fn choose() -> Void
   pagectx().background_fill = ${value}
   let color = pagectx().background_fill ?? docctx().background_fill
 end
 page local
-  choose!()
+  choose()
 end
 document
   docctx().background_fill = c"#123456"
 end`);
     const graph = await json(["debug", "schedule", input]);
-    assert.equal(edge(graph, parent(graph, "docctx().background_fill"), parent(graph, "choose!(")), fallback);
+    assert.equal(edge(graph, parent(graph, "docctx().background_fill"), parent(graph, "choose(")), fallback);
   }
 
   // A document default is redundant only if every possible arm defines the
   // same page setting. This rule also applies to ordinary optional settings.
   for (const [last, fallback] of [['c"#445566"', false], ["none", true]]) {
-    const input = await source(`fn choose!(flag: Bool) -> Void
+    const input = await source(`fn choose(flag: Bool) -> Void
   if flag
     pagectx().background_fill = c"#112233"
   else
@@ -398,27 +399,27 @@ end`);
 end
 page first
   let color = pagectx().background_fill ?? docctx().background_fill
-  choose!(page_index(pagectx()) == 1)
+  choose(page_index(pagectx()) == 1)
 end
 document
   docctx().background_fill = c"#123456"
 end`);
     const graph = await json(["debug", "schedule", input]);
     const read = parent(graph, "let color");
-    assert(edge(graph, parent(graph, "choose!("), read));
+    assert(edge(graph, parent(graph, "choose("), read));
     assert.equal(edge(graph, parent(graph, "docctx().background_fill"), read), fallback);
   }
 
   // Only the taken branch can issue a second definition.
   for (const [test, duplicate] of [["== 1", true], ["== 2", false]]) {
-    const input = await source(`fn extra!(flag: Bool) -> Void
+    const input = await source(`fn extra(flag: Bool) -> Void
   if flag
     theme(Theme {})
   end
 end
 page first
   theme(Theme {})
-  extra!(page_index(pagectx()) ${test})
+  extra(page_index(pagectx()) ${test})
 end`);
     await json(["debug", "schedule", input]);
     run(["debug", "dump", "--quiet", input], duplicate ? "DuplicatePropertyDefinition" : undefined);

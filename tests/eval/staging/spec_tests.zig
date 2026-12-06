@@ -165,7 +165,7 @@ test "staging: bindings from separate show blocks compose outside the blocks" {
 
 test "staging: flattened scopes preserve stage predicates and captured values" {
     var state = try document(
-        \\fn draw_when!() -> Number = 999
+        \\fn draw_when!() -> Placed<Text> = text!("Shadowed")
         \\fn content!(enabled: Bool) -> Placed<Text>
         \\  show enabled
         \\    let result = text! "Captured"

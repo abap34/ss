@@ -61,6 +61,8 @@ fn declarations(self: *Interpreter) !void {
     while (constants.next()) |entry| {
         _ = try self.constant(.{ .key = entry.key_ptr.*, .module_id = entry.key_ptr.module_id, .decl = entry.value_ptr.* });
     }
+    var defaults = self.sema.functions.iterator();
+    while (defaults.next()) |entry| try parameterDefaults(self, entry.key_ptr.*, entry.value_ptr.*);
     var functions = self.sema.functions.iterator();
     while (functions.next()) |entry| {
         const func = entry.value_ptr.*;
@@ -68,6 +70,68 @@ fn declarations(self: *Interpreter) !void {
         for (func.params.items) |param| try env.put(param.name, Value.unknownValue(self.allocator));
         _ = try self.enter(.{ .function = entry.key_ptr.* }, env, func);
     }
+    try placementMarkers(self);
+}
+
+/// Default arguments are computations without a name, so they cannot be
+/// marked with '!' and may not place objects.
+fn parameterDefaults(self: *Interpreter, key: core.FunctionKey, func: ast.FunctionDecl) !void {
+    const previous = self.withModule(key.module_id);
+    defer self.sema = previous;
+    var env = Env.init(self.allocator);
+    for (func.params.items) |param| {
+        if (param.default_value) |default| try placementFreeDefault(self, key.module_id, func, param, default.*, &env);
+        // Later defaults see earlier parameters.
+        try env.put(param.name, Value.unknownValue(self.allocator));
+    }
+}
+
+fn placementFreeDefault(self: *Interpreter, module_id: core.SourceModuleId, func: ast.FunctionDecl, param: ast.ParamDecl, default: ast.Expr, env: *const Env) !void {
+    const frame_index = self.effect_frames.items.len;
+    try self.effect_frames.append(self.allocator, .{});
+    defer _ = self.effect_frames.pop();
+    const origin = self.state.sourceOrigin(module_id, param.name_span orelse func.span);
+    self.current_origin = origin;
+    _ = try self.expr(default, env);
+    if (!self.effect_frames.items[frame_index].places()) return;
+    try self.state.addValidationDiagnostic(.@"error", null, null, origin, .{
+        .user_report = .{ .code = "PlacementInDefault", .message = try std.fmt.allocPrint(self.state.allocator, "the default of parameter '{s}' of '{s}' places objects; pass the placement as an argument instead", .{ param.name, func.name }) },
+    });
+    return error.DiagnosticsFailed;
+}
+
+/// A name ends in '!' only if the function places objects itself. Applying
+/// a function value with unknown candidates may place, so it satisfies the
+/// marker; applying a callback parameter does not.
+fn placementMarkers(self: *Interpreter) !void {
+    var invalid = false;
+    var reported = std.AutoHashMap(struct { core.SourceModuleId, usize }, void).init(self.allocator);
+    var functions = self.sema.functions.iterator();
+    while (functions.next()) |entry| {
+        const key = entry.key_ptr.*;
+        const func = entry.value_ptr.*;
+        if (!std.mem.endsWith(u8, func.name, "!")) continue;
+        if (self.own_placements.contains(key) or self.unknown_placements.contains(key)) continue;
+        if (placesInAnyInstance(self, key, func)) continue;
+        const slot = try reported.getOrPut(.{ key.module_id, func.span.start });
+        if (slot.found_existing) continue;
+        try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(key.module_id, func.name_span orelse func.span), .{
+            .user_report = .{ .code = "UnusedPlacementMarker", .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' never places objects itself; remove '!' from its name (applying a callback it receives is its caller's placement)", .{func.name}) },
+        });
+        invalid = true;
+    }
+    if (invalid) return error.DiagnosticsFailed;
+}
+
+/// The instances of a generic declaration share its name and marker.
+fn placesInAnyInstance(self: *Interpreter, key: core.FunctionKey, func: ast.FunctionDecl) bool {
+    var functions = self.sema.functions.iterator();
+    while (functions.next()) |entry| {
+        const other = entry.key_ptr.*;
+        if (other.module_id != key.module_id or entry.value_ptr.span.start != func.span.start or !std.mem.eql(u8, entry.value_ptr.name, func.name)) continue;
+        if (self.own_placements.contains(other) or self.unknown_placements.contains(other)) return true;
+    }
+    return false;
 }
 
 /// Settings defaults are evaluated once in document scope before any

@@ -2769,6 +2769,20 @@ test "syntax spec: paired declaration names cannot end with a bang" {
     try expectParseErrorAt(error.PairedFunctionNameCannotEndWithBang, bad_source, bang_offset);
 }
 
+test "syntax spec: paired declarations reserve the target parameter" {
+    const bad_source =
+        \\fn/! badge(label: String, target: String) -> Text = text(label)
+        \\
+    ;
+    try expectParseErrorAt(error.ReservedParameterName, bad_source, std.mem.indexOf(u8, bad_source, "target").?);
+    // Unpaired functions may name a parameter target.
+    var plain = try syntax.parse(testing.allocator,
+        \\fn badge(label: String, target: String) -> String = label ++ target
+        \\
+    );
+    plain.deinit(testing.allocator);
+}
+
 test "syntax spec: surface functions retain expression bodies and paired declarations" {
     var parsed = try syntax.parseSurface(testing.allocator,
         \\fn square(x: Number) -> Number = x * x

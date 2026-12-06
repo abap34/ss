@@ -3422,12 +3422,12 @@ test "compiler semantics: functions can return captured function values" {
     try expectObjectContent(
         \\import std:themes/default as *
         \\
-        \\fn make_label!(text_value: String) -> Page -> Placed<Text>
+        \\fn make_label(text_value: String) -> Page -> Placed<Text>
         \\  return (page_value: Page) |-> place_on!(page_value, text(text_value))
         \\end
         \\
         \\document
-        \\  foreach(pages(), make_label!("made"))
+        \\  foreach(pages(), make_label("made"))
         \\end
         \\
         \\page one
@@ -5119,13 +5119,13 @@ test "compiler semantics: placing calls require bang-marked functions" {
         \\page main
         \\end
     , "case.ss:bytes:", "PlacementEffect: function 'bad' calls a placing operation and must end with '!'");
-    try buildSource(
+    try expectDiagnostic(
         \\fn value!() -> Text = text("unplaced")
         \\fn caller() -> Text = value!()
         \\page main
         \\  place!(caller())
         \\end
-    );
+    , "case.ss:bytes:", "UnusedPlacementMarker: function 'value!' never places objects itself");
 }
 
 test "compiler semantics: paired placement functions desugar through existing checks" {
@@ -5228,11 +5228,14 @@ test "compiler semantics: non-placement effects do not require bang-marked funct
 
 test "compiler semantics: bang-marked functions may return unplaced values" {
     try expectObjectState(
-        \\fn make!() -> Text = text("made")
+        \\fn make!() -> Text
+        \\  let _ = text!("placed")
+        \\  return text("made")
+        \\end
         \\page main
         \\  let _ = make!()
         \\end
-    , .{ .count = 0 });
+    , .{ .count = 1 });
 }
 
 test "compiler semantics: operators do not resolve ordinary functions with internal names" {
@@ -5983,9 +5986,9 @@ test "compiler semantics: explicit arguments do not evaluate default effects" {
     , "42");
 }
 
-test "compiler semantics: default placements retain distinct identities" {
+test "compiler semantics: default arguments construct distinct placements" {
     try expectObjectContent(
-        \\fn make!(item: Placed<Text> = text!("Target")) -> Placed<Text> = item
+        \\fn make!(item: Text = text("Target")) -> Placed<Text> = place!(item)
         \\page main
         \\  let first = make!()
         \\  let second = make!()
@@ -7331,7 +7334,7 @@ test "compiler semantics: foreach rejects callbacks that build unregistered cons
 test "compiler semantics: registered, bound and returned constraint values stay valid" {
     try buildSource(
         \\fn below(a: Placed<Text>, b: Placed<Text>) -> Constraints = b.top == a.bottom - 24
-        \\fn pin!(item: Placed<Text>, target: Page) -> Void
+        \\fn pin(item: Placed<Text>, target: Page) -> Void
         \\  ~ item.right == target.right - 28
         \\  ~ item.bottom == target.bottom + 20
         \\end
@@ -7344,7 +7347,7 @@ test "compiler semantics: registered, bound and returned constraint values stay 
         \\  ~ below(a, b)
         \\  let align = () |-> b.left == a.left
         \\  ~ align()
-        \\  pin!(text!("1"), page)
+        \\  pin(text!("1"), page)
         \\end
         \\
     );
@@ -8071,8 +8074,6 @@ test "compiler semantics: placement effects follow invoked function values and d
         \\fn emit!(target: Page) -> Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })
         \\fn bad(target: Page) -> Placed<native::Text> = emit!(target)
         ,
-        \\fn bad(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })) -> Placed<native::Text> = value
-        ,
         \\fn apply<T>(action: Page -> T, target: Page) -> T = action(target)
         \\fn bad(target: Page) -> Placed<native::Text> = apply((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Bad" } }), target)
         ,
@@ -8081,6 +8082,13 @@ test "compiler semantics: placement effects follow invoked function values and d
         defer testing.allocator.free(source);
         try expectDiagnostic(source, "case.ss:bytes:", "PlacementEffect: function 'bad' calls a placing operation and must end with '!'");
     }
+    try expectDiagnostic(
+        \\import std:text/content as native
+        \\fn bad(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Bad" } })) -> Placed<native::Text> = value
+        \\page main
+        \\  bad(pagectx())
+        \\end
+    , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'bad' places objects");
 }
 
 test "compiler semantics: higher order functions forward placement effects from their arguments" {
@@ -8091,13 +8099,14 @@ test "compiler semantics: higher order functions forward placement effects from 
         \\  execute((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), pagectx())
         \\end
     );
-    try buildSource(
+    // Applying a callback it receives is not a function's own placement.
+    try expectDiagnostic(
         \\import std:text/content as native
         \\fn execute!(action: Page -> Placed<native::Text>, target: Page) -> Placed<native::Text> = action(target)
         \\page main
         \\  execute!((target: Page) |-> place_on!(target, native::Text { content = native::TextContent { source = "Visible" } }), pagectx())
         \\end
-    );
+    , "case.ss:bytes:", "UnusedPlacementMarker: function 'execute!' never places objects itself");
 }
 
 test "compiler semantics: display may construct an unused placing callback" {
@@ -8189,14 +8198,14 @@ test "compiler semantics: forwarded effects remain visible to callers and displa
     try expectDiagnostic(display_source, "case.ss:bytes:", "ImpureDisplayFunction");
 }
 
-test "compiler semantics: marked function defaults can place and recursive defaults are rejected" {
-    try buildSource(
+test "compiler semantics: function defaults cannot place and recursive defaults are rejected" {
+    try expectDiagnostic(
         \\import std:text/content as native
         \\fn value!(target: Page, value: Placed<native::Text> = place_on!(target, native::Text { content = native::TextContent { source = "Visible" } })) -> Placed<native::Text> = value
         \\page main
         \\  value!(pagectx())
         \\end
-    );
+    , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'value!' places objects");
     try buildSource(
         \\fn value(value: Number = value(0)) -> Number = value
         \\page main
