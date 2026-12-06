@@ -37,6 +37,8 @@ fn appendConstDeclarations(
 
 /// Static rules of imports in each module:
 ///
+/// - a module whose specification has an `internal` segment is imported
+///   only from its own package;
 /// - a selected name must be exported by the imported module;
 /// - aliases are distinct, and they share the qualifier namespace `q::x`
 ///   with the module's page names (`&page::binding`);
@@ -107,10 +109,8 @@ fn checkInternalImport(state: *core.DocumentState, module: *const core.SourceMod
     if (!visibility.isInternal(import_decl.spec)) return false;
     const owner = visibility.specPackage(import_decl.spec).?;
     if (owner.eql(importer)) return false;
-    const message = try internalImportMessage(state.allocator, import_decl, owner);
-    errdefer state.allocator.free(message);
     try state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(module.originPath(), import_decl.spec_span), .{
-        .user_report = .{ .code = "InternalModuleImport", .message = message },
+        .user_report = .{ .code = "InternalModuleImport", .message = try internalImportMessage(state.allocator, import_decl, owner) },
     });
     return true;
 }
