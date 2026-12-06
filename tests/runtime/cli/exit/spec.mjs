@@ -50,6 +50,18 @@ try {
   assertFailure(run(["debug", "dump"], 2, empty));
   assertFailure(run(["debug", "dump", directory], 2), "InputIsDirectory");
 
+  // Recording options exist only in builds with profiling.
+  const doctor = run(["doctor", "slide.ss"], 0);
+  if (!doctor.stdout.includes("profiling: Perfetto")) {
+    assertFailure(run(["debug", "dump", "slide.ss", "--profile", "recording"], 2));
+    assertFailure(run(["lsp", "--profile-buffer-kb", "64", "--profile", "recording"], 2));
+    const help = run(["debug", "dump", "--help"], 0).stdout;
+    assert(!help.includes("--profile ") && !help.includes("--profile-buffer-kb"), `help offered a recording option:\n${help}`);
+    assert(help.includes("--measure-profile"), "help omitted --measure-profile, which every build supports");
+    const offered = run(["completion", "bash", "--print"], 0).stdout.split("\n").find((line) => line.includes("'debug dump') printf") && line.includes("--output"));
+    assert(offered && !offered.includes("--profile"), `completion offered a recording option:\n${offered}`);
+  }
+
   // Output paths the command must not write.
   assertFailure(run(["debug", "dump", "slide.ss", "--output", "slide.ss"], 2), "OutputPathConflictsWithInput");
   assertFailure(run(["render", "slide.ss", "--output", directory], 2), "OutputPathIsDirectory");

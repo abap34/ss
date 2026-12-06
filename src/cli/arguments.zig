@@ -75,6 +75,9 @@ pub const OptionSpec = struct {
     maximum: u64 = std.math.maxInt(usize),
     requires: ?Option = null,
     excludes: []const Option = &.{},
+    /// Exists only in builds made with -Dprofiling=true; help and completion
+    /// leave it out of other builds, and the CLI rejects it there.
+    profiling: bool = false,
 };
 
 pub const options = [_]OptionSpec{
@@ -93,8 +96,8 @@ pub const options = [_]OptionSpec{
     .{ .id = .watch, .name = "--watch", .description = "Re-render when inputs change" },
     .{ .id = .interval_ms, .name = "--interval-ms", .kind = .integer, .minimum = 1, .metavar = "N", .description = "Watch polling interval in milliseconds (default: 500)", .requires = .watch },
     .{ .id = .no_open, .name = "--no-open", .description = "Print the presentation URL without opening a browser" },
-    .{ .id = .profile, .name = "--profile", .kind = .directory, .metavar = "DIR", .description = "Save a Perfetto recording in a new directory" },
-    .{ .id = .profile_buffer_kb, .name = "--profile-buffer-kb", .kind = .integer, .minimum = 64, .maximum = 1048576, .metavar = "N", .description = "Recording buffer in KiB (default: 32768)", .requires = .profile },
+    .{ .id = .profile, .name = "--profile", .kind = .directory, .metavar = "DIR", .description = "Save a Perfetto recording in a new directory", .profiling = true },
+    .{ .id = .profile_buffer_kb, .name = "--profile-buffer-kb", .kind = .integer, .minimum = 64, .maximum = 1048576, .metavar = "N", .description = "Recording buffer in KiB (default: 32768)", .requires = .profile, .profiling = true },
     .{ .id = .package, .name = "--package", .description = "Create a reusable package" },
     .{ .id = .entry, .name = "--entry", .kind = .file, .metavar = "FILE", .description = "Entry file (deck: slide.ss; package: lib.ss)" },
     .{ .id = .force, .name = "--force", .description = "Replace generated files, or wait to clear a project cache held by WYSIWYG" },

@@ -38,7 +38,7 @@ pub fn show(io: std.Io, output: Output, id: arguments.Command) !void {
     }
     try utils.io.print(io, output, "\n{s}Options:{s}\n", .{ bold, reset });
     for (arguments.options) |opt| {
-        if (!arguments.accepts(id, opt.id)) continue;
+        if (!arguments.accepts(id, opt.id) or (opt.profiling and !utils.profile.available)) continue;
         try utils.io.print(io, output, "  {s}{s}{s}", .{ bold, opt.name, reset });
         if (opt.short) |short| try utils.io.print(io, output, ", -{c}", .{short});
         if (opt.kind != .flag) try utils.io.print(io, output, " {s}", .{opt.metavar});

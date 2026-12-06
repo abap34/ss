@@ -3,7 +3,9 @@ const arguments = @import("arguments.zig");
 
 pub const Shell = enum { bash, zsh, fish };
 
-pub fn generate(allocator: std.mem.Allocator, shell: Shell) ![]u8 {
+/// The completion script for `shell`. Options that need a profiling build
+/// are offered only when `profiling` says this build has it.
+pub fn generate(allocator: std.mem.Allocator, shell: Shell, profiling: bool) ![]u8 {
     var output = std.Io.Writer.Allocating.init(allocator);
     defer output.deinit();
     const writer = &output.writer;
@@ -19,7 +21,7 @@ pub fn generate(allocator: std.mem.Allocator, shell: Shell) ![]u8 {
     try begin(writer, shell, "__ss_options", false);
     for (arguments.commands) |command| {
         try entry(writer, shell, command.path);
-        for (arguments.options) |option| if (arguments.accepts(command.id, option.id)) {
+        for (arguments.options) |option| if (arguments.accepts(command.id, option.id) and (profiling or !option.profiling)) {
             try writer.print("{s} ", .{option.name});
             if (option.short) |short| try writer.print("-{c} ", .{short});
         };

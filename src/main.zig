@@ -789,9 +789,12 @@ fn run(init: std.process.Init) !void {
     };
     if (parsed.value(.color)) |mode| error_report.setColorMode(std.meta.stringToEnum(error_report.ColorMode, mode).?);
     if (parsed.help) return cli_help.show(init.io, .stdout, parsed.command);
+    if (!utils.profile.available) for (cli_arguments.options) |option| {
+        if (option.profiling and parsed.flag(option.id))
+            return failUsage("{s} needs a build with profiling; rebuild ss with -Dprofiling=true", .{option.name});
+    };
     utils.profile.setEnabled(parsed.flag(.measure_profile));
     const directory = parsed.value(.profile) orelse return runCommand(init.io, allocator, init.minimal.environ, parsed);
-    if (!utils.profile.available) return failCli("profiling is not included in this build; rebuild with -Dprofiling=true", .{});
     const name = cli_arguments.command(parsed.command).path;
     var session = utils.profile.Session.init(std.heap.smp_allocator, init.io, directory, @intCast(parsed.number(.profile_buffer_kb, utils.profile.default_buffer_kb)), .{
         .version = build_options.version,

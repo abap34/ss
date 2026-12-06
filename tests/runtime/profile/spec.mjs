@@ -22,8 +22,8 @@ try {
   const version = await run(["doctor", "slide.ss"]);
   if (!version.stdout.includes("profiling: Perfetto")) {
     const unavailable = await run(["debug", "dump", "slide.ss", "--profile", path.join(project, "unavailable")]);
-    assert.notEqual(unavailable.code, 0);
-    assert.match(unavailable.stderr, /-Dprofiling=true/);
+    assert.equal(unavailable.code, 2, "a recording option in a build without profiling is a usage error");
+    assert.match(unavailable.stderr, /^ERROR: --profile needs a build with profiling; rebuild ss with -Dprofiling=true$/m);
     console.log("profiling: disabled build rejects recording without fetching tools");
   } else {
     await traceProcessor();

@@ -78,7 +78,7 @@ const zsh_completion_init =
 ;
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options) !void {
-    const script_text = try scripts.generate(allocator, std.meta.stringToEnum(scripts.Shell, options.shell.label()).?);
+    const script_text = try scripts.generate(allocator, std.meta.stringToEnum(scripts.Shell, options.shell.label()).?, utils.profile.available);
     defer allocator.free(script_text);
     if (options.print) {
         try utils.io.writeStdoutAll(io, script_text);
