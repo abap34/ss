@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { deepEqual, equal } from "node:assert/strict";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { assert, ssBin } from "../../harness.mjs";
@@ -14,6 +14,7 @@ await testDebugLayoutTracePreservesPreambleReadFailure();
 await testDebugOutputWriteFailures();
 await testDebugLayoutConflictsJson();
 await testDebugLayoutConflictsDerivedCurrentPath();
+await testDebugCommandsWriteStdoutWithoutOutput();
 
 async function testDebugDumpFormat() {
   const project = await mkdtempProject("ss-debug-dump-format-");
@@ -299,6 +300,28 @@ end
 `,
     "utf8",
   );
+}
+
+async function testDebugCommandsWriteStdoutWithoutOutput() {
+  const project = await mkdtempProject("ss-debug-stdout-");
+  try {
+    await writeDeck(project);
+    for (const [command, kind] of [
+      [["debug", "dump"], "ss-dump"],
+      [["debug", "schedule"], "ss-schedule-trace"],
+      [["debug", "layout", "trace"], "ss-layout-trace"],
+      [["debug", "layout", "conflicts"], "ss-layout-conflicts"],
+    ]) {
+      const result = await runSs([...command, "--quiet", "slide.ss"], project);
+      const payload = JSON.parse(result.stdout);
+      assert(payload.kind === kind, `${command.join(" ")} wrote ${payload.kind} to stdout`);
+      assert(result.stderr === "", `${command.join(" ")} --quiet wrote to stderr:\n${result.stderr}`);
+    }
+    const files = (await readdir(project)).filter((name) => name !== "slide.ss" && name !== ".ss-cache");
+    deepEqual(files, [], "a debug command without --output wrote a file");
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
 }
 
 async function mkdtempProject(prefix) {

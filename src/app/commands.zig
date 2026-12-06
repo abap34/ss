@@ -37,29 +37,35 @@ const CompiledRendering = struct {
     }
 };
 
-pub fn printContextJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, progress: *Progress) !void {
-    var state = try pipeline.buildFile(io, allocator, request, progress);
-    defer state.deinit();
-    const text = try dump.toOwnedString(allocator, &state.state, &state.layouts);
-    defer allocator.free(text);
-    try utils.io.writeStdoutAll(io, text);
-    progress.step("Write JSON");
+/// The layout solver streams its trace to a path; without an output file it
+/// streams to standard output through this one.
+const standard_output_path = "/dev/stdout";
+
+/// Writes the result of a debug command to its output file, or to stdout
+/// when the command has none.
+fn writeResult(io: std.Io, output_path: ?[]const u8, data: []const u8, kind: app_output.OutputKind) !void {
+    if (output_path) |path| return app_output.writeFileOrPrintDiagnostic(io, path, data, kind);
+    try utils.io.writeStdoutAll(io, data);
 }
 
-pub fn writeContextJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, output_path: []const u8, progress: *Progress) !void {
+fn validateResultPath(io: std.Io, allocator: std.mem.Allocator, state: *const core.DocumentState, output_path: ?[]const u8, kind: app_output.OutputKind) !void {
+    if (output_path) |path| try app_output.validateOutputPathAgainstSources(io, allocator, state, path, kind);
+}
+
+pub fn writeContextJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, output_path: ?[]const u8, progress: *Progress) !void {
     var state = try pipeline.buildFile(io, allocator, request, progress);
     defer state.deinit();
-    try app_output.validateOutputPathAgainstSources(io, allocator, &state.state, output_path, .dump_json);
+    try validateResultPath(io, allocator, &state.state, output_path, .dump_json);
     const json = try dump.toOwnedString(allocator, &state.state, &state.layouts);
     defer allocator.free(json);
-    try app_output.writeFileOrPrintDiagnostic(io, output_path, json, .dump_json);
+    try writeResult(io, output_path, json, .dump_json);
     progress.step("Write JSON");
 }
 
-pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, output_path: []const u8, progress: *Progress) !void {
+pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, output_path: ?[]const u8, progress: *Progress) !void {
     var analyzed = try pipeline.analyzeFile(io, allocator, request, progress, .evaluation);
     defer analyzed.deinit();
-    try app_output.validateOutputPathAgainstSources(io, allocator, &analyzed.state, output_path, .schedule_trace);
+    try validateResultPath(io, allocator, &analyzed.state, output_path, .schedule_trace);
     // The schedule answers `;; ^dep?` markers with the units it reports.
     if (dependency_queries.hasQueries(&analyzed.state)) {
         const first = analyzed.state.diagnostics.entries.items.len;
@@ -73,16 +79,17 @@ pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request:
     };
     defer allocator.free(json);
     progress.step("Serialize JSON");
-    try app_output.writeFileOrPrintDiagnostic(io, output_path, json, .schedule_trace);
+    try writeResult(io, output_path, json, .schedule_trace);
     progress.step("Write JSON");
 }
 
-pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, output_path: []const u8, progress: *Progress) !void {
+pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest, requested_output_path: ?[]const u8, progress: *Progress) !void {
     var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io);
     defer render_cache_lease.deinit();
     var analyzed = try pipeline.analyzeFile(io, allocator, request, progress, .evaluation);
     defer analyzed.deinit();
-    try app_output.validateOutputPathAgainstSources(io, allocator, &analyzed.state, output_path, .layout_trace);
+    try validateResultPath(io, allocator, &analyzed.state, requested_output_path, .layout_trace);
+    const output_path = requested_output_path orelse standard_output_path;
     try pipeline.evaluateDocument(io, &analyzed.state, analyzed.executionGraph(), progress);
     var pages = try pipeline.preparePages(&analyzed.state, progress);
     defer pages.deinit(analyzed.state.allocator);
@@ -151,16 +158,16 @@ fn layoutConflictReportJsonWithProtectedOutput(
     return data;
 }
 
-pub fn writeLayoutConflictReportFile(
+pub fn writeLayoutConflictReport(
     io: std.Io,
     allocator: std.mem.Allocator,
     request: types.SourceRequest,
-    output_path: []const u8,
+    output_path: ?[]const u8,
     progress: *Progress,
 ) !void {
     const data = try layoutConflictReportJsonWithProtectedOutput(io, allocator, request, progress, output_path);
     defer allocator.free(data);
-    try app_output.writeFileOrPrintDiagnostic(io, output_path, data, .layout_conflict_report);
+    try writeResult(io, output_path, data, .layout_conflict_report);
     progress.step("Write report");
 }
 

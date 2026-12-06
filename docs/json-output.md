@@ -5,11 +5,13 @@ conventions below.
 
 | Command | `kind` | `schema` |
 | --- | --- | --- |
-| `ss debug dump input.ss output.json` | `ss-dump` | 5 |
+| `ss debug dump input.ss --output dump.json` | `ss-dump` | 5 |
 | `ss render input.ss out.pdf --diagnostics-json diagnostics.json` | `ss-diagnostics` | 2 |
 | `ss debug schedule input.ss --output schedule.json` | `ss-schedule-trace` | 1 |
 | `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 2 |
 | `ss debug layout trace input.ss --output trace.json` | `ss-layout-trace` | 2 |
+
+The `debug` commands write their JSON to stdout when `--output` is omitted.
 
 The editor payloads that the language server sends to the VS Code extension
 (`ss-editor-snapshot`, `ss-icon-catalog`, `ss-edit-result`,

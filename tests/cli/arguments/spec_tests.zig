@@ -82,7 +82,6 @@ test "CLI help follows command paths and does not require execution inputs" {
 
 test "CLI dependencies and exclusive options are checked consistently" {
     try reject(&.{"add"}, .required, "add");
-    try reject(&.{ "debug", "schedule", "slide.ss" }, .required, "debug schedule");
     try reject(&.{ "init", "--user", "author" }, .required, "--user");
     try reject(&.{ "init", "--package", "--user", "author", "--no-git" }, .conflict, "--user");
     try reject(&.{ "add", "--git", "repo", "--tag", "v1", "--branch", "main" }, .conflict, "--tag");
@@ -94,6 +93,26 @@ test "CLI dependencies and exclusive options are checked consistently" {
     try reject(&.{ "render", "--interval-ms", "10" }, .required, "--interval-ms");
     try reject(&.{ "cache", "clear", "--scope", "global", "--force" }, .conflict, "--force");
     try reject(&.{ "cache", "stats", "--scope", "unknown" }, .invalid_value, "--scope");
+}
+
+test "every debug command writes to stdout without --output" {
+    const cases = [_][]const []const u8{
+        &.{ "debug", "dump", "slide.ss" },
+        &.{ "debug", "expand", "slide.ss" },
+        &.{ "debug", "schedule", "slide.ss" },
+        &.{ "debug", "layout", "trace", "slide.ss" },
+        &.{ "debug", "layout", "conflicts", "slide.ss" },
+    };
+    for (cases) |args| {
+        const parsed = try parse(args);
+        try testing.expect(parsed.value(.output) == null);
+        try testing.expectEqual(@as(usize, 0), cli.command(parsed.command).required_options.len);
+    }
+    // --jobs belongs to the commands that solve layouts.
+    try testing.expect(cli.accepts(.debug_dump, .jobs));
+    try testing.expect(cli.accepts(.debug_layout_trace, .jobs));
+    try testing.expect(cli.accepts(.debug_layout_conflicts, .jobs));
+    try testing.expect(!cli.accepts(.debug_schedule, .jobs));
 }
 
 test "CLI command metadata is complete and unambiguous" {

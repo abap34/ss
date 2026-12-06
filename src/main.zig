@@ -656,7 +656,7 @@ fn runResolvedWatch(
 
 fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_arguments.Command, options: SourceOptions) !void {
     applyDiagnosticOptions(options, null);
-    const output_path = options.output_path.?;
+    const output_path = options.output_path;
     var resolved = try resolveProjectOrUsage(allocator, io, options);
     defer resolved.deinit(allocator);
     applyDiagnosticOptions(options, &resolved);
@@ -666,7 +666,7 @@ fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_argume
         .debug_layout_conflicts => .layout_conflict_report,
         else => unreachable,
     };
-    try validateOutputs(io, allocator, &resolved, &.{.{ .path = output_path, .kind = kind, .option = "--output" }});
+    if (output_path) |path| try validateOutputs(io, allocator, &resolved, &.{.{ .path = path, .kind = kind, .option = "--output" }});
     const request = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
     switch (command) {
         .debug_schedule => {
@@ -679,7 +679,7 @@ fn runDebugCommand(io: std.Io, allocator: std.mem.Allocator, command: cli_argume
         },
         .debug_layout_conflicts => {
             var progress = commandProgress(8, options);
-            try app.writeLayoutConflictReportFile(io, allocator, request, output_path, &progress);
+            try app.writeLayoutConflictReport(io, allocator, request, output_path, &progress);
         },
         else => unreachable,
     }
@@ -860,9 +860,7 @@ fn runCommand(io: std.Io, allocator: std.mem.Allocator, environ: std.process.Env
             if (parsed.command == .debug_expand) return cli_expand.run(io, allocator, resolved.entry_path, options.output_path);
             var progress = commandProgress(7, options);
             const request = app.SourceRequest.forProject(&resolved, effectiveJobs(options, &resolved));
-            if (options.output_path) |output_path| {
-                try app.writeContextJson(io, allocator, request, output_path, &progress);
-            } else try app.printContextJson(io, allocator, request, &progress);
+            try app.writeContextJson(io, allocator, request, options.output_path, &progress);
         },
         .render, .present => {
             const options = sourceOptions(parsed);

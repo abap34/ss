@@ -21,19 +21,18 @@ pub const pdf_and_html_progress_steps = commands.pdf_and_html_progress_steps;
 
 const Progress = utils.progress.Progress;
 
-pub fn printContextJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, progress: *Progress) !void {
-    try commands.printContextJson(io, allocator, request, progress);
-}
+// The debug commands write their JSON to `output_path`, or to stdout
+// without one.
 
-pub fn writeContextJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, output_path: []const u8, progress: *Progress) !void {
+pub fn writeContextJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, output_path: ?[]const u8, progress: *Progress) !void {
     try commands.writeContextJson(io, allocator, request, output_path, progress);
 }
 
-pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, output_path: []const u8, progress: *Progress) !void {
+pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, output_path: ?[]const u8, progress: *Progress) !void {
     try commands.writeScheduleTraceJson(io, allocator, request, output_path, progress);
 }
 
-pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, output_path: []const u8, progress: *Progress) !void {
+pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: SourceRequest, output_path: ?[]const u8, progress: *Progress) !void {
     try commands.writeLayoutTraceJson(io, allocator, request, output_path, progress);
 }
 
@@ -46,14 +45,14 @@ pub fn layoutConflictReportJson(
     return try commands.layoutConflictReportJson(io, allocator, request, progress);
 }
 
-pub fn writeLayoutConflictReportFile(
+pub fn writeLayoutConflictReport(
     io: std.Io,
     allocator: std.mem.Allocator,
     request: SourceRequest,
-    output_path: []const u8,
+    output_path: ?[]const u8,
     progress: *Progress,
 ) !void {
-    try commands.writeLayoutConflictReportFile(io, allocator, request, output_path, progress);
+    try commands.writeLayoutConflictReport(io, allocator, request, output_path, progress);
 }
 
 pub fn writePdf(io: std.Io, allocator: std.mem.Allocator, request: PdfWriteRequest, progress: *Progress) !void {
