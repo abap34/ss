@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -56,7 +56,7 @@ test("unsupported versions, unknown keys, malformed values, and invalid edit ref
     mutate(value);
     assert.throws(() => validateWorkload(value));
   }
-  for (const file of ["../outside.ss", "/absolute.ss", "a/./b.ss", "a//b.ss", "a/../b.ss", "a\\b.ss", "C:/b.ss", ".ss-cache/a.ss", ".test-tmp/a.ss", "a\0b.ss", "workload.json"]) {
+  for (const file of ["../outside.ss", "/absolute.ss", "a/./b.ss", "a//b.ss", "a/../b.ss", "a\\b.ss", "C:/b.ss", ".test-tmp/a.ss", "a\0b.ss", "workload.json"]) {
     const value = definition();
     value.inputs[file] = digest(source);
     assert.throws(() => validateWorkload(value), undefined, file);
@@ -102,9 +102,6 @@ test("fingerprints ignore object ordering and formatting but retain edit meaning
   const third = await loadWorkload(filename);
   assert.notEqual(first.definition_sha256, third.definition_sha256);
   assert.equal(first.tree_sha256, third.tree_sha256);
-  await mkdir(path.join(directory, ".ss-cache"));
-  await writeFile(path.join(directory, ".ss-cache", "compiler-cache"), "ignored compiler state");
-  assert.equal((await loadWorkload(filename)).definition_sha256, third.definition_sha256);
   assert.equal(await readFile(path.join(directory, "slide.ss"), "utf8"), source);
 });
 

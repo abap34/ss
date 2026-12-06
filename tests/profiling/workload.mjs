@@ -61,7 +61,7 @@ export async function loadWorkload(filename) {
   validateWorkload(definition);
   const directory = path.dirname(filename);
   const inventory = (await inputFiles(directory)).filter((file) => file !== path.basename(filename)).sort();
-  assert.deepEqual(inventory, Object.keys(definition.inputs).sort(), "inputs must list every project file, excluding workload.json and compiler caches");
+  assert.deepEqual(inventory, Object.keys(definition.inputs).sort(), "inputs must list every project file, excluding workload.json");
   const files = new Map();
   for (const file of inventory) {
     const bytes = await readFile(path.join(directory, file));
@@ -91,7 +91,6 @@ export function editSource(source, edit) {
 async function inputFiles(directory, prefix = "") {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.name === ".ss-cache" && entry.isDirectory()) continue;
     const name = prefix + entry.name;
     const info = await lstat(path.join(directory, entry.name));
     assert(!info.isSymbolicLink(), `workload inputs must not contain symlinks: ${name}`);
@@ -118,7 +117,7 @@ function strings(value, label, minimum) {
 }
 function relativePath(value, label) {
   string(value, label);
-  assert(!value.includes("\\") && !value.includes("\0") && value.split("/").every((part) => part && part !== "." && part !== ".." && part !== ".ss-cache" && part !== ".test-tmp" && !part.includes(":")), `${label} must be a normalized project-relative path`);
+  assert(!value.includes("\\") && !value.includes("\0") && value.split("/").every((part) => part && part !== "." && part !== ".." && part !== ".test-tmp" && !part.includes(":")), `${label} must be a normalized project-relative path`);
 }
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
