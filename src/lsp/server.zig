@@ -579,33 +579,37 @@ const Server = struct {
         var owns_source_inputs = true;
         defer if (owns_source_inputs) source_inputs.deinit();
         source_inputs.observer = editor_reuse.inputs.observer(&self.render_resource_cache);
-        const project_path = try project.discoverPathWithInputs(self.allocator, changed_dir, &source_inputs);
-        defer if (project_path) |path| self.allocator.free(path);
+        // The project of a document is the one `ss render` would use from its
+        // directory. A configuration that fails to load is reported, and the
+        // document is analysed on its own meanwhile.
+        var config_failure = project.Failure{};
+        defer config_failure.deinit(self.allocator);
+        var config_error: ?anyerror = null;
+        var resolved: ?project.Resolved = project.resolve(self.allocator, self.io, .{
+            .search_dir = changed_dir,
+            .inputs = &source_inputs,
+        }, &config_failure) catch |err| blk: {
+            if (err == error.OutOfMemory or err == error.Canceled) return err;
+            if (config_failure.config_path != null) config_error = err else if (err != error.MissingInputPath) return err;
+            break :blk null;
+        };
+        defer if (resolved) |*value| value.deinit(self.allocator);
         try self.checkCanceled();
 
-        var config: ?project.Config = null;
-        var config_error: ?anyerror = null;
-        if (project_path) |path| {
-            config = project.loadFileWithInputs(self.allocator, self.io, path, &source_inputs) catch |err| blk: {
-                config_error = err;
-                break :blk null;
-            };
-        }
-        defer if (config) |*cfg| cfg.deinit(self.allocator);
         const include_layout = switch (layout_build) {
-            .configured => if (config) |cfg| cfg.wysiwyg.refresh_automatically else true,
+            .configured => if (resolved) |value| value.wysiwyg.refresh_automatically else true,
             .required => true,
             .semantic, .single_document => false,
         };
         var default_highlight: ?utils.highlight.Config = null;
         defer if (default_highlight) |*cfg| cfg.deinit(self.allocator);
-        const highlight = if (config) |*cfg| cfg.highlight else blk: {
+        const highlight = if (resolved) |*value| value.highlight else blk: {
             default_highlight = try utils.highlight.defaultConfig(self.allocator);
             break :blk default_highlight.?;
         };
         try self.checkCanceled();
-        var selected_entry = if (layout_build != .single_document and config != null) config.?.entry else changed_abs;
-        if (layout_build != .single_document and config == null) {
+        var selected_entry = if (layout_build != .single_document and resolved != null) resolved.?.entry_path else changed_abs;
+        if (layout_build != .single_document and resolved == null) {
             // Included files borrow the enclosing module's declarations even
             // when the project is opened without an ss.toml file.
             if (self.analysis) |*current| {
@@ -638,7 +642,7 @@ const Server = struct {
         }
         const entry_path = try self.allocator.dupe(u8, selected_entry);
         defer self.allocator.free(entry_path);
-        const asset_base_dir = if (config) |cfg| try self.allocator.dupe(u8, cfg.asset_base_dir) else try dirnameAlloc(self.allocator, entry_path);
+        const asset_base_dir = if (resolved) |value| try self.allocator.dupe(u8, value.asset_base_dir) else try dirnameAlloc(self.allocator, entry_path);
         defer self.allocator.free(asset_base_dir);
 
         var sources = analysis_snapshot_api.SourceSet.init(self.allocator, self.io);
@@ -678,13 +682,13 @@ const Server = struct {
         var analysis_snapshot = try analysis_snapshot_api.build(self.allocator, &sources, entry_path, asset_base_dir, .{
             .generation = self.documents.generation,
             .project = .{
-                .project_file = if (config) |cfg| cfg.path else null,
+                .project_file = if (resolved) |value| value.project_file else null,
                 .highlight = highlight,
-                .lsp = if (config) |cfg| cfg.lsp else .{},
-                .wysiwyg = if (config) |cfg| cfg.wysiwyg else .{},
-                .page_guide = if (config) |cfg| cfg.page_guide else .{},
-                .paste_image = if (config) |cfg| cfg.paste_image else .{},
-                .cache = if (config) |cfg| cfg.cache else .{},
+                .lsp = if (resolved) |value| value.lsp else .{},
+                .wysiwyg = if (resolved) |value| value.wysiwyg else .{},
+                .page_guide = if (resolved) |value| value.page_guide else .{},
+                .paste_image = if (resolved) |value| value.paste_image else .{},
+                .cache = if (resolved) |value| value.cache else .{},
             },
             .layout_hook = if (include_layout) .{
                 .context = &layout_context,
@@ -702,7 +706,7 @@ const Server = struct {
         source_inputs.observer = null;
         analysis_snapshot.source_inputs = source_inputs;
         owns_source_inputs = false;
-        if (config_error) |err| try self.addProjectConfigDiagnostic(&analysis_snapshot.diagnostics, project_path.?, err);
+        if (config_error) |err| try self.addProjectConfigDiagnostic(&analysis_snapshot.diagnostics, config_failure.config_path.?, err);
         try diagnostics.addAnalysisBag(&analysis_snapshot.diagnostics);
         return analysis_snapshot;
     }

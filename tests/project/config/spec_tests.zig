@@ -520,7 +520,7 @@ test "project spec: explicit input discovers ss.toml from input directory" {
         .flags = .{ .truncate = true },
     });
 
-    var resolved = try project.resolve(allocator, testing.io, input_path, null, null);
+    var resolved = try project.resolve(allocator, testing.io, .{ .input_path = input_path }, null);
     defer resolved.deinit(allocator);
 
     const expected_input = try project.absolutePath(allocator, input_path);

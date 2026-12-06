@@ -102,34 +102,73 @@ pub const Resolved = struct {
     highlight: highlight.Config = .{},
     cli: CliConfig = .{},
     cache: utils.render_cache.Config = .{},
+    lsp: LspConfig = .{},
+    wysiwyg: WysiwygConfig = .{},
+    page_guide: PageGuideConfig = .{},
+    paste_image: PasteImageConfig = .{},
 
     pub fn deinit(self: *Resolved, allocator: std.mem.Allocator) void {
         allocator.free(self.entry_path);
         allocator.free(self.asset_base_dir);
         if (self.project_file) |path| allocator.free(path);
         if (self.project_dir) |dir| allocator.free(dir);
+        self.paste_image.deinit(allocator);
         self.highlight.deinit(allocator);
     }
 };
 
-pub fn resolve(
-    allocator: std.mem.Allocator,
-    io: std.Io,
-    input_path: ?[]const u8,
-    project_arg: ?[]const u8,
-    asset_base_arg: ?[]const u8,
-) !Resolved {
-    var config: ?Config = if (project_arg) |arg|
-        try loadProjectArgument(allocator, io, arg)
-    else if (input_path == null)
-        try discover(allocator, io, ".")
-    else if (input_path) |input|
-        try discoverForInput(allocator, io, input)
-    else
-        null;
+/// What selects a project: the CLI's input and `--project` arguments, or the
+/// directory of a document the language server opened.
+pub const Request = struct {
+    /// An explicit entry file. Discovery starts in its directory.
+    input_path: ?[]const u8 = null,
+    /// An explicit configuration: an `ss.toml` file or a directory holding one.
+    project_path: ?[]const u8 = null,
+    /// Replaces the configured asset base directory.
+    asset_base_dir: ?[]const u8 = null,
+    /// Where discovery starts when neither an input nor a project is given.
+    search_dir: []const u8 = ".",
+    /// Records every configuration file the search inspects and reads.
+    inputs: ?*utils.FileInputs = null,
+};
+
+/// The configuration file that failed to load when `resolve` fails because
+/// of it, so callers report the failure at that file.
+pub const Failure = struct {
+    config_path: ?[]u8 = null,
+
+    pub fn deinit(self: *Failure, allocator: std.mem.Allocator) void {
+        if (self.config_path) |path| allocator.free(path);
+        self.* = .{};
+    }
+};
+
+/// Selects the entry, asset base and settings of a project. An explicit
+/// project loads that configuration; otherwise the nearest `ss.toml` above
+/// the input, or above `search_dir` without an input, is loaded. An explicit
+/// input is the entry; otherwise the configuration names it, and without a
+/// configuration there is no entry (`error.MissingInputPath`).
+pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: Request, failure: ?*Failure) !Resolved {
+    const config_path = if (request.project_path) |arg|
+        try projectArgumentPath(allocator, arg)
+    else blk: {
+        const input = if (request.input_path) |path| try absolutePath(allocator, path) else null;
+        defer if (input) |path| allocator.free(path);
+        const start = if (input) |path| std.fs.path.dirname(path) orelse "." else request.search_dir;
+        break :blk try discoverPathWithInputs(allocator, start, request.inputs);
+    };
+    defer if (config_path) |path| allocator.free(path);
+
+    var config: ?Config = if (config_path) |path| loadFileWithInputs(allocator, io, path, request.inputs) catch |err| {
+        if (failure) |out| {
+            out.deinit(allocator);
+            out.config_path = try allocator.dupe(u8, path);
+        }
+        return err;
+    } else null;
     defer if (config) |*cfg| cfg.deinit(allocator);
 
-    const entry_path = if (input_path) |input|
+    const entry_path = if (request.input_path) |input|
         try absolutePath(allocator, input)
     else if (config) |cfg|
         try allocator.dupe(u8, cfg.entry)
@@ -137,45 +176,37 @@ pub fn resolve(
         return error.MissingInputPath;
     errdefer allocator.free(entry_path);
 
-    const asset_base_dir = if (asset_base_arg) |asset_base|
+    const asset_base_dir = if (request.asset_base_dir) |asset_base|
         try absolutePath(allocator, asset_base)
-    else if (input_path != null) blk: {
-        if (config) |cfg| break :blk try allocator.dupe(u8, cfg.asset_base_dir);
-        break :blk try dirnameAlloc(allocator, entry_path);
-    } else if (config) |cfg|
+    else if (config) |cfg|
         try allocator.dupe(u8, cfg.asset_base_dir)
     else
         try dirnameAlloc(allocator, entry_path);
     errdefer allocator.free(asset_base_dir);
 
+    const project_file = if (config) |cfg| try allocator.dupe(u8, cfg.path) else null;
+    errdefer if (project_file) |path| allocator.free(path);
+    const project_dir = if (config) |cfg| try allocator.dupe(u8, cfg.dir) else null;
+    errdefer if (project_dir) |dir| allocator.free(dir);
+    var paste_image = if (config) |cfg| try cfg.paste_image.clone(allocator) else PasteImageConfig{};
+    errdefer paste_image.deinit(allocator);
     return .{
         .entry_path = entry_path,
         .asset_base_dir = asset_base_dir,
-        .project_file = if (config) |cfg| try allocator.dupe(u8, cfg.path) else null,
-        .project_dir = if (config) |cfg| try allocator.dupe(u8, cfg.dir) else null,
+        .project_file = project_file,
+        .project_dir = project_dir,
         .highlight = if (config) |cfg| try cfg.highlight.clone(allocator) else try highlight.defaultConfig(allocator),
         .cli = if (config) |cfg| cfg.cli else .{},
         .cache = if (config) |cfg| cfg.cache else .{},
+        .lsp = if (config) |cfg| cfg.lsp else .{},
+        .wysiwyg = if (config) |cfg| cfg.wysiwyg else .{},
+        .page_guide = if (config) |cfg| cfg.page_guide else .{},
+        .paste_image = paste_image,
     };
 }
 
-fn discoverForInput(allocator: std.mem.Allocator, io: std.Io, input_path: []const u8) !?Config {
-    const absolute = try absolutePath(allocator, input_path);
-    defer allocator.free(absolute);
-    const dir = std.fs.path.dirname(absolute) orelse ".";
-    return try discover(allocator, io, dir);
-}
-
-pub fn discover(allocator: std.mem.Allocator, io: std.Io, start_dir: []const u8) !?Config {
-    const path = try discoverPath(allocator, start_dir);
-    defer if (path) |found| allocator.free(found);
-    return if (path) |found| try loadFile(allocator, io, found) else null;
-}
-
-pub fn discoverPath(allocator: std.mem.Allocator, start_dir: []const u8) !?[]u8 {
-    return discoverPathWithInputs(allocator, start_dir, null);
-}
-
+/// The one upward search for `ss.toml`: the nearest one at or above
+/// `start_dir`. Package resolution uses it too.
 pub fn discoverPathWithInputs(allocator: std.mem.Allocator, start_dir: []const u8, inputs: ?*utils.FileInputs) !?[]u8 {
     var paths = try ConfigurationSearch.init(allocator, start_dir);
     defer paths.deinit(allocator);
@@ -293,12 +324,6 @@ pub fn configErrorMessage(err: anyerror) ?[]const u8 {
         error.InvalidCachePruneInterval => "InvalidCachePruneInterval: cache.prune_interval_seconds must be a non-negative integer",
         else => null,
     };
-}
-
-pub fn loadProjectArgument(allocator: std.mem.Allocator, io: std.Io, arg: []const u8) !Config {
-    const path = try projectArgumentPath(allocator, arg);
-    defer allocator.free(path);
-    return try loadFile(allocator, io, path);
 }
 
 pub fn projectArgumentPath(allocator: std.mem.Allocator, arg: []const u8) ![]u8 {

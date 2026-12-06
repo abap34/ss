@@ -116,6 +116,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
         import("utils", modules.utils),
     }, null);
     _ = suite.add(project_spec_mod, .{ .name = "test-project", .description = "Run focused project configuration tests" });
+    const project_resolve_mod = createModule(ctx, "tests/project/resolve/spec_tests.zig", &.{
+        import("project", modules.project),
+    }, true);
+    _ = suite.add(project_resolve_mod, .{ .name = "test-project-resolve", .description = "Check project discovery shared by commands, the language server and packages" });
     const project_settings_spec = steps.node(b, &suite.checks.node.step, "tests/runtime/lsp/project_settings/spec.mjs", exe);
     test_step.dependOn(&project_settings_spec.step);
     addFocusedTestStep(b, "test-project-settings", "Run normalized project settings protocol tests", &project_settings_spec.step);

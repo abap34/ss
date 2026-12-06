@@ -364,7 +364,7 @@ async function testDoctorMissingProjectConfigReportsPath() {
       const result = await runSs(["doctor", "--project", testCase.argument, "--strict"], project);
       const output = combinedOutput(result);
       assert(result.code !== 0, "doctor --strict should fail when the requested project config is missing");
-      assert(output.includes(`fail resolve ${testCase.expected}:`), `doctor missing-project diagnostic omitted the resolved configuration path:\n${output}`);
+      assert(output.includes(`fail project configuration ${testCase.expected}:`), `doctor missing-project diagnostic omitted the resolved configuration path:\n${output}`);
       assert(output.toLowerCase().includes("not found"), `doctor missing-project diagnostic omitted the cause:\n${output}`);
       assert(!output.includes(`${missingConfig}${path.sep}ss.toml`), `doctor incorrectly appended ss.toml to a custom project file:\n${output}`);
     }

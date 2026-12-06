@@ -3,6 +3,7 @@ const utils = @import("utils");
 const manifest = @import("manifest.zig");
 const lock = @import("lock.zig");
 const git = @import("git.zig");
+const project = @import("../../project.zig");
 
 // Resolution is read-only. Compiler, editor and watcher share these rules.
 pub const Resolver = struct {
@@ -106,26 +107,19 @@ pub const Resolver = struct {
     }
 };
 
+/// The directory of the project whose `ss.toml` declares the dependencies
+/// seen from `start`: the importing project for a fetched package source,
+/// otherwise the nearest configuration found by the project search.
 pub fn findRoot(a: std.mem.Allocator, io: std.Io, start: []const u8, inputs: ?*utils.FileInputs) ![]const u8 {
-    var directory: []const u8 = try utils.fs.absolutePath(io, a, start);
-    errdefer a.free(directory);
+    const absolute = try utils.fs.absolutePath(io, a, start);
+    defer a.free(absolute);
     // A snapshot's manifest describes its dependencies; its lock belongs to
     // the importing project, outside the managed source tree.
-    if (try sourceProjectRoot(a, directory)) |root| {
-        a.free(directory);
-        directory = root;
-    }
-    while (true) {
-        const path = try std.fs.path.join(a, &.{ directory, "ss.toml" });
-        defer a.free(path);
-        if (inputs) |observed| try observed.record(".", path, .file);
-        if (try utils.fs.fileExists(a, path)) return directory;
-        const parent = std.fs.path.dirname(directory) orelse return error.PackageProjectNotFound;
-        if (std.mem.eql(u8, parent, directory)) return error.PackageProjectNotFound;
-        const next = try a.dupe(u8, parent);
-        a.free(directory);
-        directory = next;
-    }
+    const snapshot_root = try sourceProjectRoot(a, absolute);
+    defer if (snapshot_root) |root| a.free(root);
+    const config_path = try project.discoverPathWithInputs(a, snapshot_root orelse absolute, inputs) orelse return error.PackageProjectNotFound;
+    defer a.free(config_path);
+    return a.dupe(u8, std.fs.path.dirname(config_path).?);
 }
 
 pub fn within(root: []const u8, path: []const u8) bool {

@@ -216,36 +216,21 @@ fn doctorProject(
     highlight_config: *?utils.highlight.Config,
 ) !usize {
     try utils.io.print(io, .stdout, "project:\n", .{});
-    if (options.input_path == null and options.project_path == null and options.asset_base_dir == null) {
-        const discovered_path = try project.discoverPath(allocator, ".");
-        if (discovered_path == null) {
+    var failure = project.Failure{};
+    defer failure.deinit(allocator);
+    var resolved = project.resolve(allocator, io, .{
+        .input_path = options.input_path,
+        .project_path = options.project_path,
+        .asset_base_dir = options.asset_base_dir,
+    }, &failure) catch |err| {
+        if (err == error.MissingInputPath) {
             try utils.io.print(io, .stdout, "  warn project configuration: not found from current directory\n", .{});
             return 1;
         }
-        defer allocator.free(discovered_path.?);
-        var config = project.loadFile(allocator, io, discovered_path.?) catch |err| {
-            var reason_buf: [256]u8 = undefined;
-            try utils.io.print(io, .stdout, "  fail project configuration {s}: {s}\n", .{
-                discovered_path.?,
-                project.configErrorMessage(err) orelse error_report.formatErrorReason(&reason_buf, err),
-            });
-            return 1;
-        };
-        defer config.deinit(allocator);
-        highlight_config.* = try config.highlight.clone(allocator);
-        return doctorResolvedProject(io, config.path, config.entry, config.asset_base_dir);
-    }
-
-    const project_config_path = try projectConfigPathForOptions(allocator, .{
-        .input_path = options.input_path,
-        .project_path = options.project_path,
-    });
-    defer if (project_config_path) |path| allocator.free(path);
-    var resolved = project.resolve(allocator, io, options.input_path, options.project_path, options.asset_base_dir) catch |err| {
         var reason_buf: [256]u8 = undefined;
         const reason = project.configErrorMessage(err) orelse error_report.formatErrorReason(&reason_buf, err);
-        if (project_config_path) |path| {
-            try utils.io.print(io, .stdout, "  fail resolve {s}: {s}\n", .{ path, reason });
+        if (failure.config_path) |path| {
+            try utils.io.print(io, .stdout, "  fail project configuration {s}: {s}\n", .{ path, reason });
         } else {
             try utils.io.print(io, .stdout, "  fail resolve: {s}\n", .{reason});
         }
@@ -424,24 +409,27 @@ fn isExecutable(allocator: std.mem.Allocator, path: []const u8) bool {
     return std.c.access(zpath.ptr, std.c.X_OK) == 0;
 }
 
+fn projectRequest(options: SourceOptions) project.Request {
+    return .{
+        .input_path = options.input_path,
+        .project_path = options.project_path,
+        .asset_base_dir = options.asset_base_dir,
+    };
+}
+
 fn resolveProjectOrUsage(
     allocator: std.mem.Allocator,
     io: std.Io,
     options: SourceOptions,
 ) !project.Resolved {
-    var resolved = project.resolve(allocator, io, options.input_path, options.project_path, options.asset_base_dir) catch |err| {
+    var failure = project.Failure{};
+    defer failure.deinit(allocator);
+    var resolved = project.resolve(allocator, io, projectRequest(options), &failure) catch |err| {
         if (err == error.MissingInputPath) {
             return failUsage("missing input path or --project", .{});
         }
-        if (project.isConfigError(err)) {
-            if (try printProjectConfigErrorForOptions(allocator, io, options, err)) {
-                return error.DiagnosticsFailed;
-            }
-        }
-        if (error_report.isFileSystemError(err)) {
-            if (try printProjectConfigAccessErrorForOptions(allocator, options, err)) {
-                return error.DiagnosticsFailed;
-            }
+        if (failure.config_path) |config_path| {
+            if (try printProjectConfigFailure(allocator, io, config_path, err)) return error.DiagnosticsFailed;
         }
         return err;
     };
@@ -451,14 +439,16 @@ fn resolveProjectOrUsage(
     return resolved;
 }
 
-fn printProjectConfigAccessErrorForOptions(
+/// Reports a configuration file that could not be read or parsed at that
+/// file. Returns false for failures that do not belong to the file.
+fn printProjectConfigFailure(
     allocator: std.mem.Allocator,
-    options: SourceOptions,
+    io: std.Io,
+    config_path: []const u8,
     err: anyerror,
 ) !bool {
-    const maybe_config_path = try projectConfigPathForOptions(allocator, options);
-    const config_path = maybe_config_path orelse return false;
-    defer allocator.free(config_path);
+    if (project.isConfigError(err)) return printProjectConfigError(allocator, io, config_path, err);
+    if (!error_report.isFileSystemError(err)) return false;
     const message = switch (err) {
         error.IsDir => try std.fmt.allocPrint(
             allocator,
@@ -471,7 +461,6 @@ fn printProjectConfigAccessErrorForOptions(
             .{config_path},
         ),
         else => blk: {
-            if (!error_report.isFileSystemError(err)) return false;
             var reason_buf: [256]u8 = undefined;
             break :blk try std.fmt.allocPrint(
                 allocator,
@@ -588,15 +577,12 @@ fn printEntryPathDiagnostic(
     });
 }
 
-fn printProjectConfigErrorForOptions(
+fn printProjectConfigError(
     allocator: std.mem.Allocator,
     io: std.Io,
-    options: SourceOptions,
+    config_path: []const u8,
     err: anyerror,
 ) !bool {
-    const maybe_config_path = try projectConfigPathForOptions(allocator, options);
-    const config_path = maybe_config_path orelse return false;
-    defer allocator.free(config_path);
     const source = utils.fs.readFileAlloc(io, allocator, config_path) catch return false;
     defer allocator.free(source);
     const explanation = project.configErrorMessage(err) orelse return false;
@@ -611,19 +597,6 @@ fn printProjectConfigErrorForOptions(
         .span = diagnostic.span,
     });
     return true;
-}
-
-fn projectConfigPathForOptions(allocator: std.mem.Allocator, options: SourceOptions) !?[]u8 {
-    if (options.project_path) |arg| {
-        return try project.projectArgumentPath(allocator, arg);
-    }
-    if (options.input_path) |input| {
-        const absolute = try project.absolutePath(allocator, input);
-        defer allocator.free(absolute);
-        const dir = std.fs.path.dirname(absolute) orelse ".";
-        return try project.discoverPath(allocator, dir);
-    }
-    return try project.discoverPath(allocator, ".");
 }
 
 fn runWatchCommand(
@@ -643,10 +616,11 @@ fn runWatchCommand(
         defer arena.deinit();
         const generation_allocator = arena.allocator();
         const configuration = watcher.Configuration.init(io, configuration_paths);
-        var resolved = project.resolve(generation_allocator, io, options.input_path, options.project_path, options.asset_base_dir) catch |err| {
+        var failure = project.Failure{};
+        var resolved = project.resolve(generation_allocator, io, projectRequest(options), &failure) catch |err| {
             if (watchRecoverableProjectError(options, err)) {
                 if (last_error == null or last_error.? != err) {
-                    try printWatchProjectError(io, generation_allocator, options, err);
+                    try printWatchProjectError(io, generation_allocator, failure.config_path, err);
                     std.debug.print("watch: project configuration is unavailable: {s}; waiting every {d}ms\n", .{
                         project.configErrorMessage(err) orelse "project configuration could not be loaded",
                         @max(watch_options.interval_ms, 50),
@@ -658,7 +632,7 @@ fn runWatchCommand(
             }
             if (err == error.MissingInputPath) return failUsage("missing input path or --project", .{});
             if (error_report.isFileSystemError(err)) {
-                try printWatchProjectError(io, generation_allocator, options, err);
+                try printWatchProjectError(io, generation_allocator, failure.config_path, err);
                 return error.DiagnosticsFailed;
             }
             return err;
@@ -674,16 +648,14 @@ fn runWatchCommand(
 fn printWatchProjectError(
     io: std.Io,
     allocator: std.mem.Allocator,
-    options: SourceOptions,
+    config_path: ?[]const u8,
     err: anyerror,
 ) !void {
-    if (project.isConfigError(err)) {
-        if (try printProjectConfigErrorForOptions(allocator, io, options, err)) return;
-        const maybe_config_path = try projectConfigPathForOptions(allocator, options);
-        if (maybe_config_path) |config_path| {
-            defer allocator.free(config_path);
+    if (config_path) |path| {
+        if (try printProjectConfigFailure(allocator, io, path, err)) return;
+        if (project.isConfigError(err)) {
             diagnostic_report.print(.{
-                .path = config_path,
+                .path = path,
                 .source = "",
                 .severity = .@"error",
                 .message = project.configErrorMessage(err) orelse "ProjectConfigInvalid: ss.toml is invalid; fix the reported configuration and save the file to resume watching",
@@ -691,9 +663,6 @@ fn printWatchProjectError(
             });
         }
         return;
-    }
-    if (error_report.isFileSystemError(err)) {
-        if (try printProjectConfigAccessErrorForOptions(allocator, options, err)) return;
     }
     if (err == error.MissingInputPath) {
         const current_dir = try project.absolutePath(allocator, ".");
@@ -872,14 +841,18 @@ fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_argumen
             },
             .cache_prune => {
                 var config = utils.render_cache.Config{};
-                if (try project.discoverPath(allocator, ".")) |config_path| {
-                    defer allocator.free(config_path);
-                    var loaded = project.loadFile(allocator, io, config_path) catch |err| {
-                        if (project.configErrorMessage(err)) |message| return failCli("{s}: {s}", .{ config_path, message });
+                var failure = project.Failure{};
+                defer failure.deinit(allocator);
+                if (project.resolve(allocator, io, .{}, &failure)) |resolved| {
+                    var owned = resolved;
+                    defer owned.deinit(allocator);
+                    config = owned.cache;
+                } else |err| switch (err) {
+                    error.MissingInputPath => {},
+                    else => {
+                        if (failure.config_path) |config_path| if (project.configErrorMessage(err)) |message| return failCli("{s}: {s}", .{ config_path, message });
                         return err;
-                    };
-                    defer loaded.deinit(allocator);
-                    config = loaded.cache;
+                    },
                 }
                 const before = try utils.render_cache.stats(io, allocator);
                 utils.render_cache.pruneNow(io, allocator, config) catch |err| switch (err) {
