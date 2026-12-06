@@ -29,13 +29,6 @@ pub const Face = struct {
     stretch: Stretch,
 };
 
-pub const TextFaces = struct {
-    normal: Face,
-    bold: Face,
-    italic: Face,
-    code: Face,
-};
-
 pub const default_family = "Helvetica";
 pub const default_code_family = "monospace";
 pub const default_weight: u16 = 400;

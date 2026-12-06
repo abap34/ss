@@ -21,7 +21,7 @@ pub const MeasurementCache = struct {
     /// Markdown blocks use renderer geometry instead of a separate layout algorithm.
     render_provider: ?@import("workspace.zig").MeasurementProvider = null,
 
-    pub fn initWithRenderProvider(allocator: std.mem.Allocator, provider: ?@import("workspace.zig").MeasurementProvider) MeasurementCache {
+    pub fn init(allocator: std.mem.Allocator, provider: ?@import("workspace.zig").MeasurementProvider) MeasurementCache {
         return .{
             .allocator = allocator,
             .values = std.AutoHashMap([32]u8, text_measure.ParagraphMeasurement).init(allocator),
@@ -90,28 +90,20 @@ pub fn contentFrame(state: *Workspace, node: *const Node, frame: model.Frame) mo
     };
 }
 
-pub fn intrinsicWidth(state: *Workspace, node: *const Node) !f32 {
-    return intrinsicWidthWithCache(state, node, null);
-}
-
-pub fn intrinsicWidthCached(state: *Workspace, node: *const Node, cache: *MeasurementCache) !f32 {
-    return try intrinsicWidthWithCache(state, node, cache);
-}
-
-fn intrinsicWidthWithCache(state: *Workspace, node: *const Node, cache: ?*MeasurementCache) !f32 {
+/// The natural width of `node`: the renderer's measurement through the
+/// cache's provider, else an estimate.
+pub fn intrinsicWidth(state: *Workspace, node: *const Node, cache: *MeasurementCache) !f32 {
     if (render_policy.naturalPathSize(node)) |size| return size.width;
     const content = model.nodeDisplayContent(node);
     const chrome_width = 2.0 * chromePadX(state, node);
     if (!model.isGroupNode(node) and shouldWrapNode(state, node)) return flowWidth(state);
-    if (cache) |measurements| {
-        const available_width = flowWidth(state) + chrome_width;
-        if (try measurements.renderedMeasurement(state, node, available_width, .natural)) |measured| {
-            if (measured.width > 0) {
-                return measured.width;
-            }
+    const available_width = flowWidth(state) + chrome_width;
+    if (try cache.renderedMeasurement(state, node, available_width, .natural)) |measured| {
+        if (measured.width > 0) {
+            return measured.width;
         }
-        if (measurements.render_provider != null and model.nodeImageSourceKind(node) != null) return error.ResourceMeasurementUnavailable;
     }
+    if (cache.render_provider != null and model.nodeImageSourceKind(node) != null) return error.ResourceMeasurementUnavailable;
     switch (model.nodePayloadKind(node) orelse .text) {
         .image_ref, .pdf_ref => {
             return @min(flowWidth(state), Defaults.default_asset_width) * assetScale(state, node) + chrome_width;
@@ -127,38 +119,30 @@ fn intrinsicWidthWithCache(state: *Workspace, node: *const Node, cache: ?*Measur
     var lines = source.lineIterator(content);
     while (lines.next()) |line_view| {
         const line = line_view.text(content);
-        max_width = @max(max_width, measuredTextDrawExtent(cache, state.allocator, line, plain));
+        max_width = @max(max_width, measuredTextDrawExtent(cache, line, plain));
     }
     if (max_width <= 0) max_width = 1;
     return max_width + chrome_width;
 }
 
-pub fn intrinsicHeight(state: *Workspace, node: *const Node, frame: model.Frame) !f32 {
-    return intrinsicHeightWithCache(state, node, frame, null);
-}
-
-pub fn intrinsicHeightCached(state: *Workspace, node: *const Node, frame: model.Frame, cache: *MeasurementCache) !f32 {
-    return try intrinsicHeightWithCache(state, node, frame, cache);
-}
-
-pub fn frameConstrainedMeasurementCached(state: *Workspace, node: *const Node, frame: model.Frame, cache: *MeasurementCache) !?model.LayoutMeasurement {
+pub fn frameConstrainedMeasurement(state: *Workspace, node: *const Node, frame: model.Frame, cache: *MeasurementCache) !?model.LayoutMeasurement {
     if (render_policy.naturalPathSize(node) != null) return try cache.renderedMeasurement(state, node, frame.width, .width_constrained);
     const measured_outer_width = if (frame.width > 0) frame.width else 1;
     return try cache.renderedMeasurement(state, node, measured_outer_width, .width_constrained);
 }
 
-fn intrinsicHeightWithCache(state: *Workspace, node: *const Node, frame: model.Frame, cache: ?*MeasurementCache) !f32 {
+/// The height `node` needs at the frame's width: the renderer's measurement
+/// through the cache's provider, else an estimate.
+pub fn intrinsicHeight(state: *Workspace, node: *const Node, frame: model.Frame, cache: *MeasurementCache) !f32 {
     if (render_policy.naturalPathSize(node)) |size| return size.height;
     const layout_style = styleForNode(state, node);
     const chrome_height = 2.0 * chromePadY(state, node);
     const measured_outer_width = if (frame.width > 0)
         frame.width
     else
-        @max(@as(f32, 1.0), try intrinsicWidthWithCache(state, node, cache));
-    if (cache) |measurements| {
-        if (try measurements.renderedMeasurement(state, node, measured_outer_width, .width_constrained)) |measured| {
-            if (measured.height > 0) return measured.height;
-        }
+        @max(@as(f32, 1.0), try intrinsicWidth(state, node, cache));
+    if (try cache.renderedMeasurement(state, node, measured_outer_width, .width_constrained)) |measured| {
+        if (measured.height > 0) return measured.height;
     }
     return switch (model.nodePayloadKind(node) orelse .text) {
         .image_ref, .pdf_ref => Defaults.max_figure_height * assetScale(state, node) + chrome_height,
@@ -179,9 +163,9 @@ fn intrinsicHeightWithCache(state: *Workspace, node: *const Node, frame: model.F
     };
 }
 
-fn measuredPlainTextHeight(state: *Workspace, node: *const Node, cache: ?*MeasurementCache, content: []const u8, width: f32) f32 {
+fn measuredPlainTextHeight(state: *Workspace, node: *const Node, cache: *MeasurementCache, content: []const u8, width: f32) f32 {
     const plain = render_policy.resolveTypography(state.source, node);
-    const lines = if (shouldWrapNode(state, node)) wrappedLineCount(state, cache, plain, content, width) else source.lineCount(content);
+    const lines = if (shouldWrapNode(state, node)) wrappedLineCount(cache, plain, content, width) else source.lineCount(content);
     return @as(f32, @floatFromInt(lines)) * plain.line_height;
 }
 
@@ -193,7 +177,7 @@ const positiveRecordFloatProperty = fields.positiveRecordFloatProperty;
 
 const nonNegativeRecordFloatProperty = fields.nonNegativeRecordFloatProperty;
 
-fn wrappedLineCount(state: *Workspace, cache: ?*MeasurementCache, plain: render_paint.Typography, text: []const u8, max_width: f32) usize {
+fn wrappedLineCount(cache: *MeasurementCache, plain: render_paint.Typography, text: []const u8, max_width: f32) usize {
     var total: usize = 0;
     var lines = source.lineIterator(text);
     while (lines.next()) |line_view| {
@@ -204,21 +188,17 @@ fn wrappedLineCount(state: *Workspace, cache: ?*MeasurementCache, plain: render_
             continue;
         }
 
-        total += measuredWrappedTextLineCount(cache, state.allocator, trimmed, plain, max_width);
+        total += measuredWrappedTextLineCount(cache, trimmed, plain, max_width);
     }
     return total;
 }
 
-fn measuredWrappedTextLineCount(cache: ?*MeasurementCache, allocator: std.mem.Allocator, text: []const u8, plain: render_paint.Typography, max_width: f32) usize {
-    const measured = measureParagraph(cache, allocator, text, plain.font, plain.font_size, max_width, true, plain.emojiSpacingInPoints(), &.{}) catch return 1;
+fn measuredWrappedTextLineCount(cache: *MeasurementCache, text: []const u8, plain: render_paint.Typography, max_width: f32) usize {
+    const measured = cache.paragraph(text, plain.font, plain.font_size, max_width, true, plain.emojiSpacingInPoints(), &.{}) catch return 1;
     return measured.line_count;
 }
 
-fn measuredTextDrawExtent(cache: ?*MeasurementCache, allocator: std.mem.Allocator, text: []const u8, plain: render_paint.Typography) f32 {
-    const measured = measureParagraph(cache, allocator, text, plain.font, plain.font_size, 0, false, plain.emojiSpacingInPoints(), &.{}) catch return 0;
+fn measuredTextDrawExtent(cache: *MeasurementCache, text: []const u8, plain: render_paint.Typography) f32 {
+    const measured = cache.paragraph(text, plain.font, plain.font_size, 0, false, plain.emojiSpacingInPoints(), &.{}) catch return 0;
     return measured.width;
-}
-
-fn measureParagraph(cache: ?*MeasurementCache, allocator: std.mem.Allocator, text: []const u8, font: font_model.Face, font_size: f32, width: f32, wrap: bool, emoji_spacing: f32, styles: []const text_measure.ParagraphStyle) !text_measure.ParagraphMeasurement {
-    return if (cache) |measurements| measurements.paragraph(text, font, font_size, width, wrap, emoji_spacing, styles) else text_measure.paragraph(allocator, text, font, font_size, width, wrap, emoji_spacing, styles);
 }

@@ -37,6 +37,25 @@ fn solveDocumentStateWithOptions(layout: *LayoutFixture, trace_path: ?[]const u8
     try layout.solve(trace_path, options, false);
 }
 
+/// Where flowed content starts: the page's top edge less the default margin.
+const flow_top = core.layout.Defaults.height - core.settings.fallback_margin.top;
+
+/// The width the solver measures without a renderer, as in these tests'
+/// solves.
+fn estimatedWidth(workspace: *core.layout.Workspace, node: *const model.Node) !f32 {
+    var cache = metrics.MeasurementCache.init(testing.allocator, null);
+    defer cache.deinit();
+    return metrics.intrinsicWidth(workspace, node, &cache);
+}
+
+/// The height the solver measures without a renderer, as in these tests'
+/// solves.
+fn estimatedHeight(workspace: *core.layout.Workspace, node: *const model.Node, frame: model.Frame) !f32 {
+    var cache = metrics.MeasurementCache.init(testing.allocator, null);
+    defer cache.deinit();
+    return metrics.intrinsicHeight(workspace, node, frame, &cache);
+}
+
 fn expectFloat(expected: f32, actual: f32) !void {
     try testing.expectApproxEqAbs(expected, actual, graph.ConstraintTolerance);
 }
@@ -812,7 +831,7 @@ test "layout solver: page-dependent group children receive local vertical fallba
     try testing.expect((try state_layout.frame(title)).*.y_set);
     try testing.expect((try state_layout.frame(body)).*.y_set);
     try expectFloat(graph.anchorValue((try state_layout.frame(ruler)).*, .bottom) - 12, graph.anchorValue((try state_layout.frame(title)).*, .top));
-    try expectFloat(core.layout.Defaults.flow_top, graph.anchorValue((try state_layout.frame(body)).*, .top));
+    try expectFloat(flow_top, graph.anchorValue((try state_layout.frame(body)).*, .top));
     try testing.expect(!(state_layout.result.failureCount() != 0));
 }
 
@@ -1006,7 +1025,7 @@ test "layout solver: page-positioned components leave unrelated vertical flow un
                 const expected_top = if (std.mem.eql(u8, policy, "center"))
                     (core.layout.Defaults.height + 80 + 24 + 60) / 2
                 else
-                    core.layout.Defaults.flow_top;
+                    flow_top;
                 try expectFloat(expected_top, graph.anchorValue(first_frame, .top));
                 try expectFloat(expected_top - 80 - 24, graph.anchorValue(second_frame, .top));
                 try expectFloat(180, graph.anchorValue(first_frame, .left));
@@ -1222,7 +1241,7 @@ test "layout solver: explicit target anchors override row defaults without rever
         const a_frame = (try state_layout.frame(a)).*;
         const b_frame = (try state_layout.frame(b)).*;
         try expectFloat(300, graph.anchorValue(b_frame, anchor));
-        try expectFloat(core.layout.Defaults.flow_top, graph.anchorValue(a_frame, .top));
+        try expectFloat(flow_top, graph.anchorValue(a_frame, .top));
     }
 }
 
@@ -1293,7 +1312,7 @@ test "layout solver: row defaults do not translate explicitly positioned group d
     try testing.expect(!(state_layout.result.failureCount() != 0));
     try expectFloat(300, graph.anchorValue((try state_layout.frame(b)).*, .top));
     try expectFloat(158, (try state_layout.frame(c)).*.y);
-    try expectFloat(core.layout.Defaults.flow_top, graph.anchorValue((try state_layout.frame(a)).*, .top));
+    try expectFloat(flow_top, graph.anchorValue((try state_layout.frame(a)).*, .top));
 }
 
 test "layout graph: row defaults choose the first eligible target candidate and reject dependency cycles" {
@@ -1836,7 +1855,7 @@ test "layout solver: vertical axis observes width-dependent wrapped height" {
     try solveDocumentState(&state_layout);
 
     const wrapped_node = state.getNode(wrapped).?;
-    const expected_height = try metrics.intrinsicHeight(try state_layout.work(), wrapped_node, (try state_layout.frame(wrapped_node.id)).*);
+    const expected_height = try estimatedHeight(try state_layout.work(), wrapped_node, (try state_layout.frame(wrapped_node.id)).*);
     try testing.expect(expected_height > 28);
     try expectFloat(expected_height, (try state_layout.frame(wrapped)).*.height);
 }
@@ -1926,31 +1945,29 @@ test "Markdown block metrics require renderer measurements" {
     const node = state.getNode(object).?;
     (try fixture.frame(object)).width = 140;
     const workspace = try fixture.work();
-    var absent = metrics.MeasurementCache.initWithRenderProvider(testing.allocator, null);
+    var absent = metrics.MeasurementCache.init(testing.allocator, null);
     defer absent.deinit();
     var context = FakeMeasurementContext{ .target = object + 1 };
-    var supplied = metrics.MeasurementCache.initWithRenderProvider(testing.allocator, .{ .context = &context, .measure = fakeLayoutMeasurement });
+    var supplied = metrics.MeasurementCache.init(testing.allocator, .{ .context = &context, .measure = fakeLayoutMeasurement });
     defer supplied.deinit();
 
     for ([_][]const u8{ "off", "on" }) |wrap| {
         try setLayoutWrap(&state, object, wrap);
         const frame = workspace.frame(object).*;
-        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeight(workspace, node, frame));
-        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeightCached(workspace, node, frame, &absent));
-        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeightCached(workspace, node, frame, &supplied));
+        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeight(workspace, node, frame, &absent));
+        try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicHeight(workspace, node, frame, &supplied));
         if (std.mem.eql(u8, wrap, "off")) {
-            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidth(workspace, node));
-            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidthCached(workspace, node, &absent));
-            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidthCached(workspace, node, &supplied));
+            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidth(workspace, node, &absent));
+            try testing.expectError(error.LayoutMeasurementUnavailable, metrics.intrinsicWidth(workspace, node, &supplied));
         }
     }
 
     context.target = object;
     for ([_][]const u8{ "off", "on" }) |wrap| {
         try setLayoutWrap(&state, object, wrap);
-        try expectFloat(87, try metrics.intrinsicHeightCached(workspace, node, workspace.frame(object).*, &supplied));
+        try expectFloat(87, try metrics.intrinsicHeight(workspace, node, workspace.frame(object).*, &supplied));
         try expectFloat(140, context.last_constrained_width);
-        if (std.mem.eql(u8, wrap, "off")) try expectFloat(321, try metrics.intrinsicWidthCached(workspace, node, &supplied));
+        if (std.mem.eql(u8, wrap, "off")) try expectFloat(321, try metrics.intrinsicWidth(workspace, node, &supplied));
     }
 }
 
@@ -2273,7 +2290,7 @@ test "layout metrics use measured font width for wrapped text height" {
     const node = state.getNode(object).?;
     (try state_layout.frame(object)).*.width = 480;
 
-    try expectFloat(39, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(39, (try estimatedHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 }
 
 test "layout metrics: chrome padding is part of visual bounds and yields a content frame" {
@@ -2290,8 +2307,8 @@ test "layout metrics: chrome padding is part of visual bounds and yields a conte
 
     const plain_node = state.getNode(plain).?;
     const padded_node = state.getNode(padded).?;
-    try expectFloat((try metrics.intrinsicWidth(try state_layout.work(), plain_node)) + 24, (try metrics.intrinsicWidth(try state_layout.work(), padded_node)));
-    try expectFloat((try metrics.intrinsicHeight(try state_layout.work(), plain_node, (try state_layout.frame(plain_node.id)).*)) + 16, (try metrics.intrinsicHeight(try state_layout.work(), padded_node, (try state_layout.frame(padded_node.id)).*)));
+    try expectFloat((try estimatedWidth(try state_layout.work(), plain_node)) + 24, (try estimatedWidth(try state_layout.work(), padded_node)));
+    try expectFloat((try estimatedHeight(try state_layout.work(), plain_node, (try state_layout.frame(plain_node.id)).*)) + 16, (try estimatedHeight(try state_layout.work(), padded_node, (try state_layout.frame(padded_node.id)).*)));
 
     (try state_layout.frame(padded)).* = .{ .x = 10, .y = 20, .width = 100, .height = 50, .x_set = true, .y_set = true };
     const content = core.layout.contentFrame(try state_layout.work(), state.getNode(padded).?, (try state_layout.frame(padded)).*);
@@ -2323,7 +2340,7 @@ test "layout metrics: unwrapped text width includes visual glyph bounds" {
         atom_width += try core.render_text_measure.advanceWidth(testing.allocator, slice, font, style.font_size);
     }
 
-    try testing.expect((try metrics.intrinsicWidth(try state_layout.work(), node)) >= atom_width + 40);
+    try testing.expect((try estimatedWidth(try state_layout.work(), node)) >= atom_width + 40);
 }
 
 test "layout solver: group chrome padding expands tight group bounds" {
@@ -2391,7 +2408,7 @@ test "layout diagnostics: fixed-height object reports frame too small" {
 
     const node = state.getNode(object).?;
     try expectFloat(20, (try state_layout.frame(object)).*.height);
-    const required_height = try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*);
+    const required_height = try estimatedHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*);
     try testing.expect(required_height > (try state_layout.frame(object)).*.height);
 
     var found = false;
@@ -2453,7 +2470,7 @@ test "layout font size resolves consistently for measurement and rendering" {
     try setTextLineHeight(&state, object, "45");
 
     const node = state.getNode(object).?;
-    try expectFloat(90, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(90, (try estimatedHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(30, resolved.content.text.typography.font_size);
     try expectFloat(45, resolved.content.text.typography.line_height);
@@ -2470,7 +2487,7 @@ test "layout metrics derive line height from explicit text size" {
     try setTextSize(&state, object, "30");
 
     const node = state.getNode(object).?;
-    try expectFloat(78, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(78, (try estimatedHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(30, resolved.content.text.typography.font_size);
@@ -2487,13 +2504,13 @@ test "layout metrics honor explicit text and layout line heights" {
     const text_only = try document_testing.native(&state, page, "text-only", .text, "one\ntwo");
     try setTextSize(&state, text_only, "30");
     try setTextLineHeight(&state, text_only, "45");
-    try expectFloat(90, (try metrics.intrinsicHeight(try state_layout.work(), state.getNode(text_only).?, (try state_layout.frame(text_only)).*)));
+    try expectFloat(90, (try estimatedHeight(try state_layout.work(), state.getNode(text_only).?, (try state_layout.frame(text_only)).*)));
 
     const layout_override = try document_testing.native(&state, page, "layout-override", .text, "one\ntwo");
     try setTextSize(&state, layout_override, "30");
     try setTextLineHeight(&state, layout_override, "45");
     try setTextLineHeight(&state, layout_override, "50");
-    try expectFloat(100, (try metrics.intrinsicHeight(try state_layout.work(), state.getNode(layout_override).?, (try state_layout.frame(layout_override)).*)));
+    try expectFloat(100, (try estimatedHeight(try state_layout.work(), state.getNode(layout_override).?, (try state_layout.frame(layout_override)).*)));
 
     const resolved = core.render_policy.resolve(&state, state.getNode(layout_override).?);
     try expectFloat(50, resolved.content.text.typography.line_height);
@@ -2512,7 +2529,7 @@ test "layout metrics treat zero line heights as automatic" {
     try setTextLineHeight(&state, object, "0");
 
     const node = state.getNode(object).?;
-    try expectFloat(78, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(78, (try estimatedHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(39, resolved.content.text.typography.line_height);

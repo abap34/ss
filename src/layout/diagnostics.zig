@@ -37,11 +37,7 @@ const VisualFrame = struct {
     height: f32,
 };
 
-pub fn collectPageDiagnosticsCached(state: *Workspace, page_id: NodeId, child_ids: []const NodeId, measurement_cache: *metrics.MeasurementCache) !void {
-    try collectPageDiagnosticsWithCache(state, page_id, child_ids, measurement_cache);
-}
-
-fn collectPageDiagnosticsWithCache(state: *Workspace, page_id: NodeId, child_ids: []const NodeId, measurement_cache: ?*metrics.MeasurementCache) !void {
+pub fn collectPageDiagnostics(state: *Workspace, page_id: NodeId, child_ids: []const NodeId, measurement_cache: *metrics.MeasurementCache) !void {
     var overflows = std.ArrayList(OverflowDiagnostic).empty;
     defer overflows.deinit(state.allocator);
 
@@ -131,26 +127,19 @@ fn collectPageDiagnosticsWithCache(state: *Workspace, page_id: NodeId, child_ids
     }
 }
 
-fn frameRequirement(state: *Workspace, node: *const Node, measurement_cache: ?*metrics.MeasurementCache) !?FrameRequirement {
+fn frameRequirement(state: *Workspace, node: *const Node, measurement_cache: *metrics.MeasurementCache) !?FrameRequirement {
     if (!shouldCheckContentOverflow(node)) return null;
-    if (measurement_cache) |cache| {
-        if (try metrics.frameConstrainedMeasurementCached(state, node, state.frame(node.id).*, cache)) |measured| {
-            if (measured.width > 0 and measured.height > 0) {
-                return measured;
-            }
+    if (try metrics.frameConstrainedMeasurement(state, node, state.frame(node.id).*, measurement_cache)) |measured| {
+        if (measured.width > 0 and measured.height > 0) {
+            return measured;
         }
     }
     return .{
         .width = if (metrics.shouldWrapNode(state, node))
             state.frame(node.id).*.width
-        else if (measurement_cache) |cache|
-            try metrics.intrinsicWidthCached(state, node, cache)
         else
-            try metrics.intrinsicWidth(state, node),
-        .height = if (measurement_cache) |cache|
-            try metrics.intrinsicHeightCached(state, node, state.frame(node.id).*, cache)
-        else
-            try metrics.intrinsicHeight(state, node, state.frame(node.id).*),
+            try metrics.intrinsicWidth(state, node, measurement_cache),
+        .height = try metrics.intrinsicHeight(state, node, state.frame(node.id).*, measurement_cache),
     };
 }
 

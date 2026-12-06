@@ -79,7 +79,7 @@ const PageJob = struct {
         var state = try Workspace.init(allocator, source, self.page);
         defer state.deinit();
         try graph.checkCancellation(options);
-        var measurement_cache = metrics.MeasurementCache.initWithRenderProvider(allocator, options.measurement_provider);
+        var measurement_cache = metrics.MeasurementCache.init(allocator, options.measurement_provider);
         defer measurement_cache.deinit();
         var result = solvePageLayout(&state, self.page, self.page_index, &measurement_cache, trace_session, options) catch |err| switch (err) {
             error.LayoutDidNotConverge => try self.unconvergedPage(&state, 0, 0, options),
@@ -275,7 +275,7 @@ fn solvePageLayout(
 
     try validatePageConstraints(state, page_id, &page_graph, options);
     try graph.checkCancellation(options);
-    try diagnostics.collectPageDiagnosticsCached(state, page_id, page_graph.child_ids, measurement_cache);
+    try diagnostics.collectPageDiagnostics(state, page_id, page_graph.child_ids, measurement_cache);
     try graph.checkCancellation(options);
     return try collectPage(
         state,
@@ -500,7 +500,7 @@ fn initializePageObjectMeasurements(state: *Workspace, page_graph: *const graph.
         state.frame(node.id).*.y = 0;
         state.frame(node.id).*.x_set = false;
         state.frame(node.id).*.y_set = false;
-        state.frame(node.id).*.width = try metrics.intrinsicWidthCached(state, node, measurement_cache);
+        state.frame(node.id).*.width = try metrics.intrinsicWidth(state, node, measurement_cache);
         state.frame(node.id).*.height = 0;
     }
 }
@@ -514,7 +514,7 @@ fn applySolvedHorizontalFrames(state: *Workspace, workspace: *const graph.AxisWo
         state.frame(node.id).*.width = solved_width;
         // Measure required height only after width allocation has settled.
         // Table cells wrap independently of the object's outer wrap policy.
-        state.frame(node.id).*.height = try metrics.intrinsicHeightCached(state, node, state.frame(node.id).*, measurement_cache);
+        state.frame(node.id).*.height = try metrics.intrinsicHeight(state, node, state.frame(node.id).*, measurement_cache);
         state.frame(node.id).*.x_set = false;
         if (h_state.start) |x| {
             state.frame(node.id).*.x = x;

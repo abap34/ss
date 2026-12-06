@@ -3115,12 +3115,12 @@ fn markdownLayoutMeasurement(fixture: *LayoutFixture, node: *const core.Node) !c
     const environment = try render_compile.acquireFontEnvironment();
     var scope = try render_compile.LayoutMeasurementScope.init(testing.allocator, testing.io, fixture.source, &prepared, .{ .cache_dir = test_cache_dir, .font_environment = environment });
     defer scope.deinit();
-    var cache = core.layout.metrics.MeasurementCache.initWithRenderProvider(testing.allocator, scope.provider());
+    var cache = core.layout.metrics.MeasurementCache.init(testing.allocator, scope.provider());
     defer cache.deinit();
     const workspace = try fixture.work();
     return .{
-        .width = try core.layout.metrics.intrinsicWidthCached(workspace, node, &cache),
-        .height = try core.layout.metrics.intrinsicHeightCached(workspace, node, workspace.frame(node.id).*, &cache),
+        .width = try core.layout.metrics.intrinsicWidth(workspace, node, &cache),
+        .height = try core.layout.metrics.intrinsicHeight(workspace, node, workspace.frame(node.id).*, &cache),
     };
 }
 
