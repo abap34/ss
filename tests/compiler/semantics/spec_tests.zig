@@ -7886,7 +7886,7 @@ test "compiler semantics: fold preserves numeric and record accumulator types" {
         \\  let all = pages()
         \\  let numeric = fold(all, 0, (acc: Number, p: Page) |-> acc + page_index(p))
         \\  let seed = Count { total = 10 }
-        \\  let result = fold(all, seed, add, 2)
+        \\  let result = fold(all, seed, (acc: Count, p: Page) |-> add(acc, p, 2))
         \\  text!(str(numeric) ++ "/" ++ str(result.total) ++ "/" ++ str(seed.total))
         \\end
         \\page second
@@ -8357,4 +8357,44 @@ test "compiler semantics: combined call facts keep effects of ignored defaults" 
         \\  let value = result(pagectx())
         \\end
     , "42");
+}
+
+test "compiler semantics: higher-order primitives pass callbacks only what they supply" {
+    for ([_][]const u8{
+        "  foreach(pages(), mark, 1)",
+        "  foreach_enumerate(pages(), mark, 1)",
+        "  let total = fold(pages(), 0, count, 1)",
+        "  let names = join(pages(), \",\", name, 1)",
+    }) |line| {
+        const source = try std.fmt.allocPrint(testing.allocator,
+            \\fn mark(p: Page, extra: Number) -> Void
+            \\  return
+            \\end
+            \\fn count(total: Number, p: Page, extra: Number) -> Number = total + extra
+            \\fn name(p: Page, extra: Number) -> String = str(extra)
+            \\page main
+            \\{s}
+            \\end
+            \\
+        , .{line});
+        defer testing.allocator.free(source);
+        try expectDiagnostic(source, "case.ss:bytes:", "InvalidArity");
+    }
+    try expectDiagnostic(
+        \\fn mark(p: Page, extra: Number) -> Void
+        \\  return
+        \\end
+        \\page main
+        \\  foreach(pages(), mark)
+        \\end
+    , "case.ss:bytes:", "callback receives 1 arguments here, but its function type has 2; capture other values in a lambda");
+    try expectObjectContent(
+        \\fn name(p: Page, prefix: String) -> String = prefix ++ str(page_index(p))
+        \\page first
+        \\  let prefix = "p"
+        \\  text!(join(pages(), ",", (p: Page) |-> name(p, prefix)))
+        \\end
+        \\page second
+        \\end
+    , "p1,p2");
 }

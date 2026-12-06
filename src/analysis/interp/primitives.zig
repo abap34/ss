@@ -291,8 +291,8 @@ fn callback(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.Primiti
         if (!is_fold and element.owner == null) element.owner = .any;
         var accumulator = if (is_fold) args.values[1] else Value.init(self.allocator);
         for (0..limits.max_fixpoint_rounds) |_| {
-            const callback_args = try self.allocator.alloc(Value, spec.supplied_arg_count + args.values.len - spec.function_arg_index - 1);
-            for (callback_args[0..spec.supplied_arg_count], 0..) |*arg, index| {
+            const callback_args = try self.allocator.alloc(Value, spec.supplied_arg_count);
+            for (callback_args, 0..) |*arg, index| {
                 arg.* = if (is_fold and index == 0)
                     accumulator
                 else if ((is_fold and index == 1) or index == 0)
@@ -300,7 +300,6 @@ fn callback(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.Primiti
                 else
                     Value.init(self.allocator);
             }
-            @memcpy(callback_args[spec.supplied_arg_count..], args.values[spec.function_arg_index + 1 ..]);
             const returned = try self.invokeValue(function, callback_args);
             try invoked.mergeEffects(returned.access);
             if (descriptor.op == .selection_filter) {

@@ -1372,11 +1372,11 @@ fn validateCallbackShape(
         try addUserReport(state, origin, "InvalidCallback", "callback must have a function type", .{});
         return error.InvalidType;
     }
-    const extra_count = if (call.args.items.len > function_arg_index + 1) call.args.items.len - function_arg_index - 1 else 0;
-    const expected_arg_count = supplied_arg_count + extra_count;
-    if (expected_arg_count != callback_info.ty.fn_params.len) {
-        try addUserReport(state, origin, "InvalidCallback", "callback receives {d} arguments here, but its function type has {d}", .{
-            expected_arg_count,
+    // Callbacks receive only what the primitive supplies; other values
+    // reach them through the closure.
+    if (supplied_arg_count != callback_info.ty.fn_params.len) {
+        try addUserReport(state, origin, "InvalidCallback", "callback receives {d} arguments here, but its function type has {d}; capture other values in a lambda", .{
+            supplied_arg_count,
             callback_info.ty.fn_params.len,
         });
         return error.InvalidArity;
@@ -1398,12 +1398,6 @@ fn validateCallbackShape(
             },
             else => {},
         }
-    }
-    var extra_index: usize = 0;
-    while (extra_index < extra_count) : (extra_index += 1) {
-        const actual = argument_infos[function_arg_index + 1 + extra_index];
-        const param_index = supplied_arg_count + extra_index;
-        try ensureType(state, allocator, actual, callback_info.ty.fn_params[param_index], origin);
     }
     // These primitives discard callback results; only `~` registers a
     // `Constraints` value, so a callback that builds one has no effect.

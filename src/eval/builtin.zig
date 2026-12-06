@@ -89,9 +89,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var target = try ctx.evalExprValue(call.args.items[0]);
             errdefer target.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 1);
-            var extras = try evalExtraArgs(ctx, call, 2);
-            defer extras.deinit(ctx.state.allocator);
-            defer deinitValues(ctx.state.allocator, extras.items);
             const selection = switch (target) {
                 .selection => |sel| sel,
                 else => return error.ExpectedSelection,
@@ -99,11 +96,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var snapshot = try selection.clone(ctx.state.allocator);
             defer snapshot.deinit(ctx.state.allocator);
             for (snapshot.ids.items) |id| {
-                var args = std.ArrayList(core.Value).empty;
-                defer args.deinit(ctx.state.allocator);
-                try args.append(ctx.state.allocator, itemValue(snapshot.item_tag, id));
-                try args.appendSlice(ctx.state.allocator, extras.items);
-                var result = try ctx.invokeCallback(callback, args.items);
+                var result = try ctx.invokeCallback(callback, &.{itemValue(snapshot.item_tag, id)});
                 defer result.deinit(ctx.state.allocator);
             }
             break :blk target;
@@ -131,9 +124,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var target = try ctx.evalExprValue(call.args.items[0]);
             errdefer target.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 1);
-            var extras = try evalExtraArgs(ctx, call, 2);
-            defer extras.deinit(ctx.state.allocator);
-            defer deinitValues(ctx.state.allocator, extras.items);
             const selection = switch (target) {
                 .selection => |sel| sel,
                 else => return error.ExpectedSelection,
@@ -141,12 +131,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var snapshot = try selection.clone(ctx.state.allocator);
             defer snapshot.deinit(ctx.state.allocator);
             for (snapshot.ids.items, 0..) |id, index| {
-                var args = std.ArrayList(core.Value).empty;
-                defer args.deinit(ctx.state.allocator);
-                try args.append(ctx.state.allocator, itemValue(snapshot.item_tag, id));
-                try args.append(ctx.state.allocator, .{ .number = @floatFromInt(index + 1) });
-                try args.appendSlice(ctx.state.allocator, extras.items);
-                var result = try ctx.invokeCallback(callback, args.items);
+                var result = try ctx.invokeCallback(callback, &.{ itemValue(snapshot.item_tag, id), .{ .number = @floatFromInt(index + 1) } });
                 defer result.deinit(ctx.state.allocator);
             }
             break :blk target;
@@ -157,9 +142,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var accumulator = try ctx.evalExprValue(call.args.items[1]);
             errdefer accumulator.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 2);
-            var extras = try evalExtraArgs(ctx, call, 3);
-            defer extras.deinit(ctx.state.allocator);
-            defer deinitValues(ctx.state.allocator, extras.items);
             const selection = switch (target) {
                 .selection => |sel| sel,
                 else => return error.ExpectedSelection,
@@ -167,12 +149,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var snapshot = try selection.clone(ctx.state.allocator);
             defer snapshot.deinit(ctx.state.allocator);
             for (snapshot.ids.items) |id| {
-                var args = std.ArrayList(core.Value).empty;
-                defer args.deinit(ctx.state.allocator);
-                try args.append(ctx.state.allocator, accumulator);
-                try args.append(ctx.state.allocator, itemValue(snapshot.item_tag, id));
-                try args.appendSlice(ctx.state.allocator, extras.items);
-                const result = try ctx.invokeCallback(callback, args.items);
+                const result = try ctx.invokeCallback(callback, &.{ accumulator, itemValue(snapshot.item_tag, id) });
                 accumulator.deinit(ctx.state.allocator);
                 accumulator = result;
             }
@@ -183,9 +160,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             defer target.deinit(ctx.state.allocator);
             const separator = try ctx.evalStringArg(call, 1);
             const callback = try evalFunctionArg(ctx, call, 2);
-            var extras = try evalExtraArgs(ctx, call, 3);
-            defer extras.deinit(ctx.state.allocator);
-            defer deinitValues(ctx.state.allocator, extras.items);
             const selection = switch (target) {
                 .selection => |sel| sel,
                 else => return error.ExpectedSelection,
@@ -197,11 +171,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             var provenance = std.ArrayList(core.ContentProvenance).empty;
             defer deinitContentProvenance(ctx.state.allocator, &provenance);
             for (snapshot.ids.items, 0..) |id, index| {
-                var args = std.ArrayList(core.Value).empty;
-                defer args.deinit(ctx.state.allocator);
-                try args.append(ctx.state.allocator, itemValue(snapshot.item_tag, id));
-                try args.appendSlice(ctx.state.allocator, extras.items);
-                var result = try ctx.invokeCallback(callback, args.items);
+                var result = try ctx.invokeCallback(callback, &.{itemValue(snapshot.item_tag, id)});
                 defer result.deinit(ctx.state.allocator);
                 const text = switch (result) {
                     .string => |value| value,
@@ -530,19 +500,6 @@ fn selectionAlgebra(ctx: anytype, implementation: operators.Implementation, left
     }
     try ctx.state.orderSelection(ctx.state.allocator, &result);
     return .{ .selection = result };
-}
-
-fn evalExtraArgs(ctx: anytype, call: ast.CallExpr, start_index: usize) !std.ArrayList(core.Value) {
-    var values = std.ArrayList(core.Value).empty;
-    errdefer {
-        deinitValues(ctx.state.allocator, values.items);
-        values.deinit(ctx.state.allocator);
-    }
-    var index = start_index;
-    while (index < call.args.items.len) : (index += 1) {
-        try values.append(ctx.state.allocator, try ctx.evalExprValue(call.args.items[index]));
-    }
-    return values;
 }
 
 fn deinitValues(allocator: std.mem.Allocator, values: []core.Value) void {
