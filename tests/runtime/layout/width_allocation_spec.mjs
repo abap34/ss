@@ -97,10 +97,10 @@ try {
   for (const [name, statements, diagnostic] of [
     ["shortage", `place!(text("Body") || image("${picturePath}", ImageStyle {} with { scale = 4 }))`, "InvalidWidthAllocation"],
     ["manual", `place!(group(text("A"), text("B")) || image("${picturePath}"))`, "UnboundedGroupWidth"],
-    ["padding", `let body = text!("Body", TextBlockStyle {} with { chrome.pad_x = 12 })\n  ~ body.width == 24`, "InvalidWidthAllocation"],
+    ["padding", `let body = text!("Body", TextBlockStyle {} with { chrome.padding_x = 12 })\n  ~ body.width == 24`, "InvalidWidthAllocation"],
     ["zero-height", `let body = text!("Body")\n  ~ body.height == 0`, "InvalidFrameSize"],
     ["zero-scale", `image!("${picturePath}", ImageStyle {} with { scale = 0 })`, "InvalidNativeDisplay"],
-    ["negative-padding", `text!("Body", TextBlockStyle {} with { chrome.pad_x = -1 })`, "InvalidNativeDisplay"],
+    ["negative-padding", `text!("Body", TextBlockStyle {} with { chrome.padding_x = -1 })`, "InvalidNativeDisplay"],
   ]) {
     await writeFile(path.join(output, `${name}.ss`), `import std:prelude as *\nimport std:text/style as { TextBlockStyle }\nimport std:assets/style as { ImageStyle }\npage invalid\n  ${statements}\nend\n`);
     const result = spawnSync(ssBin, ["debug", "dump", "--quiet", `${name}.ss`], { cwd: output, encoding: "utf8", timeout: 60000 });

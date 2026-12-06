@@ -152,18 +152,77 @@ pub fn strokeExpression(allocator: std.mem.Allocator, stroke: Stroke) ![]u8 {
     return std.fmt.allocPrint(allocator, "{s}(c\"{s}\", {s})", .{ constructor, stroke.color, width });
 }
 
-pub fn lineStyleExpression(
+/// The open arrow the editor draws at a line end, in the line's stroke.
+pub fn markerExpression(allocator: std.mem.Allocator, stroke: Stroke) ![]u8 {
+    const size = try relation.numericLiteral(allocator, default_line_marker_size);
+    defer allocator.free(size);
+    const width = try relation.numericLiteral(allocator, stroke.width);
+    defer allocator.free(width);
+    return std.fmt.allocPrint(allocator, "open_arrow_marker({s}, c\"{s}\", {s})", .{ size, stroke.color, width });
+}
+
+/// The source of a line's style: the value of the `stroke` entry of its
+/// style patch and its marker arguments.
+pub const LineStyleExpressions = struct {
+    stroke: base.ByteSpan,
+    start_marker: ?base.ByteSpan,
+    end_marker: ?base.ByteSpan,
+    /// An empty span after the last argument of the call.
+    insertion: base.ByteSpan,
+};
+
+/// Rewrites a line's stroke and markers in place. A marker argument that
+/// is no longer wanted becomes `none`; a missing one is added as a named
+/// argument after the others.
+pub fn lineStyleEdits(
     allocator: std.mem.Allocator,
-    start: Point,
-    end: Point,
+    expressions: LineStyleExpressions,
     stroke: Stroke,
     arrow_start: bool,
     arrow_end: bool,
-) ![]u8 {
-    var out = std.ArrayList(u8).empty;
-    defer out.deinit(allocator);
-    try appendLineStyle(allocator, &out, start, end, stroke, arrow_start, arrow_end);
-    return try out.toOwnedSlice(allocator);
+) !base.Result {
+    var edits = std.ArrayList(base.TextEdit).empty;
+    errdefer {
+        for (edits.items) |*edit| edit.deinit(allocator);
+        edits.deinit(allocator);
+    }
+    try edits.ensureTotalCapacity(allocator, 4);
+
+    const stroke_text = try strokeExpression(allocator, stroke);
+    edits.appendAssumeCapacity(.{ .start = expressions.stroke.start, .end = expressions.stroke.end, .text = stroke_text });
+
+    var inserted = std.ArrayList(u8).empty;
+    defer inserted.deinit(allocator);
+    const markers = [_]struct { name: []const u8, span: ?base.ByteSpan, wanted: bool }{
+        .{ .name = "start_marker", .span = expressions.start_marker, .wanted = arrow_start },
+        .{ .name = "end_marker", .span = expressions.end_marker, .wanted = arrow_end },
+    };
+    for (markers) |marker| {
+        if (marker.span) |span| {
+            const text = if (marker.wanted) try markerExpression(allocator, stroke) else try allocator.dupe(u8, "none");
+            edits.appendAssumeCapacity(.{ .start = span.start, .end = span.end, .text = text });
+        } else if (marker.wanted) {
+            const text = try markerExpression(allocator, stroke);
+            defer allocator.free(text);
+            try inserted.appendSlice(allocator, ", ");
+            try inserted.appendSlice(allocator, marker.name);
+            try inserted.appendSlice(allocator, " = ");
+            try inserted.appendSlice(allocator, text);
+        }
+    }
+    if (inserted.items.len != 0) {
+        edits.appendAssumeCapacity(.{
+            .start = expressions.insertion.start,
+            .end = expressions.insertion.end,
+            .text = try inserted.toOwnedSlice(allocator),
+        });
+    }
+    std.mem.sort(base.TextEdit, edits.items, {}, editStartsBefore);
+    return .{ .edits = try edits.toOwnedSlice(allocator) };
+}
+
+fn editStartsBefore(_: void, left: base.TextEdit, right: base.TextEdit) bool {
+    return left.start < right.start or (left.start == right.start and left.end < right.end);
 }
 
 pub fn normalizeLine(start: Point, end: Point, page_width: f64, page_height: f64) ?LineGeometry {
@@ -253,7 +312,7 @@ fn appendConstructor(
     switch (shape) {
         .rectangle => |value| try appendClosedConstructor(allocator, out, "rectangle!", value),
         .circle => |value| try appendClosedConstructor(allocator, out, "circle!", value),
-        .arrow => |value| try appendClosedConstructor(allocator, out, "arrow_shape!", value),
+        .arrow => |value| try appendClosedConstructor(allocator, out, "block_arrow!", value),
         .speech_bubble => |value| try appendClosedConstructor(allocator, out, "speech_bubble!", value),
         .line => |value| try appendLineConstructor(allocator, out, "line!", value),
         .elbow_line => |value| try appendLineConstructor(allocator, out, "elbow_line!", value),
@@ -280,7 +339,7 @@ fn appendClosedConstructor(
     defer allocator.free(fill_text);
     const stroke_text = try strokeExpression(allocator, shape.stroke);
     defer allocator.free(stroke_text);
-    try out.appendSlice(allocator, ", style = VectorStyle { fill = ");
+    try out.appendSlice(allocator, ", style = with { fill = ");
     try out.appendSlice(allocator, fill_text);
     try out.appendSlice(allocator, " stroke = ");
     try out.appendSlice(allocator, stroke_text);
@@ -303,72 +362,42 @@ fn appendLineConstructor(
     try out.appendSlice(allocator, width);
     try out.appendSlice(allocator, ", height = ");
     try out.appendSlice(allocator, height);
-    try out.appendSlice(allocator, ", style = ");
-    try appendLineStyle(
-        allocator,
-        out,
-        shape.start,
-        shape.end,
-        shape.stroke,
-        shape.arrow_start,
-        shape.arrow_end,
-    );
-    try out.append(allocator, ')');
-}
-
-fn appendLineStyle(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayList(u8),
-    start: Point,
-    end: Point,
-    stroke: Stroke,
-    arrow_start: bool,
-    arrow_end: bool,
-) !void {
-    const start_x = try relation.numericLiteral(allocator, start.x);
-    defer allocator.free(start_x);
-    const start_y = try relation.numericLiteral(allocator, start.y);
-    defer allocator.free(start_y);
-    const end_x = try relation.numericLiteral(allocator, end.x);
-    defer allocator.free(end_x);
-    const end_y = try relation.numericLiteral(allocator, end.y);
-    defer allocator.free(end_y);
-    const stroke_text = try strokeExpression(allocator, stroke);
+    const coordinates = [_]struct { name: []const u8, value: f64 }{
+        .{ .name = "start_x", .value = shape.start.x },
+        .{ .name = "start_y", .value = shape.start.y },
+        .{ .name = "end_x", .value = shape.end.x },
+        .{ .name = "end_y", .value = shape.end.y },
+    };
+    for (coordinates) |coordinate| {
+        const text = try relation.numericLiteral(allocator, coordinate.value);
+        defer allocator.free(text);
+        try out.appendSlice(allocator, ", ");
+        try out.appendSlice(allocator, coordinate.name);
+        try out.appendSlice(allocator, " = ");
+        try out.appendSlice(allocator, text);
+    }
+    const stroke_text = try strokeExpression(allocator, shape.stroke);
     defer allocator.free(stroke_text);
-    try out.appendSlice(allocator, "LineStyle { start_x = ");
-    try out.appendSlice(allocator, start_x);
-    try out.appendSlice(allocator, " start_y = ");
-    try out.appendSlice(allocator, start_y);
-    try out.appendSlice(allocator, " end_x = ");
-    try out.appendSlice(allocator, end_x);
-    try out.appendSlice(allocator, " end_y = ");
-    try out.appendSlice(allocator, end_y);
-    try out.appendSlice(allocator, " stroke = ");
+    try out.appendSlice(allocator, ", style = with { stroke = ");
     try out.appendSlice(allocator, stroke_text);
-    if (arrow_start) try appendArrowMarker(allocator, out, "marker_start", stroke);
-    if (arrow_end) try appendArrowMarker(allocator, out, "marker_end", stroke);
     try out.appendSlice(allocator, " }");
+    if (shape.arrow_start) try appendArrowMarker(allocator, out, "start_marker", shape.stroke);
+    if (shape.arrow_end) try appendArrowMarker(allocator, out, "end_marker", shape.stroke);
+    try out.append(allocator, ')');
 }
 
 fn appendArrowMarker(
     allocator: std.mem.Allocator,
     out: *std.ArrayList(u8),
-    field: []const u8,
+    parameter: []const u8,
     stroke: Stroke,
 ) !void {
-    const size = try relation.numericLiteral(allocator, default_line_marker_size);
-    defer allocator.free(size);
-    const width = try relation.numericLiteral(allocator, stroke.width);
-    defer allocator.free(width);
-    try out.append(allocator, ' ');
-    try out.appendSlice(allocator, field);
-    try out.appendSlice(allocator, " = marker_arrow_open(");
-    try out.appendSlice(allocator, size);
-    try out.appendSlice(allocator, ", c\"");
-    try out.appendSlice(allocator, stroke.color);
-    try out.appendSlice(allocator, "\", ");
-    try out.appendSlice(allocator, width);
-    try out.append(allocator, ')');
+    const marker = try markerExpression(allocator, stroke);
+    defer allocator.free(marker);
+    try out.appendSlice(allocator, ", ");
+    try out.appendSlice(allocator, parameter);
+    try out.appendSlice(allocator, " = ");
+    try out.appendSlice(allocator, marker);
 }
 
 fn shapeBounds(shape: Shape) Bounds {

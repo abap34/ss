@@ -46,7 +46,7 @@ pub const InlineSpan = struct {
     text: []const u8,
     font: FontFace,
     color: Color,
-    background: ?Color = null,
+    background: ?core.render_paint.VectorFillPaint = null,
     width: f32 = 0,
     height: f32 = 0,
     baseline_from_bottom: f32 = 0,
@@ -103,14 +103,16 @@ pub fn prepareRunSpans(ctx: Context, runs: []const Run, text: TextPaint, spans: 
             .italic => try appendTextSpan(ctx, spans, run.text, text.italicFont(), text.typography.color, null, run.strikethrough, run.underline, text.markdown.emphasis.underline, .{ .start = run.source_start, .end = run.source_end }),
             .code => {
                 try appendTextSpan(ctx, spans, run.text, text.code.style.font, text.markdown.emphasis.code_color orelse text.typography.color, null, run.strikethrough, run.underline, text.markdown.emphasis.underline, .{ .start = run.source_start, .end = run.source_end });
-                for (spans.items[start..]) |*span| span.background = text.markdown.emphasis.code_fill;
+                if (text.markdown.emphasis.code_fill.isVisible()) for (spans.items[start..]) |*span| {
+                    span.background = text.markdown.emphasis.code_fill;
+                };
             },
             .link => try appendTextSpan(ctx, spans, run.text, text.typography.font, text.markdown.emphasis.link_color, run.url, run.strikethrough, true, .{}, .{ .start = run.source_start, .end = run.source_end }),
             .text => try appendTextSpan(ctx, spans, run.text, text.typography.font, text.typography.color, null, run.strikethrough, run.underline, text.markdown.emphasis.underline, .{ .start = run.source_start, .end = run.source_end }),
         }
-        if (run.highlighted) if (text.markdown.emphasis.highlight_fill) |fill| {
-            for (spans.items[start..]) |*span| span.background = fill;
-        };
+        if (run.highlighted and text.markdown.emphasis.highlight_fill.isVisible()) {
+            for (spans.items[start..]) |*span| span.background = text.markdown.emphasis.highlight_fill;
+        }
     }
 }
 

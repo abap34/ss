@@ -256,11 +256,7 @@ fn alignedX(x: f32, width: f32, content_width: f32, horizontal_align: render_pai
 }
 
 fn hasFrameInk(render: render_paint.ResolvedRender) bool {
-    if (render.chrome.fill != null) return true;
-    if (render.chrome.stroke != null and render.chrome.line_width > 0) return true;
-    if (render.rule.stroke != null and render.rule.line_width > 0) return true;
-    if (render.chrome.bottom_rule.color != null and render.chrome.bottom_rule.width > 0) return true;
-    return false;
+    return render.chrome.hasInk();
 }
 
 fn unionVisualFrames(current: ?VisualFrame, incoming: VisualFrame) VisualFrame {

@@ -1465,7 +1465,7 @@ test "compiler semantics: Color is a static type" {
         \\
         \\page bad
         \\  let body = text!("bad", default_text_style with {
-        \\    code.chrome.fill = "red"
+        \\    markdown.quote.color = "red"
         \\  })
         \\end
         \\
@@ -1508,24 +1508,25 @@ test "compiler semantics: markdown underline uses a structured style" {
         \\
         \\page ok
         \\  let body = text!("plain _underlined_ text", default_text_style with {
-        \\    markdown.underline = MarkdownUnderlineStyle { color = c"#cc3366" opacity = 0.35 width = 5 offset = 3 dash = "8,4" }
+        \\    markdown.underline.stroke = Stroke { color = c"#cc3366" opacity = 0.35 width = 5 dash = "8,4" }
+        \\    markdown.underline.offset = 3
         \\  })
         \\end
         \\
     ;
 
-    try expectObjectFieldPath(source, "markdown", &.{ "underline", "color" }, "0.8,0.2,0.4");
-    try expectObjectFieldPath(source, "markdown", &.{ "underline", "opacity" }, "0.35");
-    try expectObjectFieldPath(source, "markdown", &.{ "underline", "width" }, "5");
+    try expectObjectFieldPath(source, "markdown", &.{ "underline", "stroke", "color" }, "0.8,0.2,0.4");
+    try expectObjectFieldPath(source, "markdown", &.{ "underline", "stroke", "opacity" }, "0.35");
+    try expectObjectFieldPath(source, "markdown", &.{ "underline", "stroke", "width" }, "5");
     try expectObjectFieldPath(source, "markdown", &.{ "underline", "offset" }, "3");
-    try expectObjectFieldPath(source, "markdown", &.{ "underline", "dash" }, "8,4");
+    try expectObjectFieldPath(source, "markdown", &.{ "underline", "stroke", "dash" }, "8,4");
 
     try expectDiagnostic(
         \\import std:themes/default as *
         \\
         \\page bad
         \\  let body = text!("_bad_", default_text_style with {
-        \\    markdown.underline.opacity = "opaque"
+        \\    markdown.underline.stroke.opacity = "opaque"
         \\  })
         \\end
         \\
@@ -1540,8 +1541,8 @@ test "compiler semantics: text carries themed markdown heading styles" {
 
 test "compiler semantics: shared theme style application keeps text decoration and layout" {
     try expectFixtureObjectFieldPath("theme/text-decoration-layout", "layout", &.{"left_inset"}, "137");
-    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "color" }, "0.6313726,0.14901961,0.30980393");
-    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "width" }, "3");
+    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "stroke", "color" }, "0.6313726,0.14901961,0.30980393");
+    try expectFixtureObjectFieldPath("theme/text-decoration-layout", "chrome", &.{ "bottom_rule", "stroke", "width" }, "3");
 }
 
 test "compiler semantics: all themed text constructors apply their theme records" {
@@ -1555,8 +1556,8 @@ test "compiler semantics: all themed text constructors apply their theme records
 }
 
 test "compiler semantics: image chrome and typed toc text accept explicit styles" {
-    try expectFixtureObjectFieldPath("theme/image", "chrome", &.{"stroke"}, "0.19215687,0.36078432,0.65882355");
-    try expectFixtureObjectFieldPath("theme/image", "chrome", &.{"pad_x"}, "17");
+    try expectFixtureObjectFieldPath("theme/image", "chrome", &.{ "stroke", "color" }, "0.19215687,0.36078432,0.65882355");
+    try expectFixtureObjectFieldPath("theme/image", "chrome", &.{"padding_x"}, "17");
     try expectFixtureDumpContains("theme/toc-style", &.{ "\"font_size\":41.0", "\"font_size\":23.0" });
 }
 
@@ -1715,7 +1716,7 @@ test "compiler semantics: default theme applies code theme to code and markdown"
     try expectResolvedCodePaintIsColorful(source);
     try expectObjectFieldPath(source, "code", &.{ "colors", "plain" }, "0.14117648,0.16078432,0.18431373");
     try expectObjectFieldPath(source, "code", &.{ "colors", "keyword" }, "0.8117647,0.13333334,0.18039216");
-    try expectObjectFieldPath(source, "code", &.{ "chrome", "fill" }, "0.9647059,0.972549,0.98039216");
+    try expectObjectFieldPath(source, "code", &.{ "chrome", "fill", "color" }, "0.9647059,0.972549,0.98039216");
 }
 
 test "compiler semantics: default code fonts use the generic monospace family" {
@@ -2042,8 +2043,8 @@ test "compiler semantics: optional fields accept none and coalesce" {
         \\end
         \\
         \\page ok
-        \\  let style = default_text_style with { code.chrome.fill = none }
-        \\  text!("ok", style with { color = fallback(style.code.chrome.fill) })
+        \\  let style = default_text_style with { markdown.quote.color = none }
+        \\  text!("ok", style with { color = fallback(style.markdown.quote.color) })
         \\end
         \\
     );
@@ -2087,8 +2088,8 @@ test "compiler semantics: optional fields accept none and coalesce" {
         \\import std:themes/default as *
         \\
         \\page ok
-        \\  let style = default_text_style with { code.chrome.fill = none }
-        \\  if style.code.chrome.fill?
+        \\  let style = default_text_style with { markdown.quote.color = none }
+        \\  if style.markdown.quote.color?
         \\    text!("still-set")
         \\  else
         \\    text!("unset")
@@ -2143,7 +2144,7 @@ test "compiler semantics: optional values are checked at function boundaries" {
         \\
         \\page bad
         \\  let style = TextBlockStyle {}
-        \\  let invalid = take_color(style.code.chrome.fill)
+        \\  let invalid = take_color(style.markdown.quote.color)
         \\end
         \\
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
@@ -2225,7 +2226,7 @@ test "compiler semantics: optional values stay checked through multi-step flows"
         \\
         \\fn may_be_none(target: TextBlockStyle, prefer_markup: Bool) -> Color?
         \\  if prefer_markup
-        \\    return target.code.chrome.fill
+        \\    return target.markdown.quote.color
         \\  else
         \\    if target.line_height?
         \\      return c"0.1,0.2,0.3"
@@ -2240,7 +2241,7 @@ test "compiler semantics: optional values stay checked through multi-step flows"
         \\end
         \\
         \\page bad
-        \\  let style = TextBlockStyle {} with { code.chrome.fill = none }
+        \\  let style = TextBlockStyle {} with { markdown.quote.color = none }
         \\  let x = may_be_none(style, true)
         \\  let y = must_call_by_notnone(x)
         \\  let invalid = TextBlockStyle {} with { color = y }
@@ -2282,7 +2283,7 @@ test "compiler semantics: optional values stay checked through multi-step flows"
         \\  if target.line_height?
         \\    return target with { color = chosen }
         \\  else
-        \\    return target with { code.chrome.fill = secondary }
+        \\    return target with { markdown.quote.color = secondary }
         \\  end
         \\end
         \\
@@ -2373,7 +2374,7 @@ test "compiler semantics: mismatched if branches are rejected statically" {
         \\
         \\fn maybe_accent(target: TextBlockStyle, use_saved: Bool, force_number: Bool) -> Color?
         \\  if use_saved
-        \\    return target.code.chrome.fill
+        \\    return target.markdown.quote.color
         \\  else
         \\    if force_number
         \\      return 1
@@ -2730,7 +2731,7 @@ test "compiler semantics: typed settings and value updates reject incompatible v
 
     try expectDiagnostic(
         \\page main
-        \\  let style = TextBlockStyle {} with { code.chrome.fill = 1 }
+        \\  let style = TextBlockStyle {} with { markdown.quote.color = 1 }
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected Color?, got Number");
 }
@@ -2959,7 +2960,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\import std:themes/default as *
         \\
         \\fn optional_color_label(target: TextBlockStyle) -> String
-        \\  if not target.code.chrome.fill?
+        \\  if not target.markdown.quote.color?
         \\    return "none"
         \\  else
         \\    return "some"
@@ -2967,8 +2968,8 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\end
         \\
         \\page ok
-        \\  let unset = TextBlockStyle {} with { code.chrome.fill = none }
-        \\  let set = TextBlockStyle {} with { code.chrome.fill = c"0.1,0.2,0.3" }
+        \\  let unset = TextBlockStyle {} with { markdown.quote.color = none }
+        \\  let set = TextBlockStyle {} with { markdown.quote.color = c"0.1,0.2,0.3" }
         \\  text!(optional_color_label(unset) ++ ":" ++ optional_color_label(set))
         \\end
         \\
@@ -6349,8 +6350,8 @@ test "compiler semantics: immutable inputs may contain functions used by display
 test "compiler semantics: optional records require explicit optional member access" {
     try expectDiagnostic(
         \\page main
-        \\  let style = LineStyle {}
-        \\  text!(to_string(style.marker_start.width ?? 0))
+        \\  let style = line()
+        \\  text!(to_string(style.start_marker.width ?? 0))
         \\end
     , "bytes:", "InvalidOptionalMember");
     try expectObjectContent(
@@ -7964,7 +7965,7 @@ test "compiler semantics: public display type names agree with constructors and 
             \\const symbol: Icon = icon("unused")
             \\const formula: Math = math("unused")
             \\const latex_body: Latex = latex("unused")
-            \\const shape: PathShape = rectangle()
+            \\const shape: Shape = rectangle()
             \\page example
             \\  let words = select<Text>(current_page())
             \\  let programs = select<Code>(current_page())
@@ -7973,7 +7974,7 @@ test "compiler semantics: public display type names agree with constructors and 
             \\  let symbols = select<Icon>(current_page())
             \\  let formulas = select<Math>(current_page())
             \\  let latex_bodies = select<Latex>(current_page())
-            \\  let shapes = select<PathShape>(current_page())
+            \\  let shapes = select<Shape>(current_page())
             \\end
         ;
         const source = try std.fmt.allocPrint(testing.allocator, "{s}{s}", .{ imports, body });

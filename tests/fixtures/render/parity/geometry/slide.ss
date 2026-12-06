@@ -1,12 +1,12 @@
 import std:themes/default as *
+import std:graphics as { BoxStyle }
 
 page geometry
 current_page().background_fill = c"0.96,0.97,0.99"
 let card = code!("", "plain", TextBlockStyle {
   chrome = BoxStyle {
-    fill = c"0.89,0.94,0.97"
-    stroke = c"0.10,0.36,0.48"
-    line_width = 5
+    fill = solid_fill(c"0.89,0.94,0.97")
+    stroke = solid_stroke(c"0.10,0.36,0.48", 5)
     radius = 28
   }
 })

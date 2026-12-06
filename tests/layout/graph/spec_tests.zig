@@ -174,27 +174,21 @@ fn setTextCodeFontWeight(state: *core.DocumentState, node_id: model.NodeId, valu
 }
 
 fn setChromePadX(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "pad_x", value);
+    try setRecordStringField(state, node_id, "chrome", "padding_x", value);
 }
 
 fn setChromePadY(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "pad_y", value);
+    try setRecordStringField(state, node_id, "chrome", "padding_y", value);
 }
 
-fn setChromeLineWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "line_width", value);
+fn setChromeStrokeWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
+    try setRecordStringField(state, node_id, "chrome", "stroke.color", "0,0,0");
+    try setRecordStringField(state, node_id, "chrome", "stroke.width", value);
 }
 
-fn setUnderlineWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "chrome", "bottom_rule.width", value);
-}
-
-fn setRuleLineWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "rule", "line_width", value);
-}
-
-fn setRuleDash(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
-    try setRecordStringField(state, node_id, "rule", "dash", value);
+fn setBottomRuleWidth(state: *core.DocumentState, node_id: model.NodeId, value: []const u8) !void {
+    try setRecordStringField(state, node_id, "chrome", "bottom_rule.stroke.color", "0,0,0");
+    try setRecordStringField(state, node_id, "chrome", "bottom_rule.stroke.width", value);
 }
 
 fn expectSelfConstraintSize(expected: f32, actual: graph.SelfConstraint) !void {
@@ -2269,8 +2263,8 @@ test "layout metrics: chrome padding is part of visual bounds and yields a conte
     const page = try state.addPage("Page");
     const plain = try document_testing.native(&state, page, "plain", .code, "Hello");
     const padded = try document_testing.native(&state, page, "padded", .code, "Hello");
-    try setRecordNumberField(&state, padded, "code", "chrome.pad_x", 12);
-    try setRecordNumberField(&state, padded, "code", "chrome.pad_y", 8);
+    try setRecordNumberField(&state, padded, "code", "chrome.padding_x", 12);
+    try setRecordNumberField(&state, padded, "code", "chrome.padding_y", 8);
 
     const plain_node = state.getNode(plain).?;
     const padded_node = state.getNode(padded).?;
@@ -2515,10 +2509,8 @@ test "render policy: invalid numeric properties fall back before rendering" {
     try setTextMathScale(&state, object, "0");
     try setChromePadX(&state, object, "-10");
     try setChromePadY(&state, object, "inf");
-    try setChromeLineWidth(&state, object, "-2");
-    try setUnderlineWidth(&state, object, "-1");
-    try setRuleLineWidth(&state, object, "-1");
-    try setRuleDash(&state, object, "inf, 4");
+    try setChromeStrokeWidth(&state, object, "-2");
+    try setBottomRuleWidth(&state, object, "-1");
 
     const resolved = core.render_policy.resolve(&state, state.getNode(object).?);
     const text = resolved.content.text;
@@ -2527,10 +2519,9 @@ test "render policy: invalid numeric properties fall back before rendering" {
     try expectFloat(1, text.math.scale);
     try expectFloat(0, resolved.chrome.pad_x);
     try expectFloat(0, resolved.chrome.pad_y);
-    try expectFloat(0, resolved.chrome.line_width);
-    try expectFloat(0, resolved.chrome.bottom_rule.width);
-    try expectFloat(0, resolved.rule.line_width);
-    try testing.expect(resolved.rule.dash == null);
+    try testing.expect(resolved.chrome.stroke == null);
+    try testing.expect(resolved.chrome.bottom_rule.stroke == null);
+    try testing.expect(!resolved.chrome.hasInk());
 }
 
 test "render policy: font face properties resolve structurally" {
@@ -2587,11 +2578,11 @@ test "render policy: markdown underline style resolves as text paint" {
 
     const page = try state.addPage("Page");
     const object = try document_testing.native(&state, page, "body", .text, "_Hello_");
-    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "color" }, .{ .string = "0.2,0.4,0.6" });
-    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "opacity" }, .{ .number = 0.35 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "width" }, .{ .number = 5 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "color" }, .{ .string = "0.2,0.4,0.6" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "opacity" }, .{ .number = 0.35 });
+    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "width" }, .{ .number = 5 });
     try setRecordPathValue(&state, object, "markdown", &.{ "underline", "offset" }, .{ .number = 3 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "dash" }, .{ .string = "8,4" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "underline", "stroke", "dash" }, .{ .string = "8,4" });
 
     const resolved = core.render_policy.resolve(&state, state.getNode(object).?);
     const underline = resolved.content.text.markdown.emphasis.underline;
@@ -2615,7 +2606,8 @@ test "render policy: markdown quote style resolves as text paint" {
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "inset" }, .{ .number = 12 });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "pad_x" }, .{ .number = 18 });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "pad_y" }, .{ .number = 9 });
-    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "fill" }, .{ .string = "0.9,0.8,0.7" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "fill", "kind" }, .{ .string = "solid" });
+    try setRecordPathValue(&state, object, "markdown", &.{ "quote", "fill", "color" }, .{ .string = "0.9,0.8,0.7" });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "radius" }, .{ .number = 7 });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "bar", "color" }, .{ .string = "0.6,0.2,0.1" });
     try setRecordPathValue(&state, object, "markdown", &.{ "quote", "bar", "width" }, .{ .number = 4 });
@@ -2626,12 +2618,11 @@ test "render policy: markdown quote style resolves as text paint" {
     try expectFloat(12, quote.inset);
     try expectFloat(18, quote.pad_x);
     try expectFloat(9, quote.pad_y);
-    try expectColor(0.9, 0.8, 0.7, quote.fill.?);
+    try expectColor(0.9, 0.8, 0.7, quote.fill.base.solid);
     try expectFloat(7, quote.radius);
-    try expectColor(0.6, 0.2, 0.1, quote.bar.stroke.?);
-    try expectFloat(4, quote.bar.line_width);
-    try expectFloat(8, quote.bar.dash.?.on);
-    try expectFloat(3, quote.bar.dash.?.off);
+    try expectColor(0.6, 0.2, 0.1, quote.bar.?.color);
+    try expectFloat(4, quote.bar.?.width);
+    try testing.expectEqualSlices(f32, &.{ 8, 3 }, quote.bar.?.dash.slice());
 }
 
 test "render policy: markdown headings resolve their own text paint" {

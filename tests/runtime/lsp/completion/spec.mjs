@@ -40,8 +40,8 @@ const baseThemeThemeDefinition = declarationDefinitionLocation(baseThemeUri, bas
 const themeTextFieldDefinition = recordFieldDefinitionLocation(baseThemeUri, baseThemeSource, "Theme", "text");
 const textStylePath = path.join(root, "stdlib", "text", "style.ss");
 const textSizeDefinition = recordFieldDefinitionLocation(pathToFileURL(textStylePath).toString(), await readFile(textStylePath, "utf8"), "TextBlockStyle", "size");
-const layoutTypes = path.join(root, "stdlib", "layout", "types.ss");
-const alignCenterDefinition = enumCaseDefinitionLocation(pathToFileURL(layoutTypes).toString(), await readFile(layoutTypes, "utf8"), "Align", "center");
+const styleTypes = path.join(root, "stdlib", "internal", "style.ss");
+const alignCenterDefinition = enumCaseDefinitionLocation(pathToFileURL(styleTypes).toString(), await readFile(styleTypes, "utf8"), "Align", "center");
 
 try {
   await testProjectCompletionLifecycle();
@@ -360,7 +360,7 @@ end
       assertUniqueCompletionLabels(completion, "qualified completion");
       assertCompletionHas(completion, "text", "qualified completion");
       assertCompletionHas(completion, "text!", "qualified completion");
-      assertCompletionMissing(completion, ["page", "String", "Align"], "qualified completion");
+      assertCompletionMissing(completion, ["page", "String", "HorizontalFlow"], "qualified completion");
 
       const definition = await client.request("textDocument/definition", {
         textDocument: { uri: localUri },

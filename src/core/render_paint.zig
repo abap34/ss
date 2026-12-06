@@ -37,13 +37,16 @@ pub const DashPattern = struct {
     }
 };
 
+/// The resolved `Stroke`: a stroke without a color, or with a width or an
+/// opacity that draws nothing, resolves to no paint at all.
 pub const VectorStrokePaint = struct {
     color: Color,
     width: f32,
-    cap: LineCap,
-    join: LineJoin,
-    miter_limit: f32,
-    dash: DashPattern,
+    opacity: f32 = 1,
+    cap: LineCap = .butt,
+    join: LineJoin = .miter,
+    miter_limit: f32 = 10,
+    dash: DashPattern = .{},
 };
 
 pub const PatternPaint = struct {
@@ -64,6 +67,7 @@ pub const Gradient = struct {
     space: PaintSpace,
 };
 
+/// The resolved `Fill`, shared by shapes, boxes and text backgrounds.
 pub const VectorFillPaint = struct {
     base: union(VectorFillKind) {
         none,
@@ -74,6 +78,23 @@ pub const VectorFillPaint = struct {
     rule: FillRule = .nonzero,
     opacity: f32 = 1,
     pattern: ?PatternPaint = null,
+
+    pub fn solid(color: Color) VectorFillPaint {
+        return .{ .base = .{ .solid = color } };
+    }
+
+    pub fn isVisible(self: *const VectorFillPaint) bool {
+        return self.opacity > 0 and (self.base != .none or self.pattern != null);
+    }
+
+    /// The color of a fill an opaque solid rectangle can paint.
+    pub fn opaqueSolidColor(self: *const VectorFillPaint) ?Color {
+        if (self.pattern != null or self.opacity != 1) return null;
+        return switch (self.base) {
+            .solid => |color| color,
+            else => null,
+        };
+    }
 
     pub fn usesPageSpace(self: *const VectorFillPaint) bool {
         if (self.pattern) |pattern| if (pattern.space == .page) return true;
@@ -130,9 +151,9 @@ pub const MarkdownQuotePaint = struct {
     inset: f32 = 0,
     pad_x: f32 = 0,
     pad_y: f32 = 0,
-    fill: ?Color = null,
+    fill: VectorFillPaint = .{},
     radius: f32 = 0,
-    bar: RulePaint = .{},
+    bar: ?VectorStrokePaint = null,
 };
 
 pub const MathFit = enum { none, shrink };
@@ -156,18 +177,21 @@ pub const InlineMarkdown = struct {
     bold_color: ?Color,
     link_color: Color,
     code_color: ?Color = null,
-    code_fill: ?Color = null,
-    highlight_fill: ?Color,
+    code_fill: VectorFillPaint = .{},
+    highlight_fill: VectorFillPaint = .{},
     underline: MarkdownUnderlinePaint,
 };
 
 pub const TablePaint = struct {
     cell_pad_x: f32,
     cell_pad_y: f32,
-    border: ?Color,
-    line_width: f32,
-    header_fill: ?Color,
-    alt_row_fill: ?Color,
+    grid: ?VectorStrokePaint,
+    header_fill: VectorFillPaint,
+    alt_row_fill: VectorFillPaint,
+
+    pub fn gridWidth(self: *const TablePaint) f32 {
+        return if (self.grid) |stroke| stroke.width else 0;
+    }
 };
 
 pub const MarkdownPaint = struct {
@@ -193,7 +217,7 @@ pub const CodeStyle = struct {
     font: FontFace,
     font_size: f32,
     line_height: f32,
-    line_highlight_fill: ?Color,
+    line_highlight_fill: VectorFillPaint,
     colors: CodeColors,
     backgrounds: CodeBackgrounds = .initFill(null),
 };
@@ -265,26 +289,26 @@ pub const PdfPageBox = enum {
     art,
 };
 
+/// The resolved `BoxStyle` behind text, code and images. The stroke lies
+/// inside the box.
 pub const ChromePaint = struct {
-    fill: ?Color,
-    stroke: ?Color,
-    line_width: f32,
-    radius: f32,
-    pad_x: f32,
-    pad_y: f32,
-    bottom_rule: BottomRulePaint,
+    fill: VectorFillPaint = .{},
+    stroke: ?VectorStrokePaint = null,
+    radius: f32 = 0,
+    pad_x: f32 = 0,
+    pad_y: f32 = 0,
+    bottom_rule: RulePaint = .{},
+
+    pub fn hasInk(self: *const ChromePaint) bool {
+        return self.fill.isVisible() or self.stroke != null or self.bottom_rule.stroke != null;
+    }
 };
 
-pub const BottomRulePaint = struct {
-    color: ?Color = null,
-    width: f32 = 0,
-    offset: f32 = 0,
-};
-
+/// The resolved `Rule` of a box: a horizontal stroke `offset` above its
+/// bottom edge.
 pub const RulePaint = struct {
-    stroke: ?Color = null,
-    line_width: f32 = 0,
-    dash: ?Dash = null,
+    stroke: ?VectorStrokePaint = null,
+    offset: f32 = 0,
 };
 
 pub const ContentPaint = union(RenderKind) {
@@ -315,9 +339,28 @@ pub const ContentPaint = union(RenderKind) {
 pub const ResolvedRender = struct {
     content: ContentPaint,
     chrome: ChromePaint,
-    rule: RulePaint,
 
     pub fn kind(self: *const ResolvedRender) RenderKind {
         return self.content;
+    }
+
+    /// Whether a fill is fixed to the page, so that moving the object
+    /// changes how it is drawn.
+    pub fn usesPageSpace(self: *const ResolvedRender) bool {
+        if (self.chrome.fill.usesPageSpace()) return true;
+        return switch (self.content) {
+            .vector_path => |path| path.fill.usesPageSpace() or
+                (if (path.marker_start) |marker| marker.fill.usesPageSpace() else false) or
+                (if (path.marker_end) |marker| marker.fill.usesPageSpace() else false),
+            .text => |text| text.code.chrome.fill.usesPageSpace() or
+                text.code.style.line_highlight_fill.usesPageSpace() or
+                text.markdown.emphasis.code_fill.usesPageSpace() or
+                text.markdown.emphasis.highlight_fill.usesPageSpace() or
+                text.markdown.quote.fill.usesPageSpace() or
+                text.markdown.table.header_fill.usesPageSpace() or
+                text.markdown.table.alt_row_fill.usesPageSpace(),
+            .code => |code| code.style.line_highlight_fill.usesPageSpace(),
+            .latex, .vector_asset, .raster_asset, .chrome_only => false,
+        };
     }
 };

@@ -1,4 +1,3 @@
-import std:graphics/paint as { vector_stroke }
 import std:themes/default as *
 import std:text as text_api
 
@@ -20,7 +19,7 @@ A row can contain a vertical column.
 let figure = rectangle(
   360,
   210,
-  vector_style(solid_fill(c"#dbeafe"), vector_stroke(c"#2563eb", 2))
+  with { fill = solid_fill(c"#dbeafe") stroke = solid_stroke(c"#2563eb", 2) }
 )
 let caption = text_api::Text { content = text_api::TextContent { source = "The caption sits below the figure in the right column." } }
 
@@ -49,7 +48,7 @@ The two columns share a vertical center.
 let figure = rectangle(
   484,
   204,
-  vector_style(solid_fill(c"#dcfce7"), vector_stroke(c"#16a34a", 2))
+  with { fill = solid_fill(c"#dcfce7") stroke = solid_stroke(c"#16a34a", 2) }
 )
 let caption = text_api::Text { content = text_api::TextContent { source = "The left column aligns with the center of this figure and caption together." } }
 

@@ -1,4 +1,20 @@
-import std:graphics/types as { PathCommand, PathVerb }
+enum PathVerb { move line quadratic cubic arc close }
+
+;; One command of a path; `path(...)` lowers them to lines and cubic curves.
+type PathCommand {
+  verb: PathVerb
+  x: Number = 0
+  y: Number = 0
+  control_x: Number = 0
+  control_y: Number = 0
+  control2_x: Number = 0
+  control2_y: Number = 0
+  radius_x: Number = 0
+  radius_y: Number = 0
+  rotation: Number = 0
+  large_arc: Bool = false
+  clockwise: Bool = true
+}
 
 fn move_to(x: Number, y: Number) -> PathCommand
   return PathCommand { verb = PathVerb.move x = x y = y }

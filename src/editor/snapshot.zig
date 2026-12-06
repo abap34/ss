@@ -172,6 +172,15 @@ pub const ShapeClosedSource = struct {
     height_expression: utils.source.ByteSpan,
 };
 
+/// The marker arguments of a line call.
+pub const ShapeMarkerSource = struct {
+    start_expression: ?utils.source.ByteSpan,
+    end_expression: ?utils.source.ByteSpan,
+    /// An empty span after the last argument, where new named marker
+    /// arguments go.
+    insertion: utils.source.ByteSpan,
+};
+
 pub const ShapeEditingTarget = struct {
     node_id: core.NodeId,
     page_id: core.NodeId,
@@ -189,6 +198,7 @@ pub const ShapeEditingTarget = struct {
     arrow_end: bool,
     closed_source: ?ShapeClosedSource,
     line_source: ?ShapeLineSource,
+    marker_source: ?ShapeMarkerSource,
     stroke: ShapeStroke,
 };
 
@@ -773,7 +783,7 @@ fn collectShapeEditingTargets(
         const module = moduleForPath(state, editing_target.path) orelse continue;
         const page = pageForSpan(module, editing_target.page) orelse continue;
         const binding_statement = statementForSpan(page, editing_target.statement) orelse continue;
-        const constructor = shapeConstructor(state, binding_statement, editing_target.binding) orelse continue;
+        const constructor = shapeConstructor(state, module.source, binding_statement, editing_target.binding) orelse continue;
         var fill_expression: ?utils.source.ByteSpan = null;
         var fill: ?ShapeFill = null;
         var start: ?ShapePoint = null;
@@ -783,22 +793,19 @@ fn collectShapeEditingTargets(
         var arrow_end = false;
         var closed_source: ?ShapeClosedSource = null;
         var line_source: ?ShapeLineSource = null;
+        var marker_source: ?ShapeMarkerSource = null;
         if (constructor.kind == .line) {
-            const start_x = shapeRecordField(module.source, constructor.style, constructor.style_span, "start_x") orelse continue;
-            const start_y = shapeRecordField(module.source, constructor.style, constructor.style_span, "start_y") orelse continue;
-            const end_x = shapeRecordField(module.source, constructor.style, constructor.style_span, "end_x") orelse continue;
-            const end_y = shapeRecordField(module.source, constructor.style, constructor.style_span, "end_y") orelse continue;
-            start = .{
-                .x = shapeNumber(start_x.value) orelse continue,
-                .y = shapeNumber(start_y.value) orelse continue,
-            };
-            end = .{
-                .x = shapeNumber(end_x.value) orelse continue,
-                .y = shapeNumber(end_y.value) orelse continue,
-            };
+            const start_x = constructor.numberArgument(line_parameters.start_x) orelse continue;
+            const start_y = constructor.numberArgument(line_parameters.start_y) orelse continue;
+            const end_x = constructor.numberArgument(line_parameters.end_x) orelse continue;
+            const end_y = constructor.numberArgument(line_parameters.end_y) orelse continue;
+            start = .{ .x = start_x.value, .y = start_y.value };
+            end = .{ .x = end_x.value, .y = end_y.value };
             line_route = constructor.line_route;
-            arrow_start = shapeArrowMarker(module.source, constructor.style, constructor.style_span, "marker_start") orelse continue;
-            arrow_end = shapeArrowMarker(module.source, constructor.style, constructor.style_span, "marker_end") orelse continue;
+            const start_marker = constructor.argument(line_parameters.start_marker);
+            const end_marker = constructor.argument(line_parameters.end_marker);
+            arrow_start = if (start_marker) |argument| shapeArrowMarker(state, argument.value) orelse continue else false;
+            arrow_end = if (end_marker) |argument| shapeArrowMarker(state, argument.value) orelse continue else false;
             line_source = .{
                 .width_expression = constructor.width_expression orelse continue,
                 .height_expression = constructor.height_expression orelse continue,
@@ -807,6 +814,11 @@ fn collectShapeEditingTargets(
                 .end_x_expression = end_x.expression,
                 .end_y_expression = end_y.expression,
             };
+            marker_source = .{
+                .start_expression = if (start_marker) |argument| argument.expression else null,
+                .end_expression = if (end_marker) |argument| argument.expression else null,
+                .insertion = constructor.argumentsEnd(),
+            };
         } else {
             if (constructor.width_expression != null and constructor.height_expression != null) {
                 closed_source = .{
@@ -814,16 +826,16 @@ fn collectShapeEditingTargets(
                     .height_expression = constructor.height_expression.?,
                 };
             }
-            const fill_field = shapeRecordField(module.source, constructor.style, constructor.style_span, "fill") orelse continue;
-            fill = (try shapeFill(allocator, fill_field.value)) orelse continue;
-            fill_expression = fill_field.expression;
+            const fill_entry = constructor.style.fill orelse continue;
+            fill = (try shapeFill(allocator, state, fill_entry.value)) orelse continue;
+            fill_expression = fill_entry.expression;
         }
         errdefer if (fill) |value| allocator.free(value.color);
-        const stroke_field = shapeRecordField(module.source, constructor.style, constructor.style_span, "stroke") orelse {
+        const stroke_entry = constructor.style.stroke orelse {
             if (fill) |value| allocator.free(value.color);
             continue;
         };
-        const stroke = (try shapeStroke(allocator, stroke_field.value)) orelse {
+        const stroke = (try shapeStroke(allocator, state, stroke_entry.value)) orelse {
             if (fill) |value| allocator.free(value.color);
             continue;
         };
@@ -839,7 +851,7 @@ fn collectShapeEditingTargets(
             .kind = constructor.kind,
             .path = path,
             .fill_expression = fill_expression,
-            .stroke_expression = stroke_field.expression,
+            .stroke_expression = stroke_entry.expression,
             .style_expression = constructor.style_expression,
             .fill = fill,
             .start = start,
@@ -849,28 +861,108 @@ fn collectShapeEditingTargets(
             .arrow_end = arrow_end,
             .closed_source = closed_source,
             .line_source = line_source,
+            .marker_source = marker_source,
             .stroke = stroke,
         });
     }
     return try targets.toOwnedSlice(allocator);
 }
 
+/// The std:graphics functions the editor reads and writes.
+const GraphicsFunction = enum {
+    @"rectangle!",
+    @"circle!",
+    @"block_arrow!",
+    @"speech_bubble!",
+    @"line!",
+    @"elbow_line!",
+    open_arrow_marker,
+    no_fill,
+    solid_fill,
+    no_stroke,
+    solid_stroke,
+    dashed_stroke,
+    dotted_stroke,
+    dash_dot_stroke,
+};
+
+/// The std:graphics function a call denotes. The checker records the
+/// declaration each callee resolves to, so a shadowing declaration of the
+/// same name is not mistaken for the standard one, and a qualified or
+/// aliased name still is it.
+fn graphicsFunction(state: *const core.DocumentState, callee: ast.CallableName) ?GraphicsFunction {
+    const id = callee.call_id orelse return null;
+    const key = switch (state.resolved_references.get(id) orelse return null) {
+        .function => |key| key,
+        else => return null,
+    };
+    const graphics = state.moduleByPathOrSpec("std:graphics") orelse return null;
+    if (key.module_id != graphics.id or key.instance_id != null) return null;
+    return std.meta.stringToEnum(GraphicsFunction, key.name);
+}
+
+/// The parameters of `line!` and `elbow_line!`.
+const line_parameters = struct {
+    const start_x = 2;
+    const start_y = 3;
+    const end_x = 4;
+    const end_y = 5;
+    const style = 6;
+    const start_marker = 7;
+    const end_marker = 8;
+};
+
+/// The closed shape constructors take `width`, `height` and `style`.
+const closed_style_parameter = 2;
+
+const ShapeArgument = struct {
+    expression: utils.source.ByteSpan,
+    value: *const ast.Expr,
+};
+
+const ShapeNumberArgument = struct {
+    expression: utils.source.ByteSpan,
+    value: f64,
+};
+
+/// The `fill` and `stroke` entries of a canonical style patch.
+const ShapeStylePatch = struct {
+    fill: ?ShapeArgument = null,
+    stroke: ?ShapeArgument = null,
+};
+
 const ShapeConstructor = struct {
     kind: ShapeKind,
-    style: *const ast.RecordExpr,
-    style_span: ast.Span,
+    call: *const ast.CallExpr,
+    sources: ?[]const ast.ParamSource,
+    style: ShapeStylePatch,
     width_expression: ?utils.source.ByteSpan,
     height_expression: ?utils.source.ByteSpan,
     style_expression: utils.source.ByteSpan,
     line_route: ?ShapeLineRoute,
+
+    fn argument(self: ShapeConstructor, parameter: usize) ?ShapeArgument {
+        const index = arguments_api.argumentFor(self.sources, parameter, self.call.args.items.len) orelse return null;
+        return .{ .expression = argumentExpression(self.call.*, index), .value = &self.call.args.items[index] };
+    }
+
+    fn numberArgument(self: ShapeConstructor, parameter: usize) ?ShapeNumberArgument {
+        const found = self.argument(parameter) orelse return null;
+        return .{ .expression = found.expression, .value = shapeNumber(found.value.*) orelse return null };
+    }
+
+    /// Where a new named argument goes: after the last argument.
+    fn argumentsEnd(self: ShapeConstructor) utils.source.ByteSpan {
+        const spans = self.call.arg_spans.items;
+        const position = spans[spans.len - 1].end;
+        return .{ .start = position, .end = position };
+    }
 };
 
-const ShapeRecordField = struct {
-    expression: utils.source.ByteSpan,
-    value: ast.Expr,
-};
-
-fn shapeConstructor(state: *const core.DocumentState, statement: *const ast.Statement, binding: []const u8) ?ShapeConstructor {
+/// A `let` binding of a std:graphics shape constructor whose style is a
+/// patch of exactly the entries the editor writes: `fill` and `stroke` for
+/// closed shapes, `stroke` for lines.
+fn shapeConstructor(state: *const core.DocumentState, source: []const u8, statement: *const ast.Statement, binding: []const u8) ?ShapeConstructor {
     const let_binding = switch (statement.kind) {
         .let_binding => |*value| value,
         else => return null,
@@ -880,51 +972,66 @@ fn shapeConstructor(state: *const core.DocumentState, statement: *const ast.Stat
         .call => |*value| value,
         else => return null,
     };
-    if (call.callee.qualifier != null) return null;
-    const kind: ShapeKind = if (std.mem.eql(u8, call.callee.name, "rectangle!"))
-        .rectangle
-    else if (std.mem.eql(u8, call.callee.name, "circle!"))
-        .circle
-    else if (std.mem.eql(u8, call.callee.name, "arrow_shape!"))
-        .arrow
-    else if (std.mem.eql(u8, call.callee.name, "speech_bubble!"))
-        .speech_bubble
-    else if (std.mem.eql(u8, call.callee.name, "line!"))
-        .line
-    else if (std.mem.eql(u8, call.callee.name, "elbow_line!"))
-        .line
-    else
-        return null;
-    // The constructors take `width`, `height` and `style` in this order.
-    // A call with named arguments reads them through the binding the
-    // checker recorded; a positional call gives all three in order.
-    if (call.arg_spans.items.len != call.args.items.len) return null;
-    const sources = state.argumentMap(call.*);
-    if (sources == null and call.args.items.len != 3) return null;
-    const style_index = arguments_api.argumentFor(sources, 2, call.args.items.len) orelse return null;
-    const style = switch (call.args.items[style_index]) {
-        .record => |*value| value,
+    const function = graphicsFunction(state, call.callee) orelse return null;
+    const kind: ShapeKind = switch (function) {
+        .@"rectangle!" => .rectangle,
+        .@"circle!" => .circle,
+        .@"block_arrow!" => .arrow,
+        .@"speech_bubble!" => .speech_bubble,
+        .@"line!", .@"elbow_line!" => .line,
         else => return null,
     };
-    const style_name = if (kind == .line) "LineStyle" else "VectorStyle";
-    if (!std.mem.eql(u8, style.type_name, style_name)) return null;
-    const width_index = arguments_api.argumentFor(sources, 0, call.args.items.len);
-    const height_index = arguments_api.argumentFor(sources, 1, call.args.items.len);
-    return .{
-        .kind = kind,
-        .style = style,
-        .style_span = call.arg_spans.items[style_index],
-        .style_expression = .{
-            .start = call.arg_spans.items[style_index].start,
-            .end = call.arg_spans.items[style_index].end,
-        },
-        .line_route = if (kind == .line)
-            if (std.mem.eql(u8, call.callee.name, "elbow_line!")) .elbow else .straight
-        else
-            null,
-        .width_expression = if (width_index) |index| argumentExpression(call.*, index) else null,
-        .height_expression = if (height_index) |index| argumentExpression(call.*, index) else null,
+    const line_route: ?ShapeLineRoute = switch (function) {
+        .@"line!" => .straight,
+        .@"elbow_line!" => .elbow,
+        else => null,
     };
+    if (call.args.items.len == 0 or call.arg_spans.items.len != call.args.items.len) return null;
+    var constructor = ShapeConstructor{
+        .kind = kind,
+        .call = call,
+        .sources = state.argumentMap(call.*),
+        .style = .{},
+        .width_expression = null,
+        .height_expression = null,
+        .style_expression = undefined,
+        .line_route = line_route,
+    };
+    const style = constructor.argument(if (kind == .line) line_parameters.style else closed_style_parameter) orelse return null;
+    constructor.style = shapeStylePatch(source, style.value, kind == .line) orelse return null;
+    constructor.style_expression = style.expression;
+    if (constructor.argument(0)) |width| constructor.width_expression = width.expression;
+    if (constructor.argument(1)) |height| constructor.height_expression = height.expression;
+    return constructor;
+}
+
+fn shapeStylePatch(source: []const u8, expr: *const ast.Expr, line: bool) ?ShapeStylePatch {
+    const patch = switch (expr.*) {
+        .patch => |*value| value,
+        else => return null,
+    };
+    var result = ShapeStylePatch{};
+    for (patch.fields.items) |*entry| {
+        if (entry.op != .set or entry.path.items.len != 1 or entry.value_unfinished) return null;
+        const name = entry.path.items[0].name;
+        const slot = if (std.mem.eql(u8, name, "stroke"))
+            &result.stroke
+        else if (!line and std.mem.eql(u8, name, "fill"))
+            &result.fill
+        else
+            return null;
+        if (slot.* != null) return null;
+        // The span of an entry's value starts right after its `=`.
+        var start = entry.value_span.start;
+        if (entry.value_span.end > source.len) return null;
+        utils.source.skipTriviaFrom(source[0..entry.value_span.end], &start);
+        slot.* = .{
+            .expression = .{ .start = start, .end = entry.value_span.end },
+            .value = &entry.value,
+        };
+    }
+    if (result.stroke == null or (!line and result.fill == null)) return null;
+    return result;
 }
 
 /// The source of an argument value, without the whitespace before `,` or `)`.
@@ -933,28 +1040,13 @@ fn argumentExpression(call: ast.CallExpr, index: usize) utils.source.ByteSpan {
     return .{ .start = span.start, .end = span.end };
 }
 
-fn shapeArrowMarker(
-    source: []const u8,
-    record: *const ast.RecordExpr,
-    record_span: ast.Span,
-    name: []const u8,
-) ?bool {
-    var present = false;
-    for (record.fields.items) |field| {
-        if (std.mem.eql(u8, field.name, name)) {
-            present = true;
-            break;
-        }
-    }
-    if (!present) return false;
-    const field = shapeRecordField(source, record, record_span, name) orelse return null;
-    return switch (field.value) {
+/// Whether a marker argument is the open arrow; null for a marker the
+/// editor cannot represent.
+fn shapeArrowMarker(state: *const core.DocumentState, expr: *const ast.Expr) ?bool {
+    return switch (expr.*) {
         .none => false,
-        .call => |call| if (call.callee.qualifier == null and
-            (std.mem.eql(u8, call.callee.name, "marker_arrow_open") or
-                std.mem.eql(u8, call.callee.name, "marker_arrow_filled") or
-                std.mem.eql(u8, call.callee.name, "marker_triangle")))
-            true
+        .call => |*call| if (graphicsFunction(state, call.callee)) |function|
+            if (function == .open_arrow_marker) true else null
         else
             null,
         else => null,
@@ -969,93 +1061,72 @@ fn shapeNumber(expr: ast.Expr) ?f64 {
     return if (std.math.isFinite(value)) value else null;
 }
 
-fn shapeRecordField(
-    source: []const u8,
-    record: *const ast.RecordExpr,
-    record_span: ast.Span,
-    name: []const u8,
-) ?ShapeRecordField {
-    if (record_span.end > source.len) return null;
-    for (record.fields.items, 0..) |*field, index| {
-        if (!std.mem.eql(u8, field.name, name)) continue;
-        const name_span = field.name_span orelse return null;
-        const equals = std.mem.indexOfScalarPos(u8, source, name_span.end, '=') orelse return null;
-        if (equals >= record_span.end) return null;
-        var start = equals + 1;
-        while (start < record_span.end and (source[start] == ' ' or source[start] == '\t' or source[start] == '\r' or source[start] == '\n')) start += 1;
-        var end = if (index + 1 < record.fields.items.len)
-            (record.fields.items[index + 1].name_span orelse return null).start
-        else
-            recordClosingBrace(source, record_span) orelse return null;
-        while (end > start and (source[end - 1] == ' ' or source[end - 1] == '\t' or source[end - 1] == '\r' or source[end - 1] == '\n' or source[end - 1] == ',')) end -= 1;
-        if (start >= end) return null;
-        return .{ .expression = .{ .start = start, .end = end }, .value = field.value };
-    }
-    return null;
+/// The literal argument a call gives a parameter, or null when the
+/// parameter takes its default.
+fn literalArgument(state: *const core.DocumentState, call: *const ast.CallExpr, parameter: usize) ?*const ast.Expr {
+    const index = arguments_api.argumentFor(state.argumentMap(call.*), parameter, call.args.items.len) orelse return null;
+    return &call.args.items[index];
 }
 
-fn recordClosingBrace(source: []const u8, span: ast.Span) ?usize {
-    var cursor = @min(span.end, source.len);
-    while (cursor > span.start) {
-        cursor -= 1;
-        if (source[cursor] == '}') return cursor;
+/// Whether the call gives no argument beyond the first `count` parameters.
+fn argumentsWithin(state: *const core.DocumentState, call: *const ast.CallExpr, count: usize) bool {
+    if (call.args.items.len > count) return false;
+    const sources = state.argumentMap(call.*) orelse return true;
+    for (sources, 0..) |source, parameter| {
+        if (parameter >= count and source == .argument) return false;
     }
-    return null;
+    return true;
 }
 
-fn shapeFill(allocator: std.mem.Allocator, expr: ast.Expr) !?ShapeFill {
-    const call = switch (expr) {
-        .call => |value| value,
+fn shapeFill(allocator: std.mem.Allocator, state: *const core.DocumentState, expr: *const ast.Expr) !?ShapeFill {
+    const call = switch (expr.*) {
+        .call => |*value| value,
         else => return null,
     };
-    if (call.callee.qualifier != null) return null;
-    if (std.mem.eql(u8, call.callee.name, "no_fill")) {
-        if (call.args.items.len != 0) return null;
-        return .{ .enabled = false, .color = try allocator.dupe(u8, "#e8f1ff"), .opacity = 1 };
+    switch (graphicsFunction(state, call.callee) orelse return null) {
+        .no_fill => {
+            if (call.args.items.len != 0) return null;
+            return .{ .enabled = false, .color = try allocator.dupe(u8, "#e8f1ff"), .opacity = 1 };
+        },
+        .solid_fill => {
+            if (!argumentsWithin(state, call, 2)) return null;
+            const opacity: f64 = if (literalArgument(state, call, 1)) |argument| (shapeNumber(argument.*) orelse return null) else 1;
+            if (opacity < 0 or opacity > 1) return null;
+            const color_argument = literalArgument(state, call, 0) orelse return null;
+            const color = switch (color_argument.*) {
+                .color => |value| (try colorHex(allocator, value)) orelse return null,
+                else => return null,
+            };
+            return .{ .enabled = true, .color = color, .opacity = opacity };
+        },
+        else => return null,
     }
-    if (!std.mem.eql(u8, call.callee.name, "solid_fill") or call.args.items.len != 2) return null;
-    const opacity = switch (call.args.items[1]) {
-        .number => |value| value,
+}
+
+fn shapeStroke(allocator: std.mem.Allocator, state: *const core.DocumentState, expr: *const ast.Expr) !?ShapeStroke {
+    const call = switch (expr.*) {
+        .call => |*value| value,
         else => return null,
     };
-    if (!std.math.isFinite(opacity) or opacity < 0 or opacity > 1) return null;
-    const color = switch (call.args.items[0]) {
+    const style: ShapeStrokeStyle = switch (graphicsFunction(state, call.callee) orelse return null) {
+        .no_stroke => {
+            if (call.args.items.len != 0) return null;
+            return .{ .enabled = false, .color = try allocator.dupe(u8, "#2563eb"), .width = 1.6, .style = .solid };
+        },
+        .solid_stroke => .solid,
+        .dashed_stroke => .dashed,
+        .dotted_stroke => .dotted,
+        .dash_dot_stroke => .dash_dot,
+        else => return null,
+    };
+    // The editor writes the color and the width; other arguments would be lost.
+    if (!argumentsWithin(state, call, 2)) return null;
+    const width: f64 = if (literalArgument(state, call, 1)) |argument| (shapeNumber(argument.*) orelse return null) else 1.6;
+    if (width <= 0) return null;
+    const color = if (literalArgument(state, call, 0)) |argument| switch (argument.*) {
         .color => |value| (try colorHex(allocator, value)) orelse return null,
         else => return null,
-    };
-    return .{ .enabled = true, .color = color, .opacity = opacity };
-}
-
-fn shapeStroke(allocator: std.mem.Allocator, expr: ast.Expr) !?ShapeStroke {
-    const call = switch (expr) {
-        .call => |value| value,
-        else => return null,
-    };
-    if (call.callee.qualifier != null) return null;
-    if (std.mem.eql(u8, call.callee.name, "no_stroke")) {
-        if (call.args.items.len != 0) return null;
-        return .{ .enabled = false, .color = try allocator.dupe(u8, "#2563eb"), .width = 1.6, .style = .solid };
-    }
-    const style: ShapeStrokeStyle = if (std.mem.eql(u8, call.callee.name, "solid_stroke"))
-        .solid
-    else if (std.mem.eql(u8, call.callee.name, "dashed_stroke"))
-        .dashed
-    else if (std.mem.eql(u8, call.callee.name, "dotted_stroke"))
-        .dotted
-    else if (std.mem.eql(u8, call.callee.name, "dash_dot_stroke"))
-        .dash_dot
-    else
-        return null;
-    if (call.args.items.len != 2) return null;
-    const width = switch (call.args.items[1]) {
-        .number => |value| value,
-        else => return null,
-    };
-    if (!std.math.isFinite(width) or width <= 0) return null;
-    const color = switch (call.args.items[0]) {
-        .color => |value| (try colorHex(allocator, value)) orelse return null,
-        else => return null,
-    };
+    } else try allocator.dupe(u8, "#4b5563");
     return .{ .enabled = true, .color = color, .width = width, .style = style };
 }
 
@@ -1118,7 +1189,7 @@ fn collectPageEditingTargets(allocator: std.mem.Allocator, state: *const core.Do
             .first_constraint_start = firstConstraintStart(page_decl),
             .rectangle_binding = try names.forStatement(0, "rectangle"),
             .circle_binding = try names.forStatement(1, "circle"),
-            .arrow_binding = try names.forStatement(2, "arrow_shape"),
+            .arrow_binding = try names.forStatement(2, "block_arrow"),
             .line_binding = try names.forStatement(3, "line"),
             .icon_binding = try names.forStatement(4, "icon"),
             .image_binding = try names.forStatement(6, "image"),

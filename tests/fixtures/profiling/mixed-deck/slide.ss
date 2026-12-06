@@ -1,5 +1,3 @@
-import std:graphics as { speech_bubble!, marker_arrow_open }
-import std:graphics/paint as { vector_stroke }
 ;; Synthetic Japanese prose preserves CJK font shaping and line-breaking costs.
 ;; Text, names, and links are anonymized; external figures are generated from recipes.
 import "./theme" as *
@@ -419,7 +417,7 @@ let item033 = text! <<
 >>
 
 
-let item036 = line!(3.47, 169.12, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#ff0000", 8) marker_end = marker_arrow_open(10, c"#ff0000", 8) })
+let item036 = line!(3.47, 169.12, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#ff0000", 8) }, end_marker = open_arrow_marker(10, c"#ff0000", 8))
 ~!~ item036.left == page.left + 726
 ~!~ item036.top == page.top - 190.88
 ~!~ item033.left == page.left + 753.2
@@ -442,7 +440,7 @@ let item033 = text! <<
 >>
 
 
-let item036 = line!(1.47, 119.63, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#ff0000", 8) marker_end = marker_arrow_open(10, c"#ff0000", 8) })
+let item036 = line!(1.47, 119.63, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#ff0000", 8) }, end_marker = open_arrow_marker(10, c"#ff0000", 8))
 ~!~ item036.left == page.left + 726
 ~!~ item036.top == page.top - 368.67
 ~!~ item033.left == page.left + 757.57
@@ -657,7 +655,7 @@ let item032 = text! <<
 🤔
 >>
 
-let item040 = speech_bubble!(1136.92, 503.11, VectorStyle { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) })
+let item040 = speech_bubble!(1136.92, 503.11, with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) })
 
 
 let item033 = text! <<
@@ -683,7 +681,7 @@ let item032 = text! <<
 🤔
 >>
 
-let item040 = speech_bubble!(1136.92, 503.11, VectorStyle { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) })
+let item040 = speech_bubble!(1136.92, 503.11, with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) })
 
 
 let item033 = text! <<
@@ -691,7 +689,7 @@ let item033 = text! <<
 >>
 
 
-let item036 = line!(27.46, 105.56, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#eb2424", 10) marker_start = marker_arrow_open(10, c"#eb2424", 10) })
+let item036 = line!(27.46, 105.56, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#eb2424", 10) }, start_marker = open_arrow_marker(10, c"#eb2424", 10))
 ~!~ item036.left == page.left + 652.45
 ~!~ item036.top == page.top - 349.67
 ~!~ item040.left == page.left + 80.08
@@ -1303,11 +1301,11 @@ let item034 = item077! <<
 >>
 
 
-let item036 = line!(2.51, 79.72, LineStyle { start_x = 0 start_y = 1 end_x = 1 end_y = 0 stroke = solid_stroke(c"#eb2424", 9) marker_end = marker_arrow_open(10, c"#eb2424", 9) })
+let item036 = line!(2.51, 79.72, start_x = 0, start_y = 1, end_x = 1, end_y = 0, style = with { stroke = solid_stroke(c"#eb2424", 9) }, end_marker = open_arrow_marker(10, c"#eb2424", 9))
 ~!~ item036.left == page.left + 790.71
 ~!~ item036.top == page.top - 390.49
 
-let item046 = line!(1.66, 64.21, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#eb2424", 9) marker_end = marker_arrow_open(10, c"#eb2424", 9) })
+let item046 = line!(1.66, 64.21, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#eb2424", 9) }, end_marker = open_arrow_marker(10, c"#eb2424", 9))
 ~!~ item046.left == page.left + 335.69
 ~!~ item046.top == page.top - 239.83
 ~!~ item032.left == page.left + 177.79
@@ -1356,7 +1354,7 @@ page _
 
 item066!("やま渋へ雷雲")
 let item027 = item029!()
-let item036 = line!(5.82, 297.41, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#eb2424", 10) marker_end = marker_arrow_open(10, c"#eb2424", 10) })
+let item036 = line!(5.82, 297.41, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#eb2424", 10) }, end_marker = open_arrow_marker(10, c"#eb2424", 10))
 ~!~ item036.left == page.left + 739.64
 ~!~ item036.top == page.top - 164.59
 ~ item027.left == page.left + 96
@@ -1810,9 +1808,9 @@ let item055 = text! <<
 
 
 
-let item036 = line!(282.74, 138.08, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#eb2424", 10) marker_end = marker_arrow_open(10, c"#eb2424", 10) })
+let item036 = line!(282.74, 138.08, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#eb2424", 10) }, end_marker = open_arrow_marker(10, c"#eb2424", 10))
 
-let item046 = line!(282.74, 138.08, LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#eb2424", 10) marker_end = marker_arrow_open(10, c"#eb2424", 10) })
+let item046 = line!(282.74, 138.08, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#eb2424", 10) }, end_marker = open_arrow_marker(10, c"#eb2424", 10))
 ~!~ item036.left == page.left + 452.69
 ~!~ item036.top == page.top - 431.27
 ~!~ item032.left == page.left + 151.87

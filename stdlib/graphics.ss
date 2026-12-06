@@ -1,102 +1,321 @@
+import std:internal/kernel
 import std:internal/kernel as { path }
-import std:graphics/types as { LineCap, LineJoin, FillRule, PaintSpace, GradientSpread, FillKind, PathVerb, PathCommand, VectorStrokeStyle, LineStyle, GradientDirection, PatternStyle, FillStyle, MarkerStyle, VectorStyle }
-import std:graphics/content as { PathShape }
-import std:graphics/path as paths
-import std:graphics/paint as fills
+import std:internal/style as { LineCap, LineJoin, FillRule, PaintSpace, GradientSpread, FillKind, Stroke, Fill, Pattern, GradientDirection, Marker, Rule, BoxStyle, ShapeStyle }
+import std:internal/content as { Shape }
+import std:internal/content as content
+import std:graphics/path as { PathVerb, PathCommand, move_to, line_to, quadratic_to, cubic_to, arc_to, close_path }
 
-fn/! path_shape(path_value: Path, width: Number = 160, height: Number = 100, style: Patch<VectorStyle> = with {}, marker_start: MarkerStyle? = none, marker_end: MarkerStyle? = none) -> PathShape
-  return PathShape { path = path_value width = width height = height style = style marker_start = marker_start marker_end = marker_end }
+;; Shapes. A shape draws its path in a `width` x `height` box; the style
+;; patch applies to the theme's shape style.
+
+fn/! shape(path: Path, width: Number = 160, height: Number = 100, style: Patch<ShapeStyle> = with {}, start_marker: Marker? = none, end_marker: Marker? = none) -> Shape
+  return Shape { path = path width = width height = height style = style start_marker = start_marker end_marker = end_marker }
 end
 
-fn/! rectangle(width: Number = 160, height: Number = 100, style: Patch<VectorStyle> = with {}) -> PathShape
-  return path_shape(path(
-    paths::move_to(0, 0),
-    paths::line_to(1, 0),
-    paths::line_to(1, 1),
-    paths::line_to(0, 1),
-    paths::close_path()
+fn/! rectangle(width: Number = 160, height: Number = 100, style: Patch<ShapeStyle> = with {}) -> Shape
+  return shape(path(
+    move_to(0, 0),
+    line_to(1, 0),
+    line_to(1, 1),
+    line_to(0, 1),
+    close_path()
   ), width, height, style)
 end
 
-fn/! circle(width: Number = 120, height: Number = width, style: Patch<VectorStyle> = with {}) -> PathShape
-  return path_shape(path(
-    paths::move_to(0.5, 0),
-    paths::arc_to(0.5, 0.5, 0, false, true, 0.5, 1),
-    paths::arc_to(0.5, 0.5, 0, false, true, 0.5, 0),
-    paths::close_path()
+fn/! circle(width: Number = 120, height: Number = width, style: Patch<ShapeStyle> = with {}) -> Shape
+  return shape(path(
+    move_to(0.5, 0),
+    arc_to(0.5, 0.5, 0, false, true, 0.5, 1),
+    arc_to(0.5, 0.5, 0, false, true, 0.5, 0),
+    close_path()
   ), width, height, style)
 end
 
-fn/! arrow_shape(width: Number = 170, height: Number = 90, style: Patch<VectorStyle> = with {}) -> PathShape
-  return path_shape(path(
-    paths::move_to(0, 0.28),
-    paths::line_to(0.62, 0.28),
-    paths::line_to(0.62, 0),
-    paths::line_to(1, 0.5),
-    paths::line_to(0.62, 1),
-    paths::line_to(0.62, 0.72),
-    paths::line_to(0, 0.72),
-    paths::close_path()
+fn/! block_arrow(width: Number = 170, height: Number = 90, style: Patch<ShapeStyle> = with {}) -> Shape
+  return shape(path(
+    move_to(0, 0.28),
+    line_to(0.62, 0.28),
+    line_to(0.62, 0),
+    line_to(1, 0.5),
+    line_to(0.62, 1),
+    line_to(0.62, 0.72),
+    line_to(0, 0.72),
+    close_path()
   ), width, height, style)
 end
 
-fn/! speech_bubble(width: Number = 180, height: Number = 120, style: Patch<VectorStyle> = with {}) -> PathShape
-  return path_shape(path(
-    paths::move_to(0.12, 0.05),
-    paths::line_to(0.88, 0.05),
-    paths::arc_to(0.1, 0.1, 0, false, true, 0.98, 0.15),
-    paths::line_to(0.98, 0.68),
-    paths::arc_to(0.1, 0.1, 0, false, true, 0.88, 0.78),
-    paths::line_to(0.48, 0.78),
-    paths::line_to(0.28, 0.98),
-    paths::line_to(0.31, 0.78),
-    paths::line_to(0.12, 0.78),
-    paths::arc_to(0.1, 0.1, 0, false, true, 0.02, 0.68),
-    paths::line_to(0.02, 0.15),
-    paths::arc_to(0.1, 0.1, 0, false, true, 0.12, 0.05),
-    paths::close_path()
+fn/! speech_bubble(width: Number = 180, height: Number = 120, style: Patch<ShapeStyle> = with {}) -> Shape
+  return shape(path(
+    move_to(0.12, 0.05),
+    line_to(0.88, 0.05),
+    arc_to(0.1, 0.1, 0, false, true, 0.98, 0.15),
+    line_to(0.98, 0.68),
+    arc_to(0.1, 0.1, 0, false, true, 0.88, 0.78),
+    line_to(0.48, 0.78),
+    line_to(0.28, 0.98),
+    line_to(0.31, 0.78),
+    line_to(0.12, 0.78),
+    arc_to(0.1, 0.1, 0, false, true, 0.02, 0.68),
+    line_to(0.02, 0.15),
+    arc_to(0.1, 0.1, 0, false, true, 0.12, 0.05),
+    close_path()
   ), width, height, style)
 end
 
-fn/! line(width: Number = 160, height: Number = 1, style: LineStyle = LineStyle {}) -> PathShape
+;; Lines. The endpoints are relative to the `width` x `height` box. A line
+;; strokes its path without a fill.
+
+fn/! line(width: Number = 160, height: Number = 1, start_x: Number = 0, start_y: Number = 0.5, end_x: Number = 1, end_y: Number = 0.5, style: Patch<ShapeStyle> = with {}, start_marker: Marker? = none, end_marker: Marker? = none) -> Shape
   let geometry = path(
-    paths::move_to(style.start_x, style.start_y),
-    paths::line_to(style.end_x, style.end_y)
+    move_to(start_x, start_y),
+    line_to(end_x, end_y)
   )
-  return stroke_path(geometry, width, height, style)
+  return content::stroke_path(geometry, width, height, style, start_marker, end_marker)
 end
 
-fn/! elbow_line(width: Number = 160, height: Number = 100, style: LineStyle = LineStyle {}) -> PathShape
+;; A line that runs horizontally from its start, then vertically to its end.
+fn/! elbow_line(width: Number = 160, height: Number = 100, start_x: Number = 0, start_y: Number = 0.5, end_x: Number = 1, end_y: Number = 0.5, style: Patch<ShapeStyle> = with {}, start_marker: Marker? = none, end_marker: Marker? = none) -> Shape
   let geometry = path(
-    paths::move_to(style.start_x, style.start_y),
-    paths::line_to(style.end_x, style.start_y),
-    paths::line_to(style.end_x, style.end_y)
+    move_to(start_x, start_y),
+    line_to(end_x, start_y),
+    line_to(end_x, end_y)
   )
-  return stroke_path(geometry, width, height, style)
+  return content::stroke_path(geometry, width, height, style, start_marker, end_marker)
 end
 
-fn stroke_path(geometry: Path, width: Number, height: Number, line_style: LineStyle) -> PathShape
-  return PathShape {
-    path = geometry
-    width = width
-    height = height
-    stroke_only = true
-    line_stroke = line_style.stroke
-    marker_start = line_style.marker_start
-    marker_end = line_style.marker_end
-  }
-end
-
-fn marker_arrow_open(size: Number = 10, color_name: Color = c"#4b5563", line_width: Number = 1.6) -> MarkerStyle
-  return MarkerStyle {
+fn open_arrow_marker(size: Number = 10, color: Color = c"#4b5563", width: Number = 1.6) -> Marker
+  return Marker {
     path = path(
-      paths::move_to(0, 0),
-      paths::line_to(1, 0.5),
-      paths::line_to(0, 1)
+      move_to(0, 0),
+      line_to(1, 0.5),
+      line_to(0, 1)
     )
     width = size
     height = size
-    fill = fills::no_fill()
-    stroke = fills::vector_stroke(color_name, line_width, LineCap.round, LineJoin.round)
+    fill = no_fill()
+    stroke = solid_stroke(color, width, LineCap.round, LineJoin.round)
+  }
+end
+
+;; Strokes.
+
+fn no_stroke() -> Stroke
+  return Stroke {}
+end
+
+fn solid_stroke(color: Color = c"#4b5563", width: Number = 1.6, cap: LineCap = LineCap.butt, join: LineJoin = LineJoin.miter) -> Stroke
+  return Stroke { color = color width = width cap = cap join = join }
+end
+
+fn dashed_stroke(color: Color = c"#4b5563", width: Number = 1.6, dash: Number = 8, gap: Number = 5) -> Stroke
+  return Stroke { color = color width = width dash = to_string(dash) ++ "," ++ to_string(gap) }
+end
+
+fn dotted_stroke(color: Color = c"#4b5563", width: Number = 1.6, gap: Number = 4) -> Stroke
+  return Stroke { color = color width = width cap = LineCap.round join = LineJoin.round dash = to_string(width) ++ "," ++ to_string(gap) }
+end
+
+fn dash_dot_stroke(color: Color = c"#4b5563", width: Number = 1.6, dash: Number = 8, gap: Number = 4) -> Stroke
+  return Stroke { color = color width = width dash = to_string(dash) ++ "," ++ to_string(gap) ++ "," ++ to_string(width) ++ "," ++ to_string(gap) }
+end
+
+;; Fills.
+
+fn no_fill() -> Fill
+  return Fill {}
+end
+
+fn solid_fill(color: Color, opacity: Number = 1) -> Fill
+  return Fill { kind = FillKind.solid color = color opacity = opacity }
+end
+
+fn linear_fill(start_color: Color, end_color: Color, direction: GradientDirection = GradientDirection {}, spread: GradientSpread = GradientSpread.pad, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> Fill
+  return Fill {
+    kind = FillKind.linear
+    color = start_color
+    end_color = end_color
+    start_x = direction.start_x
+    start_y = direction.start_y
+    end_x = direction.end_x
+    end_y = direction.end_y
+    spread = spread
+    opacity = opacity
+    space = space
+  }
+end
+
+fn radial_fill(start_color: Color, end_color: Color, center_x: Number = 0.5, center_y: Number = 0.5, radius: Number = 0.5, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> Fill
+  return Fill {
+    kind = FillKind.radial
+    color = start_color
+    end_color = end_color
+    start_x = center_x
+    start_y = center_y
+    start_radius = 0
+    end_x = center_x
+    end_y = center_y
+    end_radius = radius
+    opacity = opacity
+    space = space
+  }
+end
+
+;; A pattern over a solid background, or over nothing.
+fn pattern_fill(pattern: Pattern, background: Color? = none) -> Fill
+  if background?
+    return Fill { kind = FillKind.solid color = background pattern = pattern }
+  end
+  return Fill { pattern = pattern }
+end
+
+fn gradient_right() -> GradientDirection
+  return GradientDirection {}
+end
+
+fn gradient_left() -> GradientDirection
+  return GradientDirection { start_x = 1 end_x = 0 }
+end
+
+fn gradient_down() -> GradientDirection
+  return GradientDirection { start_x = 0.5 start_y = 0 end_x = 0.5 end_y = 1 }
+end
+
+fn gradient_up() -> GradientDirection
+  return GradientDirection { start_x = 0.5 start_y = 1 end_x = 0.5 end_y = 0 }
+end
+
+fn gradient_down_right() -> GradientDirection
+  return GradientDirection { start_x = 0 start_y = 0 end_x = 1 end_y = 1 }
+end
+
+fn gradient_up_right() -> GradientDirection
+  return GradientDirection { start_x = 0 start_y = 1 end_x = 1 end_y = 0 }
+end
+
+fn gradient_down_left() -> GradientDirection
+  return GradientDirection { start_x = 1 start_y = 0 end_x = 0 end_y = 1 }
+end
+
+fn gradient_up_left() -> GradientDirection
+  return GradientDirection { start_x = 1 start_y = 1 end_x = 0 end_y = 0 }
+end
+
+;; Patterns. Sizes are in points; angles are in degrees, clockwise from the
+;; horizontal.
+
+;; Parallel lines `spacing` apart: 0 is horizontal, 90 vertical.
+fn hatch_pattern(color: Color = c"#4b5563", angle: Number = 45, spacing: Number = 8, width: Number = 1) -> Pattern
+  return Pattern {
+    path = path(move_to(0, 0), line_to(spacing, 0))
+    cell_width = spacing
+    cell_height = spacing
+    rotation = angle
+    stroke = solid_stroke(color, width)
+  }
+end
+
+;; Two sets of hatch lines at right angles.
+fn crosshatch_pattern(color: Color = c"#4b5563", angle: Number = 45, spacing: Number = 8, width: Number = 1) -> Pattern
+  return Pattern {
+    path = path(
+      move_to(0, 0),
+      line_to(spacing, 0),
+      move_to(0, 0),
+      line_to(0, spacing)
+    )
+    cell_width = spacing
+    cell_height = spacing
+    rotation = angle
+    stroke = solid_stroke(color, width)
+  }
+end
+
+fn grid_pattern(color: Color = c"#4b5563", spacing: Number = 8, width: Number = 1) -> Pattern
+  return Pattern {
+    path = path(
+      move_to(0, 0),
+      line_to(spacing, 0),
+      move_to(0, 0),
+      line_to(0, spacing)
+    )
+    cell_width = spacing
+    cell_height = spacing
+    stroke = solid_stroke(color, width)
+  }
+end
+
+fn dot_pattern(color: Color = c"#4b5563", spacing: Number = 8, diameter: Number = 2.4) -> Pattern
+  let center = spacing / 2
+  let radius = diameter / 2
+  let k = radius * 0.55228475
+  return Pattern {
+    path = path(
+      move_to(center + radius, center),
+      cubic_to(center + radius, center + k, center + k, center + radius, center, center + radius),
+      cubic_to(center - k, center + radius, center - radius, center + k, center - radius, center),
+      cubic_to(center - radius, center - k, center - k, center - radius, center, center - radius),
+      cubic_to(center + k, center - radius, center + radius, center - k, center + radius, center),
+      close_path()
+    )
+    cell_width = spacing
+    cell_height = spacing
+    fill = color
+  }
+end
+
+fn checker_pattern(color: Color = c"#4b5563", size: Number = 8) -> Pattern
+  let half = size / 2
+  return Pattern {
+    path = path(
+      move_to(0, 0),
+      line_to(half, 0),
+      line_to(half, half),
+      line_to(0, half),
+      close_path(),
+      move_to(half, half),
+      line_to(size, half),
+      line_to(size, size),
+      line_to(half, size),
+      close_path()
+    )
+    cell_width = size
+    cell_height = size
+    fill = color
+  }
+end
+
+;; Courses of `width` x `height` bricks, each offset by half a brick.
+fn brick_pattern(color: Color = c"#4b5563", width: Number = 16, height: Number = 8, stroke_width: Number = 1) -> Pattern
+  let double_height = height * 2
+  let half_width = width / 2
+  return Pattern {
+    path = path(
+      move_to(0, 0),
+      line_to(width, 0),
+      move_to(0, height),
+      line_to(width, height),
+      move_to(0, double_height),
+      line_to(width, double_height),
+      move_to(0, 0),
+      line_to(0, height),
+      move_to(half_width, height),
+      line_to(half_width, double_height)
+    )
+    cell_width = width
+    cell_height = double_height
+    stroke = solid_stroke(color, stroke_width)
+  }
+end
+
+;; One wave per `width` x `height` cell.
+fn wave_pattern(color: Color = c"#4b5563", width: Number = 16, height: Number = 8, stroke_width: Number = 1) -> Pattern
+  return Pattern {
+    path = path(
+      move_to(0, height / 2),
+      cubic_to(width / 4, 0, width * 0.75, height, width, height / 2)
+    )
+    cell_width = width
+    cell_height = height
+    stroke = solid_stroke(color, stroke_width, LineCap.round, LineJoin.round)
   }
 end

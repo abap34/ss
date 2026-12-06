@@ -69,11 +69,11 @@ fn chromePadding(state: *Workspace, node: *const Node, comptime field: []const u
 }
 
 pub fn chromePadX(state: *Workspace, node: *const Node) f32 {
-    return chromePadding(state, node, "pad_x");
+    return chromePadding(state, node, "padding_x");
 }
 
 pub fn chromePadY(state: *Workspace, node: *const Node) f32 {
-    return chromePadding(state, node, "pad_y");
+    return chromePadding(state, node, "padding_y");
 }
 
 pub fn contentFrame(state: *Workspace, node: *const Node, frame: model.Frame) model.Frame {

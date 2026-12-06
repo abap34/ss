@@ -7,12 +7,12 @@ const body: TextBlockStyle = default_text_style with {
   layout.spacing_after = 28
 }
 const asset: ImageStyle = ImageStyle {} with {
-  chrome.fill = c"1,1,1"
-  chrome.pad_x = 12
-  chrome.pad_y = 10
+  chrome.fill = solid_fill(c"1,1,1")
+  chrome.padding_x = 12
+  chrome.padding_y = 10
 }
 
-fn head!(title: String) -> Placed<Group<Heading, PathShape>>
+fn head!(title: String) -> Placed<Group<Heading, Shape>>
   let label = heading!(title, 3, body with { size = 40 line_height = 48 })
   let rule = line!(1136, 2)
   ~ label.left == page.left + 72

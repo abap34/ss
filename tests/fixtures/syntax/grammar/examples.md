@@ -20,7 +20,7 @@ style.marker?.nested?.width ?? 0
 
 <!-- syntax: accept expression -->
 ```ss
-(style.marker ?? MarkerStyle {}).width
+(style.marker ?? Marker {}).width
 ```
 
 <!-- syntax: reject expression ExpectedMemberName -->
@@ -317,7 +317,7 @@ name occurs once.
 
 <!-- syntax: accept expression -->
 ```ss
-rectangle!(160, height = 100, style = with { fill = c"red" })
+rectangle!(160, height = 100, style = with { fill = solid_fill(c"red") })
 ```
 
 <!-- syntax: reject expression PositionalAfterNamedArgument -->

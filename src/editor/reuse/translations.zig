@@ -80,16 +80,7 @@ pub fn translationPatchPreservesRenderedOutput(
     for (pages.pages) |page| {
         for (page.objects) |object| {
             if (!hasTranslationForNode(translations, object.node_id)) continue;
-            if (object.render.content == .vector_path) {
-                const path = object.render.content.vector_path;
-                if (path.fill.usesPageSpace()) return false;
-                if (path.marker_start) |marker| {
-                    if (marker.fill.usesPageSpace()) return false;
-                }
-                if (path.marker_end) |marker| {
-                    if (marker.fill.usesPageSpace()) return false;
-                }
-            }
+            if (object.render.usesPageSpace()) return false;
             // Link and destination annotations have no node id, so they
             // cannot follow their owning object through a node translation.
             if (object.link_id) |link_id| {

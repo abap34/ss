@@ -105,7 +105,7 @@ function assertCardPaintOrder(html, expected) {
   for (const text of nodes.filter(node => node.placement.input.type.name === "Text" && node.content?.startsWith("## "))) {
     const parent = byId.get(text.placement.parent);
     const background = byId.get(parent.placement.children[0]);
-    assert.equal(background.placement.input.type.name, "PathShape");
+    assert.equal(background.placement.input.type.name, "Shape");
     const backgroundIndex = html.lastIndexOf(`data-ss-node-id="${background.id}"`);
     const textIndex = html.indexOf(`data-ss-node-id="${text.id}"`);
     assert(backgroundIndex >= 0 && textIndex > backgroundIndex, "card background covers its text");

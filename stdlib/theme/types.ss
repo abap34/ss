@@ -1,6 +1,6 @@
 import std:text/style as { TextBlockStyle, default_text_style }
 import std:assets/style as { ImageStyle }
-import std:graphics/types as { VectorStyle }
+import std:internal/style as { ShapeStyle }
 
 type ThemeOptions {
   font_family: String? = none
@@ -18,5 +18,5 @@ type Theme {
   page: PageAppearance = PageAppearance {}
   text: TextBlockStyle = default_text_style
   image: ImageStyle = ImageStyle {}
-  path_shape: VectorStyle = VectorStyle {}
+  shape: ShapeStyle = ShapeStyle {}
 }

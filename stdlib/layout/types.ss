@@ -1,10 +1,8 @@
-enum Align { left center right }
+import std:internal/style as { Align, WrapMode }
 
 enum HorizontalFlow { left center right }
 
 enum VerticalFlow { top center }
-
-enum WrapMode { on off }
 
 enum FitPolicy { warn error ignore }
 

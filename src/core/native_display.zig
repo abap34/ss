@@ -124,17 +124,17 @@ const Contract = struct {
 fn contract(kind: Kind) Contract {
     return switch (kind) {
         .path_shape => .{
-            .module = "std:graphics/content",
-            .name = "PathShape",
+            .module = "std:internal/content",
+            .name = "Shape",
             .value_fields = &.{
                 .{ .field = "path", .ty = ast.Type.path, .tag = .path },
                 .{ .field = "width", .ty = ast.Type.number, .tag = .number },
                 .{ .field = "height", .ty = ast.Type.number, .tag = .number },
             },
             .record_fields = &.{
-                .{ .field = "style", .module = "std:graphics/types", .name = "VectorStyle", .presence = .resolved },
-                .{ .field = "marker_start", .module = "std:graphics/types", .name = "MarkerStyle", .presence = .optional },
-                .{ .field = "marker_end", .module = "std:graphics/types", .name = "MarkerStyle", .presence = .optional },
+                .{ .field = "style", .module = "std:internal/style", .name = "ShapeStyle", .presence = .resolved },
+                .{ .field = "start_marker", .module = "std:internal/style", .name = "Marker", .presence = .optional },
+                .{ .field = "end_marker", .module = "std:internal/style", .name = "Marker", .presence = .optional },
             },
         },
         .text => .{
@@ -248,8 +248,8 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
         const style = record.field("style").?.record;
         if (style.field("chrome")) |chrome| {
             if (chrome != .record) return error.InvalidNativeDisplay;
-            try validateNumber(chrome.record, "pad_x", true);
-            try validateNumber(chrome.record, "pad_y", true);
+            try validateNumber(chrome.record, "padding_x", true);
+            try validateNumber(chrome.record, "padding_y", true);
         }
         if (kind == .image) try validateNumber(style, "scale", false);
     }

@@ -354,7 +354,7 @@ function bodyBoxSource() {
   return `import std:themes/default as *
 
 fn body_box!(body_text: String) -> Placed<Text>
-  let panel = rectangle!(1, 1, vector_style(solid_fill(c"0.97,0.98,1"), no_stroke()))
+  let panel = rectangle!(1, 1, with { fill = solid_fill(c"0.97,0.98,1") stroke = no_stroke() })
 
   let box = text!(body_text)
 

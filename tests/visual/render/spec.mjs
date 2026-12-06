@@ -66,6 +66,7 @@ const fixtures = practicalOnly ? [practicalFixture] : [
 ];
 if (full) {
   fixtures.push({ name: "vector", source: path.join(repository, "tests/fixtures/render/parity/vector/slide.ss") });
+  fixtures.push({ name: "paint", source: path.join(repository, "tests/fixtures/render/parity/paint/slide.ss") });
   fixtures.push({ name: "pdf", source: await prepareGeneratedFixture("pdf", "asset.pdf", pdfAsset()) });
   fixtures.push({ name: "semantics", source: path.join(repository, "tests/fixtures/render/parity/semantics/slide.ss") });
   if (canRenderLatex) {

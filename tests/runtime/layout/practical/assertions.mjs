@@ -45,7 +45,7 @@ const isContainer = node => (node.placement?.children.length ?? 0) > 0;
 export function assertHealthy(dump) {
   const byId = new Map(dump.nodes.map(node => [node.id, node]));
   const isBackgroundFor = (background, other) => {
-    if (background.placement.input.type.name !== "PathShape") return false;
+    if (background.placement.input.type.name !== "Shape") return false;
     const parent = byId.get(background.placement.parent);
     if (parent?.placement?.children[0] !== background.id) return false;
     if (Object.keys(frame(parent)).some(key => Math.abs(parent[key] - background[key]) > tolerance)) return false;

@@ -126,7 +126,7 @@ function assertDuplicatePageDiagnostic(diagnostic) {
 
 function shapePreviewSource(color) {
   return `page preview
-let shape = rectangle!(120, 80, VectorStyle {
+let shape = rectangle!(120, 80, with {
   fill = solid_fill(c"${color}", 1)
   stroke = no_stroke()
 })

@@ -25,7 +25,7 @@ fn item061() -> Theme
     text.headings.h2.line_height = 42
     text.headings.h3.size = 28
     text.headings.h3.line_height = 36
-    image.chrome.stroke = c"#ffffff"
+    image.chrome.stroke = solid_stroke(c"#ffffff", 1)
   }
   return value
 end
@@ -65,9 +65,9 @@ fn/! text(content: String, style: TextBlockStyle = theme.text, config: LatexConf
   return native_text::text(content, style, config)
 end
 
-fn item066!(title: String, level: Number = 3) -> Placed<Group<Heading, PathShape>>
+fn item066!(title: String, level: Number = 3) -> Placed<Group<Heading, Shape>>
   let label = heading!(title, level, head_style)
-  let item067 = line!(1136, 2, LineStyle { stroke = solid_stroke(accent, 2) })
+  let item067 = line!(1136, 2, style = with { stroke = solid_stroke(accent, 2) })
   ~ label.left == page.left + 72
   ~ label.top == page.top - 56
   ~ item067.left == label.left
@@ -76,7 +76,7 @@ fn item066!(title: String, level: Number = 3) -> Placed<Group<Heading, PathShape
   return enclose!(label, item067)
 end
 
-fn item068!(title: String) -> Placed<Group<Heading, PathShape>>
+fn item068!(title: String) -> Placed<Group<Heading, Shape>>
   return item066!(title, 2)
 end
 
@@ -88,11 +88,11 @@ fn item069!(title: String) -> Placed<Heading>
   return label
 end
 
-fn item070!(title: String, subtitle: String, author: String) -> Placed<Group<Text, Text, Text, PathShape>>
+fn item070!(title: String, subtitle: String, author: String) -> Placed<Group<Text, Text, Text, Shape>>
   let item071 = text!(title, item063)
   let item072 = text!(subtitle, item064)
   let item073 = text!(author, item065)
-  let item067 = line!(160, 2, LineStyle { stroke = solid_stroke(accent, 2) })
+  let item067 = line!(160, 2, style = with { stroke = solid_stroke(accent, 2) })
   ~ item071.left == page.left + 72
   ~ item071.top == page.top - 148
   ~ item072.left == item071.left

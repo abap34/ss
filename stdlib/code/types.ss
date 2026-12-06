@@ -1,3 +1,5 @@
+import std:internal/style as { Fill, Stroke }
+
 type CodeColors {
   plain: Color? = none
   keyword: Color? = none
@@ -17,8 +19,9 @@ type CodeColors {
   change_fill: Color? = none
 }
 
+;; A palette: the syntax colors and the box of a code block.
 type CodeHighlightTheme {
   code: CodeColors = CodeColors {}
-  fill: Color? = none
-  stroke: Color? = none
+  fill: Fill = Fill {}
+  stroke: Stroke = Stroke {}
 }

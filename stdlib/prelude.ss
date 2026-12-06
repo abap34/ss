@@ -6,12 +6,10 @@ import std:assets/types as { PdfPageBox }
 import std:code/style as { CodeAppearance }
 import std:code/types as { CodeColors, CodeHighlightTheme }
 import std:components/toc/style as { TocStyle }
-import std:graphics/paint/types as { BottomRule, BoxStyle }
-import std:graphics/types as { FillKind, FillRule, FillStyle, GradientDirection, GradientSpread, LineCap, LineJoin, LineStyle, MarkerStyle, PaintSpace, PathCommand, PathVerb, PatternStyle, VectorStrokeStyle, VectorStyle }
-import std:layout/types as { Align, BlockLayout, FitPolicy, HorizontalFlow, TextLayout, VerticalFlow, WrapMode }
+import std:layout/types as { BlockLayout, FitPolicy, HorizontalFlow, TextLayout, VerticalFlow }
 import std:math/types as { LatexConfig, LatexEngine, MathFit }
 import std:text/style as { TextBlockStyle }
-import std:text/types as { BoldAppearance, FontFace, FontOverride, FontStretch, FontStyle, HeadingLevels, InlineCodeAppearance, ItalicAppearance, LinkAppearance, ListAppearance, MarkdownAppearance, MarkdownUnderlineStyle, QuoteAppearance, QuoteBar, TableAppearance, TextMathStyle, TextParseMode, TypographyOverride }
+import std:text/types as { BoldAppearance, FontFace, FontOverride, FontStretch, FontStyle, HeadingLevels, InlineCodeAppearance, ItalicAppearance, LinkAppearance, ListAppearance, MarkdownAppearance, QuoteAppearance, TableAppearance, TextMathStyle, TextParseMode, TypographyOverride }
 import std:theme/types as { PageAppearance, Theme, ThemeOptions }
 import std:theme as { theme }
 import std:internal/kernel as {
@@ -25,6 +23,9 @@ import std:layout as {
   constraints,
   hflow,
   vflow,
+  Align,
+  WrapMode,
+  Insets,
 }
 import std:query as {
   select,
@@ -111,18 +112,32 @@ import std:themes/default as {
   default_theme,
 }
 import std:graphics as {
-  PathShape,
+  Shape,
+  ShapeStyle,
+  Stroke,
+  Fill,
+  Marker,
+  shape,
+  shape!,
   rectangle,
   rectangle!,
   circle,
   circle!,
+  block_arrow,
+  block_arrow!,
+  speech_bubble,
+  speech_bubble!,
   line,
   line!,
-}
-import std:graphics/paint as {
-  no_stroke,
-  solid_stroke,
-  vector_style,
+  elbow_line,
+  elbow_line!,
+  open_arrow_marker,
   no_fill,
   solid_fill,
+  linear_fill,
+  radial_fill,
+  no_stroke,
+  solid_stroke,
+  dashed_stroke,
+  dotted_stroke,
 }

@@ -1,6 +1,6 @@
 import std:text/types as { FontFace, HeadingLevels, TypographyOverride, MarkdownAppearance, TextMathStyle }
-import std:layout/types as { Align, TextLayout }
-import std:graphics/paint/types as { BoxStyle }
+import std:layout/types as { TextLayout }
+import std:internal/style as { Align, BoxStyle }
 import std:code/style as { CodeAppearance }
 import std:code/palettes as palette
 

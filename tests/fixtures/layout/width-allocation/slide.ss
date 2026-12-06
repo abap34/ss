@@ -35,7 +35,7 @@ page equal_three_texts
 end
 
 page padded_image
-  let padded = picture with { style = ImageStyle {} with { chrome.pad_x = 12 } }
+  let padded = picture with { style = ImageStyle {} with { chrome.padding_x = 12 } }
   let content = place!(short || padded)
 end
 
@@ -64,7 +64,7 @@ page code_unwrapped
 end
 
 page code_wrapped
-  let content = code!("return alpha + beta + gamma + delta + epsilon + zeta + eta + theta", "python", TextBlockStyle {} with { layout.wrap = WrapMode.on code.chrome.pad_x = 12 })
+  let content = code!("return alpha + beta + gamma + delta + epsilon + zeta + eta + theta", "python", TextBlockStyle {} with { layout.wrap = WrapMode.on code.chrome.padding_x = 12 })
   ~ content.width == 250
 end
 
@@ -98,8 +98,8 @@ page shape_text
 end
 
 page different_padding
-  let a = short with { style = plain with { chrome.pad_x = 12 } }
-  let b = short with { style = plain with { chrome.pad_x = 20 } }
+  let a = short with { style = plain with { chrome.padding_x = 12 } }
+  let b = short with { style = plain with { chrome.padding_x = 20 } }
   let content = place!(a || b)
 end
 
@@ -124,5 +124,5 @@ page constrained_icon_height
 end
 
 page padded_code
-  let content = code!("return value", "python", default_text_style with { code.chrome.pad_x = 12 code.chrome.pad_y = 8 })
+  let content = code!("return value", "python", default_text_style with { code.chrome.padding_x = 12 code.chrome.padding_y = 8 })
 end

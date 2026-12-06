@@ -32,8 +32,8 @@ try {
   assert.deepEqual(codes.map(node => node.placement.page), [dump.page_order[0], dump.page_order[0], dump.page_order[1]]);
   assert.deepEqual(codes[0].render.code.keyword_color, color("cf222e"));
   assert.deepEqual(codes[2].render.code.keyword_color, color("ff7b72"));
-  assert.deepEqual(codes[0].render.chrome.fill, color("f6f8fa"));
-  assert.deepEqual(codes[2].render.chrome.fill, color("0d1117"));
+  assert.deepEqual(codes[0].render.chrome.fill.color, color("f6f8fa"));
+  assert.deepEqual(codes[2].render.chrome.fill.color, color("0d1117"));
   for (const node of codes) {
     const source = inputField(inputField(node.placement.input, "content"), "source").value;
     assert.equal(node.content, source);

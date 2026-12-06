@@ -41,10 +41,10 @@ fn display(self: Placed<Value003>) -> Text
   return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, self.value.config)
 end
 
-fn item006!<T>(title: T, content: String, width: Number = 1088) -> Placed<Group<PathShape, PathShape, T, Text>>
+fn item006!<T>(title: T, content: String, width: Number = 1088) -> Placed<Group<Shape, Shape, T, Text>>
   ;; Anonymous fixture note.
-  let item007 = rectangle!(width, 1, vector_style(no_fill(), solid_stroke(border, 1)))
-  let item008 = rectangle!(width, 1, vector_style(solid_fill(pale), no_stroke()))
+  let item007 = rectangle!(width, 1, with { fill = no_fill() stroke = solid_stroke(border, 1) })
+  let item008 = rectangle!(width, 1, with { fill = solid_fill(pale) stroke = no_stroke() })
   let heading = place!(title)
   let body = theme_api::text!(content, body_style)
   ~ item008.left == item007.left
@@ -60,8 +60,8 @@ fn item006!<T>(title: T, content: String, width: Number = 1088) -> Placed<Group<
   return enclose!(item007, item008, heading, body)
 end
 
-fn block!(content: String, width: Number = 1088) -> Placed<Group<PathShape, Text>>
-  let item007 = rectangle!(width, 1, vector_style(no_fill(), solid_stroke(border, 1)))
+fn block!(content: String, width: Number = 1088) -> Placed<Group<Shape, Text>>
+  let item007 = rectangle!(width, 1, with { fill = no_fill() stroke = solid_stroke(border, 1) })
   let body = theme_api::text!(content, body_style)
   ~ item007.top == body.top + 22
   ~ item007.bottom == body.bottom - 22
@@ -70,23 +70,23 @@ fn block!(content: String, width: Number = 1088) -> Placed<Group<PathShape, Text
   return enclose!(item007, body)
 end
 
-fn item011!(title: String, content: String, width: Number = 1088) -> Placed<Group<PathShape, PathShape, Value001, Text>>
+fn item011!(title: String, content: String, width: Number = 1088) -> Placed<Group<Shape, Shape, Value001, Text>>
   return item006!(Value001 { title = title config = theme_api::latex_config }, content, width)
 end
 
-fn item012!(title: String, content: String, width: Number = 1088) -> Placed<Group<PathShape, PathShape, Value002, Text>>
+fn item012!(title: String, content: String, width: Number = 1088) -> Placed<Group<Shape, Shape, Value002, Text>>
   return item006!(Value002 { title = title config = theme_api::latex_config }, content, width)
 end
 
-fn item013!(title: String, content: String, width: Number = 1088) -> Placed<Group<PathShape, PathShape, Value003, Text>>
+fn item013!(title: String, content: String, width: Number = 1088) -> Placed<Group<Shape, Shape, Value003, Text>>
   return item006!(Value003 { title = title config = theme_api::latex_config }, content, width)
 end
 
-fn item014<T>(block: Placed<Group<PathShape, PathShape, T, Text>>) -> Number
+fn item014<T>(block: Placed<Group<Shape, Shape, T, Text>>) -> Number
   return item004(first(select<T>(block)))
 end
 
-fn item015<T>(block: Placed<Group<PathShape, PathShape, T, Text>>) -> String
+fn item015<T>(block: Placed<Group<Shape, Shape, T, Text>>) -> String
   return item005(first(select<T>(block)))
 end
 

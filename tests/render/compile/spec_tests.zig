@@ -454,7 +454,7 @@ test "captured measurement items keep page order and annotations" {
 
     var prepared = try core.prepared.prepare(testing.allocator, &state);
     defer prepared.deinit(testing.allocator);
-    prepared.pages[0].objects[0].render.chrome.fill = .{ .r = 0.9, .g = 0.9, .b = 0.9 };
+    prepared.pages[0].objects[0].render.chrome.fill = .solid(.{ .r = 0.9, .g = 0.9, .b = 0.9 });
 
     var result = try render_compile.compile(
         testing.allocator,
@@ -481,6 +481,86 @@ test "captured measurement items keep page order and annotations" {
         try testing.expect(item_index < page.items.items.len);
         try testing.expect(page.items.items[item_index] == .text);
         try testing.expectEqual(item_id, page.items.items[item_index].header().item_id);
+    }
+}
+
+test "box chrome keeps plain paints as rectangles and draws other paints as paths" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    var state_layout = LayoutFixture.init(&state);
+    defer state_layout.deinit();
+    const page_id = try state.addPage("chrome-paint");
+    const object_id = try document_testing.native(&state, page_id, "boxed", .text, "Boxed");
+    (try state_layout.frame(object_id)).* = .{ .x = 80, .y = 500, .width = 200, .height = 100 };
+    var prepared = try core.prepared.prepare(testing.allocator, &state);
+    defer prepared.deinit(testing.allocator);
+    const chrome = &prepared.pages[0].objects[0].render.chrome;
+    const red = core.render_paint.Color{ .r = 1, .g = 0, .b = 0 };
+    const blue = core.render_paint.Color{ .r = 0, .g = 0, .b = 1 };
+
+    // An opaque solid fill and stroke stay rectangles, with the stroke
+    // inside the frame.
+    chrome.* = .{ .fill = .solid(red), .stroke = .{ .color = blue, .width = 4 }, .radius = 6 };
+    {
+        var ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try state_layout.document(), .{ .cache_dir = test_cache_dir, .jobs = 1 });
+        defer ir.deinit(testing.allocator);
+        try ir.validate();
+        var rectangles: usize = 0;
+        for (ir.pages[0].items.items) |item| {
+            if (item.header().node_id != object_id) continue;
+            try testing.expect(item != .vector_path);
+            if (item != .rounded_rect) continue;
+            rectangles += 1;
+            const rect = item.rounded_rect;
+            if (rect.stroke == null) continue;
+            try testing.expectEqual(@as(f64, 4), rect.line_width);
+            try testing.expectApproxEqAbs(@as(f64, 82), rect.rect.x, 0.001);
+            try testing.expectApproxEqAbs(@as(f64, 196), rect.rect.width, 0.001);
+            try testing.expectApproxEqAbs(@as(f64, 4), rect.radius, 0.001);
+        }
+        try testing.expectEqual(@as(usize, 2), rectangles);
+    }
+
+    // A gradient fill and a translucent stroke become vector paths.
+    chrome.* = .{
+        .fill = .{ .base = .{ .linear = .{
+            .start = .{ .x = 0, .y = 0 },
+            .end = .{ .x = 1, .y = 0 },
+            .colors = .{ red, blue },
+            .spread = .pad,
+            .space = .local,
+        } } },
+        .stroke = .{ .color = blue, .width = 4, .opacity = 0.5 },
+        .radius = 6,
+    };
+    {
+        var ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try state_layout.document(), .{ .cache_dir = test_cache_dir, .jobs = 1 });
+        defer ir.deinit(testing.allocator);
+        try ir.validate();
+        var fills: usize = 0;
+        var strokes: usize = 0;
+        for (ir.pages[0].items.items) |item| {
+            if (item.header().node_id != object_id) continue;
+            try testing.expect(item != .rounded_rect);
+            if (item != .vector_path) continue;
+            const path = item.vector_path;
+            if (path.stroke) |stroke| {
+                strokes += 1;
+                try testing.expect(path.fill.base == .none);
+                try testing.expectEqual(@as(f64, 0.5), stroke.opacity);
+                try testing.expectApproxEqAbs(@as(f64, 82), path.header.bounds.x, 0.001);
+                try testing.expectApproxEqAbs(@as(f64, 196), path.header.bounds.width, 0.001);
+            } else {
+                fills += 1;
+                const gradient = path.fill.base.linear;
+                try testing.expectApproxEqAbs(@as(f64, 80), gradient.start.x, 0.001);
+                try testing.expectApproxEqAbs(@as(f64, 280), gradient.end.x, 0.001);
+                try testing.expectEqual(@as(f32, 1), gradient.stops[0].color.r);
+                try testing.expectEqual(@as(f32, 1), gradient.stops[1].color.b);
+            }
+        }
+        try testing.expectEqual(@as(usize, 1), fills);
+        try testing.expectEqual(@as(usize, 1), strokes);
     }
 }
 
@@ -2206,8 +2286,8 @@ test "text alignment positions each wrapped line inside its padded frame" {
             const content = if (std.mem.eql(u8, parse_mode, "block")) "Several words wrap inside this narrow text frame.\n\nShort" else "Several words wrap inside this narrow text frame.\nShort";
             const object_id = try document_testing.native(&state, page_id, "aligned", .text, content);
             try document_testing.setPath(&state, object_id, "content", &.{"parse"}, .{ .enum_case = .{ .enum_name = "TextParseMode", .case_name = parse_mode } });
-            try document_testing.setPath(&state, object_id, "chrome", &.{"pad_x"}, .{ .number = 12 });
-            try document_testing.setPath(&state, object_id, "chrome", &.{"pad_y"}, .{ .number = 8 });
+            try document_testing.setPath(&state, object_id, "chrome", &.{"padding_x"}, .{ .number = 12 });
+            try document_testing.setPath(&state, object_id, "chrome", &.{"padding_y"}, .{ .number = 8 });
             (try state_layout.frame(object_id)).* = .{ .x = 0, .y = 0, .width = 180, .height = 720 };
             var prepared = try core.prepared.prepare(testing.allocator, &state);
             defer prepared.deinit(testing.allocator);
@@ -2371,7 +2451,7 @@ test "Markdown highlight backgrounds wrap behind glyphs and inline icons without
             text.typography.font_size = 24;
             text.typography.line_height = 32;
             text.wrap = true;
-            text.markdown.emphasis.highlight_fill = color;
+            text.markdown.emphasis.highlight_fill = .solid(color);
         }
         const plain_id = prepared.pages[0].objects[0].node_id;
         const marked_id = prepared.pages[0].objects[1].node_id;
@@ -2426,7 +2506,7 @@ test "Markdown highlight backgrounds wrap behind glyphs and inline icons without
         try testing.expectApproxEqAbs(@as(f64, expected.width), ink.?.width, 0.001);
         try testing.expectApproxEqAbs(@as(f64, expected.height), ink.?.height, 0.001);
 
-        prepared.pages[0].objects[1].render.content.text.markdown.emphasis.highlight_fill = null;
+        prepared.pages[0].objects[1].render.content.text.markdown.emphasis.highlight_fill = .{};
         const without_background = (try provider.measure(provider.context, try fixture.work(), state.getNode(marked_id).?, 180, .width_constrained)).?;
         try testing.expect(measured.cache_key != without_background.cache_key);
         try testing.expectEqual(measured.logicalBounds(), without_background.logicalBounds());
@@ -2460,18 +2540,18 @@ test "inline code colors preserve wrapping and explicit highlights override its 
         paint.code.style.font.family = "DejaVu Sans Mono";
         paint.typography.font_size = 24;
         paint.typography.line_height = 32;
-        paint.markdown.emphasis.highlight_fill = null;
+        paint.markdown.emphasis.highlight_fill = .{};
         paint.wrap = true;
     }
     const styled = &prepared.pages[0].objects[1].render.content.text;
     styled.markdown.emphasis.code_color = red;
-    styled.markdown.emphasis.code_fill = gray;
+    styled.markdown.emphasis.code_fill = .solid(gray);
     const plain_id = prepared.pages[0].objects[0].node_id;
     const styled_id = prepared.pages[0].objects[1].node_id;
     var cache = render_compile.PageCache.init(testing.allocator, testing.io);
     defer cache.deinit();
     for ([_]?core.render_paint.Color{ null, yellow }) |highlight| {
-        styled.markdown.emphasis.highlight_fill = highlight;
+        styled.markdown.emphasis.highlight_fill = if (highlight) |color| .solid(color) else .{};
         var ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try fixture.document(), .{ .cache_dir = test_cache_dir, .jobs = 1, .page_cache = &cache });
         defer ir.deinit(testing.allocator);
         try ir.validate();
@@ -2549,7 +2629,7 @@ test "Markdown code line backgrounds cover source rows without changing glyphs o
             paint.code.style.line_height = 26;
             paint.code.chrome.pad_x = 10;
             paint.code.chrome.pad_y = 8;
-            paint.code.style.line_highlight_fill = color;
+            paint.code.style.line_highlight_fill = .solid(color);
         }
         const plain_id = prepared.pages[0].objects[0].node_id;
         const marked_id = prepared.pages[0].objects[1].node_id;
@@ -2615,7 +2695,7 @@ test "Markdown code line backgrounds cover source rows without changing glyphs o
         try testing.expectApproxEqAbs(@as(f64, expected.width), ink.?.width, 0.001);
         try testing.expectApproxEqAbs(@as(f64, expected.height), ink.?.height, 0.001);
 
-        prepared.pages[0].objects[1].render.content.text.code.style.line_highlight_fill = null;
+        prepared.pages[0].objects[1].render.content.text.code.style.line_highlight_fill = .{};
         const disabled_measurement = (try provider.measure(provider.context, try fixture.work(), state.getNode(marked_id).?, 180, .width_constrained)).?;
         try testing.expect(measured.cache_key != disabled_measurement.cache_key);
         try testing.expectEqual(measured.logicalBounds(), disabled_measurement.logicalBounds());
@@ -2671,7 +2751,7 @@ test "diff backgrounds cover full rows and wrapped lines without changing text g
             style.backgrounds.set(.addition, green);
             style.backgrounds.set(.deletion, red);
             style.backgrounds.set(.change, yellow);
-            style.line_highlight_fill = blue;
+            style.line_highlight_fill = .solid(blue);
             var scope = try render_compile.LayoutMeasurementScope.init(testing.allocator, testing.io, &state, &prepared, .{ .cache_dir = options.cache_dir, .highlight_languages = options.highlight_languages, .font_environment = options.font_environment.? });
             defer scope.deinit();
             const provider = scope.provider();
@@ -2704,7 +2784,7 @@ test "diff backgrounds cover full rows and wrapped lines without changing text g
             for (rectangles.items[1..]) |rect| try testing.expectApproxEqAbs(rectangles.items[0].width, rect.width, 0.001);
 
             style.backgrounds = .initFill(null);
-            style.line_highlight_fill = null;
+            style.line_highlight_fill = .{};
             const disabled_measurement = (try provider.measure(provider.context, try fixture.work(), state.getNode(id).?, 180, .width_constrained)).?;
             try testing.expect(measured.cache_key != disabled_measurement.cache_key);
             try testing.expectEqual(measured.logicalBounds(), disabled_measurement.logicalBounds());
@@ -2803,8 +2883,7 @@ fn verifyTableGeometry(source: []const u8) !void {
 
     text.typography.font_size = 24;
     text.typography.line_height = 24;
-    text.markdown.table.border = .{ .r = 0, .g = 0, .b = 0 };
-    text.markdown.table.line_width = 2;
+    text.markdown.table.grid = .{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 2 };
     text.markdown.table.cell_pad_x = 5;
     text.markdown.table.cell_pad_y = 7;
     const environment = try render_compile.acquireFontEnvironment();

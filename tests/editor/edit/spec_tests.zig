@@ -213,7 +213,7 @@ test "shape insertion emits a canonical rectangle source block" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Example
-        \\  let rectangle_item = rectangle!(width = 160, height = 100, style = VectorStyle { fill = solid_fill(c"#e8f1ff", 0.8) stroke = solid_stroke(c"#2563eb", 1.6) })
+        \\  let rectangle_item = rectangle!(width = 160, height = 100, style = with { fill = solid_fill(c"#e8f1ff", 0.8) stroke = solid_stroke(c"#2563eb", 1.6) })
         \\  ~!~ rectangle_item.left == page.left + 24
         \\  ~!~ rectangle_item.top == page.top - 36
         \\end
@@ -246,7 +246,7 @@ test "shape insertion emits the stdlib speech bubble constructor" {
     try std.testing.expect(std.mem.indexOf(
         u8,
         updated,
-        "let speech_bubble_item = speech_bubble!(width = 180, height = 120, style = VectorStyle",
+        "let speech_bubble_item = speech_bubble!(width = 180, height = 120, style = with {",
     ) != null);
     try std.testing.expect(std.mem.indexOf(
         u8,
@@ -366,7 +366,7 @@ test "shape insertion preserves circle dimensions and disabled paint" {
     defer result.deinit(allocator);
     const updated = try edit.applyEdits(allocator, source, result.edits);
     defer allocator.free(updated);
-    try std.testing.expect(std.mem.indexOf(u8, updated, "circle!(width = 80, height = 80, style = VectorStyle") != null);
+    try std.testing.expect(std.mem.indexOf(u8, updated, "circle!(width = 80, height = 80, style = with {") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "fill = no_fill()") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "stroke = no_stroke()") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "page.left + 0") == null);
@@ -374,7 +374,7 @@ test "shape insertion preserves circle dimensions and disabled paint" {
 
 test "closed shape geometry edits width and height independently" {
     const allocator = std.testing.allocator;
-    const source = "rectangle!(160, 100, VectorStyle {})";
+    const source = "rectangle!(160, 100, with {})";
     var result = try shape.closedGeometryEdits(allocator, .{
         .width = numericTokenAfter(source, "rectangle!("),
         .height = numericTokenAfter(source, "rectangle!(160, "),
@@ -383,7 +383,7 @@ test "closed shape geometry edits width and height independently" {
     const updated = try edit.applyEdits(allocator, source, result.edits);
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
-        "rectangle!(210, 64, VectorStyle {})",
+        "rectangle!(210, 64, with {})",
         updated,
     );
 }
@@ -416,6 +416,7 @@ test "shape insertion precedes the first existing constraint" {
     const inserted_start = std.mem.indexOf(u8, updated, "let arrow_shape_item").?;
     const existing_constraint = std.mem.indexOf(u8, updated, "~ existing_item").?;
     try std.testing.expect(inserted_start < existing_constraint);
+    try std.testing.expect(std.mem.indexOf(u8, updated, "= block_arrow!(width = 170, height = 90, style = with {") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "dashed_stroke(c\"#92400e\", 1.5)") != null);
 }
 
@@ -444,7 +445,7 @@ test "line insertion emits local endpoints without a fill" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Lines
-        \\  let line_item = line!(width = 160, height = 80, style = LineStyle { start_x = 0 start_y = 1 end_x = 1 end_y = 0 stroke = dash_dot_stroke(c"#2563eb", 2) })
+        \\  let line_item = line!(width = 160, height = 80, start_x = 0, start_y = 1, end_x = 1, end_y = 0, style = with { stroke = dash_dot_stroke(c"#2563eb", 2) })
         \\  ~!~ line_item.left == page.left + 24
         \\  ~!~ line_item.top == page.top - 36
         \\end
@@ -480,7 +481,7 @@ test "elbow line insertion emits independent endpoint arrows" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Lines
-        \\  let elbow_line_item = elbow_line!(width = 160, height = 80, style = LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c"#4b5563", 2) marker_start = marker_arrow_open(10, c"#4b5563", 2) marker_end = marker_arrow_open(10, c"#4b5563", 2) })
+        \\  let elbow_line_item = elbow_line!(width = 160, height = 80, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c"#4b5563", 2) }, start_marker = open_arrow_marker(10, c"#4b5563", 2), end_marker = open_arrow_marker(10, c"#4b5563", 2))
         \\  ~!~ elbow_line_item.left == page.left + 24
         \\  ~!~ elbow_line_item.top == page.top - 36
         \\end
@@ -492,7 +493,7 @@ test "line geometry edits preserve endpoint order in canonical source" {
     const allocator = std.testing.allocator;
     const source =
         \\page Lines
-        \\  let line_item = line!(160, 1, LineStyle { start_x = 0 start_y = 0.5 end_x = 1 end_y = 0.5 stroke = solid_stroke(c"#2563eb", 2) })
+        \\  let line_item = line!(160, 1, start_x = 0, start_y = 0.5, end_x = 1, end_y = 0.5, style = with { stroke = solid_stroke(c"#2563eb", 2) })
         \\  ~!~ line_item.left == page.left + 40
         \\  ~!~ line_item.top == page.top - 49.5
         \\end
@@ -523,8 +524,31 @@ test "line geometry edits preserve endpoint order in canonical source" {
     try std.testing.expect(std.mem.indexOf(
         u8,
         updated,
-        "line!(180, 1, LineStyle { start_x = 1 start_y = 0.5 end_x = 0 end_y = 0.5",
+        "line!(180, 1, start_x = 1, start_y = 0.5, end_x = 0, end_y = 0.5, style = with {",
     ) != null);
+}
+
+test "line style edits rewrite the stroke and toggle marker arguments" {
+    const allocator = std.testing.allocator;
+    const source = "line!(160, 1, style = with { stroke = solid_stroke(c\"#2563eb\", 2) }, start_marker = open_arrow_marker(10, c\"#2563eb\", 2))";
+    const stroke_start = std.mem.indexOf(u8, source, "solid_stroke").?;
+    const stroke_end = std.mem.indexOf(u8, source, " }").?;
+    const marker_start = std.mem.indexOf(u8, source, "open_arrow_marker").?;
+    const call_end = source.len - 1;
+    const stroke: shape.Stroke = .{ .enabled = true, .color = "#ff0000", .width = 3, .style = .dashed };
+    var result = try shape.lineStyleEdits(allocator, .{
+        .stroke = .{ .start = stroke_start, .end = stroke_end },
+        .start_marker = .{ .start = marker_start, .end = call_end },
+        .end_marker = null,
+        .insertion = .{ .start = call_end, .end = call_end },
+    }, stroke, false, true);
+    defer result.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        "line!(160, 1, style = with { stroke = dashed_stroke(c\"#ff0000\", 3) }, start_marker = none, end_marker = open_arrow_marker(10, c\"#ff0000\", 3))",
+        updated,
+    );
 }
 
 test "shape style expressions replace only canonical paint values" {

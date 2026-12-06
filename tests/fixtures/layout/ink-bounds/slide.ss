@@ -25,8 +25,8 @@ let padded = code!("j", "plain", default_text_style with {
   code.size = 24
   code.line_height = 36
   code.font = FontFace { family = "DejaVu Serif" style = FontStyle.italic }
-  code.chrome.pad_x = 10
-  code.chrome.fill = c"#eeeeee"
+  code.chrome.padding_x = 10
+  code.chrome.fill = solid_fill(c"#eeeeee")
 })
 ~ padded.left == page.left
 ~ padded.top == page.top - 240

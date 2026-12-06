@@ -229,8 +229,7 @@ fn writeRender(object: *json.Object, render: core.render_paint.ResolvedRender) !
     try writeOptionalLatexPaint(&render_object, if (render.content == .latex) render.content.latex else null);
     try writeOptionalCodePaint(&render_object, if (render.content == .code) &render.content.code else null);
     try writeChromePaint(&render_object, render.chrome);
-    try writeUnderlinePaint(&render_object, "underline", render.chrome.bottom_rule);
-    try writeRulePaint(&render_object, render.rule);
+    try writeRulePaint(&render_object, "underline", render.chrome.bottom_rule);
     try render_object.end();
 }
 
@@ -256,20 +255,18 @@ fn writeOptionalTextPaint(object: *json.Object, maybe_text: ?*const core.render_
     try text.floatField("markdown_code_line_height", text_spec.code.style.line_height, "{d:.1}");
     try text.floatField("markdown_code_pad_x", text_spec.code.chrome.pad_x, "{d:.1}");
     try text.floatField("markdown_code_pad_y", text_spec.code.chrome.pad_y, "{d:.1}");
-    try writeUnderlinePaint(&text, "markdown_code_bottom_rule", text_spec.code.chrome.bottom_rule);
-    try writeOptionalColor(&text, "markdown_code_highlight_fill", text_spec.code.style.line_highlight_fill);
-    try writeOptionalColor(&text, "markdown_code_fill", text_spec.code.chrome.fill);
-    try writeOptionalColor(&text, "markdown_code_stroke", text_spec.code.chrome.stroke);
-    try text.floatField("markdown_code_line_width", text_spec.code.chrome.line_width, "{d:.1}");
+    try writeRulePaint(&text, "markdown_code_bottom_rule", text_spec.code.chrome.bottom_rule);
+    try writeFillPaint(&text, "markdown_code_highlight_fill", text_spec.code.style.line_highlight_fill);
+    try writeFillPaint(&text, "markdown_code_fill", text_spec.code.chrome.fill);
+    try writeStrokePaint(&text, "markdown_code_stroke", text_spec.code.chrome.stroke);
     try text.floatField("markdown_code_radius", text_spec.code.chrome.radius, "{d:.1}");
     inline for (comptime std.meta.tags(core.render_paint.CodeRole)) |role| try writeColor(&text, "markdown_code_" ++ @tagName(role) ++ "_color", text_spec.code.style.colors.get(role));
     inline for (.{ .addition, .deletion, .change }) |role| try writeOptionalColor(&text, "markdown_code_" ++ @tagName(role) ++ "_fill", text_spec.code.style.backgrounds.get(role));
     try text.floatField("markdown_table_cell_pad_x", text_spec.markdown.table.cell_pad_x, "{d:.1}");
     try text.floatField("markdown_table_cell_pad_y", text_spec.markdown.table.cell_pad_y, "{d:.1}");
-    try writeOptionalColor(&text, "markdown_table_border", text_spec.markdown.table.border);
-    try text.floatField("markdown_table_line_width", text_spec.markdown.table.line_width, "{d:.1}");
-    try writeOptionalColor(&text, "markdown_table_header_fill", text_spec.markdown.table.header_fill);
-    try writeOptionalColor(&text, "markdown_table_alt_row_fill", text_spec.markdown.table.alt_row_fill);
+    try writeStrokePaint(&text, "markdown_table_grid", text_spec.markdown.table.grid);
+    try writeFillPaint(&text, "markdown_table_header_fill", text_spec.markdown.table.header_fill);
+    try writeFillPaint(&text, "markdown_table_alt_row_fill", text_spec.markdown.table.alt_row_fill);
     try text.boolField("wrap", text_spec.wrap);
     try text.end();
 }
@@ -280,17 +277,9 @@ fn writeMarkdownQuotePaint(object: *json.Object, quote: core.render_paint.Markdo
     try value.floatField("inset", quote.inset, "{d:.1}");
     try value.floatField("pad_x", quote.pad_x, "{d:.1}");
     try value.floatField("pad_y", quote.pad_y, "{d:.1}");
-    try writeOptionalColor(&value, "fill", quote.fill);
+    try writeFillPaint(&value, "fill", quote.fill);
     try value.floatField("radius", quote.radius, "{d:.1}");
-    try writeOptionalColor(&value, "bar_color", quote.bar.stroke);
-    try value.floatField("bar_width", quote.bar.line_width, "{d:.1}");
-    if (quote.bar.dash) |dash| {
-        try value.floatField("bar_dash_on", dash.on, "{d:.1}");
-        try value.floatField("bar_dash_off", dash.off, "{d:.1}");
-    } else {
-        try value.nullField("bar_dash_on");
-        try value.nullField("bar_dash_off");
-    }
+    try writeStrokePaint(&value, "bar", quote.bar);
     try value.end();
 }
 
@@ -306,7 +295,8 @@ fn writeInlineTextPaint(object: *json.Object, spec: core.render_paint.TextPaint)
     try writeColor(object, "link_color", spec.markdown.emphasis.link_color);
     try writeOptionalColor(object, "markdown_bold_color", spec.markdown.emphasis.bold_color);
     try writeOptionalColor(object, "markdown_inline_code_color", spec.markdown.emphasis.code_color);
-    try writeOptionalColor(object, "markdown_inline_code_fill", spec.markdown.emphasis.code_fill);
+    try writeFillPaint(object, "markdown_inline_code_fill", spec.markdown.emphasis.code_fill);
+    try writeFillPaint(object, "markdown_highlight_fill", spec.markdown.emphasis.highlight_fill);
     try writeMarkdownUnderlinePaint(object, spec.markdown.emphasis.underline);
     try object.floatField("math_scale", spec.math.scale, "{d:.4}");
     try object.floatField("inline_math_spacing", spec.math.inline_spacing, "{d:.4}");
@@ -389,36 +379,66 @@ fn writeOptionalCodePaint(object: *json.Object, maybe_code: ?*const core.render_
 
 fn writeChromePaint(object: *json.Object, chrome_spec: core.render_paint.ChromePaint) !void {
     var chrome = try object.objectField("chrome");
-    try writeOptionalColor(&chrome, "fill", chrome_spec.fill);
-    try writeOptionalColor(&chrome, "stroke", chrome_spec.stroke);
-    try chrome.floatField("line_width", chrome_spec.line_width, "{d:.1}");
+    try writeFillPaint(&chrome, "fill", chrome_spec.fill);
+    try writeStrokePaint(&chrome, "stroke", chrome_spec.stroke);
     try chrome.floatField("radius", chrome_spec.radius, "{d:.1}");
     try chrome.floatField("pad_x", chrome_spec.pad_x, "{d:.1}");
     try chrome.floatField("pad_y", chrome_spec.pad_y, "{d:.1}");
     try chrome.end();
 }
 
-fn writeUnderlinePaint(object: *json.Object, name: []const u8, underline_spec: core.render_paint.BottomRulePaint) !void {
-    var underline = try object.objectField(name);
-    try writeOptionalColor(&underline, "color", underline_spec.color);
-    try underline.floatField("width", underline_spec.width, "{d:.1}");
-    try underline.floatField("offset", underline_spec.offset, "{d:.1}");
-    try underline.end();
+fn writeRulePaint(object: *json.Object, name: []const u8, rule_spec: core.render_paint.RulePaint) !void {
+    var rule = try object.objectField(name);
+    try writeStrokePaint(&rule, "stroke", rule_spec.stroke);
+    try rule.floatField("offset", rule_spec.offset, "{d:.1}");
+    try rule.end();
 }
 
-fn writeRulePaint(object: *json.Object, rule_spec: core.render_paint.RulePaint) !void {
-    var rule = try object.objectField("rule");
-    try writeOptionalColor(&rule, "stroke", rule_spec.stroke);
-    try rule.floatField("line_width", rule_spec.line_width, "{d:.1}");
-    if (rule_spec.dash) |dash| {
-        var dash_array = try rule.arrayField("dash");
-        try dash_array.floatItem(dash.on, "{d:.4}");
-        try dash_array.floatItem(dash.off, "{d:.4}");
-        try dash_array.end();
-    } else {
-        try rule.nullField("dash");
+/// A fill that paints nothing is null.
+fn writeFillPaint(object: *json.Object, key: []const u8, fill_spec: core.render_paint.VectorFillPaint) !void {
+    if (!fill_spec.isVisible()) return object.nullField(key);
+    var fill = try object.objectField(key);
+    try fill.enumTagField("kind", fill_spec.base);
+    switch (fill_spec.base) {
+        .none => {
+            try fill.nullField("color");
+            try fill.nullField("end_color");
+        },
+        .solid => |color| {
+            try writeColor(&fill, "color", color);
+            try fill.nullField("end_color");
+        },
+        .linear => |gradient| {
+            try writeColor(&fill, "color", gradient.colors[0]);
+            try writeColor(&fill, "end_color", gradient.colors[1]);
+        },
+        .radial => |radial| {
+            try writeColor(&fill, "color", radial.gradient.colors[0]);
+            try writeColor(&fill, "end_color", radial.gradient.colors[1]);
+        },
     }
-    try rule.end();
+    try fill.floatField("opacity", fill_spec.opacity, "{d:.4}");
+    try fill.boolField("pattern", fill_spec.pattern != null);
+    try fill.end();
+}
+
+/// A stroke that draws nothing is null.
+fn writeStrokePaint(object: *json.Object, key: []const u8, maybe_stroke: ?core.render_paint.VectorStrokePaint) !void {
+    const stroke_spec = maybe_stroke orelse return object.nullField(key);
+    var stroke = try object.objectField(key);
+    try writeColor(&stroke, "color", stroke_spec.color);
+    try stroke.floatField("width", stroke_spec.width, "{d:.4}");
+    try stroke.floatField("opacity", stroke_spec.opacity, "{d:.4}");
+    try stroke.enumTagField("cap", stroke_spec.cap);
+    try stroke.enumTagField("join", stroke_spec.join);
+    if (stroke_spec.dash.count > 0) {
+        var dash = try stroke.arrayField("dash");
+        for (stroke_spec.dash.slice()) |length| try dash.floatItem(length, "{d:.4}");
+        try dash.end();
+    } else {
+        try stroke.nullField("dash");
+    }
+    try stroke.end();
 }
 
 fn writeColor(object: *json.Object, key: []const u8, color: core.render_paint.Color) !void {

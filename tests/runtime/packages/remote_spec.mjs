@@ -49,7 +49,7 @@ try {
   const dump = JSON.parse(await readFile(path.join(deck, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 2);
-  assert.equal(dump.nodes.filter(n => n.placement?.input.type.name === "PathShape").length, 19);
+  assert.equal(dump.nodes.filter(n => n.placement?.input.type.name === "Shape").length, 19);
   ssOffline(deck, "render", "--quiet", "--output", "arrows.pdf");
   assert.equal((await readFile(path.join(deck, "arrows.pdf"))).subarray(0, 5).toString(), "%PDF-");
 

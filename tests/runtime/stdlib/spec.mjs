@@ -51,7 +51,7 @@ end
   const nested = await dump(`page nested
 text!("**Styled**", default_text_style with {
   code.size = 17
-  code.chrome.pad_x = 21
+  code.chrome.padding_x = 21
   code.colors.keyword = c"#123456"
   markdown.table.cell_pad_x = 13
   markdown.quote.pad_y = 11
@@ -70,8 +70,8 @@ end
   assert.equal(nested.nodes.find(n => n.content === 'Default').render.text.markdown_code_pad_x, 12);
 
   const parts = await dump(`import std:text as text_api
-type Illustration { body: PathShape caption: String }
-fn display(self: Placed<Illustration>) -> Group<PathShape, text_api::Text>
+type Illustration { body: Shape caption: String }
+fn display(self: Placed<Illustration>) -> Group<Shape, text_api::Text>
   return (self.value.body // text_api::Text { content = text_api::TextContent { source = self.value.caption } }) with { gap = 12 }
 end
 page diagram

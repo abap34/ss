@@ -1,4 +1,4 @@
-import std:layout/types as { Align }
+import std:internal/style as { Align, Fill, FillKind, Rule, Stroke }
 import std:math/types as { MathFit }
 
 enum SemanticRole { auto paragraph heading code figure caption }
@@ -59,21 +59,7 @@ type LinkAppearance {
 
 type InlineCodeAppearance {
   color: Color? = none
-  fill: Color? = none
-}
-
-type MarkdownUnderlineStyle {
-  color: Color? = none
-  opacity: Number = 1
-  width: Number? = none
-  offset: Number = 0
-  dash: String = ""
-}
-
-type QuoteBar {
-  color: Color? = c"0.55,0.60,0.68"
-  width: Number = 3
-  dash: String = ""
+  fill: Fill = Fill {}
 }
 
 type QuoteAppearance {
@@ -81,9 +67,9 @@ type QuoteAppearance {
   inset: Number = 14
   pad_x: Number = 16
   pad_y: Number = 8
-  fill: Color? = none
+  fill: Fill = Fill {}
   radius: Number = 4
-  bar: QuoteBar = QuoteBar {}
+  bar: Stroke = Stroke { color = c"0.55,0.60,0.68" width = 3 }
 }
 
 type ListAppearance {
@@ -94,10 +80,9 @@ type ListAppearance {
 type TableAppearance {
   cell_pad_x: Number = 10
   cell_pad_y: Number = 7
-  border: Color = c"0.82,0.84,0.88"
-  line_width: Number = 0.8
-  header_fill: Color = c"0.94,0.96,0.98"
-  alt_row_fill: Color? = none
+  grid: Stroke = Stroke { color = c"0.82,0.84,0.88" width = 0.8 }
+  header_fill: Fill = Fill { kind = FillKind.solid color = c"0.94,0.96,0.98" }
+  alt_row_fill: Fill = Fill {}
 }
 
 type MarkdownAppearance {
@@ -105,8 +90,8 @@ type MarkdownAppearance {
   italic: ItalicAppearance = ItalicAppearance {}
   link: LinkAppearance = LinkAppearance {}
   code: InlineCodeAppearance = InlineCodeAppearance {}
-  highlight_fill: Color? = c"#fff2a8"
-  underline: MarkdownUnderlineStyle = MarkdownUnderlineStyle {}
+  highlight_fill: Fill = Fill { kind = FillKind.solid color = c"#fff2a8" }
+  underline: Rule = Rule {}
   block_gap: Number = 8
   quote: QuoteAppearance = QuoteAppearance {}
   list: ListAppearance = ListAppearance {}

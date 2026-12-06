@@ -243,7 +243,7 @@ pub fn expectBodyTextDefaults(
         const text = &render.content.text;
         try std.testing.expectApproxEqAbs(expected.math_scale, text.math.scale, 0.0001);
         try std.testing.expectApproxEqAbs(expected.inline_math_spacing, text.math.inline_spacing, 0.0001);
-        try std.testing.expectApproxEqAbs(expected.markdown_table_line_width, text.markdown.table.line_width, 0.0001);
+        try std.testing.expectApproxEqAbs(expected.markdown_table_line_width, text.markdown.table.gridWidth(), 0.0001);
         return;
     }
     return error.ExpectedObjectContentMissing;

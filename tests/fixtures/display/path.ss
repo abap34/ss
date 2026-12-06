@@ -1,45 +1,44 @@
 import std:graphics as graphics
 import std:graphics as { path }
 import std:graphics/path as paths
-import std:graphics/paint as paint
 import std:text as text_api
 
 const outline: Path = path(
   paths::move_to(0.1, 0.1), paths::line_to(0.9, 0.1),
   paths::line_to(0.9, 0.9), paths::line_to(0.1, 0.9), paths::close_path()
 )
-const shape: graphics::PathShape = graphics::PathShape {
+const shape: graphics::Shape = graphics::Shape {
   path = outline
   width = 180
   height = 120
-  style = graphics::VectorStyle {
-    fill = paint::solid_fill(c"#dbeafe")
-    stroke = paint::vector_stroke(c"#2563eb", 3)
+  style = with {
+    fill = graphics::solid_fill(c"#dbeafe")
+    stroke = graphics::solid_stroke(c"#2563eb", 3)
   }
 }
 
-type Diagram { label: String shape: graphics::PathShape }
-fn display(self: Placed<Diagram>) -> Group<text_api::Text, graphics::PathShape>
+type Diagram { label: String shape: graphics::Shape }
+fn display(self: Placed<Diagram>) -> Group<text_api::Text, graphics::Shape>
   return (text_api::Text { content = text_api::TextContent { source = self.value.label } } // self.value.shape) with { gap = 20 }
 end
 
 page normal
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Immutable vector paths" } })
   let original = place!(shape)
-  let changed = place!(shape with { width = 240 style with { fill = paint::solid_fill(c"#dcfce7") stroke.color = c"#16a34a" } })
-  let curved = place!(graphics::PathShape {
+  let changed = place!(shape with { width = 240 style with { fill = graphics::solid_fill(c"#dcfce7") stroke.color = c"#16a34a" } })
+  let curved = place!(graphics::Shape {
     path = path(paths::move_to(0.1, 0.8), paths::cubic_to(0.2, 0.1, 0.7, 0.9, 0.9, 0.2))
     width = 200 height = 120
-    marker_start = graphics::MarkerStyle {
+    start_marker = graphics::Marker {
       path = path(paths::move_to(1, 0.5), paths::arc_to(0.5, 0.5, 0, false, true, 0, 0.5), paths::arc_to(0.5, 0.5, 0, false, true, 1, 0.5), paths::close_path())
-      fill = paint::solid_fill(c"#7c3aed") stroke = paint::no_stroke()
+      fill = graphics::solid_fill(c"#7c3aed") stroke = graphics::no_stroke()
     }
-    marker_end = graphics::MarkerStyle {
+    end_marker = graphics::Marker {
       path = path(paths::move_to(0, 0), paths::line_to(1, 0.5), paths::line_to(0, 1), paths::close_path())
       width = 16 height = 16
-      fill = paint::solid_fill(c"#7c3aed") stroke = paint::no_stroke()
+      fill = graphics::solid_fill(c"#7c3aed") stroke = graphics::no_stroke()
     }
-    style = graphics::VectorStyle { stroke = paint::vector_stroke(c"#7c3aed", 3) }
+    style = with { stroke = graphics::solid_stroke(c"#7c3aed", 3) }
   })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
@@ -53,7 +52,7 @@ end
 
 page reused
   let title = place!(text_api::Text { content = text_api::TextContent { source = "# Composition and typed queries" } })
-  let tally = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(count(select<graphics::PathShape>(current_page()))) } })
+  let tally = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(count(select<graphics::Shape>(current_page()))) } })
   let row = place!((
     Diagram { label = "Original" shape = shape } ||
     Diagram { label = "Independent copy" shape = shape }

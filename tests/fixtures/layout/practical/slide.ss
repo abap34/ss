@@ -7,9 +7,9 @@ const column_policy: VerticalFlow = VerticalFlow.top
 const theme: Theme = default_theme()
 
 type Card { title: String detail: String }
-fn display(self: Placed<Card>) -> Group<PathShape, Text>
+fn display(self: Placed<Card>) -> Group<Shape, Text>
   return group(
-    rectangle(300, 170, VectorStyle {
+    rectangle(300, 170, with {
       fill = solid_fill(c"#eff6ff")
       stroke = solid_stroke(c"#2563eb", 1)
     }),
@@ -21,7 +21,7 @@ fn display(self: Placed<Card>) -> Group<PathShape, Text>
 end
 
 fn arrange_card(card: Placed<Card>) -> Void
-  let panel = first(select<PathShape>(card))
+  let panel = first(select<Shape>(card))
   let body = first(select<Text>(card))
   ~ body.left == panel.left + 16
   ~ body.right == panel.right - 16
@@ -94,15 +94,15 @@ Describe the difference in plain language.
 Read the result and confirm the next step.
 >>
   let content = place!(group(
-    rectangle(1000, 440, VectorStyle { stroke = solid_stroke(c"#94a3b8", 1) }),
-    group(rectangle(472, 424, VectorStyle { stroke = no_stroke() }), a, b),
-    group(rectangle(472, 424, VectorStyle { stroke = no_stroke() }), c, d)
+    rectangle(1000, 440, with { stroke = solid_stroke(c"#94a3b8", 1) }),
+    group(rectangle(472, 424, with { stroke = no_stroke() }), a, b),
+    group(rectangle(472, 424, with { stroke = no_stroke() }), c, d)
   ))
-  let frame = first(select<PathShape>(content))
-  let left = first(select<Group<PathShape, Text, Text>>(content))
-  let right = first(select<Group<PathShape, Text, Text>>(content) - selection(left))
-  let left_frame = first(select<PathShape>(left))
-  let right_frame = first(select<PathShape>(right))
+  let frame = first(select<Shape>(content))
+  let left = first(select<Group<Shape, Text, Text>>(content))
+  let right = first(select<Group<Shape, Text, Text>>(content) - selection(left))
+  let left_frame = first(select<Shape>(left))
+  let right_frame = first(select<Shape>(right))
   let upper_left = first(select<Text>(left))
   let lower_left = first(select<Text>(left) - selection(upper_left))
   let upper_right = first(select<Text>(right))

@@ -12,9 +12,9 @@ const content: assets::Pdf = assets::Pdf {
   pdf_page = 2
   style = assets::ImageStyle {} with {
     scale = 0.8
-    chrome.pad_x = 8
-    chrome.pad_y = 8
-    chrome.stroke = c"#334155"
+    chrome.padding_x = 8
+    chrome.padding_y = 8
+    chrome.stroke = solid_stroke(c"#334155", 1)
   }
 }
 

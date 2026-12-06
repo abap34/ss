@@ -240,9 +240,10 @@ test "analysis completion: dot module and normal positions keep candidate kinds 
         try expectUnique(result);
         try expectHas(result, "text");
         try expectHas(result, "text!");
+        try expectHas(result, "Align");
         try expectMissing(result, "page");
         try expectMissing(result, "String");
-        try expectMissing(result, "Align");
+        try expectMissing(result, "HorizontalFlow");
     }
 
     {
@@ -255,6 +256,7 @@ test "analysis completion: dot module and normal positions keep candidate kinds 
         try expectHas(result, "Placed");
         try expectHas(result, "Selection");
         try expectHas(result, "Align");
+        try expectHas(result, "HorizontalFlow");
         try expectHas(result, "Text");
     }
 }
@@ -619,7 +621,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectOnlyKind(result, .property);
-        inline for (.{ "page", "text", "image", "path_shape" }) |field| try expectHas(result, field);
+        inline for (.{ "page", "text", "image", "shape" }) |field| try expectHas(result, field);
         try expectMissing(result, "callout");
         try expectMissing(result, "figure");
         try expectMissing(result, "head");
@@ -653,7 +655,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectOnlyKind(result, .property);
-        inline for (.{ "page", "text", "image", "path_shape" }) |field| try expectHas(result, field);
+        inline for (.{ "page", "text", "image", "shape" }) |field| try expectHas(result, field);
         try expectMissing(result, "callout");
         try expectMissing(result, "figure");
         try expectMissing(result, "head");
@@ -677,7 +679,7 @@ test "analysis completion: record update paths complete record fields" {
         defer result.deinit(case.allocator);
         try expectUnique(result);
         try expectOnlyKind(result, .property);
-        inline for (.{ "page", "text", "image", "path_shape" }) |field| try expectHas(result, field);
+        inline for (.{ "page", "text", "image", "shape" }) |field| try expectHas(result, field);
         try expectMissing(result, "callout");
         try expectMissing(result, "figure");
         try expectMissing(result, "head");

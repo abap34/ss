@@ -29,7 +29,6 @@ pub fn resolve(state: anytype, node: *const Node) paint.ResolvedRender {
             .chrome_only => .chrome_only,
         },
         .chrome = if (kind == .code) resolveChrome(state, node, "code", &.{"chrome"}) else resolveChrome(state, node, "chrome", &.{}),
-        .rule = resolveRule(state, node),
     };
 }
 
@@ -179,8 +178,8 @@ fn resolveMarkdown(state: anytype, node: *const Node, font_size: f32) paint.Mark
             .bold_color = parseRecordColorProperty(state, node, "markdown", &.{ "bold", "color" }),
             .link_color = parseRecordColorProperty(state, node, "markdown", &.{ "link", "color" }) orelse FALLBACK_LINK_COLOR,
             .code_color = parseRecordColorProperty(state, node, "markdown", &.{ "code", "color" }),
-            .code_fill = parseRecordColorProperty(state, node, "markdown", &.{ "code", "fill" }),
-            .highlight_fill = parseRecordColorProperty(state, node, "markdown", &.{"highlight_fill"}),
+            .code_fill = fillProperty(state, node, "markdown", &.{ "code", "fill" }),
+            .highlight_fill = fillProperty(state, node, "markdown", &.{"highlight_fill"}),
             .underline = resolveMarkdownUnderline(state, node),
             .bold_weight = font_model.boldWeight(state, node),
             .italic_style = font_model.italicStyle(state, node),
@@ -188,10 +187,9 @@ fn resolveMarkdown(state: anytype, node: *const Node, font_size: f32) paint.Mark
         .table = .{
             .cell_pad_x = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "cell_pad_x" }) orelse @max(@as(f32, 6.0), font_size * 0.55),
             .cell_pad_y = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "cell_pad_y" }) orelse @max(@as(f32, 4.0), font_size * 0.32),
-            .border = parseRecordColorProperty(state, node, "markdown", &.{ "table", "border" }),
-            .line_width = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "table", "line_width" }) orelse 0.8,
-            .header_fill = parseRecordColorProperty(state, node, "markdown", &.{ "table", "header_fill" }),
-            .alt_row_fill = parseRecordColorProperty(state, node, "markdown", &.{ "table", "alt_row_fill" }),
+            .grid = strokeProperty(state, node, "markdown", &.{ "table", "grid" }),
+            .header_fill = fillProperty(state, node, "markdown", &.{ "table", "header_fill" }),
+            .alt_row_fill = fillProperty(state, node, "markdown", &.{ "table", "alt_row_fill" }),
         },
         .quote = resolveMarkdownQuote(state, node),
         .list = .{
@@ -222,20 +220,24 @@ fn resolveCodeStyle(state: anytype, node: *const Node) paint.CodeStyle {
         .font = font_model.codeFont(node),
         .font_size = metrics.font_size,
         .line_height = metrics.line_height,
-        .line_highlight_fill = parseRecordColorProperty(state, node, "code", &.{"line_highlight_fill"}),
+        .line_highlight_fill = fillProperty(state, node, "code", &.{"line_highlight_fill"}),
         .colors = colors,
         .backgrounds = backgrounds,
     };
 }
 
+/// The underline `Rule`. Unlike other strokes, an underline without a color
+/// is drawn in the color of its text.
 fn resolveMarkdownUnderline(state: anytype, node: *const Node) paint.MarkdownUnderlinePaint {
-    const opacity = recordFloatProperty(state, node, "markdown", &.{ "underline", "opacity" }) orelse 1;
+    const rule = recordProperty(state, node, "markdown", &.{"underline"}) orelse return .{};
+    const stroke = recordField(rule, "stroke") orelse return .{ .offset = recordNumber(rule, "offset") orelse 0 };
+    const dash = parseDashPattern(recordText(stroke, "dash") orelse "");
     return .{
-        .color = parseRecordColorProperty(state, node, "markdown", &.{ "underline", "color" }),
-        .opacity = normalizedOpacity(opacity),
-        .width = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "underline", "width" }),
-        .offset = recordFloatProperty(state, node, "markdown", &.{ "underline", "offset" }) orelse 0,
-        .dash = parseRecordDashProperty(state, node, "markdown", &.{ "underline", "dash" }),
+        .color = recordColor(stroke, "color"),
+        .opacity = normalizedOpacity(recordNumber(stroke, "opacity") orelse 1),
+        .width = nonNegativeNumber(recordNumber(stroke, "width")),
+        .offset = recordNumber(rule, "offset") orelse 0,
+        .dash = if (dash.count >= 2) .{ .on = dash.values[0], .off = dash.values[1] } else null,
     };
 }
 
@@ -245,13 +247,9 @@ fn resolveMarkdownQuote(state: anytype, node: *const Node) paint.MarkdownQuotePa
         .inset = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "inset" }) orelse 0,
         .pad_x = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "pad_x" }) orelse 0,
         .pad_y = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "pad_y" }) orelse 0,
-        .fill = parseRecordColorProperty(state, node, "markdown", &.{ "quote", "fill" }),
+        .fill = fillProperty(state, node, "markdown", &.{ "quote", "fill" }),
         .radius = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "radius" }) orelse 0,
-        .bar = .{
-            .stroke = parseRecordColorProperty(state, node, "markdown", &.{ "quote", "bar", "color" }),
-            .line_width = nonNegativeRecordFloatProperty(state, node, "markdown", &.{ "quote", "bar", "width" }) orelse 0,
-            .dash = parseRecordDashProperty(state, node, "markdown", &.{ "quote", "bar", "dash" }),
-        },
+        .bar = strokeProperty(state, node, "markdown", &.{ "quote", "bar" }),
     };
 }
 
@@ -320,8 +318,8 @@ fn resolveVectorPath(node: *const Node) ?paint.VectorPathPaint {
         .natural_size = naturalPathSize(node),
         .fill = fill,
         .stroke = stroke,
-        .marker_start = markerFromNode(node, "marker_start"),
-        .marker_end = markerFromNode(node, "marker_end"),
+        .marker_start = markerFromNode(node, "start_marker"),
+        .marker_end = markerFromNode(node, "end_marker"),
     };
 }
 
@@ -350,7 +348,7 @@ fn vectorFillFromRecord(record: model.RecordValue) paint.VectorFillPaint {
             .solid => if (recordColor(record, "color")) |color| .{ .solid = color } else .none,
             .linear, .radial => blk: {
                 const gradient: paint.Gradient = .{
-                    .colors = .{ recordColor(record, "color") orelse break :blk .none, recordColor(record, "color2") orelse break :blk .none },
+                    .colors = .{ recordColor(record, "color") orelse break :blk .none, recordColor(record, "end_color") orelse break :blk .none },
                     .start = .{ .x = recordNumber(record, "start_x") orelse 0, .y = recordNumber(record, "start_y") orelse 0 },
                     .end = .{ .x = recordNumber(record, "end_x") orelse 1, .y = recordNumber(record, "end_y") orelse 1 },
                     .spread = parseEnum(paint.GradientSpread, recordText(record, "spread")) orelse .pad,
@@ -364,7 +362,7 @@ fn vectorFillFromRecord(record: model.RecordValue) paint.VectorFillPaint {
             },
         },
         .rule = parseEnum(paint.FillRule, recordText(record, "rule")) orelse .nonzero,
-        .opacity = recordNumber(record, "opacity") orelse 1,
+        .opacity = normalizedOpacity(recordNumber(record, "opacity") orelse 1),
         .pattern = resolvePattern(record),
     };
 }
@@ -434,46 +432,73 @@ fn resolvePattern(fill_record: model.RecordValue) ?paint.PatternPaint {
     };
 }
 
-fn vectorStrokeFromRecord(record: model.RecordValue) ?paint.VectorStrokePaint {
+/// A `Stroke` record. A stroke draws nothing, and resolves to no paint,
+/// without a color, a positive width or a positive opacity.
+pub fn vectorStrokeFromRecord(record: model.RecordValue) ?paint.VectorStrokePaint {
     const color = recordColor(record, "color") orelse return null;
+    const width = recordNumber(record, "width") orelse 1.6;
+    const opacity = normalizedOpacity(recordNumber(record, "opacity") orelse 1);
+    if (width <= 0 or opacity <= 0) return null;
     var dash = parseDashPattern(recordText(record, "dash") orelse "");
     dash.offset = recordNumber(record, "dash_offset") orelse 0;
     return .{
         .color = color,
-        .width = recordNumber(record, "width") orelse 1,
+        .width = width,
+        .opacity = opacity,
         .cap = parseEnum(paint.LineCap, recordText(record, "cap")) orelse .butt,
         .join = parseEnum(paint.LineJoin, recordText(record, "join")) orelse .miter,
-        .miter_limit = recordNumber(record, "miter_limit") orelse 10,
+        .miter_limit = @max(recordNumber(record, "miter_limit") orelse 10, 1),
         .dash = dash,
     };
 }
 
+/// A `BoxStyle` record at `path` under the node's `key` field.
 fn resolveChrome(state: anytype, node: *const Node, comptime key: []const u8, comptime path: []const []const u8) paint.ChromePaint {
+    const box = recordProperty(state, node, key, path) orelse return .{};
     return .{
-        .bottom_rule = resolveBottomRule(state, node, key, path ++ .{"bottom_rule"}),
-        .fill = parseRecordColorProperty(state, node, key, path ++ .{"fill"}),
-        .stroke = parseRecordColorProperty(state, node, key, path ++ .{"stroke"}),
-        .line_width = nonNegativeRecordFloatProperty(state, node, key, path ++ .{"line_width"}) orelse 0,
-        .radius = nonNegativeRecordFloatProperty(state, node, key, path ++ .{"radius"}) orelse 0,
-        .pad_x = nonNegativeRecordFloatProperty(state, node, key, path ++ .{"pad_x"}) orelse 0,
-        .pad_y = nonNegativeRecordFloatProperty(state, node, key, path ++ .{"pad_y"}) orelse 0,
+        .fill = if (recordField(box, "fill")) |fill| vectorFillFromRecord(fill) else .{},
+        .stroke = if (recordField(box, "stroke")) |stroke| vectorStrokeFromRecord(stroke) else null,
+        .radius = nonNegativeNumber(recordNumber(box, "radius")) orelse 0,
+        .pad_x = nonNegativeNumber(recordNumber(box, "padding_x")) orelse 0,
+        .pad_y = nonNegativeNumber(recordNumber(box, "padding_y")) orelse 0,
+        .bottom_rule = if (recordField(box, "bottom_rule")) |rule| .{
+            .stroke = if (recordField(rule, "stroke")) |stroke| vectorStrokeFromRecord(stroke) else null,
+            .offset = recordNumber(rule, "offset") orelse 0,
+        } else .{},
     };
 }
 
-fn resolveBottomRule(state: anytype, node: *const Node, comptime key: []const u8, comptime path: []const []const u8) paint.BottomRulePaint {
-    return .{
-        .color = parseRecordColorProperty(state, node, key, path ++ .{"color"}),
-        .width = nonNegativeRecordFloatProperty(state, node, key, path ++ .{"width"}) orelse 0,
-        .offset = recordFloatProperty(state, node, key, path ++ .{"offset"}) orelse 0,
+fn fillProperty(state: anytype, node: *const Node, record_key: []const u8, path: []const []const u8) paint.VectorFillPaint {
+    const record = recordProperty(state, node, record_key, path) orelse return .{};
+    return vectorFillFromRecord(record);
+}
+
+fn strokeProperty(state: anytype, node: *const Node, record_key: []const u8, path: []const []const u8) ?paint.VectorStrokePaint {
+    const record = recordProperty(state, node, record_key, path) orelse return null;
+    return vectorStrokeFromRecord(record);
+}
+
+/// The record at `path` under the node's effective `record_key` field.
+fn recordProperty(state: anytype, node: *const Node, record_key: []const u8, path: []const []const u8) ?model.RecordValue {
+    const slot = (fields.get(state.allocator, state, node, record_key) catch return null) orelse return null;
+    // Effective field values are borrowed from the node or the settings defaults.
+    std.debug.assert(!slot.owned);
+    return switch (fields.pathValue(slot.value, path) orelse return null) {
+        .record => |record| record,
+        else => null,
     };
 }
 
-fn resolveRule(state: anytype, node: *const Node) paint.RulePaint {
-    return .{
-        .stroke = parseRecordColorProperty(state, node, "rule", &.{"stroke"}),
-        .line_width = nonNegativeRecordFloatProperty(state, node, "rule", &.{"line_width"}) orelse 0,
-        .dash = parseRecordDashProperty(state, node, "rule", &.{"dash"}),
+fn recordField(record: model.RecordValue, field_name: []const u8) ?model.RecordValue {
+    return switch (record.field(field_name) orelse return null) {
+        .record => |value| value,
+        else => null,
     };
+}
+
+fn nonNegativeNumber(value: ?f32) ?f32 {
+    const number = value orelse return null;
+    return if (number >= 0) number else null;
 }
 
 const recordFloatProperty = fields.recordPathFloatProperty;
@@ -492,22 +517,13 @@ fn parseRecordColorProperty(state: anytype, node: *const Node, record_key: []con
     return parseColor(value);
 }
 
-fn parseRecordDashProperty(state: anytype, node: *const Node, record_key: []const u8, path: []const []const u8) ?paint.Dash {
-    const value = fields.read(state.allocator, state, node, record_key, path, .text) orelse return null;
-    return parseDash(value);
-}
-
 fn parseEnum(comptime T: type, maybe_value: ?[]const u8) ?T {
     const value = maybe_value orelse return null;
     return std.meta.stringToEnum(T, value);
 }
 
 fn recordNumber(record: model.RecordValue, field_name: []const u8) ?f32 {
-    const value = record.field(field_name) orelse return null;
-    return switch (value) {
-        .number => |number| if (std.math.isFinite(number)) number else null,
-        else => null,
-    };
+    return fields.readValue(record.field(field_name) orelse return null, .number);
 }
 
 fn recordText(record: model.RecordValue, field_name: []const u8) ?[]const u8 {
@@ -554,15 +570,3 @@ fn parseColorProperty(state: anytype, node: *const Node, key: []const u8) ?paint
 }
 
 const parseColor = color_utils.parse;
-
-fn parseDash(value: []const u8) ?paint.Dash {
-    var parts = std.mem.splitScalar(u8, value, ',');
-    const on_text = parts.next() orelse return null;
-    const off_text = parts.next() orelse return null;
-    if (parts.next() != null) return null;
-    const on = std.fmt.parseFloat(f32, std.mem.trim(u8, on_text, " ")) catch return null;
-    const off = std.fmt.parseFloat(f32, std.mem.trim(u8, off_text, " ")) catch return null;
-    if (!std.math.isFinite(on) or !std.math.isFinite(off)) return null;
-    if (on <= 0 or off <= 0) return null;
-    return .{ .on = on, .off = off };
-}

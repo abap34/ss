@@ -433,25 +433,14 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     };
 
     if (target.kind == .line) {
-        const start = target.start orelse
-            return try statusJson(ctx.allocator, .unsupported, "This line start point is not editable.");
-        const end = target.end orelse
-            return try statusJson(ctx.allocator, .unsupported, "This line end point is not editable.");
-        const style_text = try shape_edit.lineStyleExpression(
-            ctx.allocator,
-            .{ .x = start.x, .y = start.y },
-            .{ .x = end.x, .y = end.y },
-            stroke,
-            arrow_start,
-            arrow_end,
-        );
-        const edits = try ctx.allocator.alloc(editor_edit.TextEdit, 1);
-        edits[0] = .{
-            .start = target.style_expression.start,
-            .end = target.style_expression.end,
-            .text = style_text,
-        };
-        var result = editor_edit.Result{ .edits = edits };
+        const markers = target.marker_source orelse
+            return try statusJson(ctx.allocator, .unsupported, "This line's markers are not editable.");
+        var result = try shape_edit.lineStyleEdits(ctx.allocator, .{
+            .stroke = target.stroke_expression,
+            .start_marker = markers.start_expression,
+            .end_marker = markers.end_expression,
+            .insertion = markers.insertion,
+        }, stroke, arrow_start, arrow_end);
         defer result.deinit(ctx.allocator);
         try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
         const uri = try protocol.uriFromPath(ctx.allocator, target.path);
@@ -497,9 +486,9 @@ fn ensureShapeImports(
     result: *editor_edit.Result,
 ) !void {
     const module = snapshot.moduleForPath(path) orelse return;
+    // The prelude gives every other name the editor writes.
     const groups = [_]struct { spec: []const u8, names: []const []const u8 }{
-        .{ .spec = "std:graphics", .names = &.{ "arrow_shape!", "speech_bubble!", "elbow_line!", "marker_arrow_open" } },
-        .{ .spec = "std:graphics/paint", .names = &.{ "dashed_stroke", "dotted_stroke", "dash_dot_stroke" } },
+        .{ .spec = "std:graphics", .names = &.{"dash_dot_stroke"} },
     };
     var text = std.ArrayList(u8).empty;
     defer text.deinit(allocator);

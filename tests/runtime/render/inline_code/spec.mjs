@@ -27,7 +27,7 @@ try {
   const styled = bodies.find(node => node.content.startsWith("# Heading"));
   assert(styled);
   assert.deepEqual(styled.render.text.markdown_inline_code_color, color("b5485d"));
-  assert.deepEqual(styled.render.text.markdown_inline_code_fill, color("f3f4f6"));
+  assert.deepEqual(styled.render.text.markdown_inline_code_fill.color, color("f3f4f6"));
   for (const body of bodies.filter(node => node !== styled)) {
     assert.equal(body.render.text.markdown_inline_code_color, null);
     assert.equal(body.render.text.markdown_inline_code_fill, null);

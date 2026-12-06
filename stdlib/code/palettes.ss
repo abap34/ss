@@ -1,4 +1,5 @@
 import std:code/types as { CodeColors, CodeHighlightTheme }
+import std:internal/style as { Fill, FillKind, Stroke }
 
 fn code_theme_github_light() -> CodeHighlightTheme
   return CodeHighlightTheme {
@@ -20,8 +21,8 @@ fn code_theme_github_light() -> CodeHighlightTheme
       deletion_fill = c"#ffebe9"
       change_fill = c"#fff8c5"
     }
-    fill = c"#f6f8fa"
-    stroke = c"#d0d7de"
+    fill = Fill { kind = FillKind.solid color = c"#f6f8fa" }
+    stroke = Stroke { color = c"#d0d7de" width = 1 }
   }
 end
 
@@ -45,8 +46,8 @@ fn code_theme_github_dark() -> CodeHighlightTheme
       deletion_fill = c"#3d1c1e"
       change_fill = c"#392e12"
     }
-    fill = c"#0d1117"
-    stroke = c"#30363d"
+    fill = Fill { kind = FillKind.solid color = c"#0d1117" }
+    stroke = Stroke { color = c"#30363d" width = 1 }
   }
 end
 
@@ -70,8 +71,8 @@ fn code_theme_solarized_light() -> CodeHighlightTheme
       deletion_fill = c"#f8ded5"
       change_fill = c"#f5e9c7"
     }
-    fill = c"#fdf6e3"
-    stroke = c"#eee8d5"
+    fill = Fill { kind = FillKind.solid color = c"#fdf6e3" }
+    stroke = Stroke { color = c"#eee8d5" width = 1 }
   }
 end
 
@@ -95,8 +96,8 @@ fn code_theme_solarized_dark() -> CodeHighlightTheme
       deletion_fill = c"#3f2830"
       change_fill = c"#3b3820"
     }
-    fill = c"#002b36"
-    stroke = c"#073642"
+    fill = Fill { kind = FillKind.solid color = c"#002b36" }
+    stroke = Stroke { color = c"#073642" width = 1 }
   }
 end
 
@@ -120,8 +121,8 @@ fn code_theme_one_dark() -> CodeHighlightTheme
       deletion_fill = c"#462f35"
       change_fill = c"#454034"
     }
-    fill = c"#282c34"
-    stroke = c"#3e4451"
+    fill = Fill { kind = FillKind.solid color = c"#282c34" }
+    stroke = Stroke { color = c"#3e4451" width = 1 }
   }
 end
 
@@ -145,7 +146,7 @@ fn code_theme_monokai() -> CodeHighlightTheme
       deletion_fill = c"#482735"
       change_fill = c"#45412b"
     }
-    fill = c"#272822"
-    stroke = c"#49483e"
+    fill = Fill { kind = FillKind.solid color = c"#272822" }
+    stroke = Stroke { color = c"#49483e" width = 1 }
   }
 end

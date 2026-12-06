@@ -299,7 +299,7 @@ test "dump writes patch inputs as flattened entries in declaration order" {
     defer testing.allocator.free(text);
     var parsed = try json.parseValue(testing.allocator, text, .{});
     defer parsed.deinit();
-    try testing.expectEqual(@as(i64, 2), (try field(parsed.value, "context_version")).integer);
+    try testing.expectEqual(@as(i64, 3), (try field(parsed.value, "context_version")).integer);
     const roots = state.placementRootsOf(state.graph.page_order.items[0]);
     try testing.expectEqual(@as(usize, 3), roots.len);
     const empty = try inputField(try field(try field(try nodeById(parsed.value, roots[0]), "placement"), "input"), "style");

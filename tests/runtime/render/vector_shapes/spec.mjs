@@ -14,7 +14,6 @@ async function testVectorShapes() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-shapes-"));
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics/paint as *
 import std:graphics/path as *
 import std:themes/default as *
 
@@ -22,10 +21,10 @@ page vector
 let patterned = place!(rectangle(
   240,
   150,
-  vector_style(
-    crosshatch_fill(c"#b45309", c"#fef3c7", 35, 10, 1),
-    vector_stroke(c"#92400e", 2, LineCap.round, LineJoin.round)
-  )
+  with {
+    fill = pattern_fill(crosshatch_pattern(c"#b45309", 35, 10, 1), c"#fef3c7")
+    stroke = solid_stroke(c"#92400e", 2, LineCap.round, LineJoin.round)
+  }
 ))
 ~ patterned.left == page.left + 80
 ~ patterned.top == page.top - 80
@@ -33,15 +32,15 @@ let patterned = place!(rectangle(
 let gradient = place!(circle(
   180,
   140,
-  vector_style(
-    linear_fill(c"#38bdf8", c"#4f46e5", gradient_down_right()),
-    vector_stroke(c"#1e3a8a", 2, LineCap.round, LineJoin.round)
-  )
+  with {
+    fill = linear_fill(c"#38bdf8", c"#4f46e5", gradient_down_right())
+    stroke = solid_stroke(c"#1e3a8a", 2, LineCap.round, LineJoin.round)
+  }
 ))
 ~ gradient.left == page.left + 500
 ~ gradient.top == page.top - 70
 
-let custom = place!(path_shape(
+let custom = place!(shape(
   path(
     move_to(0, 0.5),
     quadratic_to(0.25, 0, 0.5, 0.5),
@@ -52,10 +51,10 @@ let custom = place!(path_shape(
   ),
   260,
   170,
-  vector_style(
-    radial_fill(c"#fff1f2", c"#fb7185"),
-    vector_stroke(c"#881337", 3, LineCap.round, LineJoin.round)
-  )
+  with {
+    fill = radial_fill(c"#fff1f2", c"#fb7185")
+    stroke = solid_stroke(c"#881337", 3, LineCap.round, LineJoin.round)
+  }
 ))
 ~ custom.left == page.left + 280
 ~ custom.top == page.top - 390
@@ -63,11 +62,9 @@ let custom = place!(path_shape(
 let elbow = elbow_line!(
   180,
   110,
-  LineStyle {
-    stroke = dashed_stroke(c"#4b5563", 2, 9, 5)
-    marker_start = marker_arrow_open(10, c"#4b5563", 2)
-    marker_end = marker_arrow_open(10, c"#4b5563", 2)
-  }
+  style = with { stroke = dashed_stroke(c"#4b5563", 2, 9, 5) },
+  start_marker = open_arrow_marker(10, c"#4b5563", 2),
+  end_marker = open_arrow_marker(10, c"#4b5563", 2)
 )
 ~ elbow.left == page.left + 760
 ~ elbow.top == page.top - 360
@@ -115,14 +112,14 @@ end
 }
 
 async function testImmutableShapeConstructors() {
-  const names = ["rectangle", "circle", "arrow_shape", "speech_bubble", "line", "elbow_line"];
+  const names = ["rectangle", "circle", "block_arrow", "speech_bubble", "line", "elbow_line"];
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-immutable-shapes-"));
   try {
-    const declarations = names.map(name => `const ${name}_value: PathShape = ${name}(180, 90)`).join("\n");
+    const declarations = names.map(name => `const ${name}_value: Shape = ${name}(180, 90)`).join("\n");
     const pages = names.map(name => `page ${name}
-  let total = count(select<PathShape>(current_page()))
+  let total = count(select<Shape>(current_page()))
   let label = place!(text_api::Text { content = text_api::TextContent { source = "Shapes: " ++ to_string(total) } })
-  let original: Placed<PathShape> = ${name}!(180, 90)
+  let original: Placed<Shape> = ${name}!(180, 90)
   let changed = place!(${name}_value with { width = 90 })
   let copies = place!(duplicate(${name}_value))
   let wrapped = place!(Diagram { value = ${name}_value })
@@ -140,8 +137,8 @@ end`).join("\n");
     const header = `import std:graphics as *
 import std:text as text_api
 fn duplicate<T>(value: T) -> Group<T, T> = value || value
-type Diagram { value: PathShape }
-fn display(self: Placed<Diagram>) -> PathShape = self.value.value
+type Diagram { value: Shape }
+fn display(self: Placed<Diagram>) -> Shape = self.value.value
 ${declarations}
 `;
     await writeFile(path.join(project, "slide.ss"), header + "page unused\nend\n");
@@ -176,19 +173,19 @@ ${declarations}
 }
 
 async function testStdlibShapeCatalog() {
-  const constructors = ["rectangle", "circle", "arrow_shape", "speech_bubble", "line", "elbow_line"];
+  const constructors = ["rectangle", "circle", "block_arrow", "speech_bubble", "line", "elbow_line"];
   const fills = [
-    'hatch_fill(c"#334155")',
-    'crosshatch_fill(c"#334155")',
-    'grid_fill(c"#334155")',
-    'dots_fill(c"#334155")',
-    'checker_fill(c"#334155")',
-    'brick_fill(c"#334155")',
-    'waves_fill(c"#334155")',
+    'pattern_fill(hatch_pattern(c"#334155", angle = -45))',
+    'pattern_fill(crosshatch_pattern(c"#334155"), c"#ffffff")',
+    'pattern_fill(grid_pattern(c"#334155"))',
+    'pattern_fill(dot_pattern(c"#334155", diameter = 3))',
+    'pattern_fill(checker_pattern(c"#334155"))',
+    'pattern_fill(brick_pattern(c"#334155"))',
+    'pattern_fill(wave_pattern(c"#334155"))',
     'linear_fill(c"#ffffff", c"#334155", gradient_left())',
     'radial_fill(c"#ffffff", c"#334155")',
   ];
-  const markers = ["marker_arrow_open()"];
+  const markers = ["open_arrow_marker()"];
   const declarations = constructors.map((name, index) => {
     const column = index % 8;
     const row = Math.floor(index / 8);
@@ -204,7 +201,6 @@ async function testStdlibShapeCatalog() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-shape-catalog-"));
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics/paint as *
 import std:graphics/path as *
 import std:themes/default as *
 
@@ -226,7 +222,6 @@ async function testPathCommandOrderDiagnostic() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-path-order-"));
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics/paint as *
 import std:graphics/path as *
 import std:themes/default as *
 

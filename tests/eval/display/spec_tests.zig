@@ -450,7 +450,7 @@ test "native image display: immutable inputs retain asset styles and independent
         \\fn display(self: Placed<Picture>) -> assets::Image = self.value.image
         \\const picture: assets::Image = assets::Image {
         \\  source = assets::image_source("tests/fixtures/layout/practical/diagram.svg")
-        \\  style = assets::ImageStyle {} with { scale = 0.5 chrome.pad_x = 8 chrome.pad_y = 6 }
+        \\  style = assets::ImageStyle {} with { scale = 0.5 chrome.padding_x = 8 chrome.padding_y = 6 }
         \\}
         \\page first
         \\  let first = place!(picture)
@@ -508,7 +508,7 @@ test "native code display: source, language and styles remain immutable across p
         \\  style = code_api::TextBlockStyle {} with {
         \\    code.size = 18
         \\    code.colors = code_api::CodeColors { plain = c"#123456" }
-        \\    code.chrome.pad_x = 16
+        \\    code.chrome.padding_x = 16
         \\  }
         \\}
         \\page first
@@ -693,6 +693,7 @@ test "native text display: public Text preserves complete block styles without m
     var state = try documentWithModules(
         \\import std:text as text_api
         \\import std:layout/types as layout
+        \\import std:graphics as graphics
         \\fn/! styled(content: String, style: text_api::TextBlockStyle) -> text_api::Text
         \\  return text_api::Text { content = text_api::TextContent { source = content } style = style }
         \\end
@@ -700,7 +701,7 @@ test "native text display: public Text preserves complete block styles without m
         \\  let original = text_api::TextBlockStyle {
         \\    size = 23
         \\    layout = layout::TextLayout { left_inset = 64 right_inset = 80 spacing_after = 19 wrap = layout::WrapMode.off }
-        \\    chrome = BoxStyle {} with { bottom_rule.color = c"#ff0000" bottom_rule.width = 3 bottom_rule.offset = -4 }
+        \\    chrome = graphics::BoxStyle {} with { bottom_rule.stroke = Stroke { color = c"#ff0000" width = 3 } bottom_rule.offset = -4 }
         \\    headings = text_api::HeadingLevels {
         \\      h1 = text_api::TypographyOverride { size = 37 line_height = 43 }
         \\    }
@@ -725,9 +726,9 @@ test "native text display: public Text preserves complete block styles without m
         try testing.expectEqual(@as(f32, 37), paint.content.text.headings[0].?.font_size);
         try testing.expectEqual(@as(f32, 43), paint.content.text.headings[0].?.line_height);
         try testing.expectEqual(@as(f32, if (index == 0) 30 else 31), paint.content.text.headings[1].?.font_size);
-        try testing.expectEqual(@as(f32, 3), paint.chrome.bottom_rule.width);
+        try testing.expectEqual(@as(f32, 3), paint.chrome.bottom_rule.stroke.?.width);
         try testing.expectEqual(@as(f32, -4), paint.chrome.bottom_rule.offset);
-        try testing.expectEqual(@as(f32, 1), paint.chrome.bottom_rule.color.?.r);
+        try testing.expectEqual(@as(f32, 1), paint.chrome.bottom_rule.stroke.?.color.r);
         const layout = core.nodeField(node, "layout").?.record;
         try testing.expectEqual(@as(f32, 64), layout.field("left_inset").?.number);
         try testing.expectEqual(@as(f32, 80), layout.field("right_inset").?.number);
@@ -1283,7 +1284,7 @@ test "native latex display: immutable body and configuration survive reuse and d
         \\const body: math::Latex = math::Latex {
         \\  source = "Raw **body** $x$"
         \\  config = math::LatexConfig { preamble = "Custom preamble" }
-        \\  style = math::ImageStyle {} with { chrome.pad_x = 12 }
+        \\  style = math::ImageStyle {} with { chrome.padding_x = 12 }
         \\}
         \\page first
         \\  let normal: Placed<math::Latex> = math::latex!(body.source, body.style, body.config)
@@ -1330,7 +1331,7 @@ test "math display: public constructors preserve source, configuration and typed
         \\import std:text as t
         \\type Formula { value: Math }
         \\fn display(self: Placed<Formula>) -> Math = self.value.value
-        \\const shared: Math = math("x^2", formulas::ImageStyle {} with { chrome.pad_x = 8 }, formulas::LatexConfig { preamble = "Original preamble" })
+        \\const shared: Math = math("x^2", formulas::ImageStyle {} with { chrome.padding_x = 8 }, formulas::LatexConfig { preamble = "Original preamble" })
         \\page first
         \\  let original: Placed<Math> = place!(shared)
         \\  let updated = place!(shared with {
@@ -1699,17 +1700,17 @@ test "native path display: immutable geometry, paint and markers survive reuse a
         \\import std:graphics as g
         \\import std:graphics/path as p
         \\import std:text as t
-        \\type Diagram { shape: g::PathShape }
-        \\fn display(self: Placed<Diagram>) -> g::PathShape = self.value.shape
-        \\const input: g::PathShape = g::PathShape {
+        \\type Diagram { shape: g::Shape }
+        \\fn display(self: Placed<Diagram>) -> g::Shape = self.value.shape
+        \\const input: g::Shape = g::Shape {
         \\  path = g::path(p::move_to(0, 0), p::line_to(1, 1))
         \\  width = 180 height = 90
-        \\  marker_end = g::marker_arrow_open()
+        \\  end_marker = g::open_arrow_marker()
         \\}
         \\page first
-        \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<g::PathShape>(current_page()))) } })
+        \\  place!(t::Text { content = t::TextContent { source = to_string(count(select<g::Shape>(current_page()))) } })
         \\  place!(input)
-        \\  place!(input with { width = 240 style = g::VectorStyle {} with { stroke.width = 4 } marker_start = g::MarkerStyle { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) } })
+        \\  place!(input with { width = 240 style = with { stroke.width = 4 } start_marker = g::Marker { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) } })
         \\end
         \\page second
         \\  place!(Diagram { shape = input })
@@ -1726,7 +1727,7 @@ test "native path display: immutable geometry, paint and markers survive reuse a
     for ([_]core.NodeId{ roots[1], roots[2], reused }, 0..) |id, index| {
         const node = state.getNode(id).?;
         try testing.expectEqual(core.native_display.Kind.path_shape, node.placement.?.display.native);
-        try testing.expectEqualStrings("PathShape", node.placement.?.value.record.ty.type_name.?);
+        try testing.expectEqualStrings("Shape", node.placement.?.value.record.ty.type_name.?);
         try testing.expectEqual(if (index == 2) pages[1] else pages[0], node.placement.?.page_id);
         try testing.expectEqual(@as(usize, 0), node.fields.items.len);
         const paint = core.render_policy.resolve(&state, node).content.vector_path;
@@ -1747,16 +1748,16 @@ test "native path display: nominal contracts and finite positive dimensions are 
     var state = try documentWithModules(
         \\import std:graphics as g
         \\import std:graphics/path as p
-        \\type PathShape { path: Path }
+        \\type Shape { path: Path }
         \\page first
-        \\  place!(g::PathShape { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) })
+        \\  place!(g::Shape { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) })
         \\end
     );
     defer state.deinit();
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)).?;
     defer graph.deinit();
     try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
-    try testing.expect(core.native_display.kindForType(&state, Type.recordType("PathShape").inModule(0)) == null);
+    try testing.expect(core.native_display.kindForType(&state, Type.recordType("Shape").inModule(0)) == null);
     const node = state.getNode(state.placementRootsOf(state.graph.page_order.items[0])[0]).?;
     var value = try node.placement.?.renderValue().clone(testing.allocator);
     defer value.deinit(testing.allocator);
@@ -1770,8 +1771,8 @@ test "native path display: nominal contracts and finite positive dimensions are 
             field.value = .{ .string = "Invalid dimension" };
             try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .path_shape));
             field.value = saved;
-        } else if (std.mem.eql(u8, field.name, "marker_start")) {
-            field.value = .{ .record = .init(Type.recordType("MarkerStyle").inModule(0)) };
+        } else if (std.mem.eql(u8, field.name, "start_marker")) {
+            field.value = .{ .record = .init(Type.recordType("Marker").inModule(0)) };
             try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .path_shape));
             field.value = .none;
         } else if (std.mem.eql(u8, field.name, "path")) {

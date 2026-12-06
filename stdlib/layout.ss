@@ -1,6 +1,7 @@
 import std:internal/kernel as { group, enclose!, constraints }
 import std:internal/kernel
-import std:layout/types as { Align, HorizontalFlow, VerticalFlow, WrapMode, FitPolicy, TextLayout, BlockLayout }
+import std:layout/types as { HorizontalFlow, VerticalFlow, FitPolicy, TextLayout, BlockLayout }
+import std:internal/style as { Align, WrapMode, Insets }
 import std:internal/settings as settings
 
 ;; Flow settings apply to the page or document block that calls them, or to

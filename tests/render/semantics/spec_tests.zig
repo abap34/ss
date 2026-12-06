@@ -61,15 +61,15 @@ test "reusable native inputs read only the theme of their placement page" {
         \\const label: Heading = heading("Standalone", 2)
         \\const markup: Text = text("## Markdown")
         \\const symbol: Icon = icon("fa-solid:star")
-        \\const shape: PathShape = rectangle(80, 20)
+        \\const shape: Shape = rectangle(80, 20)
         \\fn examples!() -> Void
         \\  place!(label)
         \\  place!(markup)
         \\  place!(symbol)
         \\  place!(shape)
         \\  line!(70, 10)
-        \\  let redrawn = line(60, 10, LineStyle { stroke = solid_stroke(c"#ff0000", 11) })
-        \\  place!(redrawn with { style = VectorStyle { stroke = solid_stroke(c"#0000ff", 5) } })
+        \\  let redrawn = line(60, 10, style = with { stroke = solid_stroke(c"#ff0000", 11) })
+        \\  place!(redrawn with { style with { stroke = solid_stroke(c"#0000ff", 5) } })
         \\  pageno!()
         \\  heading!("Explicit", 2, default_text_style with { size = 12 })
         \\end
@@ -85,7 +85,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\    text.color = c"#0000ff"
         \\    text.headings.h2.size = 40
         \\    image.scale = 2
-        \\    path_shape.stroke.width = 7
+        \\    shape.stroke.width = 7
         \\  })
         \\end
         \\document
@@ -98,8 +98,8 @@ test "reusable native inputs read only the theme of their placement page" {
         \\    text.color = c"#ff0000"
         \\    text.headings.h2.font.weight = 650
         \\    text.headings.h2.size = 30
-        \\    path_shape.fill = solid_fill(c"#ff0000")
-        \\    path_shape.stroke.width = 3
+        \\    shape.fill = solid_fill(c"#ff0000")
+        \\    shape.stroke.width = 3
         \\  })
         \\end
     );
@@ -157,9 +157,8 @@ test "reusable native inputs read only the theme of their placement page" {
 
 test "a cached gradient follows the path contents and ignores allocation identity" {
     var state = try document(
-        \\import std:graphics/paint as paint
         \\page example
-        \\  rectangle!(100, 40, VectorStyle { fill = paint::linear_fill(c"#ff0000", c"#0000ff") })
+        \\  rectangle!(100, 40, with { fill = linear_fill(c"#ff0000", c"#0000ff") })
         \\end
     );
     defer state.deinit();
@@ -212,9 +211,8 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
         \\document
         \\  theme(Theme {} with {
         \\    text.code.line_height = 25
-        \\    text.code.line_highlight_fill = c"#00ff00"
-        \\    text.code.chrome.bottom_rule.color = c"#ff0000"
-        \\    text.code.chrome.bottom_rule.width = 3
+        \\    text.code.line_highlight_fill = solid_fill(c"#00ff00")
+        \\    text.code.chrome.bottom_rule.stroke = solid_stroke(c"#ff0000", 3)
         \\  })
         \\end
     );

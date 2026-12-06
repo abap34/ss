@@ -6,7 +6,7 @@ const render_text = @import("render_text");
 const testing = std.testing;
 
 fn paint() core.render_paint.TextPaint {
-    var result = std.mem.zeroes(core.render_paint.TextPaint);
+    var result = std.mem.zeroInit(core.render_paint.TextPaint, .{});
     result.typography.font = .{ .family = "DejaVu Serif", .weight = 400, .style = .italic, .stretch = .normal };
 
     result.markdown.emphasis.bold_weight = 700;
@@ -17,8 +17,7 @@ fn paint() core.render_paint.TextPaint {
     result.markdown.emphasis.underline = .{ .offset = 15, .width = 4 };
     result.markdown.table.cell_pad_x = 5;
     result.markdown.table.cell_pad_y = 7;
-    result.markdown.table.border = .{ .r = 0, .g = 0, .b = 0 };
-    result.markdown.table.line_width = 2;
+    result.markdown.table.grid = .{ .color = .{ .r = 0, .g = 0, .b = 0 }, .width = 2 };
     return result;
 }
 

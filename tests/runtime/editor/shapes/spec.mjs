@@ -53,7 +53,7 @@ end
       ellipse.workspaceEdit?.changes?.[uri] ?? [],
     );
     assert(
-      ellipseSource.includes("let circle_item = circle!(width = 80, height = 70, style = VectorStyle"),
+      ellipseSource.includes("let circle_item = circle!(width = 80, height = 70, style = with {"),
       `circle tool did not emit editable ellipse dimensions: ${ellipseSource}`,
     );
 
@@ -89,10 +89,10 @@ end
       source,
       speechBubble.workspaceEdit?.changes?.[uri] ?? [],
     );
-    assert(speechBubbleSource.includes("import std:graphics as { speech_bubble! }"));
+    assert(!speechBubbleSource.includes("import std:graphics"), `the prelude shape constructor gained an import: ${speechBubbleSource}`);
     assert(
       speechBubbleSource.includes(
-        "let speech_bubble_item = speech_bubble!(width = 180, height = 120, style = VectorStyle",
+        "let speech_bubble_item = speech_bubble!(width = 180, height = 120, style = with {",
       ) &&
         speechBubbleSource.includes(
           "~!~ speech_bubble_item.top == page.top - 90",
@@ -119,7 +119,7 @@ end
       insertion.workspaceEdit?.changes?.[uri] ?? [],
     );
     assert(
-      source.includes("let rectangle_item = rectangle!(width = 180, height = 110, style = VectorStyle") &&
+      source.includes("let rectangle_item = rectangle!(width = 180, height = 110, style = with {") &&
         source.includes("fill = solid_fill(c\"#e8f1ff\", 0.75)") &&
         source.includes("stroke = dashed_stroke(c\"#2563eb\", 2)") &&
         source.includes("~!~ rectangle_item.top == page.top - 140"),
@@ -194,7 +194,7 @@ end
       resize.workspaceEdit?.changes?.[uri] ?? [],
     );
     assert(
-      resizedSource.includes("rectangle!(width = 240, height = 64, style = VectorStyle") &&
+      resizedSource.includes("rectangle!(width = 240, height = 64, style = with {") &&
         resizedSource.includes("~!~ rectangle_item.left == page.left + 80") &&
         resizedSource.includes("~!~ rectangle_item.top == page.top - 70"),
       `shape resize emitted unexpected source: ${resizedSource}`,
@@ -253,9 +253,9 @@ end
     assert(stale.status === "stale", `stale shape request was accepted: ${JSON.stringify(stale)}`);
 
     const canonicalStyle =
-      'VectorStyle { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) }';
-    const standardShapesSource = "import std:graphics as { arrow_shape!, speech_bubble! }\n" + source.replace("end\n", `  let ellipse_item = circle!(140, 80, ${canonicalStyle})
-  let arrow_item = arrow_shape!(170, 90, ${canonicalStyle})
+      'with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) }';
+    const standardShapesSource = "import std:graphics as g\n" + source.replace("end\n", `  let ellipse_item = circle!(140, 80, ${canonicalStyle})
+  let arrow_item = g::block_arrow!(170, 90, ${canonicalStyle})
   let bubble_item = speech_bubble!(180, 120, ${canonicalStyle})
   let fixed_circle_item = circle!(80, 80, ${canonicalStyle})
 end
@@ -362,7 +362,7 @@ end
     );
     assert(
       diagonalSource.includes(
-        "line!(width = 160, height = 100, style = LineStyle { start_x = 1 start_y = 1 end_x = 0 end_y = 0 stroke = solid_stroke(c\"#2563eb\", 2) })",
+        "line!(width = 160, height = 100, start_x = 1, start_y = 1, end_x = 0, end_y = 0, style = with { stroke = solid_stroke(c\"#2563eb\", 2) })",
       ),
       `diagonal line direction was lost: ${diagonalSource}`,
     );
@@ -383,7 +383,7 @@ end
     );
     assert(
       verticalSource.includes(
-        "line!(width = 1, height = 160, style = LineStyle { start_x = 0.5 start_y = 0 end_x = 0.5 end_y = 1 stroke = dotted_stroke(c\"#2563eb\", 2) })",
+        "line!(width = 1, height = 160, start_x = 0.5, start_y = 0, end_x = 0.5, end_y = 1, style = with { stroke = dotted_stroke(c\"#2563eb\", 2) })",
       ),
       `vertical line coordinates were not preserved: ${verticalSource}`,
     );
@@ -406,7 +406,7 @@ end
     );
     assert(
       elbowSource.includes(
-        "elbow_line!(width = 160, height = 100, style = LineStyle { start_x = 0 start_y = 0 end_x = 1 end_y = 1 stroke = solid_stroke(c\"#4b5563\", 2) marker_start = marker_arrow_open(10, c\"#4b5563\", 2) marker_end = marker_arrow_open(10, c\"#4b5563\", 2) })",
+        "elbow_line!(width = 160, height = 100, start_x = 0, start_y = 0, end_x = 1, end_y = 1, style = with { stroke = solid_stroke(c\"#4b5563\", 2) }, start_marker = open_arrow_marker(10, c\"#4b5563\", 2), end_marker = open_arrow_marker(10, c\"#4b5563\", 2))",
       ),
       `elbow line arrows were not preserved: ${elbowSource}`,
     );
@@ -431,7 +431,7 @@ end
     );
     assert(
       lineSource.includes(
-        "let line_item = line!(width = 160, height = 1, style = LineStyle { start_x = 0 start_y = 0.5 end_x = 1 end_y = 0.5 stroke = dashed_stroke(c\"#2563eb\", 2) })",
+        "let line_item = line!(width = 160, height = 1, start_x = 0, start_y = 0.5, end_x = 1, end_y = 0.5, style = with { stroke = dashed_stroke(c\"#2563eb\", 2) })",
       ) &&
         lineSource.includes("~!~ line_item.left == page.left + 40") &&
         lineSource.includes("~!~ line_item.top == page.top - 49.5") &&
@@ -548,7 +548,7 @@ end
     );
     assert(
       horizontalSource.includes(
-        "line!(width = 180, height = 1, style = LineStyle { start_x = 1 start_y = 0.5 end_x = 0 end_y = 0.5",
+        "line!(width = 180, height = 1, start_x = 1, start_y = 0.5, end_x = 0, end_y = 0.5, style = with {",
       ) &&
         horizontalSource.includes("~!~ line_item.left == page.left + 70") &&
         horizontalSource.includes("~!~ line_item.top == page.top - 79.5"),
@@ -573,7 +573,7 @@ end
     );
     assert(
       editedVerticalSource.includes(
-        "line!(width = 1, height = 180, style = LineStyle { start_x = 0.5 start_y = 1 end_x = 0.5 end_y = 0",
+        "line!(width = 1, height = 180, start_x = 0.5, start_y = 1, end_x = 0.5, end_y = 0, style = with {",
       ) &&
         editedVerticalSource.includes("~!~ line_item.left == page.left + 59.5") &&
         editedVerticalSource.includes("~!~ line_item.top == page.top - 40"),
@@ -598,7 +598,7 @@ end
     );
     assert(
       boundarySource.includes(
-        `line!(width = ${page.width}, height = ${page.height}, style = LineStyle { start_x = 1 start_y = 1 end_x = 0 end_y = 0`,
+        `line!(width = ${page.width}, height = ${page.height}, start_x = 1, start_y = 1, end_x = 0, end_y = 0, style = with {`,
       ) &&
         /~!~ line_item\.left == page\.left\s*\n/.test(boundarySource) &&
         /~!~ line_item\.top == page\.top\s*\n/.test(boundarySource),
@@ -628,12 +628,13 @@ end
     });
     assert(style.status === "ok", `line style edit failed: ${JSON.stringify(style)}`);
     const styleEdits = style.workspaceEdit?.changes?.[lineUri] ?? [];
-    assert(styleEdits.length === 2, `line style edit omitted its imports or style value: ${JSON.stringify(styleEdits)}`);
+    assert(styleEdits.length === 2, `line style edit omitted its stroke or start marker: ${JSON.stringify(styleEdits)}`);
     lineSource = applyProtocolEdits(lineSource, styleEdits);
     assert(
       lineSource.includes("stroke = dotted_stroke(c\"#dc2626\", 3)") &&
-        lineSource.includes("marker_start = marker_arrow_open(10, c\"#dc2626\", 3)") &&
-        !lineSource.includes("marker_end =") &&
+        lineSource.includes(", start_marker = open_arrow_marker(10, c\"#dc2626\", 3))") &&
+        !lineSource.includes("end_marker =") &&
+        !lineSource.includes("import ") &&
         !lineSource.includes("fill ="),
       `line style edit changed unexpected source: ${lineSource}`,
     );
@@ -653,7 +654,22 @@ end
       stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
     });
     assert(repeatedStyle.status === "ok", "repeated line style edit failed");
-    assert(repeatedStyle.workspaceEdit.changes[lineUri].length === 1, "repeated line style edit duplicated imports");
+    const repeatedEdits = repeatedStyle.workspaceEdit.changes[lineUri];
+    assert(repeatedEdits.length === 2 && applyProtocolEdits(lineSource, repeatedEdits) === lineSource,
+      `repeated line style edit did not rewrite the stroke and marker in place: ${JSON.stringify(repeatedEdits)}`);
+    const unmarked = await client.request("ss/shapeStyleEdit", {
+      textDocument: { uri: lineUri },
+      snapshotId: styled.snapshot_id,
+      pageId: styledLine.page_id,
+      nodeId: styledLine.node_id,
+      arrowStart: false,
+      arrowEnd: false,
+      stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
+    });
+    assert(unmarked.status === "ok", `line marker removal failed: ${JSON.stringify(unmarked)}`);
+    const unmarkedSource = applyProtocolEdits(lineSource, unmarked.workspaceEdit.changes[lineUri]);
+    assert(unmarkedSource.includes(", start_marker = none)") && !unmarkedSource.includes("open_arrow_marker"),
+      `line marker removal left an arrow: ${unmarkedSource}`);
   });
 
   const importedSlide = path.join(project, "imported-slide.ss");
@@ -664,8 +680,8 @@ end
 `;
   await writeFile(importedSlide, importedSource, "utf8");
   await writeFile(importedPage, `page imported_shapes
-  let arrow_shape_item = rectangle!(20, 20)
-  ~ arrow_shape_item.left == page.left + 10
+  let block_arrow_item = rectangle!(20, 20)
+  ~ block_arrow_item.left == page.left + 10
 end
 `, "utf8");
 
@@ -703,7 +719,7 @@ end
     });
     assert(insertion.status === "ok", `imported page insertion failed: ${JSON.stringify(insertion)}`);
     assert(
-      insertion.selection?.binding === "arrow_shape_item_2",
+      insertion.selection?.binding === "block_arrow_item_2",
       `imported page insertion did not avoid a binding collision: ${JSON.stringify(insertion.selection)}`,
     );
     const edits = insertion.workspaceEdit?.changes ?? {};
@@ -714,7 +730,7 @@ end
     const pageSource = await readFile(importedPage, "utf8");
     const edited = applyProtocolEdits(pageSource, edits[importedPageUri]);
     assert(
-      edited.includes("let arrow_shape_item_2 = arrow_shape!(width = 170, height = 90, style = VectorStyle"),
+      edited.includes("let block_arrow_item_2 = block_arrow!(width = 170, height = 90, style = with {"),
       `imported page received unexpected source: ${edited}`,
     );
     assert(
@@ -722,8 +738,8 @@ end
       `imported page omitted its dash-dot stroke: ${edited}`,
     );
     assert(
-      edited.indexOf("let arrow_shape_item_2") <
-        edited.indexOf("~ arrow_shape_item.left == page.left + 10"),
+      edited.indexOf("let block_arrow_item_2") <
+        edited.indexOf("~ block_arrow_item.left == page.left + 10"),
       `shape insertion followed an existing constraint: ${edited}`,
     );
 
@@ -740,6 +756,42 @@ end
     assert(
       changedDependency.status === "stale",
       `an externally changed imported source was edited: ${JSON.stringify(changedDependency)}`,
+    );
+  });
+
+  // Shape editing follows the declaration a call resolves to, not its name:
+  // a qualified std:graphics call is editable, and a local function that
+  // shadows a graphics name is not.
+  const identitySlide = path.join(project, "identity-slide.ss");
+  const identityUri = pathToFileURL(identitySlide).toString();
+  const identitySource = `import std:graphics as g
+type Badge { width: Number height: Number }
+fn display(self: Placed<Badge>) -> Shape = g::rectangle(self.value.width, self.value.height)
+fn/! circle(width: Number, height: Number) -> Badge = Badge { width = width height = height }
+
+page identity
+  let qualified_item = g::rectangle!(120, 80, with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 2) })
+  ~ qualified_item.left == page.left + 40
+  let shadowed_item = circle!(90, 60)
+  ~ shadowed_item.left == page.left + 240
+end
+`;
+  await writeFile(identitySlide, identitySource, "utf8");
+  await withLspClient({ cwd: project }, async (client) => {
+    await client.initialize();
+    const diagnosticsPromise = client.waitForDiagnostics(identityUri);
+    client.openDocument({ uri: identityUri, text: identitySource });
+    const diagnostics = (await diagnosticsPromise).params.diagnostics;
+    assert(diagnostics.length === 0, `declaration identity fixture produced diagnostics: ${JSON.stringify(diagnostics)}`);
+    const snapshot = await client.request("ss/editorSnapshot", { textDocument: { uri: identityUri } });
+    const qualified = snapshot.shape_editing?.find((target) => target.binding === "qualified_item");
+    assert(
+      qualified?.kind === "rectangle" && qualified.resize === true && qualified.fill?.color === "#e8f1ff",
+      `a qualified std:graphics rectangle was not editable: ${JSON.stringify(snapshot.shape_editing)}`,
+    );
+    assert(
+      !snapshot.shape_editing?.some((target) => target.binding === "shadowed_item"),
+      `a local function named circle was treated as a shape: ${JSON.stringify(snapshot.shape_editing)}`,
     );
   });
 } finally {

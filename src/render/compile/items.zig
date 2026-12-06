@@ -2417,7 +2417,19 @@ fn drawStyledPath(
     var commands = try renderPathCommands(ctx.allocator, path, mapping);
     defer commands.deinit(ctx.allocator);
     if (commands.items.len == 0) return;
+    try emitStyledCommands(ctx, commands.items, mapping, fill, stroke_paint);
+}
 
+/// Emits page-space path commands with a fill and a stroke. Local-space
+/// paints are placed through `mapping`, the map from the unit square of the
+/// painted box to the page.
+fn emitStyledCommands(
+    ctx: *DrawContext,
+    commands: []const render_ir.PathCommand,
+    mapping: PathMapping,
+    fill: core.render_paint.VectorFillPaint,
+    stroke_paint: ?core.render_paint.VectorStrokePaint,
+) !void {
     var stops: [2]render_ir.GradientStop = undefined;
     const base: render_ir.BaseFillPaint = switch (fill.base) {
         .none => .{ .none = {} },
@@ -2466,7 +2478,7 @@ fn drawStyledPath(
 
     var dash_storage: [8]f64 = @splat(0);
     const stroke = if (stroke_paint) |value| renderStroke(value, &dash_storage) else null;
-    try activeEmitter(ctx).vectorPath(ctx.allocator, commands.items, .{
+    try activeEmitter(ctx).vectorPath(ctx.allocator, commands, .{
         .base = base,
         .overlay = overlay,
         .rule = fill.rule,
@@ -2534,6 +2546,7 @@ fn renderStroke(paint: core.render_paint.VectorStrokePaint, storage: *[8]f64) re
     return .{
         .color = paint.color,
         .width = paint.width,
+        .opacity = paint.opacity,
         .cap = paint.cap,
         .join = paint.join,
         .miter_limit = paint.miter_limit,
@@ -2562,36 +2575,174 @@ fn strokeLine(ctx: *DrawContext, x1: f32, y1: f32, x2: f32, y2: f32, line_width:
 }
 
 fn drawObjectChrome(ctx: *DrawContext, frame: Frame, render: ResolvedRender) !void {
-    if (render.rule.stroke) |stroke| {
-        const line_width = render.rule.line_width;
-        const y = toTopY(frame.y + @max(frame.height / 2.0, 1.5));
-        const dash = render.rule.dash;
-        try strokeLine(ctx, frame.x, y, frame.x + frame.width, y, line_width, stroke, if (dash) |d| d.on else 0, if (dash) |d| d.off else 0);
-    }
-
-    if (render.chrome.fill != null or render.chrome.stroke != null) {
-        const fill = render.chrome.fill;
-        const stroke = render.chrome.stroke;
-        if (fill) |value| {
-            try drawRoundedRect(ctx, frame, render.chrome.radius, value, null, 0);
-        }
-        if (stroke) |value| {
-            if (render.chrome.line_width > 0) {
-                const stroke_frame = insetUniformFrame(frame, render.chrome.line_width / 2.0);
-                const stroke_radius = @max(render.chrome.radius - render.chrome.line_width / 2.0, 0);
-                try drawRoundedRect(ctx, stroke_frame, stroke_radius, null, value, render.chrome.line_width);
-            }
-        }
-    }
-
+    try drawBox(ctx, frame, render.chrome.radius, render.chrome.fill, render.chrome.stroke, .inside);
     try drawBottomRule(ctx, frame, render.chrome.bottom_rule);
 }
 
-fn drawBottomRule(ctx: *DrawContext, frame: Frame, rule: core.render_paint.BottomRulePaint) !void {
-    if (rule.color) |color| {
-        const y = toTopY(frame.y + rule.offset);
-        try strokeLine(ctx, frame.x, y, frame.x + frame.width, y, rule.width, color, 0, 0);
+fn drawBottomRule(ctx: *DrawContext, frame: Frame, rule: core.render_paint.RulePaint) !void {
+    const stroke = rule.stroke orelse return;
+    const y = toTopY(frame.y + rule.offset);
+    try strokeSegment(ctx, frame.x, y, frame.x + frame.width, y, stroke);
+}
+
+/// Strokes a segment in top-down page coordinates. A plain stroke is a
+/// `stroke_line` item; caps, dash offsets, longer dash patterns and opacity
+/// need a vector path.
+fn strokeSegment(ctx: *DrawContext, x1: f32, y1: f32, x2: f32, y2: f32, stroke: core.render_paint.VectorStrokePaint) !void {
+    const dash = stroke.dash.slice();
+    if (stroke.opacity == 1 and stroke.cap == .butt and (dash.len == 0 or (dash.len == 2 and stroke.dash.offset == 0))) {
+        return strokeLine(ctx, x1, y1, x2, y2, stroke.width, stroke.color, if (dash.len == 2) dash[0] else 0, if (dash.len == 2) dash[1] else 0);
     }
+    if (ctx.measurement_bounds) |bounds| {
+        const half_width = stroke.width / 2;
+        bounds.include(.{
+            .x = @min(x1, x2) - half_width,
+            .y = @min(y1, y2) - half_width,
+            .width = @abs(x2 - x1) + stroke.width,
+            .height = @abs(y2 - y1) + stroke.width,
+        });
+        if (!ctx.capture_measurement_content) return;
+    }
+    const commands = [_]render_ir.PathCommand{
+        .{ .move_to = .{ .x = x1, .y = y1 } },
+        .{ .line_to = .{ .x = x2, .y = y2 } },
+    };
+    var dash_storage: [8]f64 = @splat(0);
+    try activeEmitter(ctx).vectorPath(ctx.allocator, &commands, .{}, renderStroke(stroke, &dash_storage));
+}
+
+const BoxStrokePlacement = enum {
+    /// The stroke lies inside the box, as for a `BoxStyle`.
+    inside,
+    /// The stroke is centered on the edges of the box, as for table grids.
+    center,
+};
+
+/// Paints a box with the shared `Fill` and `Stroke` model. Opaque solid
+/// paints become `rounded_rect` items; gradients, patterns, opacity, dashes
+/// and non-miter corners become vector paths over the same rounded
+/// rectangle, with local paints spanning the box.
+fn drawBox(
+    ctx: *DrawContext,
+    frame: Frame,
+    radius: f32,
+    fill: core.render_paint.VectorFillPaint,
+    maybe_stroke: ?core.render_paint.VectorStrokePaint,
+    placement: BoxStrokePlacement,
+) !void {
+    const visible_fill = fill.isVisible();
+    const solid_fill: ?Color = if (visible_fill) fill.opaqueSolidColor() else null;
+    const stroke_frame = if (maybe_stroke) |stroke| switch (placement) {
+        .inside => insetUniformFrame(frame, stroke.width / 2.0),
+        .center => frame,
+    } else frame;
+    const stroke_radius = if (maybe_stroke) |stroke| switch (placement) {
+        .inside => @max(radius - stroke.width / 2.0, 0),
+        .center => radius,
+    } else radius;
+    const plain_stroke: ?core.render_paint.VectorStrokePaint = if (maybe_stroke) |stroke|
+        if (isPlainBoxStroke(stroke, stroke_radius)) stroke else null
+    else
+        null;
+
+    if (placement == .center and (!visible_fill or solid_fill != null) and (maybe_stroke == null or plain_stroke != null)) {
+        if (solid_fill == null and plain_stroke == null) return;
+        return drawRoundedRect(ctx, frame, radius, solid_fill, if (plain_stroke) |stroke| stroke.color else null, if (plain_stroke) |stroke| stroke.width else 0);
+    }
+    if (solid_fill) |color| {
+        try drawRoundedRect(ctx, frame, radius, color, null, 0);
+    } else if (visible_fill) {
+        try drawBoxPath(ctx, frame, radius, fill, null);
+    }
+    const stroke = maybe_stroke orelse return;
+    if (plain_stroke != null) {
+        try drawRoundedRect(ctx, stroke_frame, stroke_radius, null, stroke.color, stroke.width);
+    } else {
+        try drawBoxPath(ctx, stroke_frame, stroke_radius, .{}, stroke);
+    }
+}
+
+/// Whether a `rounded_rect` item draws the stroke: opaque, solid, and with
+/// round corners or mitered square ones.
+fn isPlainBoxStroke(stroke: core.render_paint.VectorStrokePaint, radius: f32) bool {
+    if (stroke.opacity != 1 or stroke.dash.count != 0) return false;
+    return radius > 0 or (stroke.join == .miter and stroke.miter_limit >= std.math.sqrt2);
+}
+
+fn drawBoxPath(
+    ctx: *DrawContext,
+    frame: Frame,
+    radius: f32,
+    fill: core.render_paint.VectorFillPaint,
+    stroke: ?core.render_paint.VectorStrokePaint,
+) !void {
+    const rect = render_ir.Rect{ .x = frame.x, .y = topOf(frame), .width = frame.width, .height = frame.height };
+    try paintRect(ctx, rect, radius, fill, stroke);
+}
+
+/// Paints a rounded rectangle in top-down page coordinates as a vector path.
+fn paintRect(
+    ctx: *DrawContext,
+    rect: render_ir.Rect,
+    radius: f64,
+    fill: core.render_paint.VectorFillPaint,
+    stroke: ?core.render_paint.VectorStrokePaint,
+) !void {
+    if (rect.width <= 0 or rect.height <= 0) return;
+    if (ctx.measurement_bounds) |bounds| {
+        const half_width: f64 = if (stroke) |value| value.width / 2 else 0;
+        bounds.include(.{
+            .x = rect.x - half_width,
+            .y = rect.y - half_width,
+            .width = rect.width + half_width * 2,
+            .height = rect.height + half_width * 2,
+        });
+        if (!ctx.capture_measurement_content) return;
+    }
+    var storage: [10]render_ir.PathCommand = undefined;
+    const commands = roundedRectCommands(&storage, rect, radius);
+    try emitStyledCommands(ctx, commands, .{
+        .xx = rect.width,
+        .yx = 0,
+        .xy = 0,
+        .yy = rect.height,
+        .x0 = rect.x,
+        .y0 = rect.y,
+        .radius_scale = @min(rect.width, rect.height),
+    }, fill, stroke);
+}
+
+fn roundedRectCommands(storage: *[10]render_ir.PathCommand, rect: render_ir.Rect, radius: f64) []const render_ir.PathCommand {
+    const left = rect.x;
+    const top = rect.y;
+    const right = rect.x + rect.width;
+    const bottom = rect.y + rect.height;
+    const r = @min(@max(radius, 0), @min(rect.width, rect.height) / 2);
+    if (r <= 0) {
+        storage[0..5].* = .{
+            .{ .move_to = .{ .x = left, .y = top } },
+            .{ .line_to = .{ .x = right, .y = top } },
+            .{ .line_to = .{ .x = right, .y = bottom } },
+            .{ .line_to = .{ .x = left, .y = bottom } },
+            .{ .close = {} },
+        };
+        return storage[0..5];
+    }
+    // Quarter circles as cubic Béziers.
+    const k = r * 0.5522847498;
+    storage.* = .{
+        .{ .move_to = .{ .x = left + r, .y = top } },
+        .{ .line_to = .{ .x = right - r, .y = top } },
+        .{ .cubic_to = .{ .control1 = .{ .x = right - r + k, .y = top }, .control2 = .{ .x = right, .y = top + r - k }, .end = .{ .x = right, .y = top + r } } },
+        .{ .line_to = .{ .x = right, .y = bottom - r } },
+        .{ .cubic_to = .{ .control1 = .{ .x = right, .y = bottom - r + k }, .control2 = .{ .x = right - r + k, .y = bottom }, .end = .{ .x = right - r, .y = bottom } } },
+        .{ .line_to = .{ .x = left + r, .y = bottom } },
+        .{ .cubic_to = .{ .control1 = .{ .x = left + r - k, .y = bottom }, .control2 = .{ .x = left, .y = bottom - r + k }, .end = .{ .x = left, .y = bottom - r } } },
+        .{ .line_to = .{ .x = left, .y = top + r } },
+        .{ .cubic_to = .{ .control1 = .{ .x = left, .y = top + r - k }, .control2 = .{ .x = left + r - k, .y = top }, .end = .{ .x = left + r, .y = top } } },
+        .{ .close = {} },
+    };
+    return storage[0..];
 }
 
 fn drawRoundedRect(ctx: *DrawContext, frame: Frame, radius: f32, fill: ?Color, stroke: ?Color, line_width: f32) !void {
@@ -2710,14 +2861,11 @@ fn drawMarkdownQuote(ctx: *DrawContext, frame: Frame, top_bl: f32, block: *const
     const box_bottom = box_top - box_height;
     const quote_frame = Frame{ .x = quote_x, .y = box_bottom, .width = quote_width, .height = box_height };
 
-    if (paint.fill != null) try drawRoundedRect(ctx, quote_frame, paint.radius, paint.fill, null, 0);
-    if (paint.bar.stroke) |bar_color| {
-        if (paint.bar.line_width > 0) {
-            const top = topOf(quote_frame) + paint.bar.line_width / 2;
-            const bottom = topOf(quote_frame) + quote_frame.height - paint.bar.line_width / 2;
-            const dash = paint.bar.dash;
-            try strokeLine(ctx, quote_x + paint.bar.line_width / 2, top, quote_x + paint.bar.line_width / 2, @max(bottom, top), paint.bar.line_width, bar_color, if (dash) |value| value.on else 0, if (dash) |value| value.off else 0);
-        }
+    try drawBox(ctx, quote_frame, paint.radius, paint.fill, null, .inside);
+    if (paint.bar) |bar| {
+        const top = topOf(quote_frame) + bar.width / 2;
+        const bottom = topOf(quote_frame) + quote_frame.height - bar.width / 2;
+        try strokeSegment(ctx, quote_x + bar.width / 2, top, quote_x + bar.width / 2, @max(bottom, top), bar);
     }
 
     const content_frame = Frame{ .x = content_x, .y = frame.y, .width = content_width, .height = frame.height };
@@ -2771,7 +2919,7 @@ fn drawMarkdownCodeBlock(ctx: *DrawContext, x: f32, top_bl: f32, width: f32, blo
     const placement = markdownCodeBlockPlacement(x, top_bl, width, measured, text);
     const frame = placement.frame;
 
-    try drawRoundedRect(ctx, frame, text.code.chrome.radius, text.code.chrome.fill, text.code.chrome.stroke, text.code.chrome.line_width);
+    try drawBox(ctx, frame, text.code.chrome.radius, text.code.chrome.fill, text.code.chrome.stroke, .inside);
 
     try drawBottomRule(ctx, frame, text.code.chrome.bottom_rule);
     try drawMarkdownCodeBackgrounds(ctx, placement, source, block, text);
@@ -2782,7 +2930,7 @@ fn drawMarkdownCodeBlock(ctx: *DrawContext, x: f32, top_bl: f32, width: f32, blo
 fn drawMarkdownCodeBackgrounds(ctx: *DrawContext, placement: MarkdownCodeBlockPlacement, source: []const u8, block: *const Block, text: TextPaint) !void {
     const style = text.code.style;
     const has_syntax_backgrounds = style.backgrounds.get(.addition) != null or style.backgrounds.get(.deletion) != null or style.backgrounds.get(.change) != null;
-    if (!has_syntax_backgrounds and (style.line_highlight_fill == null or block.code_line_highlights.len == 0)) return;
+    if (!has_syntax_backgrounds and (!style.line_highlight_fill.isVisible() or block.code_line_highlights.len == 0)) return;
     var highlighted_content: ?syntax_highlight.Result = if (has_syntax_backgrounds and block.language != null)
         try highlightCodeContent(ctx, block.language.?, source)
     else
@@ -2795,15 +2943,19 @@ fn drawMarkdownCodeBackgrounds(ctx: *DrawContext, placement: MarkdownCodeBlockPl
     var lines = utils.source.lineIterator(source);
     while (lines.next()) |line| {
         if (line.number > line_count) break;
-        const explicit = if (block.highlightsCodeLine(line.number)) style.line_highlight_fill else null;
-        const color = explicit orelse codeLineBackground(&highlighted, line.span.start, line.span.end, style.backgrounds) orelse continue;
+        const explicit: ?core.render_paint.VectorFillPaint = if (block.highlightsCodeLine(line.number) and style.line_highlight_fill.isVisible()) style.line_highlight_fill else null;
+        const fill = explicit orelse solidFill(codeLineBackground(&highlighted, line.span.start, line.span.end, style.backgrounds)) orelse continue;
         try drawParagraphBackground(ctx, .{
             .x = placement.frame.x + text.code.chrome.pad_x,
             .y = first_top + @as(f32, @floatFromInt(line.number - 1)) * style.line_height,
             .width = @max(placement.frame.width - text.code.chrome.pad_x * 2, 1),
             .height = style.line_height,
-        }, color);
+        }, fill);
     }
+}
+
+fn solidFill(color: ?Color) ?core.render_paint.VectorFillPaint {
+    return if (color) |value| .solid(value) else null;
 }
 
 fn codeLineBackground(highlighted: *highlight_spans.Cursor, start: usize, end: usize, backgrounds: core.render_paint.CodeBackgrounds) ?Color {
@@ -2921,11 +3073,11 @@ fn drawTable(ctx: *DrawContext, x: f32, top_bl: f32, width: f32, block: *const B
     const table_x = x + layout.border_width * 0.5;
     var body_row_index: usize = 0;
     for (layout.rows) |*row| {
-        const fill = if (row.header) text.markdown.table.header_fill else if (text.markdown.table.alt_row_fill != null and body_row_index % 2 == 1) text.markdown.table.alt_row_fill else null;
+        const fill: core.render_paint.VectorFillPaint = if (row.header) text.markdown.table.header_fill else if (body_row_index % 2 == 1) text.markdown.table.alt_row_fill else .{};
         if (!row.header) body_row_index += 1;
         var cell_x = table_x;
         for (layout.column_widths, 0..) |column_width, column_index| {
-            try drawRoundedRect(ctx, .{ .x = cell_x, .y = table_top_bl - row.top - row.height, .width = column_width, .height = row.height }, 0, fill, text.markdown.table.border, text.markdown.table.line_width);
+            try drawBox(ctx, .{ .x = cell_x, .y = table_top_bl - row.top - row.height, .width = column_width, .height = row.height }, 0, fill, text.markdown.table.grid, .center);
             if (column_index < row.cells.len) {
                 const cell = &row.cells[column_index];
                 try drawPreparedInlineBlock(ctx, cell_x + text.markdown.table.cell_pad_x, table_top_bl - row.content_top, layout.contentWidth(column_index), &cell.content, cell.alignment);
@@ -3221,11 +3373,11 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
                 while (fragments.next()) |fragment| {
                     const span = &spans[fragment.span_index];
                     if (span.content != .text) continue;
-                    if (span.background) |color| {
+                    if (span.background) |fill| {
                         var rect = inline_layout.fragmentBackground(layout, run_index, fragment.start, fragment.end, line.logical_bounds.y, line.logical_bounds.height);
                         rect.x += line_x;
                         rect.y += top_y;
-                        try drawParagraphBackground(ctx, rect, color);
+                        try drawParagraphBackground(ctx, rect, fill);
                     }
                 }
             }
@@ -3235,10 +3387,10 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
             if (span.content == .text) continue;
             const position = layout.objects[background_object];
             background_object += 1;
-            if (span.background) |color| {
+            if (span.background) |fill| {
                 const line = layout.native.lines[position.line_index];
                 const line_x = alignedX(x, width, @floatCast(line.logical_bounds.width), horizontal_align);
-                try drawParagraphBackground(ctx, .{ .x = line_x + position.x, .y = top_y + line.logical_bounds.y, .width = span.width, .height = line.logical_bounds.height }, color);
+                try drawParagraphBackground(ctx, .{ .x = line_x + position.x, .y = top_y + line.logical_bounds.y, .width = span.width, .height = line.logical_bounds.height }, fill);
             }
         }
     }
@@ -3276,8 +3428,9 @@ fn drawPreparedParagraph(ctx: *DrawContext, x: f32, baseline_bl: f32, width: f32
     return .{ .next_baseline = @floatCast(Defaults.height - top_y - layout.native.logical_bounds.height - layout.default_ascent), .logical_width = @floatCast(layout.native.logical_bounds.width) };
 }
 
-fn drawParagraphBackground(ctx: *DrawContext, rect: render_ir.Rect, color: Color) !void {
-    if (rect.width <= 0 or rect.height <= 0) return;
+fn drawParagraphBackground(ctx: *DrawContext, rect: render_ir.Rect, fill: core.render_paint.VectorFillPaint) !void {
+    if (rect.width <= 0 or rect.height <= 0 or !fill.isVisible()) return;
+    const color = fill.opaqueSolidColor() orelse return paintRect(ctx, rect, 0, fill, null);
     if (ctx.measurement_bounds) |bounds| {
         bounds.include(rect);
         if (!ctx.capture_measurement_content) return;
@@ -3435,7 +3588,7 @@ fn drawHighlightedCodeLine(
     code: CodePaint,
     emoji_spacing: f32,
     wrap: bool,
-    background: ?Color,
+    background: ?core.render_paint.VectorFillPaint,
 ) !f32 {
     var spans = std.ArrayList(InlineSpan).empty;
     defer spans.deinit(ctx.allocator);
@@ -3444,7 +3597,7 @@ fn drawHighlightedCodeLine(
     var line_background = background;
     while (highlighted.next(pos, line_end)) |segment| {
         if (line_background == null) {
-            if (segment.background_role) |role| line_background = code.backgrounds.get(role);
+            if (segment.background_role) |role| line_background = solidFill(code.backgrounds.get(role));
         }
         const color = if (segment.role) |role| code.colors.get(role) else code.colors.get(.plain);
         try inline_layout.appendTextSpan(inlineContext(ctx), &spans, content[segment.start..segment.end], font, color, null, false, false, .{}, .{ .start = segment.start, .end = segment.end });
@@ -3485,7 +3638,7 @@ fn drawCodeLine(
     code: CodePaint,
     emoji_spacing: f32,
     wrap: bool,
-    background: ?Color,
+    background: ?core.render_paint.VectorFillPaint,
 ) !f32 {
     if (code.language == null or !std.ascii.eqlIgnoreCase(code.language.?, "python")) {
         var plain = [_]InlineSpan{.{ .text = line, .font = font, .color = code.colors.get(.plain) }};
@@ -3520,21 +3673,31 @@ fn drawCodeLine(
 
 const CodeRows = struct {
     ranges: []const core.markdown.CodeLineRange = &.{},
-    fill: ?Color = null,
+    fill: core.render_paint.VectorFillPaint = .{},
 
-    fn background(self: CodeRows, line: usize) ?Color {
-        return if (core.markdown.containsCodeLine(self.ranges, line)) self.fill else null;
+    fn background(self: CodeRows, line: usize) ?core.render_paint.VectorFillPaint {
+        return if (self.fill.isVisible() and core.markdown.containsCodeLine(self.ranges, line)) self.fill else null;
     }
 };
 
-fn drawCodeSpans(ctx: *DrawContext, x: f32, y_top: f32, width: f32, spans: []InlineSpan, font: FontFace, font_size: f32, line_height: f32, emoji_spacing: f32, wrap: bool, background: ?Color) !f32 {
+fn drawCodeSpans(ctx: *DrawContext, x: f32, y_top: f32, width: f32, spans: []InlineSpan, font: FontFace, font_size: f32, line_height: f32, emoji_spacing: f32, wrap: bool, background: ?core.render_paint.VectorFillPaint) !f32 {
     const baseline = Defaults.height - y_top - font_size;
     const paint: ParagraphPaint = .{ .font = font, .font_size = font_size, .line_height = line_height, .emoji_spacing = emoji_spacing, .inline_math_spacing = 0 };
     var prepared = try inline_layout.prepareParagraph(inlineContext(ctx), spans, paint, width, wrap);
     defer prepared.deinit(ctx.allocator);
-    if (background) |color| {
+    if (background) |fill| {
         if (ctx.measurement_bounds == null or ctx.capture_measurement_content) {
-            try activeEmitter(ctx).fillRect(ctx.allocator, .{ .x = x, .y = toTopY(baseline) - prepared.layout.default_ascent, .width = width, .height = @max(line_height, prepared.layout.native.logical_bounds.height) }, color);
+            const rect = render_ir.Rect{ .x = x, .y = toTopY(baseline) - prepared.layout.default_ascent, .width = width, .height = @max(line_height, prepared.layout.native.logical_bounds.height) };
+            if (fill.opaqueSolidColor()) |color| {
+                try activeEmitter(ctx).fillRect(ctx.allocator, rect, color);
+            } else {
+                // Like the solid line background above, the item itself is
+                // the only ink a captured measurement sees.
+                const bounds = ctx.measurement_bounds;
+                ctx.measurement_bounds = null;
+                defer ctx.measurement_bounds = bounds;
+                try paintRect(ctx, rect, 0, fill, null);
+            }
         }
     }
     const placed = try drawPreparedParagraph(ctx, x, baseline, width, spans, paint, &prepared, .left);

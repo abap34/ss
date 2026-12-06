@@ -6,7 +6,7 @@ const base: Theme = default_theme() with {
   text.color = c"#102a43"
 }
 const styled: Theme = base with {
-  text.markdown.code = InlineCodeAppearance { color = c"#b5485d" fill = c"#f3f4f6" }
+  text.markdown.code = InlineCodeAppearance { color = c"#b5485d" fill = solid_fill(c"#f3f4f6") }
 }
 
 document
@@ -43,6 +43,6 @@ end
 page disabled
   let body = text!("Disabled `inline_code`", styled.text with {
     markdown.code.color = none
-    markdown.code.fill = none
+    markdown.code.fill = no_fill()
   })
 end

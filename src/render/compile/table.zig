@@ -47,7 +47,7 @@ pub const Layout = struct {
 pub fn prepare(ctx: Context, table: core.markdown.TableData, text: core.render_paint.TextPaint, width: f32) !Layout {
     const allocator = ctx.assets.allocator;
     const columns = core.markdown.tableColumnCount(table);
-    const border_width = if (text.markdown.table.border != null and text.markdown.table.line_width > 0) text.markdown.table.line_width else 0;
+    const border_width = text.markdown.table.gridWidth();
     const column_widths = try allocator.alloc(f32, columns);
     errdefer allocator.free(column_widths);
     const natural_widths = try allocator.alloc(f32, columns);

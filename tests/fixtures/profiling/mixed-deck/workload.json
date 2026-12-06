@@ -5,11 +5,11 @@
   "entry": "slide.ss",
   "inputs": {
     "assets.json": "50c8f2cc4efdc9bb367a44008071c7b7cee3e8932b237c80c4da689c4603bed0",
-    "components.ss": "9ec782c7479627006be2cd8344bb31c034ce61ea5777b59acdd0e4ab4723aa75",
+    "components.ss": "d8c60b7419cce6ec9746d13b3ab9389ffa4d7c7c8938e7a3b1ae1a71ee612c97",
     "preamble.tex": "310082f29229efab87da687ef5f9cac7d5b0b2ed86099b1b1852d31ef236f2d1",
-    "slide.ss": "6a6bb4813e34ac60ae2f6f89185974d3fa462b541e2fdd66210522c36fd84b4a",
+    "slide.ss": "1aa577d565d153bdd94ca69c863d5979d842a9d8afcce2f1aa1d57bddd749142",
     "ss.toml": "4b68ebbef95764fea5ab9b87e7478b6aef3e5fb369b34265be1b6737b7a7dac4",
-    "theme.ss": "0b032ac66952d731bb330bdcb942e33cbbfa4a625ef0d979c461b74bab52f83a"
+    "theme.ss": "328d322276beb533bffa9dd60a8b654448cb3d81bcb869ddf16d9985f36c6188"
   },
   "assets": {
     "recipe": "assets.json"

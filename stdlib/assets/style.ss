@@ -1,5 +1,5 @@
-import std:layout/types as { Align, BlockLayout }
-import std:graphics/paint/types as { BoxStyle }
+import std:layout/types as { BlockLayout }
+import std:internal/style as { Align, BoxStyle }
 
 type ImageStyle {
   scale: Number = 1
