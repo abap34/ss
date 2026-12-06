@@ -138,3 +138,55 @@ test "binding types: same source offsets in imported modules remain distinct" {
     try testing.expect(string_module != null);
     try testing.expect(number_module.? != string_module.?);
 }
+
+/// Checks and evaluates a source; the diagnostic codes, or the contents of
+/// the first page's text objects separated by '|'.
+fn evaluateContents(allocator: std.mem.Allocator, source: []const u8) ![]const u8 {
+    var state = try document(allocator, source);
+    defer state.deinit();
+    var out = std.ArrayList(u8).empty;
+    const evaluated = blk: {
+        var graph = (compiler.analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation) catch break :blk false) orelse break :blk false;
+        defer graph.deinit();
+        compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io }) catch break :blk false;
+        break :blk true;
+    };
+    if (!evaluated) {
+        for (state.diagnostics.entries.items, 0..) |diagnostic, index| {
+            if (index != 0) try out.append(allocator, '|');
+            try out.appendSlice(allocator, diagnostic.code());
+        }
+        return out.toOwnedSlice(allocator);
+    }
+    for (state.placementRootsOf(state.graph.page_order.items[0]), 0..) |root, index| {
+        if (index != 0) try out.append(allocator, '|');
+        try out.appendSlice(allocator, core.nodeDisplayContent(state.getNode(root).?));
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+test "discard bindings: let _ = e checks and evaluates e and only skips the binding" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    // The initializer runs for its placements and settings writes, which the
+    // schedule orders before readers, and `_` may be repeated.
+    try testing.expectEqualStrings("33|kept", try evaluateContents(allocator,
+        \\fn resize() -> Number
+        \\  theme(with { text.size = 33 })
+        \\  return 1
+        \\end
+        \\page main
+        \\  text!(str(pagectx().theme.text.size))
+        \\  let _ = text!("kept")
+        \\  let _ = resize()
+        \\end
+    ));
+    // The initializer and an annotation are still checked.
+    try testing.expectEqualStrings("TypeMismatch", try evaluateContents(allocator, "page main\n  let _ = 1 + \"a\"\nend\n"));
+    try testing.expectEqualStrings("TypeMismatch", try evaluateContents(allocator, "page main\n  let _: Number = \"a\"\nend\n"));
+    // An annotation still gives a base-less patch its type.
+    try testing.expectEqualStrings("", try evaluateContents(allocator, "page main\n  let _: Patch<Theme> = with { text.size = 3 }\nend\n"));
+    // No name is bound.
+    try testing.expectEqualStrings("UnknownIdentifier", try evaluateContents(allocator, "page main\n  let _ = 1\n  let x = _\nend\n"));
+}
