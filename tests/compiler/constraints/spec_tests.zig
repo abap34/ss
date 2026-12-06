@@ -51,7 +51,7 @@ fn hasDiagnostic(state: *const core.DocumentState, code: []const u8) bool {
     return false;
 }
 
-test "constraint values returned or used as statements do not register themselves" {
+test "constraint values that are returned or bound do not register themselves" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var state = try evaluate(arena.allocator(),
@@ -61,12 +61,9 @@ test "constraint values returned or used as statements do not register themselve
         \\page main
         \\  let a = text!("A")
         \\  let b = text!("B")
-        \\  relation(a, b)
         \\  let f = relation
-        \\  f(a, b)
-        \\  (f)(a, b)
-        \\  let rules = constraints(relation(a, b))
-        \\  (rules)
+        \\  let first = f(a, b)
+        \\  let rules = constraints(relation(a, b), (f)(a, b), first)
         \\end
     );
     defer state.deinit();

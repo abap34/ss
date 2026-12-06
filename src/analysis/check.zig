@@ -254,7 +254,8 @@ fn checkTopLevelStatementInner(
             }
         },
         .expr_stmt => |expr| {
-            _ = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
+            const info = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
+            try rejectUnregisteredConstraint(state, info, origin);
         },
         .constrain => |decl| try checkConstraint(inference_context, allocator, state, sema, env, decl, origin),
     }
@@ -270,6 +271,15 @@ fn rejectVoidValue(state: *core.DocumentState, info: semantic_types.TypeInfo, or
     if (info.hole != null) return;
     if (info.ty.kind != .void) return;
     try addUserReport(state, origin, "VoidValue", "void results can only be used as statements", .{});
+    return error.InvalidType;
+}
+
+/// An expression statement discards its value. A `Constraints` value only
+/// takes effect when `~` registers it, so discarding one is rejected.
+fn rejectUnregisteredConstraint(state: *core.DocumentState, info: semantic_types.TypeInfo, origin: core.SourceOrigin) !void {
+    if (info.hole != null) return;
+    if (info.ty.kind != .constraints) return;
+    try addUserReport(state, origin, "UnregisteredConstraint", "this relation is built but never registered; write '~ <expr>' to add it as a constraint", .{});
     return error.InvalidType;
 }
 
@@ -383,7 +393,8 @@ fn checkStatementInner(
             }
         },
         .expr_stmt => |expr| {
-            _ = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
+            const info = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
+            try rejectUnregisteredConstraint(state, info, origin);
         },
         .constrain => |decl| try checkConstraint(inference_context, allocator, state, sema, env, decl, origin),
     }

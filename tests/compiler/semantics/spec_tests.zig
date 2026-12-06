@@ -7226,6 +7226,130 @@ test "compiler semantics: relations reject positions equal to dimensions" {
     , "ConstraintAxisMismatch");
 }
 
+test "compiler semantics: statements reject constraint values that are never registered" {
+    const message = "UnregisteredConstraint: this relation is built but never registered; write '~ <expr>' to add it as a constraint";
+    const cases = [_]struct { source: []const u8, origin: []const u8 }{
+        // A relation in a page block.
+        .{ .source =
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  a.right == b.right - 28
+        \\end
+        \\
+        , .origin = "case.ss:bytes:54-" },
+        // A relation in a placing function body.
+        .{ .source =
+        \\fn pin!(item: Placed<Text>, target: Page) -> Void
+        \\  item.right == target.right - 28
+        \\  item.bottom == target.bottom + 20
+        \\end
+        \\page main
+        \\end
+        \\
+        , .origin = "case.ss:bytes:52-" },
+        // A relation in a branch.
+        .{ .source =
+        \\page main
+        \\  let a = text!("A")
+        \\  if true
+        \\    a.left == page.left + 10
+        \\  end
+        \\end
+        \\
+        , .origin = "case.ss:bytes:45-" },
+        // A bound relation used as a statement.
+        .{ .source =
+        \\page main
+        \\  let a = text!("A")
+        \\  let rules = a.left == page.left
+        \\  (rules)
+        \\end
+        \\
+        , .origin = "case.ss:bytes:67-" },
+        // The body of an expression-bodied Void function.
+        .{ .source =
+        \\fn pin(item: Placed<Text>, target: Page) -> Void = item.right == target.right
+        \\page main
+        \\end
+        \\
+        , .origin = "case.ss:bytes:49-" },
+        // A lambda whose body is a relation, called as a statement.
+        .{ .source =
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  let align = () |-> b.left == a.left
+        \\  align()
+        \\end
+        \\
+        , .origin = "case.ss:bytes:92-" },
+        // A user function returning Constraints, called as a statement.
+        .{ .source =
+        \\fn beside(a: Placed<Text>, b: Placed<Text>) -> Constraints = b.left == a.right + 24
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  beside(a, b)
+        \\end
+        \\
+        , .origin = "case.ss:bytes:138-" },
+        // The same call in a document block.
+        .{ .source =
+        \\fn frame(target: Page) -> Constraints = target.left == target.right
+        \\document
+        \\  frame(first(pages()))
+        \\end
+        \\page main
+        \\end
+        \\
+        , .origin = "case.ss:bytes:79-" },
+    };
+    for (cases) |case| try expectDiagnostic(case.source, case.origin, message);
+}
+
+test "compiler semantics: foreach rejects callbacks that build unregistered constraints" {
+    try expectDiagnostic(
+        \\document
+        \\  foreach(pages(), (p: Page) |-> p.left == p.right)
+        \\end
+        \\page main
+        \\end
+        \\
+    , "case.ss:bytes:11-", "UnregisteredConstraint: 'foreach' discards its callback results");
+    try expectDiagnostic(
+        \\fn frame(target: Page, index: Number) -> Constraints = target.left == target.right
+        \\document
+        \\  foreach_enumerate(pages(), frame)
+        \\end
+        \\page main
+        \\end
+        \\
+    , "case.ss:bytes:", "UnregisteredConstraint: 'foreach_enumerate' discards its callback results");
+}
+
+test "compiler semantics: registered, bound and returned constraint values stay valid" {
+    try buildSource(
+        \\fn below(a: Placed<Text>, b: Placed<Text>) -> Constraints = b.top == a.bottom - 24
+        \\fn pin!(item: Placed<Text>, target: Page) -> Void
+        \\  ~ item.right == target.right - 28
+        \\  ~ item.bottom == target.bottom + 20
+        \\end
+        \\page main
+        \\  let a = text!("A")
+        \\  let b = text!("B")
+        \\  ~ a.left == page.left + 40
+        \\  let c = a.top == page.top - 40
+        \\  ~ c
+        \\  ~ below(a, b)
+        \\  let align = () |-> b.left == a.left
+        \\  ~ align()
+        \\  pin!(text!("1"), page)
+        \\end
+        \\
+    );
+}
+
 test "compiler semantics: numbers stay finite" {
     try expectLoweringErrorDiagnostic(
         \\page main

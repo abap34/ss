@@ -1396,6 +1396,15 @@ fn validateCallbackShape(
         const param_index = supplied_arg_count + extra_index;
         try ensureType(state, allocator, actual, callback_info.ty.fn_params[param_index], origin);
     }
+    // These primitives discard callback results; only `~` registers a
+    // `Constraints` value, so a callback that builds one has no effect.
+    switch (descriptor.op) {
+        .foreach, .foreach_enumerate => if (callback_info.ty.fn_result.?.kind == .constraints) {
+            try addUserReport(state, origin, "UnregisteredConstraint", "'{s}' discards its callback results, so these relations are never registered; register them with '~' in a Void callback", .{descriptor.name});
+            return error.InvalidType;
+        },
+        else => {},
+    }
     if (expected_result_type) |result_type| {
         if (descriptor.op == .draw_when and callback_info.ty.fn_result.?.kind != .boolean) {
             const actual = try typeLabelAlloc(allocator, callback_info.ty.fn_result.?.*);
