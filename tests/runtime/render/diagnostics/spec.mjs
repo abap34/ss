@@ -245,7 +245,7 @@ end
     const output = `${result.stdout}\n${result.stderr}`;
     assert(result.code !== 0, "render should fail for an invalid SVG asset");
     assert(output.includes("RenderFailed:"), `SVG asset failure did not produce a render diagnostic:\n${output}`);
-    assert(output.includes("ImageDecodeFailed"), `SVG asset diagnostic omitted decode failure:\n${output}`);
+    assert(output.includes("could not decode the image"), `SVG asset diagnostic omitted decode failure:\n${output}`);
     assert(output.includes("verify that its contents match a supported image format"), `SVG asset diagnostic omitted corrective guidance:\n${output}`);
     assert(output.includes("slide.ss:2:9"), `SVG asset diagnostic did not point at the asset reference:\n${output}`);
     assert(output.includes('| image!("bad.svg")'), `SVG asset diagnostic omitted source excerpt:\n${output}`);
@@ -254,6 +254,7 @@ end
     assert(payload.diagnostics.length === 1, `unexpected SVG diagnostics count: ${JSON.stringify(payload)}`);
     const diagnostic = payload.diagnostics[0];
     assert(diagnostic.code === "RenderFailed", `unexpected SVG diagnostic code: ${JSON.stringify(diagnostic)}`);
+    assert(diagnostic.cause_code === "ImageDecodeFailed", `unexpected SVG diagnostic cause: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.range.start.line === 1, `unexpected SVG diagnostic start line: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.range.start.character === 8, `unexpected SVG diagnostic start character: ${JSON.stringify(diagnostic)}`);
   } finally {
@@ -290,7 +291,7 @@ end
     const output = `${result.stdout}\n${result.stderr}`;
     assert(result.code !== 0, "render should fail for an invalid SVG and an unwritable diagnostics destination");
     assert(output.includes("RenderFailed:"), `primary render diagnostic was lost:\n${output}`);
-    assert(output.includes("ImageDecodeFailed:"), `primary decode cause was lost:\n${output}`);
+    assert(/cause\s+ImageDecodeFailed/.test(output), `primary decode cause was lost:\n${output}`);
     assert(output.includes("DiagnosticsOutputWriteFailed:"), `secondary diagnostics output failure was not reported:\n${output}`);
     assert(output.includes("/dev/full"), `secondary diagnostics output failure omitted its path:\n${output}`);
     assert(
@@ -385,7 +386,7 @@ end
     const output = `${result.stdout}\n${result.stderr}`;
     assert(result.code !== 0, "render should reject a PNG passed to pdf!");
     assert(output.includes("RenderFailed:"), `mismatched PDF asset did not produce a source diagnostic:\n${output}`);
-    assert(output.includes("InvalidPdfResource:"), `mismatched PDF asset omitted the format cause:\n${output}`);
+    assert(/cause\s+InvalidPdfResource/.test(output), `mismatched PDF asset omitted the format cause:\n${output}`);
     assert(output.includes("use image! for images and pdf! for PDF files"), `mismatched PDF asset omitted corrective guidance:\n${output}`);
     assert(output.includes('| pdf!("asset.png")'), `mismatched PDF asset diagnostic omitted the source excerpt:\n${output}`);
     assert(!output.includes("CommandFailed:"), `mismatched PDF asset escaped to the command boundary:\n${output}`);

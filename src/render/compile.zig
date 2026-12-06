@@ -48,19 +48,18 @@ pub const validateFontEnvironment = text_compile.validateFontEnvironment;
 pub const refreshAndValidateFontEnvironment = text_compile.refreshAndValidateFontEnvironment;
 
 pub fn addFontEnvironmentDiagnostic(state: *core.DocumentState, err: anyerror) !bool {
-    const report = text_compile.diagnosticForError(err) orelse return false;
-    const message = report.message;
+    const code = text_compile.diagnosticForError(err) orelse return false;
     for (state.diagnostics.entries.items) |diagnostic| {
         const existing_code = switch (diagnostic.data) {
-            .user_report => |data| data.code,
+            .report => |data| @tagName(data.code),
             .render_failed => |data| data.cause_code orelse continue,
             else => continue,
         };
-        if (std.mem.eql(u8, existing_code, report.code)) return true;
+        if (std.mem.eql(u8, existing_code, @tagName(code))) return true;
     }
-    const owned_message = try state.allocator.dupe(u8, message);
+    const owned_message = try state.allocator.dupe(u8, core.catalog.entry(code).template.?);
     try state.addRenderDiagnostic(.@"error", null, null, null, .{
-        .user_report = .{ .code = report.code, .message = owned_message },
+        .report = .{ .code = code, .message = owned_message },
     });
     return true;
 }

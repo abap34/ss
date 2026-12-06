@@ -57,6 +57,8 @@ pub const SourceReport = struct {
     source: []const u8,
     line_index: ?source.LineIndex = null,
     severity: Severity,
+    /// The diagnostic code, printed before the message.
+    code: ?[]const u8 = null,
     message: []const u8,
     /// The label under the excerpt; the message when null.
     label: ?[]const u8 = null,
@@ -84,24 +86,32 @@ pub fn print(report: SourceReport) void {
         const loc = indexedLocation(report.source, report.line_index, s.start);
         printColor(report.severity);
         if (report.path.len != 0) {
-            std.debug.print("{s}:{d}:{d}: {s}", .{ report.path, loc.line, loc.column, report.message });
+            std.debug.print("{s}:{d}:{d}: ", .{ report.path, loc.line, loc.column });
+            printCodedMessage(report);
         } else {
-            std.debug.print("{s} at {d}:{d}", .{ report.message, loc.line, loc.column });
+            printCodedMessage(report);
+            std.debug.print(" at {d}:{d}", .{ loc.line, loc.column });
         }
         printReset();
         std.debug.print("\n", .{});
         printExcerpt(report.source, report.line_index, s, report.severity, report.label orelse report.message, report.context_lines);
     } else if (report.path.len != 0) {
         printColor(report.severity);
-        std.debug.print("{s}: {s}", .{ report.path, report.message });
+        std.debug.print("{s}: ", .{report.path});
+        printCodedMessage(report);
         printReset();
         std.debug.print("\n", .{});
     } else {
         printColor(report.severity);
-        std.debug.print("{s}", .{report.message});
+        printCodedMessage(report);
         printReset();
         std.debug.print("\n", .{});
     }
+}
+
+fn printCodedMessage(report: SourceReport) void {
+    if (report.code) |code| std.debug.print("{s}: ", .{code});
+    std.debug.print("{s}", .{report.message});
 }
 
 fn sourceForLocatedOrigin(
@@ -141,6 +151,7 @@ pub fn printParseError(path: []const u8, text: []const u8, err: anyerror, diagno
             .path = path,
             .source = text,
             .severity = .@"error",
+            .code = @errorName(err),
             .message = formatParseFailureWithoutDiagnostic(&message_buf, err),
             .span = null,
         });
@@ -152,6 +163,7 @@ pub fn printParseError(path: []const u8, text: []const u8, err: anyerror, diagno
         .path = path,
         .source = text,
         .severity = .@"error",
+        .code = @errorName(parsed_diagnostic.err),
         .message = message,
         .span = .{ .start = parsed_diagnostic.span.start, .end = parsed_diagnostic.span.end },
     });
@@ -178,6 +190,7 @@ fn printDiagnostics(path: []const u8, text: []const u8, state: anytype, diagnost
                 .path = path,
                 .source = text,
                 .severity = .@"error",
+                .code = "DiagnosticResolutionFailed",
                 .message = fallbackContextDiagnosticMessage(&message_buf, diagnostic),
                 .span = null,
             });
@@ -190,6 +203,7 @@ fn printDiagnostics(path: []const u8, text: []const u8, state: anytype, diagnost
             .source = resolved.source,
             .line_index = resolved.line_index,
             .severity = resolved.report_severity,
+            .code = resolved.code,
             .message = resolved.message,
             .label = diagnosticLabel(diagnostic),
             .span = resolved.span,
@@ -206,16 +220,15 @@ fn printContextDiagnosticDetailsWithSource(default_path: []const u8, default_sou
         .page_overflow => |data| printPageOverflowBox(state, diagnostic, data, layouts),
         .content_overflow => |data| printContentOverflowBox(default_path, default_source, state, diagnostic, data, layouts),
         .constraint_failure => |failure| if (failure.propagation) |propagation| printConstraintPropagationBox(failure, propagation),
+        .render_failed => |data| if (data.cause_code) |cause| printRenderFailureBox(cause),
         else => {},
     }
 }
 
 /// The label under a diagnostic's source excerpt, when it is not the message.
 pub fn diagnosticLabel(diagnostic: model.Diagnostic) ?[]const u8 {
-    return switch (diagnostic.data) {
-        .constraint_failure => |failure| failure.label(),
-        else => null,
-    };
+    const code = model.catalog.parse(diagnostic.code()) orelse return null;
+    return model.catalog.entry(code).label;
 }
 
 /// A second source location a diagnostic points at.
@@ -233,17 +246,23 @@ pub fn diagnosticRelated(diagnostic: model.Diagnostic) ?RelatedOrigin {
             const origin = existing.origin orelse return null;
             if (origin.location() == null) return null;
             if (diagnostic.origin) |primary| if (primary.eql(origin)) return null;
-            return .{ .label = model.ConstraintFailure.related_label, .origin = origin };
+            const code = model.catalog.parse(failure.code()) orelse return null;
+            return .{ .label = model.catalog.entry(code).related_label orelse return null, .origin = origin };
         },
         else => return null,
     }
 }
 
-/// The propagation trace of a constraint failure as plain text, with the
-/// fields, paths and result the CLI prints in its propagation box.
+/// The details the CLI prints in a box below a diagnostic, as plain text:
+/// the cause of a render failure, or the propagation trace of a constraint
+/// failure with its fields, paths and result.
 pub fn formatDiagnosticDetails(allocator: std.mem.Allocator, diagnostic: model.Diagnostic) !?[]u8 {
     const failure = switch (diagnostic.data) {
         .constraint_failure => |failure| failure,
+        .render_failed => |data| {
+            const cause = data.cause_code orelse return null;
+            return try std.fmt.allocPrint(allocator, "cause: {s}", .{cause});
+        },
         else => return null,
     };
     const propagation = failure.propagation orelse return null;
@@ -373,6 +392,10 @@ fn writeContextDiagnosticJson(
     try writeOriginField(&item, "origin", diagnostic.origin);
     try item.optionalIntField("page_id", diagnostic.page_id);
     try item.optionalIntField("node_id", diagnostic.node_id);
+    switch (diagnostic.data) {
+        .render_failed => |data| try item.optionalStringField("cause_code", data.cause_code),
+        else => {},
+    }
     if (resolved.span) |span| {
         var range = try item.objectField("range");
         try writeJsonLocation(&range, "start", resolved.source, resolved.line_index, span.start);
@@ -414,9 +437,9 @@ fn resolveContextDiagnosticLocation(
 fn fallbackContextDiagnosticMessage(buf: []u8, diagnostic: anytype) []const u8 {
     return std.fmt.bufPrint(
         buf,
-        "DiagnosticResolutionFailed: could not resolve {s} diagnostic",
+        "could not resolve a {s} diagnostic",
         .{@tagName(diagnostic.phase)},
-    ) catch "DiagnosticResolutionFailed: could not resolve diagnostic";
+    ) catch "could not resolve a diagnostic";
 }
 
 pub fn hasDocumentStateErrors(state: anytype) bool {
@@ -539,8 +562,8 @@ pub fn formatPathFailure(
 
 pub fn formatBuildFailure(buf: []u8, err: anyerror) []const u8 {
     var reason_buf: [256]u8 = undefined;
-    return std.fmt.bufPrint(buf, "BuildFailed: {s}", .{formatErrorReason(&reason_buf, err)}) catch
-        "BuildFailed: the document could not be built";
+    return std.fmt.bufPrint(buf, "the document could not be built: {s}", .{formatErrorReason(&reason_buf, err)}) catch
+        "the document could not be built";
 }
 
 /// Prints a command failure and returns the error that tells the CLI entry
@@ -568,7 +591,8 @@ pub fn printLayoutFailure(path: []const u8, text: []const u8, err: anyerror) voi
         .path = path,
         .source = text,
         .severity = .@"error",
-        .message = std.fmt.bufPrint(&message_buf, "LayoutFailed: {s}", .{formatErrorReason(&reason_buf, err)}) catch "LayoutFailed: the layout failed",
+        .code = "LayoutFailed",
+        .message = std.fmt.bufPrint(&message_buf, "the layout failed: {s}", .{formatErrorReason(&reason_buf, err)}) catch "the layout failed",
         .span = null,
     });
 }
@@ -640,11 +664,10 @@ fn printDiagnosticPageField(state: anytype, page_id: anytype) void {
 
 fn printDiagnosticNodeField(state: anytype, node_id: anytype) void {
     const id = node_id orelse return;
-    const node = state.getNode(id) orelse return;
+    if (state.getNode(id) == null) return;
     var buffer: [192]u8 = undefined;
-    const payload = if (model.nodePayloadKind(node)) |payload_kind| @tagName(payload_kind) else "-";
-    const label = std.fmt.bufPrint(&buffer, "#{d} {s} payload={s}", .{ id, node.name, payload }) catch return;
-    printBoxField("object", label);
+    const label = std.fmt.bufPrint(&buffer, "#{d} {s}", .{ id, model.nodeLabel(state, id) }) catch return;
+    printBoxField("placement", label);
 }
 
 fn printDiagnosticFrameField(layouts: anytype, node_id: anytype) void {
@@ -652,22 +675,22 @@ fn printDiagnosticFrameField(layouts: anytype, node_id: anytype) void {
     const id = node_id orelse return;
     const frame = layouts.nodeFrame(id) orelse return;
     var buffer: [160]u8 = undefined;
-    const label = std.fmt.bufPrint(&buffer, "x={d:.1} y={d:.1} w={d:.1} h={d:.1}", .{ frame.x, frame.y, frame.width, frame.height }) catch return;
-    printBoxField("object frame", label);
+    const label = std.fmt.bufPrint(&buffer, "x={f} y={f} w={f} h={f}", .{ model.length(frame.x), model.length(frame.y), model.length(frame.width), model.length(frame.height) }) catch return;
+    printBoxField("frame", label);
 }
 
 fn printFloatTripleField(name: []const u8, required: f32, actual: f32, overflow: f32) void {
     var buffer: [160]u8 = undefined;
-    const label = std.fmt.bufPrint(&buffer, "required={d:.1} frame={d:.1} short_by={d:.1}", .{ required, actual, overflow }) catch return;
+    const label = std.fmt.bufPrint(&buffer, "required={f} frame={f} short by={f}", .{ model.length(required), model.length(actual), model.length(overflow) }) catch return;
     printBoxField(name, label);
 }
 
 fn printFrameTooSmallConstraints(default_path: []const u8, default_source: []const u8, state: anytype, node_id: anytype, data: anytype) void {
     const id = node_id orelse return;
-    if (data.overflow_width > page_overflow_display_epsilon) {
+    if (data.overflow_width > model.ConstraintTolerance) {
         printAxisFrameConstraints(default_path, default_source, state, id, true, "horizontal frame fixed by");
     }
-    if (data.overflow_height > page_overflow_display_epsilon) {
+    if (data.overflow_height > model.ConstraintTolerance) {
         printAxisFrameConstraints(default_path, default_source, state, id, false, "vertical frame fixed by");
     }
 }
@@ -731,30 +754,28 @@ const PageOverflowDirection = struct {
     amount: f32,
 };
 
-const page_overflow_display_epsilon: f32 = 0.05;
-
 fn formatPageOverflowDiagnostic(allocator: std.mem.Allocator, data: anytype) ![]u8 {
     const directions = try formatPageOverflowDirections(allocator, data, true);
     defer allocator.free(directions);
-    return std.fmt.allocPrint(allocator, "PageOverflow: object extends {s}", .{directions});
+    return model.catalog.format(allocator, .PageOverflow, .{directions});
 }
 
 fn formatPageOverflowDirections(allocator: std.mem.Allocator, data: anytype, sentence: bool) ![]u8 {
     var directions: [4]PageOverflowDirection = undefined;
     var len: usize = 0;
-    appendPageOverflowDirection(&directions, &len, data.overflow_left, "left", "left of page");
-    appendPageOverflowDirection(&directions, &len, data.overflow_right, "right", "right of page");
-    appendPageOverflowDirection(&directions, &len, data.overflow_top, "above", "above page");
-    appendPageOverflowDirection(&directions, &len, data.overflow_bottom, "below", "below page");
-    if (len == 0) return allocator.dupe(u8, "outside page");
+    appendPageOverflowDirection(&directions, &len, data.overflow_left, "left", "left of the page");
+    appendPageOverflowDirection(&directions, &len, data.overflow_right, "right", "right of the page");
+    appendPageOverflowDirection(&directions, &len, data.overflow_top, "above", "above the page");
+    appendPageOverflowDirection(&directions, &len, data.overflow_bottom, "below", "below the page");
+    if (len == 0) return allocator.dupe(u8, "outside the page");
 
     var out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
-    if (sentence and len > 1) try out.appendSlice(allocator, "outside page: ");
+    if (sentence and len > 1) try out.appendSlice(allocator, "outside the page: ");
     for (directions[0..len], 0..) |direction, index| {
         if (index != 0) try out.appendSlice(allocator, ", ");
         const name = if (sentence and len == 1) direction.sentence else direction.short;
-        const text = try std.fmt.allocPrint(allocator, "{s} by {d:.1}", .{ name, direction.amount });
+        const text = try std.fmt.allocPrint(allocator, "{s} by {f}", .{ name, model.length(direction.amount) });
         defer allocator.free(text);
         try out.appendSlice(allocator, text);
     }
@@ -768,13 +789,25 @@ fn appendPageOverflowDirection(
     short: []const u8,
     sentence: []const u8,
 ) void {
-    if (amount <= page_overflow_display_epsilon) return;
+    // Layout reports an overflow beyond ConstraintTolerance, which the
+    // printed precision resolves, so every reported direction is shown.
+    if (amount <= model.ConstraintTolerance) return;
     directions[len.*] = .{
         .short = short,
         .sentence = sentence,
         .amount = amount,
     };
     len.* += 1;
+}
+
+fn printRenderFailureBox(cause: []const u8) void {
+    printDim();
+    std.debug.print("╭─ render failure\n", .{});
+    printReset();
+    printBoxField("cause", cause);
+    printDim();
+    std.debug.print("╰─\n", .{});
+    printReset();
 }
 
 fn printConstraintPropagationBox(failure: anytype, propagation: anytype) void {
@@ -851,10 +884,9 @@ fn printBoxIndentedLineWithSource(text: []const u8, origin_source: ?[]const u8) 
     std.debug.print("\n", .{});
 }
 
+/// The message of a parse diagnostic; the code is its error name.
 pub fn formatParseDiagnostic(buf: []u8, diagnostic: anytype) []const u8 {
-    var message_buf: [512]u8 = undefined;
-    const message = parseDiagnosticMessage(&message_buf, diagnostic);
-    return std.fmt.bufPrint(buf, "{s}: {s}", .{ @errorName(diagnostic.err), message }) catch @errorName(diagnostic.err);
+    return parseDiagnosticMessage(buf, diagnostic);
 }
 
 pub fn parseDiagnosticMessage(buf: []u8, diagnostic: anytype) []const u8 {
@@ -885,9 +917,9 @@ pub fn formatParseFailureWithoutDiagnostic(buf: []u8, err: anyerror) []const u8 
     var reason_buf: [256]u8 = undefined;
     return std.fmt.bufPrint(
         buf,
-        "ParseFailed: the parser stopped without a source diagnostic: {s}",
+        "the parser stopped without a source diagnostic: {s}",
         .{formatErrorReason(&reason_buf, err)},
-    ) catch "ParseFailed: parser failed without a source diagnostic";
+    ) catch "the parser stopped without a source diagnostic";
 }
 
 /// Formats a diagnostic's message. `nodes` names the nodes a constraint
@@ -903,41 +935,45 @@ pub fn formatContextDiagnostic(allocator: std.mem.Allocator, diagnostic: anytype
     return message;
 }
 
+/// A diagnostic's message without its code: the catalog template of a
+/// structured diagnostic, or the reported text.
 fn formatContextDiagnosticMessage(allocator: std.mem.Allocator, diagnostic: anytype, nodes: anytype) ![]const u8 {
+    const catalog = model.catalog;
     return switch (diagnostic.data) {
-        .user_report => |data| if (std.mem.eql(u8, data.code, "UserReport"))
-            allocator.dupe(u8, data.message)
-        else
-            std.fmt.allocPrint(allocator, "{s}: {s}", .{ data.code, data.message }),
-        .asset_not_found => |data| std.fmt.allocPrint(
-            allocator,
-            "AssetNotFound: {s} (resolved to {s})",
-            .{ data.requested_path, data.resolved_path },
-        ),
-        .asset_invalid => |data| std.fmt.allocPrint(allocator, "InvalidAsset: {s}", .{data.reason}),
-        .render_failed => |data| std.fmt.allocPrint(allocator, "RenderFailed: {s}", .{data.reason}),
-        .recursive_function => |data| std.fmt.allocPrint(
-            allocator,
-            "RecursiveFunction: recursive function cycle involving {s}",
-            .{data.function_name},
-        ),
+        .report => |data| allocator.dupe(u8, data.message),
+        .syntax_error => |data| allocator.dupe(u8, data.message),
+        .user_report => |data| allocator.dupe(u8, data.message),
+        .asset_not_found => |data| catalog.format(allocator, .AssetNotFound, .{ data.requested_path, data.resolved_path }),
+        .asset_invalid => |data| catalog.format(allocator, .InvalidAsset, .{data.reason}),
+        .render_failed => |data| catalog.format(allocator, .RenderFailed, .{data.reason}),
+        .recursive_function => |data| catalog.format(allocator, .RecursiveFunction, .{data.function_name}),
         .page_overflow => |data| formatPageOverflowDiagnostic(allocator, data),
-        .layout_nonconvergence => |data| std.fmt.allocPrint(
-            allocator,
-            "LayoutDidNotConverge: {s} axis stopped during {s} after {d} iterations (limit {d})",
-            .{ @tagName(data.axis), @tagName(data.stage), data.iterations, data.limit },
-        ),
-        .content_overflow => |data| std.fmt.allocPrint(
-            allocator,
-            "FrameTooSmall: frame is fixed by constraints but needs width={d:.1}, height={d:.1}; frame width={d:.1}, height={d:.1}; short by width={d:.1}, height={d:.1}",
-            .{ data.required_width, data.required_height, data.frame_width, data.frame_height, data.overflow_width, data.overflow_height },
-        ),
-        .constraint_failure => |failure| blk: {
-            const body = try failure.formatMessage(allocator, nodes);
-            defer allocator.free(body);
-            break :blk std.fmt.allocPrint(allocator, "{s}: {s}", .{ failure.code(), body });
-        },
+        .layout_nonconvergence => |data| catalog.format(allocator, .LayoutDidNotConverge, .{
+            @tagName(data.axis),
+            switch (data.stage) {
+                .constraint_propagation => "propagating constraints",
+                .group_constraints => "solving group constraints",
+                .horizontal_groups => "laying out horizontal groups",
+                .fallback_centering => "centering unconstrained placements",
+            },
+            data.iterations,
+            data.limit,
+        }),
+        .content_overflow => |data| catalog.format(allocator, .FrameTooSmall, .{
+            model.length(data.frame_width),
+            model.length(data.frame_height),
+            model.length(data.required_width),
+            model.length(data.required_height),
+        }),
+        .constraint_failure => |failure| failure.formatMessage(allocator, nodes),
     };
+}
+
+/// A diagnostic as the CLI headline prints it: `Code: message`.
+pub fn formatDiagnosticLine(allocator: std.mem.Allocator, diagnostic: anytype, nodes: anytype) ![]const u8 {
+    const message = try formatContextDiagnostic(allocator, diagnostic, nodes);
+    defer allocator.free(message);
+    return std.fmt.allocPrint(allocator, "{s}: {s}", .{ diagnostic.code(), message });
 }
 
 fn indexedLocation(text: []const u8, index: ?source.LineIndex, offset: usize) source.Location {

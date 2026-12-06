@@ -61,7 +61,7 @@ pub fn checkImports(state: *core.DocumentState, sema: *const SemanticEnv) !void 
                 const origin = core.SourceOrigin.at(module.originPath(), item.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "UnknownImportedName", .message = try std.fmt.allocPrint(state.allocator, "module '{s}' does not export '{s}'", .{ import_decl.spec, item.name }) },
+                    .report = .{ .code = .UnknownImportedName, .message = try std.fmt.allocPrint(state.allocator, "module '{s}' does not export '{s}'", .{ import_decl.spec, item.name }) },
                 });
                 invalid = true;
             }
@@ -110,7 +110,7 @@ fn checkInternalImport(state: *core.DocumentState, module: *const core.SourceMod
     const owner = visibility.specPackage(import_decl.spec).?;
     if (owner.eql(importer)) return false;
     try state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(module.originPath(), import_decl.spec_span), .{
-        .user_report = .{ .code = "InternalModuleImport", .message = try internalImportMessage(state.allocator, import_decl, owner) },
+        .report = .{ .code = .InternalModuleImport, .message = try internalImportMessage(state.allocator, import_decl, owner) },
     });
     return true;
 }
@@ -143,7 +143,7 @@ fn checkImportAlias(state: *core.DocumentState, module: *const core.SourceModule
         const other = previous.mode.alias orelse continue;
         if (!std.mem.eql(u8, alias, other)) continue;
         try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{ .code = "DuplicateImportAlias", .message = try std.fmt.allocPrint(state.allocator, "import alias '{s}' is already used by 'import {s}'; choose another alias", .{ alias, previous.spec }) },
+            .report = .{ .code = .DuplicateImportAlias, .message = try std.fmt.allocPrint(state.allocator, "import alias '{s}' is already used by 'import {s}'; choose another alias", .{ alias, previous.spec }) },
         });
         return true;
     }
@@ -151,7 +151,7 @@ fn checkImportAlias(state: *core.DocumentState, module: *const core.SourceModule
         const name = page.source_name orelse page.name;
         if (language_names.isAnonymousPageName(name) or !std.mem.eql(u8, alias, name)) continue;
         try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{ .code = "QualifierConflict", .message = try std.fmt.allocPrint(state.allocator, "import alias '{s}' conflicts with page '{s}'; aliases and page names share the qualifier namespace of '::'", .{ alias, name }) },
+            .report = .{ .code = .QualifierConflict, .message = try std.fmt.allocPrint(state.allocator, "import alias '{s}' conflicts with page '{s}'; aliases and page names share the qualifier namespace of '::'", .{ alias, name }) },
         });
         return true;
     }
@@ -162,7 +162,7 @@ fn checkImportedBlocks(state: *core.DocumentState, module: *const core.SourceMod
     if (imported.syntax.pages.items.len == 0 and imported.syntax.document_blocks.items.len == 0 and imported.syntax.document_statements.items.len == 0) return false;
     const origin = core.SourceOrigin.at(module.originPath(), import_decl.spec_span);
     try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = "PageBlockInImportedModule", .message = try std.fmt.allocPrint(state.allocator, "module '{s}' contains page or document blocks; an import binds names only, so use 'include \"{s}\"' to compose its pages", .{ import_decl.spec, import_decl.spec }) },
+        .report = .{ .code = .PageBlockInImportedModule, .message = try std.fmt.allocPrint(state.allocator, "module '{s}' contains page or document blocks; an import binds names only, so use 'include \"{s}\"' to compose its pages", .{ import_decl.spec, import_decl.spec }) },
     });
     return true;
 }
@@ -184,7 +184,7 @@ pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.Document
                 const origin = core.SourceOrigin.at(origin_path, type_decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "type '{s}' conflicts with a built-in type", .{type_decl.name}) },
+                    .report = .{ .code = .DuplicateType, .message = try std.fmt.allocPrint(state.allocator, "type '{s}' conflicts with a built-in type", .{type_decl.name}) },
                 });
                 return error.UnknownType;
             }
@@ -192,7 +192,7 @@ pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.Document
                 const origin = core.SourceOrigin.at(origin_path, type_decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "{s} type '{s}' is already defined in this module", .{ existing_kind, type_decl.name }) },
+                    .report = .{ .code = .DuplicateType, .message = try std.fmt.allocPrint(state.allocator, "{s} type '{s}' is already defined in this module", .{ existing_kind, type_decl.name }) },
                 });
                 return error.UnknownType;
             }
@@ -204,7 +204,7 @@ pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.Document
                 const origin = core.SourceOrigin.at(origin_path, decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "type '{s}' conflicts with a built-in type", .{decl.name}) },
+                    .report = .{ .code = .DuplicateType, .message = try std.fmt.allocPrint(state.allocator, "type '{s}' conflicts with a built-in type", .{decl.name}) },
                 });
                 return error.UnknownType;
             }
@@ -212,7 +212,7 @@ pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.Document
                 const origin = core.SourceOrigin.at(origin_path, decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateType", .message = try std.fmt.allocPrint(state.allocator, "{s} type '{s}' is already defined in this module", .{ existing_kind, decl.name }) },
+                    .report = .{ .code = .DuplicateType, .message = try std.fmt.allocPrint(state.allocator, "{s} type '{s}' is already defined in this module", .{ existing_kind, decl.name }) },
                 });
                 return error.UnknownType;
             }
@@ -221,7 +221,7 @@ pub fn checkTypeDeclarations(allocator: std.mem.Allocator, state: *core.Document
                 const origin = core.SourceOrigin.at(origin_path, decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateEnumCase", .message = try std.fmt.allocPrint(state.allocator, "enum '{s}' already has case '{s}'", .{ decl.name, case_name }) },
+                    .report = .{ .code = .DuplicateEnumCase, .message = try std.fmt.allocPrint(state.allocator, "enum '{s}' already has case '{s}'", .{ decl.name, case_name }) },
                 });
                 return error.UnknownType;
             }
@@ -235,8 +235,8 @@ fn checkTypeParameterNames(state: *core.DocumentState, origin_path: []const u8, 
     for (parameters) |parameter| {
         if (!isBuiltinTypeName(parameter.name)) continue;
         try state.addValidationDiagnostic(.@"error", null, null, core.SourceOrigin.at(origin_path, parameter.span), .{
-            .user_report = .{
-                .code = "InvalidTypeParameter",
+            .report = .{
+                .code = .InvalidTypeParameter,
                 .message = try std.fmt.allocPrint(state.allocator, "type parameter '{s}' conflicts with a built-in type", .{parameter.name}),
             },
         });
@@ -790,7 +790,7 @@ fn checkTypeAnnotation(
 ) !void {
     if (ty.kind == .void) {
         try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{ .code = "InvalidVoidType", .message = try state.allocator.dupe(u8, "Void is only valid as a function result type") },
+            .report = .{ .code = .InvalidVoidType, .message = try state.allocator.dupe(u8, "'Void' is only valid as a function result type") },
         });
         return error.InvalidType;
     }
@@ -807,7 +807,7 @@ fn checkTypeAnnotation(
         switch (ty.arguments[0].kind) {
             .placed, .parameter, .hole => {},
             else => {
-                try state.addValidationDiagnostic(.@"error", null, null, origin, .{ .user_report = .{ .code = "InvalidReferenceType", .message = try state.allocator.dupe(u8, "Ref requires a placement type such as Placed<Text>") } });
+                try state.addValidationDiagnostic(.@"error", null, null, origin, .{ .report = .{ .code = .InvalidReferenceType, .message = try state.allocator.dupe(u8, "'Ref' requires a placement type such as 'Placed<Text>'") } });
                 return error.InvalidType;
             },
         }
@@ -844,7 +844,7 @@ fn checkTypeAnnotation(
 
 fn reportUnknownType(state: *core.DocumentState, origin: core.SourceOrigin, type_name: []const u8) !void {
     try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = "UnknownType", .message = try std.fmt.allocPrint(state.allocator, "unknown type: {s}", .{type_name}) },
+        .report = .{ .code = .UnknownType, .message = try std.fmt.allocPrint(state.allocator, "unknown type: {s}", .{type_name}) },
     });
     return error.UnknownType;
 }
@@ -864,7 +864,7 @@ pub fn checkDuplicateValueDeclarations(
                 const origin = core.SourceOrigin.at(origin_path, func.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateFunction", .message = try std.fmt.allocPrint(state.allocator, "function '{s}' is already defined in this module", .{func.name}) },
+                    .report = .{ .code = .DuplicateFunction, .message = try std.fmt.allocPrint(state.allocator, "function '{s}' is already defined in this module", .{func.name}) },
                 });
                 return error.DiagnosticsFailed;
             }
@@ -875,7 +875,7 @@ pub fn checkDuplicateValueDeclarations(
                 const origin = core.SourceOrigin.at(origin_path, constant_decl.span);
 
                 try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                    .user_report = .{ .code = "DuplicateValue", .message = try std.fmt.allocPrint(state.allocator, "value '{s}' is already defined in this module", .{constant_decl.name}) },
+                    .report = .{ .code = .DuplicateValue, .message = try std.fmt.allocPrint(state.allocator, "value '{s}' is already defined in this module", .{constant_decl.name}) },
                 });
                 return error.DiagnosticsFailed;
             }
@@ -893,55 +893,55 @@ pub fn checkDisplayDeclarations(allocator: std.mem.Allocator, state: *core.Docum
         defer seen.deinit();
         for (module.syntax.functions.items) |function| {
             if (std.mem.eql(u8, function.name, "display!")) {
-                try displayError(state, module_id, function, "InvalidDisplaySignature", "display defines a type's presentation and cannot have a placing variant");
+                try displayError(state, module_id, function, .InvalidDisplaySignature, "display defines a type's presentation and cannot have a placing variant");
             }
             if (!function.isDisplay()) continue;
             if (function.params.items.len != 1) {
-                try displayError(state, module_id, function, "InvalidDisplaySignature", "display requires exactly one Placed<T> parameter");
+                try displayError(state, module_id, function, .InvalidDisplaySignature, "display requires exactly one Placed<T> parameter");
                 continue;
             }
             const parameter = function.params.items[0];
             const input = parameter.ty.placedInput() orelse {
-                try displayError(state, module_id, function, "InvalidDisplaySignature", "display requires a Placed<T> receiver");
+                try displayError(state, module_id, function, .InvalidDisplaySignature, "display requires a Placed<T> receiver");
                 continue;
             };
             if (parameter.default_value != null or input.kind != .record) {
-                try displayError(state, module_id, function, "InvalidDisplaySignature", "display requires a user-defined type receiver without a default argument");
+                try displayError(state, module_id, function, .InvalidDisplaySignature, "display requires a user-defined type receiver without a default argument");
                 continue;
             }
             const id = input.nominalId() orelse return error.InvalidType;
             if (id.module_id != module_id) {
-                try displayError(state, module_id, function, "ForeignDisplayDeclaration", "define display in the module that declares its input type");
+                try displayError(state, module_id, function, .ForeignDisplayDeclaration, "define display in the module that declares its input type");
             }
             if (input.arguments.len != function.type_params.items.len) {
-                try displayError(state, module_id, function, "InvalidDisplaySignature", "display must cover all type arguments of its input type without specialization");
+                try displayError(state, module_id, function, .InvalidDisplaySignature, "display must cover all type arguments of its input type without specialization");
             }
             for (input.arguments, 0..) |argument, i| {
                 const parameter_id = argument.parameter_id orelse {
-                    try displayError(state, module_id, function, "InvalidDisplaySignature", "display type arguments must be distinct type parameters");
+                    try displayError(state, module_id, function, .InvalidDisplaySignature, "display type arguments must be distinct type parameters");
                     continue;
                 };
                 if (argument.kind != .parameter or parameter_id.module_id != module_id or parameter_id.declaration_start != function.span.start) {
-                    try displayError(state, module_id, function, "InvalidDisplaySignature", "display type arguments must belong to its own declaration");
+                    try displayError(state, module_id, function, .InvalidDisplaySignature, "display type arguments must belong to its own declaration");
                 }
                 for (input.arguments[0..i]) |previous| {
-                    if (ast.Type.eql(previous, argument)) try displayError(state, module_id, function, "InvalidDisplaySignature", "display must cover every input type argument independently");
+                    if (ast.Type.eql(previous, argument)) try displayError(state, module_id, function, .InvalidDisplaySignature, "display must cover every input type argument independently");
                 }
             }
             if (function.result_type.kind != .record and function.result_type.kind != .group and function.result_type.kind != .parameter) {
-                try displayError(state, module_id, function, "InvalidDisplaySignature", "display must return an unplaced presentation value");
+                try displayError(state, module_id, function, .InvalidDisplaySignature, "display must return an unplaced presentation value");
             }
             const entry = try seen.getOrPut(id.name);
             if (entry.found_existing) {
-                try displayError(state, module_id, function, "DuplicateDisplay", "the input type already has a display declaration in this module");
+                try displayError(state, module_id, function, .DuplicateDisplay, "the input type already has a display declaration in this module");
             }
         }
     }
 }
 
-fn displayError(state: *core.DocumentState, module_id: core.SourceModuleId, function: ast.FunctionDecl, code: []const u8, message: []const u8) !void {
+fn displayError(state: *core.DocumentState, module_id: core.SourceModuleId, function: ast.FunctionDecl, code: core.catalog.Code, message: []const u8) !void {
     try state.addValidationDiagnostic(.@"error", null, null, state.sourceOrigin(module_id, function.span), .{
-        .user_report = .{ .code = code, .message = try state.allocator.dupe(u8, message) },
+        .report = .{ .code = code, .message = try state.allocator.dupe(u8, message) },
     });
     return error.DiagnosticsFailed;
 }

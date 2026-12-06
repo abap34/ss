@@ -42,6 +42,7 @@ pub const Value = model.Value;
 pub const DiagnosticPhase = model.DiagnosticPhase;
 pub const DiagnosticSeverity = model.DiagnosticSeverity;
 pub const Diagnostic = model.Diagnostic;
+pub const catalog = model.catalog;
 pub const ConstraintFailure = model.ConstraintFailure;
 pub const ConstraintPropagation = model.ConstraintPropagation;
 pub const LayoutMeasurementMode = model.LayoutMeasurementMode;

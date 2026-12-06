@@ -818,7 +818,7 @@ end
       const diagnostics = (await diagnosticsPromise).params.diagnostics;
       const query = diagnostics.find((diagnostic) => diagnostic.code === "DependencyQuery");
       assert(query, `dependency query diagnostic missing: ${JSON.stringify(diagnostics)}`);
-      assert(query.message.includes("DependencyQuery:"), `dependency query message missing header: ${JSON.stringify(query)}`);
+      assert(!query.message.startsWith("DependencyQuery"), `dependency query message should not repeat its code: ${JSON.stringify(query)}`);
       assert(query.message.includes("write Variable(scope=page:sample, name=t)"), `dependency query message missing variable write: ${JSON.stringify(query)}`);
       assert(query.range.start.line === 4, `dependency query diagnostic pointed at wrong line: ${JSON.stringify(query)}`);
     });
@@ -872,7 +872,7 @@ end
       const diagnostics = (await diagnosticsPromise).params.diagnostics;
       const missing = diagnostics.find((diagnostic) => diagnostic.code === "UnknownImport");
       assert(missing, `UnknownImport diagnostic missing: ${JSON.stringify(diagnostics)}`);
-      assert(missing.message.startsWith("UnknownImport:"), `UnknownImport message missing code prefix: ${JSON.stringify(missing)}`);
+      assert(missing.message.startsWith("module file was not found:"), `UnknownImport message should state the missing file without its code: ${JSON.stringify(missing)}`);
       assert(missing.range.start.line === 0, `UnknownImport diagnostic pointed at wrong line: ${JSON.stringify(missing)}`);
       assert(missing.range.start.character === 0, `UnknownImport diagnostic pointed at wrong character: ${JSON.stringify(missing)}`);
     });

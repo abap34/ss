@@ -65,7 +65,8 @@ await withLspClient({ cwd: project }, async (client) => {
   client.openDocument({ uri, text: unterminated, version: 1 });
   const items = (await diagnosed).params.diagnostics;
   assert.equal(items.length, 1, "block error produced cascading diagnostics");
-  assert.match(items[0].message, /UnterminatedBlockString.*opened here/);
+  assert.equal(items[0].code, "UnterminatedBlockString");
+  assert.match(items[0].message, /^unterminated block string opened here/);
   assert.deepEqual(items[0].range, { start: { line: 2, character: 5 }, end: { line: 2, character: 7 } });
   const fixed = wrap('place!((text <<\nA\n>>) |=| text("B"))');
   const cleared = client.waitForDiagnostics(uri, (items, message) => items.length === 0 && message.params.version === 2);

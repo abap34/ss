@@ -11,11 +11,12 @@ pub const Diagnostic = shared.Diagnostic;
 pub const SourceId = shared.SourceId;
 pub const DiagnosticBag = shared.Bag;
 
-pub fn addUserReport(state: ?*core.DocumentState, origin: core.SourceOrigin, code: []const u8, comptime fmt: []const u8, args: anytype) !void {
+/// Reports a catalog code with the message of the judgment that failed.
+pub fn addReport(state: ?*core.DocumentState, origin: core.SourceOrigin, code: core.catalog.Code, comptime fmt: []const u8, args: anytype) !void {
     const sink = state orelse return;
     const message = try std.fmt.allocPrint(sink.allocator, fmt, args);
     try sink.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = code, .message = message },
+        .report = .{ .code = code, .message = message },
     });
 }
 
@@ -38,7 +39,7 @@ pub fn reportAmbiguousName(
         const module = sink.moduleById(module_id);
         try modules.print(sink.allocator, "'{s}'", .{if (module) |value| value.spec else "?"});
     }
-    try addUserReport(state, origin, "AmbiguousName", "'{s}' is provided by more than one open import ({s}); select one with 'import m as {{ {s} }}' or qualify it as 'm::{s}'", .{ name, modules.items, name, name });
+    try addReport(state, origin, .AmbiguousName, "'{s}' is provided by more than one open import ({s}); select one with 'import m as {{ {s} }}' or qualify it as 'm::{s}'", .{ name, modules.items, name, name });
     return true;
 }
 
@@ -70,7 +71,7 @@ pub fn addLayoutResult(bag: *DiagnosticBag, state: *core.DocumentState, layouts:
     for (layouts.pages) |page| {
         for (page.diagnostics) |diagnostic| try addDiagnostic(bag, &source_ids, state, diagnostic);
         if (!page.converged and page.diagnostics.len == 0) {
-            try bag.add(state.projectPath(), state.projectSource(), .@"error", "LayoutDidNotConverge", "LayoutDidNotConverge: the page layout did not converge", null, null);
+            try bag.add(state.projectPath(), state.projectSource(), .@"error", "LayoutDidNotConverge", "the page layout did not settle", null, null);
         }
     }
 }

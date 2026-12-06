@@ -290,7 +290,7 @@ fn dereferenceFact(self: *Interpreter, target: ast.Expr, env: *const Env) !Fact 
     if (self.strict()) {
         const ids = handle.path.reads(handle.targets) catch {
             try self.state.addValidationDiagnostic(.@"error", null, null, self.current_origin, .{
-                .user_report = .{ .code = "UnresolvedPlacementReference", .message = try self.state.allocator.dupe(u8, "cannot establish the possible placement bindings read by '*'") },
+                .report = .{ .code = .UnresolvedPlacementReference, .message = try self.state.allocator.dupe(u8, "cannot establish the possible placement bindings read by '*'") },
             });
             return error.UnresolvedPlacementReference;
         };

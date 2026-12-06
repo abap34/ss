@@ -563,7 +563,7 @@ test "compiler semantics: dependency query comments report statement summaries" 
         \\end
         \\
     ;
-    try expectDependencyQuery(page_source, "DependencyQuery:");
+    try expectDependencyQuery(page_source, "accesses of this statement:");
     try expectDependencyQuery(page_source, "write Variable(scope=page:sample, name=t)");
 
     const document_source =
@@ -2431,7 +2431,7 @@ test "compiler semantics: if branch checks do not depend on optional types" {
         \\  text!("bad")
         \\end
         \\
-    , "case.ss:bytes:", "VoidReturnValue: Void functions must use return without an expression");
+    , "case.ss:bytes:", "VoidReturnValue: a function returning 'Void' must use 'return' without an expression");
 }
 
 test "compiler semantics: enum optional values reject strings and other enums" {
@@ -4811,7 +4811,7 @@ test "compiler semantics: page overflow points at generated object call site" {
     defer arena.deinit();
     const allocator = arena.allocator();
     const expected_origin = try std.fmt.allocPrint(allocator, "case.ss:bytes:{d}-", .{start});
-    try expectLoweredDiagnosticWithOrigin(source, expected_origin, "PageOverflow: object extends");
+    try expectLoweredDiagnosticWithOrigin(source, expected_origin, "PageOverflow: the placement extends");
 }
 
 test "compiler semantics: returned groups place their explicit children" {

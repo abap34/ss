@@ -359,13 +359,13 @@ fn validateExecutionUnits(state: *core.DocumentState, units: []const ExecutionUn
             var origin = source_origin;
             origin.label = unit.stage_label;
             try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                .user_report = .{ .code = "DrawingConditionHasEffects", .message = try state.allocator.dupe(u8, "A show condition must only read values. Move placement creation, property changes, and constraints into the show body.") },
+                .report = .{ .code = .DrawingConditionHasEffects, .message = try state.allocator.dupe(u8, "a show condition must only read values; move placement creation, property changes and constraints into the show body") },
             });
             return error.DrawingConditionHasEffects;
         }
         if (unit.summary.invalid_selection_mutation) {
             const message = "callbacks must not add placements or pages to the selection being iterated";
-            try addUnitErrorDiagnostic(state, unit, "InvalidSelectionMutation", message);
+            try addUnitErrorDiagnostic(state, unit, .InvalidSelectionMutation, message);
             return error.InvalidSelectionMutation;
         }
     }
@@ -637,7 +637,7 @@ fn addCycleDiagnostic(allocator: std.mem.Allocator, state: *core.DocumentState, 
             .display_input => try message.appendSlice(allocator, "display expansion input"),
         }
     }
-    try addUnitErrorDiagnostic(state, units[cycle[first]], "ExecutionDependencyCycle", message.items);
+    try addUnitErrorDiagnostic(state, units[cycle[first]], .ExecutionDependencyCycle, message.items);
 }
 
 fn appendDependencyReason(allocator: std.mem.Allocator, out: *std.ArrayList(u8), writer: access.AccessSummary, reader: access.AccessSummary, same_unit: bool) !void {
@@ -853,11 +853,11 @@ fn executionUnitSource(unit: ExecutionUnit) []const u8 {
     return std.mem.trim(u8, unit.source[unit.span.start..unit.span.end], " \t\r\n");
 }
 
-fn addUnitErrorDiagnostic(state: *core.DocumentState, unit: ExecutionUnit, code: []const u8, message: []const u8) !void {
+fn addUnitErrorDiagnostic(state: *core.DocumentState, unit: ExecutionUnit, code: core.catalog.Code, message: []const u8) !void {
     var origin = core.SourceOrigin.at(unit.path, unit.span);
     origin.label = unit.stage_label;
 
     try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = code, .message = try state.allocator.dupe(u8, message) },
+        .report = .{ .code = code, .message = try state.allocator.dupe(u8, message) },
     });
 }

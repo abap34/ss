@@ -131,7 +131,10 @@ end
     const frameTooSmall = payload.diagnostics.find((diagnostic) => diagnostic.code === "FrameTooSmall");
     assert(frameTooSmall, `diagnostics JSON should contain FrameTooSmall: ${JSON.stringify(payload)}`);
     assert(frameTooSmall.severity === "warning", `FrameTooSmall should be a warning: ${JSON.stringify(frameTooSmall)}`);
-    assert(frameTooSmall.message.includes("short by width="), `FrameTooSmall message should include the short width: ${frameTooSmall.message}`);
+    assert(
+      /^the constraints fix the frame at 120 by [\d.]+, but its content needs [\d.]+ by [\d.]+$/.test(frameTooSmall.message),
+      `FrameTooSmall message should state the frame and the content size without its code: ${frameTooSmall.message}`,
+    );
   } finally {
     await rm(project, { recursive: true, force: true });
   }

@@ -19,7 +19,7 @@ fn evaluate(state: *core.DocumentState) !void {
     var graph = (compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, state, .evaluation) catch |err| {
         for (state.diagnostics.entries.items) |entry| {
             std.debug.print("{s}\n", .{entry.code()});
-            if (entry.data == .user_report) std.debug.print("{s}\n", .{entry.data.user_report.message});
+            if (entry.data == .report) std.debug.print("{s}\n", .{entry.data.report.message});
         }
         return err;
     }).?;

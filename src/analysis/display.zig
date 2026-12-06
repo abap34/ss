@@ -71,8 +71,8 @@ pub fn prepare(
                     const to = try current.formatAlloc(allocator);
                     defer allocator.free(to);
                     try state.addValidationDiagnostic(.@"error", null, null, current_origin, .{
-                        .user_report = .{
-                            .code = "NonTerminatingDisplay",
+                        .report = .{
+                            .code = .NonTerminatingDisplay,
                             .message = try std.fmt.allocPrint(state.allocator, "display expansion revisits '{s}' after '{s}' without decreasing its type structure", .{ to, from }),
                         },
                     });

@@ -523,7 +523,7 @@ test "document state spec: suppressed cross-page constraints are not diagnosed" 
 
     for (state.diagnostics.entries.items) |diagnostic| {
         switch (diagnostic.data) {
-            .user_report => |data| try testing.expect(!std.mem.eql(u8, data.code, "ConstraintAcrossPages")),
+            .report => |data| try testing.expect(data.code != .ConstraintAcrossPages),
             else => {},
         }
     }
@@ -669,10 +669,10 @@ test "document state spec: identical validation user reports are deduplicated" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
 
-    try addValidationUserReport(&state, .{ .path = "theme.ss", .span = .{ .start = 10, .end = 20 } }, "UnknownField: missing field");
-    try addValidationUserReport(&state, .{ .path = "theme.ss", .span = .{ .start = 10, .end = 20 } }, "UnknownField: missing field");
-    try addValidationUserReport(&state, .{ .path = "theme.ss", .span = .{ .start = 30, .end = 40 } }, "UnknownField: missing field");
-    try addValidationUserReport(&state, .{ .path = "theme.ss", .span = .{ .start = 10, .end = 20 } }, "UnknownField: different field");
+    try addValidationReport(&state, .{ .path = "theme.ss", .span = .{ .start = 10, .end = 20 } }, "missing field");
+    try addValidationReport(&state, .{ .path = "theme.ss", .span = .{ .start = 10, .end = 20 } }, "missing field");
+    try addValidationReport(&state, .{ .path = "theme.ss", .span = .{ .start = 30, .end = 40 } }, "missing field");
+    try addValidationReport(&state, .{ .path = "theme.ss", .span = .{ .start = 10, .end = 20 } }, "different field");
 
     try testing.expectEqual(@as(usize, 4), state.diagnostics.entries.items.len);
     state.diagnostics.deduplicateValidationUserReports(state.allocator);
@@ -680,9 +680,9 @@ test "document state spec: identical validation user reports are deduplicated" {
     try testing.expect(state.diagnostics.entries.items[0].origin.?.eql(core.SourceOrigin.at("theme.ss", .{ .start = 10, .end = 20 })));
     try testing.expect(state.diagnostics.entries.items[1].origin.?.eql(core.SourceOrigin.at("theme.ss", .{ .start = 30, .end = 40 })));
     try testing.expect(state.diagnostics.entries.items[2].origin.?.eql(core.SourceOrigin.at("theme.ss", .{ .start = 10, .end = 20 })));
-    try testing.expectEqualStrings("UnknownField: missing field", state.diagnostics.entries.items[0].data.user_report.message);
-    try testing.expectEqualStrings("UnknownField: missing field", state.diagnostics.entries.items[1].data.user_report.message);
-    try testing.expectEqualStrings("UnknownField: different field", state.diagnostics.entries.items[2].data.user_report.message);
+    try testing.expectEqualStrings("missing field", state.diagnostics.entries.items[0].data.report.message);
+    try testing.expectEqualStrings("missing field", state.diagnostics.entries.items[1].data.report.message);
+    try testing.expectEqualStrings("different field", state.diagnostics.entries.items[2].data.report.message);
 }
 
 test "document state spec: settings fields take later writes in source order" {
@@ -951,7 +951,7 @@ test "document state spec: invalid split settings report their group origin" {
         _ = try placeComposition(&state, page, 2, .equal_horizontal, gap, .{ .label = "split" });
         try testing.expectError(error.InvalidGroupSplit, state.collectDefaultAlignments());
         try testing.expectEqual(@as(usize, 0), state.constraints.active.items.len);
-        try testing.expectEqualStrings("InvalidGroupSplit", state.diagnostics.entries.items[0].data.user_report.code);
+        try testing.expectEqual(core.catalog.Code.InvalidGroupSplit, state.diagnostics.entries.items[0].data.report.code);
         try testing.expectEqualStrings("split", state.diagnostics.entries.items[0].origin.?.label.?);
     }
 }
@@ -981,18 +981,18 @@ test "document state spec: field writes release partial allocations before publi
     }
 }
 
-fn addValidationUserReport(state: *core.DocumentState, origin: core.SourceOrigin, message: []const u8) !void {
+fn addValidationReport(state: *core.DocumentState, origin: core.SourceOrigin, message: []const u8) !void {
     const owned_message = try testing.allocator.dupe(u8, message);
     try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = "UserReport", .message = owned_message },
+        .report = .{ .code = .UnknownField, .message = owned_message },
     });
 }
 
 fn expectDiagnosticCode(state: *core.DocumentState, code: []const u8) !void {
     for (state.diagnostics.entries.items) |diagnostic| {
         switch (diagnostic.data) {
-            .user_report => |data| {
-                if (std.mem.eql(u8, data.code, std.mem.trimEnd(u8, code, ":"))) return;
+            .report => |data| {
+                if (std.mem.eql(u8, @tagName(data.code), std.mem.trimEnd(u8, code, ":"))) return;
             },
             else => {},
         }
@@ -1070,14 +1070,16 @@ test "diagnostic codes survive rewording cloning and duplicate detection" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
     const cases = [_]struct { code: []const u8, message: []const u8 }{
-        .{ .code = "ExampleCode", .message = "the same wording" },
-        .{ .code = "OtherCode", .message = "the same wording" },
-        .{ .code = "UserReport", .message = "ExampleCode: user-authored text" },
+        .{ .code = "TypeMismatch", .message = "the same wording" },
+        .{ .code = "UnknownField", .message = "the same wording" },
+        .{ .code = "UserReport", .message = "TypeMismatch: user-authored text" },
     };
     for (cases) |case| {
-        try state.addValidationDiagnostic(.@"error", null, null, .{ .label = "origin" }, .{
-            .user_report = .{ .code = case.code, .message = try testing.allocator.dupe(u8, case.message) },
-        });
+        const message = try testing.allocator.dupe(u8, case.message);
+        try state.addValidationDiagnostic(.@"error", null, null, .{ .label = "origin" }, if (core.catalog.parse(case.code)) |code|
+            .{ .report = .{ .code = code, .message = message } }
+        else
+            .{ .user_report = .{ .message = message } });
     }
     state.diagnostics.deduplicateValidationUserReports(state.allocator);
     try testing.expectEqual(cases.len, state.diagnostics.entries.items.len);
@@ -1087,8 +1089,13 @@ test "diagnostic codes survive rewording cloning and duplicate detection" {
         defer cloned.deinit(testing.allocator);
         try testing.expectEqualStrings(case.code, cloned.code());
         const reworded = try testing.allocator.dupe(u8, "reworded: text");
-        testing.allocator.free(diagnostic.data.user_report.message);
-        diagnostic.data.user_report.message = reworded;
+        const message = switch (diagnostic.data) {
+            .report => |*data| &data.message,
+            .user_report => |*data| &data.message,
+            else => unreachable,
+        };
+        testing.allocator.free(message.*);
+        message.* = reworded;
         try testing.expectEqualStrings(case.code, diagnostic.code());
     }
 }
@@ -1119,7 +1126,7 @@ fn cloneSourceOrigins(allocator: std.mem.Allocator) !void {
         .phase = .validation,
         .severity = .@"error",
         .origin = resolved,
-        .data = .{ .user_report = .{ .code = "Example", .message = "body" } },
+        .data = .{ .user_report = .{ .message = "body" } },
     };
     var diagnostic = try borrowed.clone(allocator);
     defer diagnostic.deinit(allocator);
@@ -1150,7 +1157,7 @@ test "diagnostic constructors release message ownership when origin cloning fail
         const origin = core.SourceOrigin.at("origin.ss", .{ .start = 1, .end = 4 });
         state.getNode(state.graph.document_id).?.origin = origin;
         const data: core.Diagnostic.Data = .{
-            .user_report = .{ .code = "Example", .message = try testing.allocator.dupe(u8, "owned before origin cloning") },
+            .user_report = .{ .message = try testing.allocator.dupe(u8, "owned before origin cloning") },
         };
         var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
         const original_allocator = state.allocator;

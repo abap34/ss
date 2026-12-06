@@ -30,7 +30,7 @@ const InferenceOptions = struct {
     declaration_scope: bool = true,
 };
 
-const addUserReport = @import("diagnostics.zig").addUserReport;
+const addReport = @import("diagnostics.zig").addReport;
 const reportAmbiguousName = @import("diagnostics.zig").reportAmbiguousName;
 
 /// Whether a qualifier names a page of the module: `::` qualifies import
@@ -53,18 +53,18 @@ fn preferredDiagnosticSpan(primary: ?ast.Span, fallback: ?ast.Span) ?ast.Span {
     return if (primary) |span| span else fallback;
 }
 
-fn addUserReportAtSpan(
+fn addReportAtSpan(
     state: ?*core.DocumentState,
     origin: core.SourceOrigin,
     span: ?ast.Span,
-    code: []const u8,
+    code: core.catalog.Code,
     comptime fmt: []const u8,
     args: anytype,
 ) !void {
-    if (state == null or span == null) return addUserReport(state, origin, code, fmt, args);
+    if (state == null or span == null) return addReport(state, origin, code, fmt, args);
     const precise_origin = if (origin.span != null) origin.withSpan(span.?) else origin;
 
-    return addUserReport(state, precise_origin, code, fmt, args);
+    return addReport(state, precise_origin, code, fmt, args);
 }
 
 /// Records what a checked name occurrence denotes, for evaluation.
@@ -229,7 +229,7 @@ fn synthesize(
                 },
                 .function => |resolved| {
                     if (resolved.decl.type_params.items.len != 0 and resolved.decl.instance_id == null) {
-                        try addUserReport(state, origin, "UninstantiatedFunction", "generic function '{s}' requires a concrete call", .{resolved.decl.name});
+                        try addReport(state, origin, .UninstantiatedFunction, "generic function '{s}' requires a concrete call", .{resolved.decl.name});
                         return error.InvalidType;
                     }
                     try recordReference(state, options, ident.ref_id, .{ .function = resolved.key });
@@ -239,10 +239,10 @@ fn synthesize(
             }
             if (!ident.reference().isQualified() and try reportAmbiguousName(state, sema, spanOrigin(origin, ident.name_span), .value, name)) return error.UnknownIdentifier;
             if (ident.reference().qualifier) |qualifier| if (isPageQualifier(sema, qualifier)) {
-                try addUserReportAtSpan(state, origin, ident.name_span, "UnknownIdentifier", "'{s}' qualifies a page; a page qualifies only placement references, as in '&{s}'", .{ qualifier, name });
+                try addReportAtSpan(state, origin, ident.name_span, .UnknownIdentifier, "'{s}' qualifies a page; a page qualifies only placement references, as in '&{s}'", .{ qualifier, name });
                 return error.UnknownIdentifier;
             };
-            try addUserReportAtSpan(state, origin, ident.name_span, "UnknownIdentifier", "unknown identifier: {s}", .{name});
+            try addReportAtSpan(state, origin, ident.name_span, .UnknownIdentifier, "unknown identifier: {s}", .{name});
             return error.UnknownIdentifier;
         },
         .binding_ref => |ref| try placementReferenceInfo(allocator, state, sema, env, ref, origin, options),
@@ -250,7 +250,7 @@ fn synthesize(
             const info = try exprInfoWithOptions(allocator, state, sema, env, operand.target.*, origin, options);
             if (info.hole != null) break :blk info;
             if (info.ty.kind != .reference or info.ty.arguments.len != 1) {
-                try addUserReport(state, origin, "ExpectedPlacementReference", "prefix '*' requires a Ref to a placement", .{});
+                try addReport(state, origin, .ExpectedPlacementReference, "prefix '*' requires a Ref to a placement", .{});
                 return error.InvalidType;
             }
             break :blk infoFromType(info.ty.arguments[0]);
@@ -264,7 +264,7 @@ fn synthesize(
         .record => |record| try inferRecordInfo(allocator, state, sema, env, record, origin, options),
         .record_update => |update| try inferRecordUpdateInfo(allocator, state, sema, env, update, origin, options),
         .patch => |literal| {
-            try addUserReportAtSpan(state, origin, literal.keyword_span, "PatchTypeRequired", "cannot determine the type patched by 'with {{ … }}'; use it where a Patch<T> is expected or annotate the binding", .{});
+            try addReportAtSpan(state, origin, literal.keyword_span, .PatchTypeRequired, "cannot determine the type patched by 'with {{ … }}'; use it where a Patch<T> is expected or annotate the binding", .{});
             return error.InvalidType;
         },
         .member => |member| try inferMemberInfo(allocator, state, sema, env, member, origin, options),
@@ -302,18 +302,18 @@ fn lexicalValue(env: *const TypeEnv, name: ast.CallableName, options: InferenceO
 fn placementReferenceInfo(allocator: std.mem.Allocator, state: ?*core.DocumentState, sema: *const SemanticEnv, env: *const TypeEnv, ref: ast.BindingRefExpr, origin: core.SourceOrigin, options: InferenceOptions) !TypeInfo {
     const owner = sema.state orelse return error.InvalidType;
     if (ref.ambiguous_page) {
-        try addUserReportAtSpan(state, origin, ref.ident.name_span, "AmbiguousReferencePage", "'{s}' does not identify a single stage page", .{ref.ident.name});
+        try addReportAtSpan(state, origin, ref.ident.name_span, .AmbiguousReferencePage, "'{s}' does not identify a single stage page", .{ref.ident.name});
         return error.InvalidType;
     }
     const local = if (ref.ident.reference().isQualified()) null else env.get(ref.ident.name);
     if (ref.binding_id == null or (local != null and local.?.binding_id != ref.binding_id)) {
-        try addUserReportAtSpan(state, origin, ref.ident.name_span, "InvalidReferenceTarget", "'&{s}' must name a document or page placement binding", .{ref.ident.name});
+        try addReportAtSpan(state, origin, ref.ident.name_span, .InvalidReferenceTarget, "'&{s}' must name a document or page placement binding", .{ref.ident.name});
         return error.InvalidType;
     }
     const target = owner.scheduled_bindings.items[ref.binding_id.?];
     const ty = if (options.binding_query) |q| try q.reference(ref.binding_id.?) else target.ty orelse return error.ForwardBindingDiagnostic;
     if (ty.kind != .placed) {
-        try addUserReportAtSpan(state, origin, ref.ident.name_span, "InvalidReferenceTarget", "'{s}' is not bound to a placement", .{target.name});
+        try addReportAtSpan(state, origin, ref.ident.name_span, .InvalidReferenceTarget, "'{s}' is not bound to a placement", .{target.name});
         return error.InvalidType;
     }
     if (state) |mutable| if (ref.ident.reference().name_span) |span| {
@@ -334,16 +334,16 @@ fn inferRecordInfo(
     const record_decl = sema.record(record.module_id, record.type_name) orelse {
         if (sema.resolveTypeNameInContext(record.module_id orelse sema.module_id, record.type_name)) |ty| {
             if (ty.kind == .placed) {
-                try addUserReportAtSpan(state, origin, record.type_name_span, "InvalidTypeConstruction", "{s} is a placement reference; use place! to register an input value", .{record.type_name});
+                try addReportAtSpan(state, origin, record.type_name_span, .InvalidTypeConstruction, "{s} is a placement reference; use place! to register an input value", .{record.type_name});
                 return error.InvalidType;
             }
         }
         if (sema.enumExists(record.module_id, record.type_name)) {
-            try addUserReportAtSpan(state, origin, record.type_name_span, "InvalidTypeConstruction", "{s} is an enum type; use {s}.<case>", .{ record.type_name, record.type_name });
+            try addReportAtSpan(state, origin, record.type_name_span, .InvalidTypeConstruction, "{s} is an enum type; use {s}.<case>", .{ record.type_name, record.type_name });
             return error.InvalidType;
         }
         if (record.module_id == null and try reportAmbiguousName(state, sema, spanOrigin(origin, record.type_name_span), .type, record.type_name)) return error.InvalidType;
-        try addUserReportAtSpan(state, origin, record.type_name_span, "UnknownType", "unknown type: {s}", .{record.type_name});
+        try addReportAtSpan(state, origin, record.type_name_span, .UnknownType, "unknown type: {s}", .{record.type_name});
         return error.InvalidType;
     };
     const generic = record_decl.decl.type_params.items.len != 0;
@@ -360,12 +360,12 @@ fn inferRecordInfo(
     defer allocator.free(actuals);
     for (record.fields.items, actuals) |field_expr, *actual| {
         if (seen.contains(field_expr.name)) {
-            try addUserReportAtSpan(state, origin, field_expr.name_span, "DuplicateField", "field '{s}' is already set in {s}", .{ field_expr.name, record.type_name });
+            try addReportAtSpan(state, origin, field_expr.name_span, .DuplicateField, "field '{s}' is already set in {s}", .{ field_expr.name, record.type_name });
             return error.InvalidType;
         }
         try seen.put(field_expr.name, {});
         const field = sema.recordField(ty.nominalId().?, field_expr.name) orelse {
-            try addUserReportAtSpan(state, origin, field_expr.name_span, "UnknownField", "type '{s}' has no field '{s}'", .{ record.type_name, field_expr.name });
+            try addReportAtSpan(state, origin, field_expr.name_span, .UnknownField, "type '{s}' has no field '{s}'", .{ record.type_name, field_expr.name });
             return error.InvalidType;
         };
         // A patch literal is checked against the field type once it is known.
@@ -386,14 +386,14 @@ fn inferRecordInfo(
             for (record.fields.items, actuals) |field_expr, actual| {
                 const field = sema.recordField(ty.nominalId().?, field_expr.name).?;
                 args.match(field.value_type, actual.ty) catch {
-                    try addUserReport(state, origin, "ConflictingTypeArguments", "fields infer different types for a parameter of '{s}'", .{record.type_name});
+                    try addReport(state, origin, .ConflictingTypeArguments, "fields infer different types for a parameter of '{s}'", .{record.type_name});
                     return error.InvalidType;
                 };
             }
         }
         for (args.known, record_decl.decl.type_params.items) |is_known, parameter| if (!is_known) {
             if (projected) return error.PendingBindingType;
-            try addUserReport(state, origin, "CannotInferTypeArgument", "cannot determine concrete type argument '{s}' for '{s}'", .{ parameter.name, record.type_name });
+            try addReport(state, origin, .CannotInferTypeArgument, "cannot determine concrete type argument '{s}' for '{s}'", .{ parameter.name, record.type_name });
             return error.InvalidType;
         };
         const arguments = try allocator.alloc(Type, args.bindings.len);
@@ -412,7 +412,7 @@ fn inferRecordInfo(
     }
     for (record_decl.decl.fields.items) |field| {
         if (!seen.contains(field.name) and field.default_value == null) {
-            try addUserReportAtSpan(state, origin, record.type_name_span, "MissingField", "value of type '{s}' requires field '{s}'; provide a value or declare a default", .{ record.type_name, field.name });
+            try addReportAtSpan(state, origin, record.type_name_span, .MissingField, "value of type '{s}' requires field '{s}'; provide a value or declare a default", .{ record.type_name, field.name });
             return error.InvalidType;
         }
     }
@@ -432,7 +432,7 @@ fn instantiateRecord(
 ) anyerror!void {
     try state.checkAnalysisCanceled();
     if (state.type_instances.isChecking(ty.nominalId().?)) {
-        try addUserReport(state, origin, "RecursiveInstantiation", "cannot establish termination of defaults for type '{s}'", .{definition.name});
+        try addReport(state, origin, .RecursiveInstantiation, "cannot establish termination of defaults for type '{s}'", .{definition.name});
         return error.InvalidType;
     }
     const instance = state.type_instances.find(ty) orelse create: {
@@ -456,7 +456,7 @@ fn instantiateRecord(
         body_sema.record_source_facts = false;
         checkRecordInstanceDefaults(allocator, state, &body_sema, entry.declaration, options) catch |err| {
             if (err == error.OutOfMemory or err == error.Canceled) return err;
-            try addUserReport(state, origin, "InvalidInstantiation", "instantiation of '{s}' failed; see the field default diagnostic", .{definition.name});
+            try addReport(state, origin, .InvalidInstantiation, "instantiation of '{s}' failed; see the field default diagnostic", .{definition.name});
             return err;
         };
         entry.status = .checked;
@@ -496,7 +496,7 @@ fn inferRecordUpdateInfo(
     if (target_info.hole != null or options.binding_query != null) return target_info;
     if (target_info.ty.kind == .group) {
         if (update.operand != null) {
-            try addUserReport(state, origin, "InvalidValueUpdate", "a Group is updated with 'with {{ gap = … }}', not with a patch value", .{});
+            try addReport(state, origin, .InvalidValueUpdate, "a Group is updated with 'with {{ gap = … }}', not with a patch value", .{});
             return error.InvalidType;
         }
         try rejectOverlappingValueUpdateFields(allocator, state, update.fields.items, origin);
@@ -508,18 +508,18 @@ fn inferRecordUpdateInfo(
         .record => target_info.ty,
         .patch => target_info.ty.patchTarget() orelse return error.InvalidType,
         .optional => {
-            try addUserReport(state, origin, "InvalidValueUpdate", "with cannot update an optional value; supply a fallback first, as in '(value ?? T {{}}) with …'", .{});
+            try addReport(state, origin, .InvalidValueUpdate, "with cannot update an optional value; supply a fallback first, as in '(value ?? T {{}}) with …'", .{});
             return error.InvalidType;
         },
         else => {
             const actual = try typeInfoLabelAlloc(allocator, target_info);
             defer allocator.free(actual);
-            try addUserReport(state, origin, "InvalidValueUpdate", "with expects a value with fields or a Patch<T>, got {s}", .{actual});
+            try addReport(state, origin, .InvalidValueUpdate, "with expects a value with fields or a Patch<T>, got {s}", .{actual});
             return error.InvalidType;
         },
     };
     _ = patched.nominalId() orelse {
-        try addUserReport(state, origin, "InvalidValueUpdate", "the updated value has a record type without a resolved declaration", .{});
+        try addReport(state, origin, .InvalidValueUpdate, "the updated value has a record type without a resolved declaration", .{});
         return error.InvalidType;
     };
     if (update.operand) |operand| {
@@ -546,18 +546,18 @@ fn checkPatchLiteral(
     if (wanted.kind == .hole) return infoFromType(wanted);
     const target = wanted.patchTarget() orelse {
         switch (wanted.kind) {
-            .any, .unresolved, .parameter => try addUserReportAtSpan(state, origin, literal.keyword_span, "PatchTypeRequired", "cannot determine the type patched by 'with {{ … }}'; use it where a Patch<T> is expected or annotate the binding", .{}),
+            .any, .unresolved, .parameter => try addReportAtSpan(state, origin, literal.keyword_span, .PatchTypeRequired, "cannot determine the type patched by 'with {{ … }}'; use it where a Patch<T> is expected or annotate the binding", .{}),
             else => {
                 const label = try typeLabelAlloc(allocator, wanted);
                 defer allocator.free(label);
-                try addUserReportAtSpan(state, origin, literal.keyword_span, "TypeMismatch", "expected {s}, got a patch; a base-less 'with {{ … }}' is a Patch<T>, which only a Patch<T> parameter, field or binding accepts", .{label});
+                try addReportAtSpan(state, origin, literal.keyword_span, .TypeMismatch, "expected {s}, got a patch; a base-less 'with {{ … }}' is a Patch<T>, which only a Patch<T> parameter, field or binding accepts", .{label});
             },
         }
         return error.InvalidType;
     };
     try semantic_types.ensurePatchTarget(state, target, spanOrigin(origin, literal.keyword_span));
     if (target.kind != .record) {
-        try addUserReportAtSpan(state, origin, literal.keyword_span, "InvalidPatchType", "Patch<T> requires a record type T", .{});
+        try addReportAtSpan(state, origin, literal.keyword_span, .InvalidPatchType, "'Patch<T>' requires a record type 'T'", .{});
         return error.InvalidType;
     }
     const ty = try Type.patchOf(if (state) |owner| owner.inferenceAllocator() else allocator, target);
@@ -639,7 +639,7 @@ fn checkPatchEntry(
     for (update_field.path.items, 0..) |segment, index| {
         if (segment.name_hole != null) return null;
         var field_type = (try sema.recordFieldType(allocator, current_type, segment.name)) orelse {
-            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.type_name orelse current_type.label(), segment.name });
+            try addReportAtSpan(state, origin, segment.span, .UnknownField, "type '{s}' has no field '{s}'", .{ current_type.type_name orelse current_type.label(), segment.name });
             return error.InvalidType;
         };
         defer field_type.deinit(allocator);
@@ -662,7 +662,7 @@ fn checkPatchEntry(
                 .group => "; set a Group's gap with 'path.gap = …'",
                 else => "",
             };
-            try addUserReportAtSpan(state, origin, segment.span, "InvalidValueUpdatePath", "field '{s}' has type {s}, which has no fields{s}", .{ path, label, hint });
+            try addReportAtSpan(state, origin, segment.span, .InvalidValueUpdatePath, "field '{s}' has type {s}, which has no fields{s}", .{ path, label, hint });
             return error.InvalidType;
         };
         if (last) {
@@ -691,7 +691,7 @@ fn rejectOverlappingValueUpdateFields(
             defer allocator.free(left_text);
             const right_text = try ast.formatRecordPath(allocator, right.path.items);
             defer allocator.free(right_text);
-            try addUserReportAtSpan(state, origin, right.path_span, "OverlappingValueUpdate", "update path '{s}' overlaps '{s}'", .{ left_text, right_text });
+            try addReportAtSpan(state, origin, right.path_span, .OverlappingValueUpdate, "update path '{s}' overlaps '{s}'", .{ left_text, right_text });
             return error.InvalidType;
         }
     }
@@ -711,12 +711,12 @@ fn inferGroupUpdateField(
     const segment = update_field.path.items[0];
     if (segment.name_hole != null) return;
     var field_type = (try sema.recordFieldType(allocator, base_type, segment.name)) orelse {
-        try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ base_type.type_name orelse base_type.label(), segment.name });
+        try addReportAtSpan(state, origin, segment.span, .UnknownField, "type '{s}' has no field '{s}'", .{ base_type.type_name orelse base_type.label(), segment.name });
         return error.InvalidType;
     };
     defer field_type.deinit(allocator);
     if (update_field.path.items.len != 1 or update_field.op != .set) {
-        try addUserReportAtSpan(state, origin, segment.span, "InvalidValueUpdatePath", "field '{s}' of a Group has no fields", .{segment.name});
+        try addReportAtSpan(state, origin, segment.span, .InvalidValueUpdatePath, "field '{s}' of a Group has no fields", .{segment.name});
         return error.InvalidType;
     }
     _ = try checkWithOptions(allocator, state, sema, env, update_field.value, field_type, origin, options);
@@ -737,10 +737,10 @@ fn inferMemberInfo(
         if ((try options.context.name_resolution.resolveValue(sema, TypeInfo, member.target.ident.reference(), try lexicalValue(env, member.target.ident.reference(), options))) == .unknown) {
             if (sema.enumExists(null, enum_name)) {
                 if (member.optional) {
-                    try addUserReportAtSpan(state, origin, member.name_span, "InvalidOptionalMember", "enum cases use '.'; '?.' requires a value receiver", .{});
+                    try addReportAtSpan(state, origin, member.name_span, .InvalidOptionalMember, "enum cases use '.'; '?.' requires a value receiver", .{});
                     return error.InvalidType;
                 }
-                try addUserReportAtSpan(state, origin, member.name_span, "UnknownEnumCase", "enum '{s}' has no case '{s}'", .{ enum_name, member.name });
+                try addReportAtSpan(state, origin, member.name_span, .UnknownEnumCase, "enum '{s}' has no case '{s}'", .{ enum_name, member.name });
                 return error.InvalidType;
             }
         }
@@ -771,36 +771,36 @@ fn inferMemberInfoFromTargetInfo(
 ) !TypeInfo {
     const allocator = if (state) |owner| owner.inferenceAllocator() else caller_allocator;
     if (target_info.ty.kind == .optional) {
-        try addUserReportAtSpan(state, origin, member_span, "InvalidOptionalMember", "optional receivers require ?. or an explicit fallback with ?? before member access", .{});
+        try addReportAtSpan(state, origin, member_span, .InvalidOptionalMember, "optional receivers require ?. or an explicit fallback with ?? before member access", .{});
         return error.InvalidType;
     }
     if (target_info.ty.kind == .patch) {
-        try addUserReportAtSpan(state, origin, member_span, "InvalidProperty", "a Patch<T> has no fields to read; apply it to a value with 'with'", .{});
+        try addReportAtSpan(state, origin, member_span, .InvalidProperty, "a Patch<T> has no fields to read; apply it to a value with 'with'", .{});
         return error.InvalidType;
     }
     if (target_info.ty.kind == .placed) {
         const field_type = @import("../language/placement.zig").memberType(target_info.ty, member_name) orelse {
             const label = try typeLabelAlloc(allocator, target_info.ty);
             defer allocator.free(label);
-            try addUserReportAtSpan(state, origin, member_span, "UnknownField", "type '{s}' has no field '{s}'", .{ label, member_name });
+            try addReportAtSpan(state, origin, member_span, .UnknownField, "type '{s}' has no field '{s}'", .{ label, member_name });
             return error.InvalidType;
         };
         return infoFromType(field_type);
     }
     if (target_info.ty.kind == .group) {
         const field_type = Type.groupMemberType(member_name) orelse {
-            try addUserReportAtSpan(state, origin, member_span, "UnknownField", "type 'Group' has no field '{s}'", .{member_name});
+            try addReportAtSpan(state, origin, member_span, .UnknownField, "type 'Group' has no field '{s}'", .{member_name});
             return error.InvalidType;
         };
         return infoFromType(field_type);
     }
     if (target_info.ty.kind == .record) {
         const record_id = target_info.ty.nominalId() orelse {
-            try addUserReportAtSpan(state, origin, member_span, "InvalidType", "this value has a record type without a resolved declaration", .{});
+            try addReportAtSpan(state, origin, member_span, .InvalidType, "this value has a record type without a resolved declaration", .{});
             return error.InvalidType;
         };
         const field_type = (try sema.recordFieldType(allocator, target_info.ty, member_name)) orelse {
-            try addUserReportAtSpan(state, origin, member_span, "UnknownField", "type '{s}' has no field '{s}'", .{ record_id.name, member_name });
+            try addReportAtSpan(state, origin, member_span, .UnknownField, "type '{s}' has no field '{s}'", .{ record_id.name, member_name });
             return error.InvalidType;
         };
         return infoFromType(field_type);
@@ -810,7 +810,7 @@ fn inferMemberInfoFromTargetInfo(
             "selection fields cannot be read directly; select an element with first(...) before reading its fields"
         else
             "member reads require a value with fields, Document, Page, or a placement reference";
-        try addUserReportAtSpan(state, origin, member_span, "InvalidProperty", "{s}", .{message});
+        try addReportAtSpan(state, origin, member_span, .InvalidProperty, "{s}", .{message});
         return error.InvalidType;
     }
     if (target_info.ty.kind == .page and language_names.parseAnchorName(member_name) != null) {
@@ -820,7 +820,7 @@ fn inferMemberInfoFromTargetInfo(
         return infoFromType(Type.dimension);
     }
     const field_type = fieldTypeForTarget(sema, target_info, member_name) orelse {
-        try addUserReportAtSpan(state, origin, member_span, "UnknownField", "unknown field: {s}", .{member_name});
+        try addReportAtSpan(state, origin, member_span, .UnknownField, "unknown field: {s}", .{member_name});
         return error.InvalidType;
     };
     return infoFromType(field_type);
@@ -838,7 +838,7 @@ fn inferOptionalCheckInfo(
     const target_info = try exprInfoWithOptions(allocator, state, sema, env, target, origin, options);
     if (target_info.hole != null) return target_info;
     if (target_info.ty.kind != .optional) {
-        try addUserReport(state, origin, "TypeMismatch", "'?' expects an optional value", .{});
+        try addReport(state, origin, .TypeMismatch, "'?' expects an optional value", .{});
         return error.InvalidType;
     }
     return infoFromType(Type.boolean);
@@ -856,11 +856,11 @@ fn inferCoalesceInfo(
     const target_info = try exprInfoWithOptions(allocator, state, sema, env, coalesce.target.*, origin, options);
     if (target_info.hole != null) return target_info;
     if (target_info.ty.kind != .optional) {
-        try addUserReport(state, origin, "TypeMismatch", "'??' expects an optional value", .{});
+        try addReport(state, origin, .TypeMismatch, "'??' expects an optional value", .{});
         return error.InvalidType;
     }
     const child = target_info.ty.optional_child orelse {
-        try addUserReport(state, origin, "TypeMismatch", "invalid optional type", .{});
+        try addReport(state, origin, .TypeMismatch, "invalid optional type", .{});
         return error.InvalidType;
     };
     // The fallback is checked against the left side's child type.
@@ -899,7 +899,7 @@ fn inferLambdaInfo(
     defer allocator.free(param_types);
     for (lambda.params.items, 0..) |param, index| {
         if (parameter_names.contains(param.name)) {
-            try addUserReport(state, origin, "DuplicateBinding", "binding '{s}' is already defined in this scope", .{param.name});
+            try addReport(state, origin, .DuplicateBinding, "binding '{s}' is already defined in this scope", .{param.name});
             return error.DuplicateBinding;
         }
         try parameter_names.put(param.name);
@@ -947,7 +947,7 @@ fn inferCallInfo(
                 try rejectNamedArguments(state, origin, call.arg_names, call.arg_spans.items);
                 break :blk try inferFunctionValueCallInfo(allocator, state, sema, env, callee_info, call.args.items, origin, options);
             }
-            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), "UnknownFunction", "local binding '{s}' is not callable", .{call.callee.name});
+            try addReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), .UnknownFunction, "local binding '{s}' is not callable", .{call.callee.name});
             return error.UnknownFunction;
         },
         .constant => |resolved| blk: {
@@ -956,7 +956,7 @@ fn inferCallInfo(
                 try rejectNamedArguments(state, origin, call.arg_names, call.arg_spans.items);
                 break :blk try inferFunctionValueCallInfo(allocator, state, sema, env, const_info, call.args.items, origin, options);
             }
-            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), "UnknownFunction", "constants are values; use '{s}' without parentheses", .{call.callee.name});
+            try addReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), .UnknownFunction, "constants are values; use '{s}' without parentheses", .{call.callee.name});
             return error.UnknownFunction;
         },
         .function => |resolved| blk: {
@@ -1090,13 +1090,13 @@ fn instantiateFunction(
                 try ensureType(state, allocator, actual, expected, at);
             }
             args.match(parameter.ty, actual.ty) catch {
-                try addUserReport(state, at, "ConflictingTypeArguments", "arguments infer different types for a parameter of '{s}'", .{func.name});
+                try addReport(state, at, .ConflictingTypeArguments, "arguments infer different types for a parameter of '{s}'", .{func.name});
                 return error.InvalidType;
             };
         }
     }
     for (known, func.type_params.items) |is_known, parameter| if (!is_known) {
-        try addUserReport(state, origin, "CannotInferTypeArgument", "cannot determine concrete type argument '{s}' for '{s}'", .{ parameter.name, func.name });
+        try addReport(state, origin, .CannotInferTypeArgument, "cannot determine concrete type argument '{s}' for '{s}'", .{ parameter.name, func.name });
         return error.InvalidType;
     };
     const concrete = try instantiateBoundFunction(allocator, state, caller_sema, definition, bindings, origin, options.context);
@@ -1119,7 +1119,7 @@ fn instantiateBoundFunction(
     for (arguments, bindings) |*argument, binding| argument.* = binding.replacement;
     const instance_key = core.function_instances.Key{ .definition = definition.key, .arguments = arguments };
     if (state.instantiations.isChecking(definition.key)) {
-        try addUserReport(state, origin, "RecursiveFunction", "recursive call to generic function '{s}'", .{func.name});
+        try addReport(state, origin, .RecursiveFunction, "recursive call to generic function '{s}'", .{func.name});
         return error.InvalidType;
     }
     const instance = state.instantiations.find(instance_key) orelse create: {
@@ -1150,7 +1150,7 @@ fn instantiateBoundFunction(
                 // its caller chose, so its diagnostics belong to the call.
                 try relocateDiagnostics(state, diagnostics_start, origin);
             } else {
-                try addUserReport(state, origin, "InvalidInstantiation", "instantiation of '{s}' failed; see the function body diagnostic", .{func.name});
+                try addReport(state, origin, .InvalidInstantiation, "instantiation of '{s}' failed; see the function body diagnostic", .{func.name});
             }
             return err;
         };
@@ -1191,13 +1191,13 @@ pub fn prepareDisplay(
         core.native_display.validateType(state, input, kind) catch |err| {
             const label = try typeLabelAlloc(allocator, input);
             defer allocator.free(label);
-            try addUserReport(state, origin, "InvalidNativeDisplay", "native display type '{s}' does not satisfy its rendering contract", .{label});
+            try addReport(state, origin, .InvalidNativeDisplay, "native display type '{s}' does not satisfy its rendering contract", .{label});
             return err;
         };
         const resolve = if (sema.displayForType(input) != null) blk: {
             const function = try prepareDisplayFunction(allocator, state, sema, input, origin, context);
             if (!Type.eql(input, function.decl.result_type)) {
-                try addUserReport(state, origin, "InvalidNativeDisplay", "a native display must return its own input type", .{});
+                try addReport(state, origin, .InvalidNativeDisplay, "a native display must return its own input type", .{});
                 return error.InvalidNativeDisplay;
             }
             break :blk function.key;
@@ -1218,13 +1218,13 @@ fn prepareDisplayFunction(
     try state.checkAnalysisCanceled();
     const generic_arguments = @import("generic_arguments.zig");
     if (!generic_arguments.isConcrete(input)) {
-        try addUserReport(state, origin, "UnresolvedDisplayType", "display requires a fully concrete input type", .{});
+        try addReport(state, origin, .UnresolvedDisplayType, "display requires a fully concrete input type", .{});
         return error.InvalidType;
     }
     const definition = sema.displayForType(input) orelse {
         const label = try typeLabelAlloc(allocator, input);
         defer allocator.free(label);
-        try addUserReport(state, origin, "MissingDisplay", "type '{s}' has no display declaration", .{label});
+        try addReport(state, origin, .MissingDisplay, "type '{s}' has no display declaration", .{label});
         return error.InvalidType;
     };
     var receiver = try Type.placedOf(allocator, input);
@@ -1242,14 +1242,14 @@ fn prepareDisplayFunction(
         };
         try generic_arguments.infer(definition.decl.params.items[0].ty, receiver, bindings, known);
         for (known) |is_known| if (!is_known) {
-            try addUserReport(state, origin, "UnresolvedDisplayType", "cannot infer every type argument of display", .{});
+            try addReport(state, origin, .UnresolvedDisplayType, "cannot infer every type argument of display", .{});
             return error.InvalidType;
         };
         break :instantiate try instantiateBoundFunction(allocator, state, sema, definition, bindings, origin, context);
     };
     try ensureType(state, allocator, infoFromType(receiver), concrete.decl.params.items[0].ty, origin);
     if (concrete.decl.result_type.kind != .record and concrete.decl.result_type.kind != .group) {
-        try addUserReport(state, origin, "InvalidDisplayResult", "display must return an unplaced presentation value after instantiation", .{});
+        try addReport(state, origin, .InvalidDisplayResult, "display must return an unplaced presentation value after instantiation", .{});
         return error.InvalidType;
     }
     return concrete;
@@ -1264,9 +1264,9 @@ fn reportCallResolutionFailure(
 ) !void {
     switch (sema.resolveFunction(callee)) {
         .unknown_alias => |alias| if (isPageQualifier(sema, alias))
-            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), "UnknownModuleAlias", "'{s}' names a page, not an import alias; a page qualifies only placement references such as '&{s}::name'", .{ alias, alias })
+            try addReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), .UnknownModuleAlias, "'{s}' names a page, not an import alias; a page qualifies only placement references such as '&{s}::name'", .{ alias, alias })
         else
-            try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), "UnknownModuleAlias", "unknown import alias: {s}", .{alias}),
+            try addReportAtSpan(state, origin, preferredDiagnosticSpan(callee.qualifier_span, callee.span), .UnknownModuleAlias, "unknown import alias: {s}", .{alias}),
         .ambiguous => _ = try reportAmbiguousName(state, sema, spanOrigin(origin, preferredDiagnosticSpan(callee.name_span, callee.span)), .value, callee.name),
         else => {
             const name = try callee.displayAlloc(allocator);
@@ -1276,11 +1276,11 @@ fn reportCallResolutionFailure(
             // that exports it.
             if (!callee.isQualified()) if (registry.lookupPrimitiveCall(callee.name)) |descriptor| {
                 if (!kernel.isPublic(descriptor.op))
-                    return addUserReportAtSpan(state, origin, span, "UnknownFunction", "unknown function: {s}; use place!(value, target = page) to place a value on a page", .{name});
+                    return addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}; use place!(value, target = page) to place a value on a page", .{name});
                 if (kernel.facade(descriptor.op)) |spec|
-                    return addUserReportAtSpan(state, origin, span, "UnknownFunction", "unknown function: {s}; import it with 'import {s} as {{ {s} }}'", .{ name, spec, name });
+                    return addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}; import it with 'import {s} as {{ {s} }}'", .{ name, spec, name });
             };
-            try addUserReportAtSpan(state, origin, span, "UnknownFunction", "unknown function: {s}", .{name});
+            try addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}", .{name});
         },
     }
 }
@@ -1313,13 +1313,13 @@ fn inferFunctionValueCallInfo(
     if (callee_info.ty.kind != .function or callee_info.ty.fn_result == null) {
         const actual_label = try typeInfoLabelAlloc(allocator, callee_info);
         defer allocator.free(actual_label);
-        try addUserReport(state, origin, "TypeMismatch", "expected Function, got {s}", .{actual_label});
+        try addReport(state, origin, .TypeMismatch, "expected Function, got {s}", .{actual_label});
         return error.InvalidType;
     }
     if (options.binding_query != null) return infoFromType(callee_info.ty.fn_result.?.*);
     if (args.len != callee_info.ty.fn_params.len) {
         if (firstHoleInArgs(args)) |hole_id| return infoFromHole(hole_id);
-        try addUserReport(state, origin, "InvalidArity", "expected {d}, got {d}", .{ callee_info.ty.fn_params.len, args.len });
+        try addReport(state, origin, .InvalidArity, "expected {d}, got {d}", .{ callee_info.ty.fn_params.len, args.len });
         return error.InvalidArity;
     }
     for (args, 0..) |arg, index| {
@@ -1372,7 +1372,7 @@ fn argumentSpan(names: ast.ArgumentNames, spans: []const ast.Span, index: usize)
 /// Function values have parameter types but no parameter names.
 fn rejectNamedArguments(state: ?*core.DocumentState, origin: core.SourceOrigin, names: ast.ArgumentNames, spans: []const ast.Span) !void {
     const index = names.first() orelse return;
-    try addUserReportAtSpan(state, origin, argumentSpan(names, spans, index), "NamedArgumentRequiresDeclaration", "a function value has no parameter names; pass '{s}' by position", .{names.get(index).?.name});
+    try addReportAtSpan(state, origin, argumentSpan(names, spans, index), .NamedArgumentRequiresDeclaration, "a function value has no parameter names; pass '{s}' by position", .{names.get(index).?.name});
     return error.InvalidArity;
 }
 
@@ -1417,19 +1417,19 @@ fn reportBindingFailure(state: ?*core.DocumentState, origin: core.SourceOrigin, 
             var required: usize = 0;
             for (parameters) |parameter| required += @intFromBool(!parameter.has_default);
             const bound = if (required == too_many.limit) "" else "at most ";
-            try addUserReportAtSpan(state, origin, argumentSpan(names, spans, too_many.argument), "TooManyArguments", "'{s}' takes {s}{d} argument{s}, got {d}", .{ callee, bound, too_many.limit, if (too_many.limit == 1) "" else "s", call.args.items.len });
+            try addReportAtSpan(state, origin, argumentSpan(names, spans, too_many.argument), .TooManyArguments, "'{s}' takes {s}{d} argument{s}, got {d}", .{ callee, bound, too_many.limit, if (too_many.limit == 1) "" else "s", call.args.items.len });
         },
         .unknown => |unknown| {
             const name = names.get(unknown.argument).?.name;
             if (unknown.suggestion) |suggestion| {
-                try addUserReportAtSpan(state, origin, argumentSpan(names, spans, unknown.argument), "UnknownArgument", "'{s}' has no parameter named '{s}'; did you mean '{s}'?", .{ callee, name, suggestion });
+                try addReportAtSpan(state, origin, argumentSpan(names, spans, unknown.argument), .UnknownArgument, "'{s}' has no parameter named '{s}'; did you mean '{s}'?", .{ callee, name, suggestion });
             } else {
-                try addUserReportAtSpan(state, origin, argumentSpan(names, spans, unknown.argument), "UnknownArgument", "'{s}' has no parameter named '{s}'", .{ callee, name });
+                try addReportAtSpan(state, origin, argumentSpan(names, spans, unknown.argument), .UnknownArgument, "'{s}' has no parameter named '{s}'", .{ callee, name });
             }
         },
-        .duplicate => |duplicate| try addUserReportAtSpan(state, origin, argumentSpan(names, spans, duplicate.argument), "DuplicateArgument", "parameter '{s}' of '{s}' is already given by argument {d}", .{ parameters[duplicate.parameter].name, callee, duplicate.previous + 1 }),
-        .missing => |missing| try addUserReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), "MissingArgument", "missing argument for parameter '{s}' of '{s}'", .{ parameters[missing.parameter].name, callee }),
-        .variadic_by_name => |variadic| try addUserReportAtSpan(state, origin, argumentSpan(names, spans, variadic.argument), "VariadicArgumentByName", "'{s}' takes its '{s}' arguments by position only", .{ callee, names.get(variadic.argument).?.name }),
+        .duplicate => |duplicate| try addReportAtSpan(state, origin, argumentSpan(names, spans, duplicate.argument), .DuplicateArgument, "parameter '{s}' of '{s}' is already given by argument {d}", .{ parameters[duplicate.parameter].name, callee, duplicate.previous + 1 }),
+        .missing => |missing| try addReportAtSpan(state, origin, preferredDiagnosticSpan(call.callee.name_span, call.callee.span), .MissingArgument, "missing argument for parameter '{s}' of '{s}'", .{ parameters[missing.parameter].name, callee }),
+        .variadic_by_name => |variadic| try addReportAtSpan(state, origin, argumentSpan(names, spans, variadic.argument), .VariadicArgumentByName, "'{s}' takes its '{s}' arguments by position only", .{ callee, names.get(variadic.argument).?.name }),
     }
 }
 
@@ -1480,9 +1480,9 @@ fn inferPrimitiveCallInfo(
     if (argument_count < descriptor.min_arity or argument_count > descriptor.max_arity) {
         if (firstHoleInArgs(call.args.items)) |hole_id| return infoFromHole(hole_id);
         if (descriptor.min_arity == descriptor.max_arity) {
-            try addUserReport(state, origin, "InvalidArity", "expected {d}, got {d}", .{ descriptor.min_arity, argument_count });
+            try addReport(state, origin, .InvalidArity, "expected {d}, got {d}", .{ descriptor.min_arity, argument_count });
         } else {
-            try addUserReport(state, origin, "InvalidArity", "expected {d}..{d}, got {d}", .{ descriptor.min_arity, descriptor.max_arity, argument_count });
+            try addReport(state, origin, .InvalidArity, "expected {d}..{d}, got {d}", .{ descriptor.min_arity, descriptor.max_arity, argument_count });
         }
         return error.InvalidArity;
     }
@@ -1524,7 +1524,7 @@ fn inferPrimitiveCallInfo(
         argument_infos[index] = actual;
         if (isPrimitiveFunctionArgument(descriptor, index)) continue;
         if (actual.hole == null and actual.ty.kind == .void and descriptor.op != .draw_when) {
-            try addUserReport(state, origin, "VoidValue", "Void calls do not produce argument values", .{});
+            try addReport(state, origin, .VoidValue, "a call that returns 'Void' does not produce an argument value", .{});
             return error.InvalidType;
         }
     }
@@ -1544,9 +1544,9 @@ fn inferPrimitiveCallInfo(
             if (placed) {
                 if (ty.kind != .placed) {
                     if (call.callee.composition) |composition| {
-                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
+                        try addReport(state, callArgumentOrigin(call, index, origin), .InvalidGroupInput, "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
                     } else {
-                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "{s} requires placement references; place each input first", .{call.callee.name});
+                        try addReport(state, callArgumentOrigin(call, index, origin), .InvalidGroupInput, "{s} requires placement references; place each input first", .{call.callee.name});
                     }
                     return error.InvalidType;
                 }
@@ -1554,9 +1554,9 @@ fn inferPrimitiveCallInfo(
             } else {
                 if (selection or (ty.kind != .record and ty.kind != .group)) {
                     if (call.callee.composition) |composition| {
-                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
+                        try addReport(state, callArgumentOrigin(call, index, origin), .InvalidGroupInput, "the operands of '{s}' must all be placements or all be unplaced presentation values", .{compositionSymbol(composition)});
                     } else {
-                        try addUserReport(state, callArgumentOrigin(call, index, origin), "InvalidGroupInput", "{s} requires unplaced presentation values; use enclose! for existing placements", .{call.callee.name});
+                        try addReport(state, callArgumentOrigin(call, index, origin), .InvalidGroupInput, "{s} requires unplaced presentation values; use enclose! for existing placements", .{call.callee.name});
                     }
                     return error.InvalidType;
                 }
@@ -1585,11 +1585,11 @@ fn inferPrimitiveCallInfo(
         const input = argument_infos[descriptor.result_arg_index];
         if (input.hole != null) return input;
         if (input.ty.kind != .record and input.ty.kind != .group) {
-            try addUserReport(state, origin, "InvalidPlacementInput", "placement requires an unplaced presentation value", .{});
+            try addReport(state, origin, .InvalidPlacementInput, "placement requires an unplaced presentation value", .{});
             return error.InvalidType;
         }
         if (input.ty.kind == .group and input.ty.arguments.len == 0) {
-            try addUserReport(state, origin, "UnknownGroupShape", "placing a Group value requires its child types; retain a concrete Group<A, B, ...> input type", .{});
+            try addReport(state, origin, .UnknownGroupShape, "placing a Group value requires its child types; retain a concrete Group<A, B, ...> input type", .{});
             return error.InvalidType;
         }
         if (state != null and options.validate_contracts) {
@@ -1626,7 +1626,7 @@ fn inferOperatorCallInfo(
         if (info.hole != null) return info;
         try info.requireValid();
         if (info.ty.kind == .void) {
-            try addUserReport(state, origin, "VoidValue", "Void calls do not produce argument values", .{});
+            try addReport(state, origin, .VoidValue, "a call that returns 'Void' does not produce an argument value", .{});
             return error.InvalidType;
         }
         ty.* = info.ty;
@@ -1640,7 +1640,7 @@ fn inferOperatorCallInfo(
         },
         .rejected => |message| {
             const at = if (call.callee.span) |span| origin.withSpan(span) else origin;
-            try addUserReport(state, at, "InvalidConstraint", "{s}", .{message});
+            try addReport(state, at, .InvalidConstraint, "{s}", .{message});
             return error.InvalidType;
         },
         .mismatched_elements => {
@@ -1649,7 +1649,7 @@ fn inferOperatorCallInfo(
             defer allocator.free(left_label);
             const right_label = try typeLabelAlloc(allocator, types[1]);
             defer allocator.free(right_label);
-            try addUserReport(state, origin, "InvalidSelectionAlgebra", "cannot combine {s} and {s}; selection element types must match", .{ left_label, right_label });
+            try addReport(state, origin, .InvalidSelectionAlgebra, "cannot combine {s} and {s}; selection element types must match", .{ left_label, right_label });
             return error.InvalidType;
         },
         .none => {
@@ -1659,7 +1659,7 @@ fn inferOperatorCallInfo(
                 const right_label = try typeLabelAlloc(allocator, types[1]);
                 defer allocator.free(right_label);
                 const at = if (call.callee.span) |span| origin.withSpan(span) else origin;
-                try addUserReport(state, at, "TypeMismatch", "'{s}' cannot compare {s} and {s}: {s}", .{ operator.symbol(), left_label, right_label, operators.incomparableReason(types[0], types[1]) });
+                try addReport(state, at, .TypeMismatch, "'{s}' cannot compare {s} and {s}: {s}", .{ operator.symbol(), left_label, right_label, operators.incomparableReason(types[0], types[1]) });
                 return error.InvalidType;
             }
             // Explain the operands against the operator's primary overload.
@@ -1669,7 +1669,7 @@ fn inferOperatorCallInfo(
             defer allocator.free(left_label);
             const right_label = try typeLabelAlloc(allocator, types[count - 1]);
             defer allocator.free(right_label);
-            try addUserReport(state, origin, "TypeMismatch", "operator '{s}' does not accept {s} and {s}", .{ operator.symbol(), left_label, right_label });
+            try addReport(state, origin, .TypeMismatch, "operator '{s}' does not accept {s} and {s}", .{ operator.symbol(), left_label, right_label });
             return error.InvalidType;
         },
     }
@@ -1752,7 +1752,7 @@ fn selectionItemType(state: ?*core.DocumentState, info: TypeInfo, origin: core.S
         .page => Type.page,
         .placed => info.ty.selectionItem(),
         else => {
-            try addUserReport(state, origin, "UnknownSelectionItemType", "this operation requires a Selection of pages or placements; specify the element type in the Selection annotation", .{});
+            try addReport(state, origin, .UnknownSelectionItemType, "this operation requires a Selection of pages or placements; specify the element type in the Selection annotation", .{});
             return error.InvalidType;
         },
     };
@@ -1775,13 +1775,13 @@ fn validateCallbackShape(
     if (callback_info.hole != null) return;
     if (selection_info.hole != null) return;
     if (callback_info.ty.kind != .function or callback_info.ty.fn_result == null) {
-        try addUserReport(state, origin, "InvalidCallback", "callback must have a function type", .{});
+        try addReport(state, origin, .InvalidCallback, "callback must have a function type", .{});
         return error.InvalidType;
     }
     // Callbacks receive only what the primitive supplies; other values
     // reach them through the closure.
     if (supplied_arg_count != callback_info.ty.fn_params.len) {
-        try addUserReport(state, origin, "InvalidCallback", "callback receives {d} arguments here, but its function type has {d}; capture other values in a lambda", .{
+        try addReport(state, origin, .InvalidCallback, "callback receives {d} arguments here, but its function type has {d}; capture other values in a lambda", .{
             supplied_arg_count,
             callback_info.ty.fn_params.len,
         });
@@ -1809,7 +1809,7 @@ fn validateCallbackShape(
     // `Constraints` value, so a callback that builds one has no effect.
     switch (descriptor.op) {
         .foreach, .foreach_indexed => if (callback_info.ty.fn_result.?.kind == .constraints) {
-            try addUserReport(state, origin, "UnregisteredConstraint", "'{s}' discards its callback results, so these relations are never registered; register them with '~' in a Void callback", .{descriptor.name});
+            try addReport(state, origin, .UnregisteredConstraint, "'{s}' discards its callback results, so these relations are never registered; register them with '~' in a Void callback", .{descriptor.name});
             return error.InvalidType;
         },
         else => {},
@@ -1818,7 +1818,7 @@ fn validateCallbackShape(
         if (descriptor.op == .draw_when and callback_info.ty.fn_result.?.kind != .boolean) {
             const actual = try typeLabelAlloc(allocator, callback_info.ty.fn_result.?.*);
             defer allocator.free(actual);
-            try addUserReport(state, if (call.callee.span) |span| origin.withSpan(span) else origin, "DrawingConditionTypeMismatch", "show requires a Bool condition, but this expression has type '{s}'", .{actual});
+            try addReport(state, if (call.callee.span) |span| origin.withSpan(span) else origin, .DrawingConditionTypeMismatch, "show requires a Bool condition, but this expression has type '{s}'", .{actual});
             return error.DrawingConditionTypeMismatch;
         }
         try ensureType(state, allocator, infoFromType(callback_info.ty.fn_result.?.*), result_type, origin);
@@ -1833,12 +1833,12 @@ fn inferSelectCallInfo(
     argument_infos: []const TypeInfo,
 ) !TypeInfo {
     if (call.type_args.items.len == 0) {
-        try addUserReport(state, origin, "MissingTypeArguments", "select<T>(scope) requires an explicit input type", .{});
+        try addReport(state, origin, .MissingTypeArguments, "select<T>(scope) requires an explicit input type", .{});
         return error.InvalidType;
     }
     const input = call.type_args.items[0];
     if (input.kind != .record and input.kind != .group) {
-        try addUserReport(state, origin, "InvalidSelectionType", "select<T> requires an ordinary input type", .{});
+        try addReport(state, origin, .InvalidSelectionType, "select<T> requires an ordinary input type", .{});
         return error.InvalidType;
     }
     const scope = argument_infos[0];
@@ -1846,7 +1846,7 @@ fn inferSelectCallInfo(
     switch (scope.ty.kind) {
         .document, .page, .placed => {},
         else => {
-            try addUserReport(state, origin, "InvalidSelectionScope", "select<T> requires a Document, Page, or placement scope", .{});
+            try addReport(state, origin, .InvalidSelectionScope, "select<T> requires a Document, Page, or placement scope", .{});
             return error.InvalidType;
         },
     }
@@ -1881,11 +1881,11 @@ fn validateExpectedFieldValueAtSpan(
         defer state.allocator.free(expected_label);
         const actual_label = try typeInfoLabelAlloc(state.allocator, value_info);
         defer state.allocator.free(actual_label);
-        try addUserReportAtSpan(
+        try addReportAtSpan(
             state,
             origin,
             span,
-            "InvalidFieldValue",
+            .InvalidFieldValue,
             "field '{s}' expects {s}, got {s}",
             .{ key, expected_label, actual_label },
         );
@@ -1909,7 +1909,7 @@ pub fn validatePropertySetStatement(
     var receiver = target;
     while (receiver == .member) {
         if (receiver.member.optional) {
-            try addUserReport(state, origin, "InvalidProperty", "optional member access cannot be an assignment target", .{});
+            try addReport(state, origin, .InvalidProperty, "optional member access cannot be an assignment target", .{});
             return error.InvalidType;
         }
         receiver = receiver.member.target.*;
@@ -1935,7 +1935,7 @@ fn validatePropertySetPath(
 ) !void {
     if (path.len == 0) return;
     if (value_info.hole == null and !try semantic_types.isPropertyStorable(allocator, sema, value_info.ty)) {
-        try addUserReport(state, origin, "InvalidProperty", "properties cannot contain functions or unconstrained Any values", .{});
+        try addReport(state, origin, .InvalidProperty, "properties cannot contain functions or unconstrained Any values", .{});
         return error.InvalidType;
     }
     if (state) |sink| {
@@ -1948,7 +1948,7 @@ fn validatePropertySetPath(
             try validateNestedPropertySetPath(allocator, sink, sema, path, field, value_info, origin);
             return;
         }
-        try addUserReportAtSpan(state, origin, first.span, "UnknownField", "unknown field: {s}", .{first.name});
+        try addReportAtSpan(state, origin, first.span, .UnknownField, "unknown field: {s}", .{first.name});
         return error.InvalidType;
     }
 }
@@ -1973,18 +1973,18 @@ fn validateMemberTargetPropertySetPath(
         const owner_type = current_info.ty;
         current_info = try inferMemberInfoFromTargetInfo(allocator, state, sema, current_info, segment.name, segment.span, origin);
         if (index == path.len - 1 and owner_type.kind == .placed and current_info.hole == null) {
-            try addUserReportAtSpan(state, origin, segment.span, "ImmutablePlacement", "placement member '{s}' is read-only", .{segment.name});
+            try addReportAtSpan(state, origin, segment.span, .ImmutablePlacement, "placement member '{s}' is read-only", .{segment.name});
             return error.InvalidType;
         }
         if (index == path.len - 1 and (owner_type.kind == .record or owner_type.kind == .group) and current_info.hole == null) {
-            try addUserReportAtSpan(state, origin, segment.span, "ImmutableValue", "field '{s}' belongs to an immutable value; use with to construct an updated value", .{segment.name});
+            try addReportAtSpan(state, origin, segment.span, .ImmutableValue, "field '{s}' belongs to an immutable value; use with to construct an updated value", .{segment.name});
             return error.InvalidType;
         }
     }
     if (current_info.hole != null) return;
     const actual_label = try typeInfoLabelAlloc(allocator, current_info);
     defer allocator.free(actual_label);
-    try addUserReportAtSpan(state, origin, path[path.len - 1].span, "InvalidProperty", "assignment target must be a writable Document or Page property; got {s}", .{actual_label});
+    try addReportAtSpan(state, origin, path[path.len - 1].span, .InvalidProperty, "assignment target must be a writable Document or Page property; got {s}", .{actual_label});
     return error.InvalidType;
 }
 
@@ -2002,11 +2002,11 @@ fn validateNestedPropertySetPath(
         defer allocator.free(path_text);
         const label = try typeLabelAlloc(allocator, root_type);
         defer allocator.free(label);
-        try addUserReportAtSpan(state, origin, path[0].span, "InvalidValueUpdatePath", "field '{s}' has type {s}, which has no fields", .{ path_text, label });
+        try addReportAtSpan(state, origin, path[0].span, .InvalidValueUpdatePath, "field '{s}' has type {s}, which has no fields", .{ path_text, label });
         return error.InvalidType;
     }
     _ = root_type.nominalId() orelse {
-        try addUserReportAtSpan(state, origin, path[0].span, "InvalidValueUpdatePath", "the updated value has a record type without a resolved declaration", .{});
+        try addReportAtSpan(state, origin, path[0].span, .InvalidValueUpdatePath, "the updated value has a record type without a resolved declaration", .{});
         return error.InvalidType;
     };
     var current_type = try root_type.clone(allocator);
@@ -2014,7 +2014,7 @@ fn validateNestedPropertySetPath(
     for (path[1..], 1..) |segment, index| {
         if (segment.name_hole != null) return;
         var field_type = (try sema.recordFieldType(allocator, current_type, segment.name)) orelse {
-            try addUserReportAtSpan(state, origin, segment.span, "UnknownField", "type '{s}' has no field '{s}'", .{ current_type.type_name.?, segment.name });
+            try addReportAtSpan(state, origin, segment.span, .UnknownField, "type '{s}' has no field '{s}'", .{ current_type.type_name.?, segment.name });
             return error.InvalidType;
         };
         defer field_type.deinit(allocator);
@@ -2029,7 +2029,7 @@ fn validateNestedPropertySetPath(
             defer allocator.free(path_text);
             const label = try typeLabelAlloc(allocator, field_type);
             defer allocator.free(label);
-            try addUserReportAtSpan(state, origin, segment.span, "InvalidValueUpdatePath", "field '{s}' has type {s}, which has no fields", .{ path_text, label });
+            try addReportAtSpan(state, origin, segment.span, .InvalidValueUpdatePath, "field '{s}' has type {s}, which has no fields", .{ path_text, label });
             return error.InvalidType;
         }
         const next_type = try field_type.clone(allocator);

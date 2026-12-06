@@ -133,7 +133,7 @@ fn analyzeAndEvaluate(state: *core.DocumentState) !void {
 
 fn printDiagnostics(state: *const core.DocumentState) void {
     for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
-        .user_report => |report| std.debug.print("{s}: {s}\n", .{ report.code, report.message }),
+        .report => |report| std.debug.print("{s}: {s}\n", .{ @tagName(report.code), report.message }),
         else => std.debug.print("{s}\n", .{diagnostic.code()}),
     };
 }
@@ -156,10 +156,14 @@ fn expectReported(text: []const u8, code: []const u8, fragment: []const u8) !voi
     var state = try document(text);
     defer state.deinit();
     analyzeAndEvaluate(&state) catch {};
-    for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
-        .user_report => |report| if (std.mem.eql(u8, report.code, code) and std.mem.indexOf(u8, report.message, fragment) != null) return,
-        else => {},
-    };
+    for (state.diagnostics.entries.items) |diagnostic| {
+        const message = switch (diagnostic.data) {
+            .report => |report| report.message,
+            .user_report => |report| report.message,
+            else => continue,
+        };
+        if (std.mem.eql(u8, diagnostic.code(), code) and std.mem.indexOf(u8, message, fragment) != null) return;
+    }
     std.debug.print("expected {s} containing '{s}'\n", .{ code, fragment });
     printDiagnostics(&state);
     return error.ExpectedDiagnosticMissing;

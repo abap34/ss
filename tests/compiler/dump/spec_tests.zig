@@ -17,7 +17,7 @@ fn evaluate(text: []const u8) !core.DocumentState {
     errdefer state.deinit();
     errdefer for (state.diagnostics.entries.items) |diagnostic| {
         std.debug.print("{s}", .{diagnostic.code()});
-        if (diagnostic.data == .user_report) std.debug.print(": {s}", .{diagnostic.data.user_report.message});
+        if (diagnostic.data == .report) std.debug.print(": {s}", .{diagnostic.data.report.message});
         std.debug.print("\n", .{});
     };
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation)).?;

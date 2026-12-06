@@ -22,7 +22,7 @@ test "layout workspace diagnostics release messages when origin cloning fails" {
         var workspace = try core.layout.Workspace.init(testing.allocator, &state, .{ .page_id = page });
         defer workspace.deinit();
         const data: core.Diagnostic.Data = .{
-            .user_report = .{ .code = "Example", .message = try testing.allocator.dupe(u8, "owned before origin cloning") },
+            .user_report = .{ .message = try testing.allocator.dupe(u8, "owned before origin cloning") },
         };
         var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
         workspace.allocator = failing.allocator();

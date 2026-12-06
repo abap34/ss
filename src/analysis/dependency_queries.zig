@@ -104,7 +104,7 @@ fn reportQuery(allocator: std.mem.Allocator, state: *core.DocumentState, graph: 
         .pages_scope_displays = &displays,
     });
     try state.addValidationDiagnostic(.warning, null, null, core.SourceOrigin.at(module.originPath(), query), .{
-        .user_report = .{ .code = "DependencyQuery", .message = message },
+        .report = .{ .code = .DependencyQuery, .message = message },
     });
 }
 

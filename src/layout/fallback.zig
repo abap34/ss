@@ -155,7 +155,7 @@ const WidthAllocation = struct {
         if (!std.math.isFinite(width) or width < 0 or (width == 0 and !is_group) or
             (!is_group and metrics.shouldWrapNode(state, node) and width <= 2 * pad))
         {
-            return self.fail(id, "InvalidWidthAllocation", "The available width must leave a positive content area after horizontal padding.");
+            return self.fail(id, .InvalidWidthAllocation, "the available width must leave a positive content area after horizontal padding");
         }
         if (!overlay or explicit != null) {
             const entry = try state.horizontal_allocations.getOrPut(id);
@@ -177,13 +177,13 @@ const WidthAllocation = struct {
                 var growing: usize = 0;
                 for (children) |child| {
                     const value = self.input(child);
-                    if (value.unresolved_overlay) return self.fail(child, "UnboundedGroupWidth", "Specify the width of this group before using it in a horizontal composition; its child bounds depend on that width.");
+                    if (value.unresolved_overlay) return self.fail(child, .UnboundedGroupWidth, "specify the width of this group before using it in a horizontal composition; its child bounds depend on that width");
                     reserved += value.reserved;
                     if (value.grows) growing += 1;
                 }
                 const gaps = if (children.len > 0) config.gap * @as(f32, @floatFromInt(children.len - 1)) else 0;
                 if (growing > 0 and reserved + gaps > content_width + graph.ConstraintTolerance) {
-                    return self.fail(id, "InvalidWidthAllocation", "The fixed contents, padding, and gaps exceed the available width of this horizontal composition.");
+                    return self.fail(id, .InvalidWidthAllocation, "the fixed contents, padding and gaps exceed the available width of this horizontal composition");
                 }
                 const extra = if (growing > 0) (content_width - reserved - gaps) / @as(f32, @floatFromInt(growing)) else 0;
                 for (children) |child| {
@@ -208,8 +208,8 @@ const WidthAllocation = struct {
         }
     }
 
-    fn fail(self: *WidthAllocation, id: NodeId, code: []const u8, message: []const u8) anyerror {
-        self.state.addLayoutError(self.workspace.graph.page_id, id, .{ .user_report = .{
+    fn fail(self: *WidthAllocation, id: NodeId, code: model.catalog.Code, message: []const u8) anyerror {
+        self.state.addLayoutError(self.workspace.graph.page_id, id, .{ .report = .{
             .code = code,
             .message = self.state.allocator.dupe(u8, message) catch |err| return err,
         } }) catch |err| return err;

@@ -23,7 +23,7 @@ fn analyzeAndEvaluate(state: *core.DocumentState) !void {
 
 fn printDiagnostics(state: *const core.DocumentState) void {
     for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
-        .user_report => |report| std.debug.print("{s}: {s}\n", .{ report.code, report.message }),
+        .report => |report| std.debug.print("{s}: {s}\n", .{ @tagName(report.code), report.message }),
         else => std.debug.print("{s}\n", .{diagnostic.code()}),
     };
 }
@@ -54,8 +54,8 @@ fn expectReported(text: []const u8, code: []const u8, fragment: []const u8, loca
     defer state.deinit();
     analyzeAndEvaluate(&state) catch {};
     for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
-        .user_report => |report| {
-            if (!std.mem.eql(u8, report.code, code) or std.mem.indexOf(u8, report.message, fragment) == null) continue;
+        .report => |report| {
+            if (!std.mem.eql(u8, @tagName(report.code), code) or std.mem.indexOf(u8, report.message, fragment) == null) continue;
             if (located) |expected_text| {
                 const span = diagnostic.origin.?.span.?;
                 try testing.expectEqualStrings(expected_text, text[span.start..span.end]);

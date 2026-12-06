@@ -268,11 +268,11 @@ pub fn formatUnknownImportMessage(
     base_dir: []const u8,
     import_spec: []const u8,
 ) ![]u8 {
-    if (std.mem.startsWith(u8, import_spec, "pkg:")) return std.fmt.allocPrint(allocator, "UnknownImport: package module was not found: {s}", .{import_spec});
+    if (std.mem.startsWith(u8, import_spec, "pkg:")) return std.fmt.allocPrint(allocator, "package module was not found: {s}", .{import_spec});
     if (std.mem.startsWith(u8, import_spec, "std:")) {
         return std.fmt.allocPrint(
             allocator,
-            "UnknownImport: stdlib module was not found: {s}",
+            "stdlib module was not found: {s}",
             .{import_spec},
         );
     }
@@ -280,7 +280,7 @@ pub fn formatUnknownImportMessage(
     defer allocator.free(resolved);
     return std.fmt.allocPrint(
         allocator,
-        "UnknownImport: module file was not found: {s}",
+        "module file was not found: {s}",
         .{resolved},
     );
 }
@@ -301,22 +301,22 @@ pub fn formatImportReadFailureMessage(
     return switch (err) {
         error.AccessDenied, error.PermissionDenied => std.fmt.allocPrint(
             allocator,
-            "ImportReadFailed: module file is not readable: {s}",
+            "module file is not readable: {s}",
             .{resolved},
         ),
         error.FileTooBig, error.StreamTooLong => std.fmt.allocPrint(
             allocator,
-            "ImportReadFailed: module file exceeds the {d}-byte limit: {s}",
+            "module file exceeds the {d}-byte limit: {s}",
             .{ max_module_bytes, resolved },
         ),
         error.IsDir => std.fmt.allocPrint(
             allocator,
-            "ImportReadFailed: module path is a directory: {s}",
+            "module path is a directory: {s}",
             .{resolved},
         ),
         error.NotDir => std.fmt.allocPrint(
             allocator,
-            "ImportReadFailed: a module path component is not a directory: {s}",
+            "a module path component is not a directory: {s}",
             .{resolved},
         ),
         else => blk: {
@@ -324,7 +324,7 @@ pub fn formatImportReadFailureMessage(
             var reason_buf: [256]u8 = undefined;
             break :blk std.fmt.allocPrint(
                 allocator,
-                "ImportReadFailed: could not read module file {s}: {s}",
+                "could not read module file {s}: {s}",
                 .{ resolved, error_report.formatErrorReason(&reason_buf, err) },
             );
         },
@@ -621,6 +621,7 @@ const Builder = struct {
                             .path = physical.path,
                             .source = physical.source,
                             .severity = .@"error",
+                            .code = "UnknownImport",
                             .message = message,
                             .span = physical.span,
                         });
@@ -636,6 +637,7 @@ const Builder = struct {
                             .path = physical.path,
                             .source = physical.source,
                             .severity = .@"error",
+                            .code = "ImportReadFailed",
                             .message = message,
                             .span = physical.span,
                         });
@@ -710,13 +712,14 @@ const Builder = struct {
         const physical = module.location(span orelse .{ .start = 0, .end = 0 });
         const path = physical.path;
         const physical_span = if (span != null) physical.span else null;
-        const message = "ImportCycle: import graph contains a cycle";
+        const message = "import graph contains a cycle";
         try self.addDiagnostic(path, physical.source, .@"error", "ImportCycle", message, physical_span);
         if (!self.print_diagnostics) return;
         error_report.print(.{
             .path = path,
             .source = physical.source,
             .severity = .@"error",
+            .code = "ImportCycle",
             .message = message,
             .span = physical_span,
         });

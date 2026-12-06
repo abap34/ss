@@ -7,7 +7,7 @@ const infer = @import("infer.zig");
 const types = @import("types.zig");
 const language_names = @import("../language/names.zig");
 const SemanticEnv = @import("../language/env.zig").SemanticEnv;
-const addUserReport = @import("diagnostics.zig").addUserReport;
+const addReport = @import("diagnostics.zig").addReport;
 
 const Scope = struct {
     module_id: core.SourceModuleId,
@@ -212,7 +212,7 @@ pub const Solver = struct {
         }
         const first = self.nodes.items[component[0]];
         const module = self.state.moduleById(self.scopes.items[first.scope].module_id).?;
-        try addUserReport(self.state, core.SourceOrigin.at(module.originPath(), first.stmt.span), "ReferenceNeedsType", "cannot infer the mutually dependent types of {s}; annotate a binding in the cycle", .{names.items});
+        try addReport(self.state, core.SourceOrigin.at(module.originPath(), first.stmt.span), .ReferenceNeedsType, "cannot infer the mutually dependent types of {s}; annotate a binding in the cycle", .{names.items});
     }
 };
 

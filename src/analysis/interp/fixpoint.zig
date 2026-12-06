@@ -95,7 +95,7 @@ fn placementFreeDefault(self: *Interpreter, module_id: core.SourceModuleId, func
     _ = try self.expr(default, env);
     if (!self.effect_frames.items[frame_index].places()) return;
     try self.state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = "PlacementInDefault", .message = try std.fmt.allocPrint(self.state.allocator, "the default of parameter '{s}' of '{s}' places objects; pass the placement as an argument instead", .{ param.name, func.name }) },
+        .report = .{ .code = .PlacementInDefault, .message = try std.fmt.allocPrint(self.state.allocator, "the default of parameter '{s}' of '{s}' places objects; pass the placement as an argument instead", .{ param.name, func.name }) },
     });
     return error.DiagnosticsFailed;
 }
@@ -116,7 +116,7 @@ fn placementMarkers(self: *Interpreter) !void {
         const slot = try reported.getOrPut(.{ key.module_id, func.span.start });
         if (slot.found_existing) continue;
         try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(key.module_id, func.name_span orelse func.span), .{
-            .user_report = .{ .code = "UnusedPlacementMarker", .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' never places objects itself; remove '!' from its name (applying a callback it receives is its caller's placement)", .{func.name}) },
+            .report = .{ .code = .UnusedPlacementMarker, .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' never places objects itself; remove '!' from its name (applying a callback it receives is its caller's placement)", .{func.name}) },
         });
         invalid = true;
     }
@@ -156,7 +156,7 @@ fn settingsDefaults(self: *Interpreter) !void {
         _ = try self.expr(default.*, &env);
         if (self.effect_frames.items[frame_index].places()) {
             try self.state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                .user_report = .{ .code = "InvalidSettingDefault", .message = try std.fmt.allocPrint(self.state.allocator, "the default of setting '{s}' must not place objects; it is evaluated once before the document runs", .{field.name}) },
+                .report = .{ .code = .InvalidSettingDefault, .message = try std.fmt.allocPrint(self.state.allocator, "the default of setting '{s}' must not place objects; it is evaluated once before the document runs", .{field.name}) },
             });
             return error.DiagnosticsFailed;
         }

@@ -234,9 +234,9 @@ pub const EvalContext = struct {
                         const source = output.record.field("source").?.record.field("source").?.string;
                         const origin = core.ContentProvenance.originForSpan(self.state.stringProvenance(source), 0, source.len) orelse node.origin;
                         try self.state.addValidationDiagnostic(.@"error", placement.page_id, id, origin, .{
-                            .user_report = .{
-                                .code = "InvalidFontAwesomeIcon",
-                                .message = try std.fmt.allocPrint(self.state.allocator, "Unknown Font Awesome icon '{s}'. Use a bundled icon name such as 'fa-solid:star'.", .{source}),
+                            .report = .{
+                                .code = .InvalidFontAwesomeIcon,
+                                .message = try std.fmt.allocPrint(self.state.allocator, "unknown Font Awesome icon '{s}'; use a bundled icon name such as 'fa-solid:star'", .{source}),
                             },
                         });
                         return err;
@@ -283,8 +283,8 @@ fn enterCall(
     const frame = evaluation.frames.push(module_id, evaluation.module_id, origin, captured) catch |err| {
         if (err == error.EvaluationResourceLimit) {
             try evaluation.state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                .user_report = .{
-                    .code = "EvaluationResourceLimit",
+                .report = .{
+                    .code = .EvaluationResourceLimit,
                     .message = try std.fmt.allocPrint(evaluation.state.allocator, "evaluation exceeded its limit of {d} active call frames", .{evaluation.frames.maximum}),
                 },
             });
@@ -344,8 +344,8 @@ fn reportDuplicatePropertyDefinition(state: *core.DocumentState, origin: core.So
         break :blk try std.fmt.allocPrint(state.allocator, "property '{s}' is already defined on this target; overlaps '{s}'", .{ key, previous.path });
     } else try std.fmt.allocPrint(state.allocator, "property '{s}' is already defined on this target", .{key});
     try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{
-            .code = "DuplicatePropertyDefinition",
+        .report = .{
+            .code = .DuplicatePropertyDefinition,
             .message = message,
         },
     });
@@ -355,84 +355,38 @@ fn reportLowerDiagnostic(state: *core.DocumentState, diagnostic: LowerDiagnostic
     var message_buf: [256]u8 = undefined;
     const message = formatLowerDiagnostic(&message_buf, diagnostic);
     try state.addValidationDiagnostic(.@"error", null, null, diagnostic.origin, .{
-        .user_report = .{ .code = lowerDiagnosticCode(diagnostic), .message = try state.allocator.dupe(u8, message) },
+        .report = .{ .code = lowerDiagnosticCode(diagnostic), .message = try state.allocator.dupe(u8, message) },
     });
 }
 
 fn formatLowerDiagnostic(buf: []u8, diagnostic: LowerDiagnostic) []const u8 {
     return switch (diagnostic.data) {
         .unknown_name => |data| std.fmt.bufPrint(buf, "unknown {s}: {s}", .{ data.kind, data.name }) catch "unknown name",
-        .generic => formatGenericLowerDiagnostic(buf, diagnostic.err),
+        .generic => if (core.catalog.evaluationError(diagnostic.err)) |failure| failure.message else blk: {
+            var reason_buf: [256]u8 = undefined;
+            break :blk std.fmt.bufPrint(
+                buf,
+                comptime core.catalog.entry(.EvaluationFailed).template.?,
+                .{utils.err.formatErrorReason(&reason_buf, diagnostic.err)},
+            ) catch "the document could not be evaluated";
+        },
     };
 }
 
-fn lowerDiagnosticCode(diagnostic: LowerDiagnostic) []const u8 {
+fn lowerDiagnosticCode(diagnostic: LowerDiagnostic) core.catalog.Code {
     return switch (diagnostic.data) {
         .unknown_name => |data| unknownNameCode(data.kind),
-        .generic => if (lowerErrorMessage(diagnostic.err) != null) @errorName(diagnostic.err) else "EvaluationFailed",
+        .generic => if (core.catalog.evaluationError(diagnostic.err)) |failure| failure.code else .EvaluationFailed,
     };
 }
 
-fn unknownNameCode(kind: []const u8) []const u8 {
-    if (std.mem.eql(u8, kind, "function")) return "UnknownFunction";
-    if (std.mem.eql(u8, kind, "import alias")) return "UnknownModuleAlias";
-    if (std.mem.eql(u8, kind, "identifier")) return "UnknownIdentifier";
-    if (std.mem.eql(u8, kind, "type")) return "UnknownType";
-    if (std.mem.eql(u8, kind, "anchor")) return "UnknownAnchor";
-    return "UnknownName";
-}
-
-fn formatGenericLowerDiagnostic(buf: []u8, err: anyerror) []const u8 {
-    if (lowerErrorMessage(err)) |message| return message;
-    var reason_buf: [256]u8 = undefined;
-    return std.fmt.bufPrint(
-        buf,
-        "document evaluation could not finish: {s}",
-        .{utils.err.formatErrorReason(&reason_buf, err)},
-    ) catch "document evaluation could not finish";
-}
-
-fn lowerErrorMessage(err: anyerror) ?[]const u8 {
-    return switch (err) {
-        error.ReturnOutsideFunction => "return is only valid inside a function",
-        error.InvalidArity => "wrong number of arguments",
-        error.InvalidValueTag => "value has the wrong semantic kind",
-        error.RecursiveFunction => "recursive functions are not allowed",
-        error.RecursiveConst => "recursive constants are not allowed",
-        error.EmptySelection => "selection is empty",
-        error.InvalidSelectionItemType => "selection item kinds do not match",
-        error.InvalidSelectionMutation => "callbacks must not add placements or pages to the selection being iterated",
-        error.ExecutionDependencyCycle => "document evaluation dependencies contain a cycle",
-        error.DuplicateObjectParent => "a placement occurs under multiple parents in the group",
-        error.DuplicatePropertyDefinition => "property is already defined on this target",
-        error.ExpectedSelection => "expected a selection value",
-        error.ExpectedConstraintSet => "expected a constraint set",
-        error.ExpectedStringArgument => "expected a string argument",
-        error.ExpectedNumberArgument => "expected a number argument",
-        error.ExpectedPathCommand => "expected a PathCommand argument",
-        error.DuplicateGroupChild => "group contains the same placement more than once",
-        error.DuplicatePlacementParent => "placement already has a group parent; group its existing parent or create a fresh placement",
-        error.CrossPageGroup => "group children must belong to the same page",
-        error.InvalidGroupPage => "an empty group requires a current page",
-        error.InvalidGroupInput => "a group of placements requires live placement references",
-        error.InvalidPathArity => "path expects between 1 and 255 commands",
-        error.InvalidPathCommandOrder => "drawing commands require an open subpath",
-        error.InvalidPathVerb => "unknown path command verb",
-        error.MissingPathCommandField => "path command field is missing",
-        error.InvalidPathCommandField => "path command field has the wrong type",
-        error.NonFinitePathCoordinate => "path coordinates must be finite",
-        error.InvalidArcRadius => "arc radii must not be negative",
-        error.ExpectedObject => "expected a placement",
-        error.UnknownAnchor => "unknown anchor",
-        error.PageCannotBeConstraintTarget => "a page anchor or dimension cannot be a constraint target; constrain a placement relative to the page instead",
-        error.InvalidConstraint => "'==' relates anchors to anchors and dimensions to dimensions or numbers",
-        error.ConstraintAxisMismatch => "a constraint relates a horizontal endpoint to a vertical one",
-        error.SelfDimensionConstraint => "a dimension cannot be constrained by its own extent",
-        error.DegenerateDimensionConstraint => "the constrained dimension is scaled by zero",
-        error.FunctionDidNotReturnValue => "function did not return a value",
-        error.EvaluationResourceLimit => "evaluation exhausted its call-frame resource limit",
-        else => null,
-    };
+fn unknownNameCode(kind: []const u8) core.catalog.Code {
+    if (std.mem.eql(u8, kind, "function")) return .UnknownFunction;
+    if (std.mem.eql(u8, kind, "import alias")) return .UnknownModuleAlias;
+    if (std.mem.eql(u8, kind, "identifier")) return .UnknownIdentifier;
+    if (std.mem.eql(u8, kind, "type")) return .UnknownType;
+    if (std.mem.eql(u8, kind, "anchor")) return .UnknownAnchor;
+    return .UnknownName;
 }
 
 pub fn executeGraph(
@@ -1318,9 +1272,9 @@ const BuiltinContext = struct {
         return error.DiagnosticsFailed;
     }
 
-    pub fn reportAtOperator(self: *BuiltinContext, call: CallExpr, code: []const u8, message: []const u8) !void {
+    pub fn reportAtOperator(self: *BuiltinContext, call: CallExpr, code: core.catalog.Code, message: []const u8) !void {
         try self.state.addValidationDiagnostic(.@"error", null, null, self.operatorOrigin(call), .{
-            .user_report = .{ .code = code, .message = try self.state.allocator.dupe(u8, message) },
+            .report = .{ .code = code, .message = try self.state.allocator.dupe(u8, message) },
         });
     }
 
@@ -1415,7 +1369,7 @@ fn assertConforms(state: *core.DocumentState, value: core.Value, ty: ast.Type) !
 /// is rejected at its source span instead of flowing into layout or output.
 fn reportNonFiniteNumber(state: *core.DocumentState, origin: core.SourceOrigin) !void {
     try state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .user_report = .{ .code = "NonFiniteNumber", .message = try state.allocator.dupe(u8, "this computation does not produce a finite number") },
+        .report = .{ .code = .NonFiniteNumber, .message = try state.allocator.dupe(u8, "this computation does not produce a finite number") },
     });
 }
 
@@ -1431,7 +1385,7 @@ fn emitUserReport(
         page_id,
         null,
         origin,
-        .{ .user_report = .{ .code = "UserReport", .message = try state.allocator.dupe(u8, message) } },
+        .{ .user_report = .{ .message = try state.allocator.dupe(u8, message) } },
     );
 }
 
@@ -1624,7 +1578,7 @@ fn constraintPage(state: *core.DocumentState, rule: core.Constraint, origin: cor
     if (other) |found| if (found != page_id) {
         const message = try std.fmt.allocPrint(state.allocator, "constraint endpoints belong to page {d} and page {d}; relate placements on one page", .{ state.pageIndexOf(page_id), state.pageIndexOf(found) });
         try state.addValidationDiagnostic(.@"error", page_id, rule.target_node, origin, .{
-            .user_report = .{ .code = "ConstraintAcrossPages", .message = message },
+            .report = .{ .code = .ConstraintAcrossPages, .message = message },
         });
         return error.DiagnosticsFailed;
     };

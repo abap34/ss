@@ -45,12 +45,12 @@ fn exercise(source: []const u8, first: []const u8, second: []const u8, options: 
     var state = try compiler.analysis.buildDocumentStateWithOptions(allocator, path, root, &source_buf, &syntax, &modules, .{});
     defer state.deinit();
     errdefer for (state.diagnostics.entries.items) |diagnostic| {
-        if (diagnostic.data == .user_report) std.debug.print("{f}: {s}\n", .{ diagnostic.origin orelse core.SourceOrigin{}, diagnostic.data.user_report.message });
+        if (diagnostic.data == .report) std.debug.print("{f}: {s}\n", .{ diagnostic.origin orelse core.SourceOrigin{}, diagnostic.data.report.message });
     };
     if (options.diagnostic) |expected| {
         try testing.expectError(error.DiagnosticsFailed, compiler.analysis.analyzeDocumentState(allocator, &state));
         for (state.diagnostics.entries.items) |diagnostic| {
-            if (diagnostic.data == .user_report and std.mem.eql(u8, diagnostic.code(), std.mem.trimEnd(u8, expected, ":"))) return;
+            if (diagnostic.data == .report and std.mem.eql(u8, diagnostic.code(), std.mem.trimEnd(u8, expected, ":"))) return;
         }
         return error.ExpectedDiagnostic;
     }

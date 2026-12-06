@@ -304,7 +304,7 @@ pub const Interpreter = struct {
             if (self.mode == .declarations) try self.own_placements.put(key, {});
             if (std.mem.endsWith(u8, function.name, "!")) continue;
             try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(key.module_id, function.name_span orelse function.span), .{
-                .user_report = .{ .code = "PlacementEffect", .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' calls a placing operation and must end with '!'", .{function.name}) },
+                .report = .{ .code = .PlacementEffect, .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' calls a placing operation and must end with '!'", .{function.name}) },
             });
             return error.DiagnosticsFailed;
         }
@@ -350,7 +350,7 @@ pub const Interpreter = struct {
         else
             try std.fmt.allocPrint(self.state.allocator, "'{s}' requires the current page, which exists only in page blocks and the functions they call; pass a Page to use one from a document block", .{site.name});
         try self.state.addValidationDiagnostic(.@"error", null, null, site.origin orelse self.current_origin, .{
-            .user_report = .{ .code = "NoCurrentPage", .message = message },
+            .report = .{ .code = .NoCurrentPage, .message = message },
         });
         return error.DiagnosticsFailed;
     }
@@ -391,7 +391,7 @@ pub const Interpreter = struct {
 
     pub fn rejectDisplayWrite(self: *Interpreter) anyerror {
         try self.state.addValidationDiagnostic(.@"error", null, null, self.displayWriteOrigin(), .{
-            .user_report = .{ .code = "ImpureDisplayFunction", .message = try self.state.allocator.dupe(u8, "display functions must be pure and read-only, including indirect calls") },
+            .report = .{ .code = .ImpureDisplayFunction, .message = try self.state.allocator.dupe(u8, "display functions must be pure and read-only, including indirect calls") },
         });
         return error.ImpureDisplayFunction;
     }
@@ -423,7 +423,7 @@ pub const Interpreter = struct {
 
     pub fn analysisLimit(self: *Interpreter, origin: ?core.SourceOrigin, message: []const u8) anyerror {
         try self.state.addValidationDiagnostic(.@"error", null, null, origin orelse self.current_origin, .{
-            .user_report = .{ .code = "FunctionAnalysisLimitExceeded", .message = try self.state.allocator.dupe(u8, message) },
+            .report = .{ .code = .FunctionAnalysisLimitExceeded, .message = try self.state.allocator.dupe(u8, message) },
         });
         return error.FunctionAnalysisLimitExceeded;
     }
@@ -446,7 +446,7 @@ pub const Interpreter = struct {
         if (callee.unknown and !parameter) try self.recordUnknownCall();
         if (callee.unknown and self.strict()) {
             try self.state.addValidationDiagnostic(.@"error", null, null, self.current_origin, .{
-                .user_report = .{ .code = "UnresolvedFunctionCall", .message = try self.state.allocator.dupe(u8, "cannot establish termination: function call candidates are unknown") },
+                .report = .{ .code = .UnresolvedFunctionCall, .message = try self.state.allocator.dupe(u8, "cannot establish termination: function call candidates are unknown") },
             });
             return error.UnresolvedFunctionCall;
         }
@@ -678,7 +678,7 @@ pub const Interpreter = struct {
         // A constant has no name ending in '!': its initializer may not place.
         if (self.effect_frames.items[frame_index].places()) {
             try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(resolved.module_id, resolved.decl.name_span orelse resolved.decl.span), .{
-                .user_report = .{ .code = "PlacementInConstant", .message = try std.fmt.allocPrint(self.state.allocator, "the initializer of constant '{s}' places objects; place the value from a function whose name ends with '!' or from a page block", .{resolved.decl.name}) },
+                .report = .{ .code = .PlacementInConstant, .message = try std.fmt.allocPrint(self.state.allocator, "the initializer of constant '{s}' places objects; place the value from a function whose name ends with '!' or from a page block", .{resolved.decl.name}) },
             });
             return error.DiagnosticsFailed;
         }
@@ -696,7 +696,7 @@ pub const Interpreter = struct {
             }
         }
         try self.state.addValidationDiagnostic(.@"error", null, null, activationOrigin(self.state, label), .{
-            .user_report = .{ .code = "RecursiveFunction", .message = try self.state.allocator.dupe(u8, "recursive function value application") },
+            .report = .{ .code = .RecursiveFunction, .message = try self.state.allocator.dupe(u8, "recursive function value application") },
         });
     }
 

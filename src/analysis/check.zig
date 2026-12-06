@@ -14,7 +14,7 @@ const infoFromType = semantic_types.infoFromType;
 const inferExprInfo = infer.exprInfoWithContext;
 const validatePropertySetStatement = infer.validatePropertySetStatement;
 
-const addUserReport = @import("diagnostics.zig").addUserReport;
+const addReport = @import("diagnostics.zig").addReport;
 
 pub fn continueAfterDiagnostic(state: *const core.DocumentState, diagnostic_count_before: usize, err: anyerror) !void {
     if (err == error.OutOfMemory or err == error.Canceled) return err;
@@ -54,7 +54,7 @@ fn bindingInfo(
 
 fn rejectDuplicateBinding(state: ?*core.DocumentState, env: *const TypeEnv, name: []const u8, origin: core.SourceOrigin) !void {
     if (!env.contains(name)) return;
-    try addUserReport(state, origin, "DuplicateBinding", "binding '{s}' is already defined in this scope", .{name});
+    try addReport(state, origin, .DuplicateBinding, "binding '{s}' is already defined in this scope", .{name});
     return error.DuplicateBinding;
 }
 
@@ -74,7 +74,7 @@ pub fn checkPageNamesUnique(
             if (pages.contains(name)) {
                 const origin = core.SourceOrigin.at(origin_path, page.span);
 
-                try addUserReport(state, origin, "DuplicatePage", "page '{s}' is already defined", .{name});
+                try addReport(state, origin, .DuplicatePage, "page '{s}' is already defined", .{name});
                 return error.DuplicatePage;
             }
             try pages.put(name, {});
@@ -227,7 +227,7 @@ fn checkTopLevelStatementInner(
             info.binding_id = binding.binding_id;
             if (binding.binding_id) |id| {
                 if (state.scheduled_bindings.items[id].referenced and info.hole == null and info.ty.kind != .placed) {
-                    try addUserReport(state, origin, "InvalidReferenceTarget", "'{s}' is referenced with '&' and must be bound to a placement", .{binding.name});
+                    try addReport(state, origin, .InvalidReferenceTarget, "'{s}' is referenced with '&' and must be bound to a placement", .{binding.name});
                     return error.InvalidType;
                 }
                 const slot = &state.scheduled_bindings.items[id].ty;
@@ -239,11 +239,11 @@ fn checkTopLevelStatementInner(
             if (sema.record_source_facts) try recordBindingType(state, sema.module_id, binding.name_span, info);
         },
         .return_expr => {
-            try addUserReport(state, origin, "ReturnOutsideFunction", "return is only valid inside a function", .{});
+            try addReport(state, origin, .ReturnOutsideFunction, "return is only valid inside a function", .{});
             return error.ReturnOutsideFunction;
         },
         .return_void => {
-            try addUserReport(state, origin, "ReturnOutsideFunction", "return is only valid inside a function", .{});
+            try addReport(state, origin, .ReturnOutsideFunction, "return is only valid inside a function", .{});
             return error.ReturnOutsideFunction;
         },
         .property_set => |property_set| {
@@ -280,7 +280,7 @@ fn recordBindingType(state: *core.DocumentState, module_id: core.SourceModuleId,
 fn rejectVoidValue(state: *core.DocumentState, info: semantic_types.TypeInfo, origin: core.SourceOrigin) !void {
     if (info.hole != null) return;
     if (info.ty.kind != .void) return;
-    try addUserReport(state, origin, "VoidValue", "void results can only be used as statements", .{});
+    try addReport(state, origin, .VoidValue, "void results can only be used as statements", .{});
     return error.InvalidType;
 }
 
@@ -289,7 +289,7 @@ fn rejectVoidValue(state: *core.DocumentState, info: semantic_types.TypeInfo, or
 fn rejectUnregisteredConstraint(state: *core.DocumentState, info: semantic_types.TypeInfo, origin: core.SourceOrigin) !void {
     if (info.hole != null) return;
     if (info.ty.kind != .constraints) return;
-    try addUserReport(state, origin, "UnregisteredConstraint", "this relation is built but never registered; write '~ <expr>' to add it as a constraint", .{});
+    try addReport(state, origin, .UnregisteredConstraint, "this relation is built but never registered; write '~ <expr>' to add it as a constraint", .{});
     return error.InvalidType;
 }
 
@@ -310,7 +310,7 @@ fn checkConstraint(
     if (target.ty.kind != .anchor and target.ty.kind != .dimension) {
         const label = try semantic_types.typeLabelAlloc(state.inferenceAllocator(), target.ty);
         defer state.inferenceAllocator().free(label);
-        try addUserReport(state, origin, "InvalidConstraintUpdate", "'~!~' updates an anchor or a dimension, not a value of type '{s}'", .{label});
+        try addReport(state, origin, .InvalidConstraintUpdate, "'~!~' updates an anchor or a dimension, not a value of type '{s}'", .{label});
         return error.InvalidType;
     }
     const replacement = decl.replacement orelse return;
@@ -323,7 +323,7 @@ fn checkConstraint(
             else => unreachable,
         },
         .rejected => |message| {
-            try addUserReport(state, origin, "InvalidConstraint", "{s}", .{message});
+            try addReport(state, origin, .InvalidConstraint, "{s}", .{message});
             return error.InvalidType;
         },
         .mismatched_elements, .none => try ensureType(state, allocator, source, if (target.ty.kind == .anchor) Type.anchor else Type.number, origin),
@@ -374,7 +374,7 @@ fn checkStatementInner(
         },
         .return_expr => |expr| {
             if (result_type.kind == .void) {
-                try addUserReport(state, origin, "VoidReturnValue", "Void functions must use return without an expression", .{});
+                try addReport(state, origin, .VoidReturnValue, "a function returning 'Void' must use 'return' without an expression", .{});
                 return error.InvalidType;
             }
             _ = try infer.checkExprWithContext(inference_context, allocator, state, sema, env, expr, result_type, origin);

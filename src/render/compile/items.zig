@@ -674,7 +674,7 @@ fn createRenderCacheDirectory(io: std.Io, state: *core.DocumentState, path: []co
             .{ path, utils.err.formatErrorReason(&reason_buf, err) },
         );
         try state.addRenderDiagnostic(.@"error", null, null, null, .{
-            .user_report = .{ .code = "RenderCacheAccessFailed", .message = message },
+            .report = .{ .code = .RenderCacheAccessFailed, .message = message },
         });
         return err;
     };
@@ -1176,7 +1176,7 @@ fn addTargetedRenderDiagnostic(
     const recorded_message = if (failure) |value| value.message else null;
     const font_diagnostic = render_text.diagnosticForError(err);
     const detail = recorded_message orelse
-        (if (font_diagnostic) |report| report.message else null) orelse
+        (if (font_diagnostic) |code| core.catalog.entry(code).template.? else null) orelse
         renderFailureDiagnosticMessage(&detail_buffer, err);
     const reason = if (recorded_message != null and err == error.InvalidPdfResource)
         try std.fmt.allocPrint(state.allocator, "{s}: {s}; {s}", .{ label, renderFailureDiagnosticMessage(&detail_buffer, err), detail })
@@ -1185,7 +1185,7 @@ fn addTargetedRenderDiagnostic(
     try state.addRenderDiagnostic(.@"error", resolved_target.page_id, resolved_target.node_id, origin, .{
         .render_failed = .{
             .reason = reason,
-            .cause_code = if (font_diagnostic) |report| report.code else @errorName(err),
+            .cause_code = if (font_diagnostic) |code| @tagName(code) else if (core.catalog.renderError(err)) |render_error| @tagName(render_error.code) else @errorName(err),
             .payload_kind = resolved_target.payload_kind,
         },
     });
@@ -1206,36 +1206,20 @@ pub fn addFontFaceSubstitutionWarning(
     for (state.diagnostics.entries.items) |diagnostic| {
         if (diagnostic.phase != .render or diagnostic.severity != .warning) continue;
         const existing = switch (diagnostic.data) {
-            .user_report => |report| if (std.mem.eql(u8, report.code, "FontFaceSubstituted")) report.message else continue,
+            .report => |report| if (report.code == .FontFaceSubstituted) report.message else continue,
             else => continue,
         };
         if (std.mem.eql(u8, existing, message)) return;
     }
     const owned_message = try state.allocator.dupe(u8, message);
     try state.addRenderDiagnostic(.warning, page_id, node_id, origin, .{
-        .user_report = .{ .code = "FontFaceSubstituted", .message = owned_message },
+        .report = .{ .code = .FontFaceSubstituted, .message = owned_message },
     });
 }
 
 fn renderFailureDiagnosticMessage(buffer: []u8, err: anyerror) []const u8 {
-    return switch (err) {
-        error.ImageDecodeFailed => "ImageDecodeFailed: could not decode the image; verify that its contents match a supported image format",
-        error.AssetConversionFailed => "AssetConversionFailed: could not convert the asset; verify the input and the required external tool",
-        error.InvalidPdfCache => "InvalidPdfCache: a generated or cached PDF artifact is invalid; verify the LaTeX or PDF input, then run 'ss cache clear' if the failure persists",
-        error.InvalidFontAwesomeIcon => "InvalidFontAwesomeIcon: the icon name is not in the bundled catalog; choose a valid fa-solid, fa-regular, or fa-brands icon",
-        error.UnsupportedAssetType => "UnsupportedAssetType: this object cannot render the asset type; use image! for images and pdf! for PDF files",
-        error.InvalidRasterResource => "InvalidRasterResource: the file is not a valid raster image; verify its contents and use pdf! for PDF files",
-        error.InvalidSvgResource => "InvalidSvgResource: the file is not a valid SVG with usable intrinsic dimensions; repair or replace the SVG",
-        error.InvalidPdfResource => "InvalidPdfResource: the file is not a readable PDF or the requested page is unavailable; verify the PDF and page number; use image! for images and pdf! for PDF files",
-        error.ResourceChangedDuringRead => "ResourceChangedDuringRead: the asset changed repeatedly while it was being read; wait for the writer to finish and retry",
-        error.UnknownTreeSitterLanguage => "UnknownTreeSitterLanguage: the configured parser is unavailable; select a supported built-in parser in ss.toml",
-        error.TreeSitterParserCreateFailed => "TreeSitterParserCreateFailed: could not initialize syntax highlighting; retry or disable highlighting for this language",
-        error.TreeSitterLanguageRejected => "TreeSitterLanguageRejected: the bundled parser is incompatible with the tree-sitter runtime; reinstall or update ss",
-        error.TreeSitterParseFailed => "TreeSitterParseFailed: tree-sitter could not create a syntax tree; retry or disable highlighting for this language",
-        error.TreeSitterQueryFailed => "TreeSitterQueryFailed: the highlight query is invalid; fix the query file or select a built-in query",
-        error.TreeSitterQueryCursorCreateFailed => "TreeSitterQueryCursorCreateFailed: could not initialize the syntax highlighter; retry or disable highlighting for this language",
-        else => utils.err.formatErrorReason(buffer, err),
-    };
+    if (core.catalog.renderError(err)) |failure| return failure.message;
+    return utils.err.formatErrorReason(buffer, err);
 }
 
 fn preloadTaskDiagnosticOrigin(target: RenderDiagnosticTarget) ?core.SourceOrigin {

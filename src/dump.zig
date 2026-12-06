@@ -60,9 +60,9 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
     try item.optionalIntField("node_id", diagnostic.node_id);
     try utils.err.writeOriginField(&item, "origin", diagnostic.origin);
     switch (diagnostic.data) {
-        .user_report => |data| {
-            try item.stringField("message", data.message);
-        },
+        .report => |data| try item.stringField("message", data.message),
+        .syntax_error => |data| try item.stringField("message", data.message),
+        .user_report => |data| try item.stringField("message", data.message),
         .asset_not_found => |data| {
             try item.stringField("requested_path", data.requested_path);
             try item.stringField("resolved_path", data.resolved_path);

@@ -31,6 +31,7 @@ pub fn printLoadDiagnostics(diagnostics: *const module_loader.LoadDiagnostics) v
             .path = item.path,
             .source = item.source,
             .severity = item.severity,
+            .code = item.code,
             .message = item.message,
             .span = item.span,
         });
@@ -54,7 +55,8 @@ pub fn printImportFailureDiagnostic(
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
-        .message = "ImportFailed: imported module failed to load",
+        .code = "ImportFailed",
+        .message = "the imported module failed to load",
         .span = location.span,
     });
 }

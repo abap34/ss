@@ -38,7 +38,7 @@ fn exerciseAt(main_path: []const u8, main: []const u8, files: []const File, expe
     defer state.deinit();
     const want = expected orelse {
         errdefer for (state.diagnostics.entries.items) |diagnostic| {
-            if (diagnostic.data == .user_report) std.debug.print("{f}: {s}\n", .{ diagnostic.origin orelse core.SourceOrigin{}, diagnostic.data.user_report.message });
+            if (diagnostic.data == .report) std.debug.print("{f}: {s}\n", .{ diagnostic.origin orelse core.SourceOrigin{}, diagnostic.data.report.message });
         };
         try compiler.analysis.analyzeDocumentState(allocator, &state);
         return;
@@ -46,9 +46,9 @@ fn exerciseAt(main_path: []const u8, main: []const u8, files: []const File, expe
     try testing.expectError(error.DiagnosticsFailed, compiler.analysis.analyzeDocumentState(allocator, &state));
     var found: usize = 0;
     for (state.diagnostics.entries.items) |diagnostic| {
-        if (diagnostic.data != .user_report or !std.mem.eql(u8, diagnostic.code(), "InternalModuleImport")) continue;
+        if (diagnostic.data != .report or !std.mem.eql(u8, diagnostic.code(), "InternalModuleImport")) continue;
         found += 1;
-        try testing.expect(std.mem.indexOf(u8, diagnostic.data.user_report.message, want.message) != null);
+        try testing.expect(std.mem.indexOf(u8, diagnostic.data.report.message, want.message) != null);
         const origin = diagnostic.origin orelse return error.ExpectedOrigin;
         try testing.expect(std.mem.endsWith(u8, origin.path orelse "", want.file));
         const file_source = if (std.mem.eql(u8, want.file, main_path)) main else for (files) |file| {
@@ -59,7 +59,7 @@ fn exerciseAt(main_path: []const u8, main: []const u8, files: []const File, expe
     }
     if (found != 1) {
         for (state.diagnostics.entries.items) |diagnostic| {
-            if (diagnostic.data == .user_report) std.debug.print("{s}: {s}\n", .{ diagnostic.code(), diagnostic.data.user_report.message });
+            if (diagnostic.data == .report) std.debug.print("{s}: {s}\n", .{ diagnostic.code(), diagnostic.data.report.message });
         }
         return error.ExpectedOneDiagnostic;
     }

@@ -1040,8 +1040,8 @@ pub const DocumentState = struct {
             group_composition.collect(self, &node, &candidates) catch |err| {
                 if (err != error.InvalidGroupSplit) return err;
                 try self.addValidationDiagnostic(.@"error", null, node.id, node.origin, .{
-                    .user_report = .{
-                        .code = "InvalidGroupSplit",
+                    .report = .{
+                        .code = .InvalidGroupSplit,
                         .message = try self.allocator.dupe(u8, "a composed group requires at least two live placements and finite spacing; equal splits require non-negative spacing"),
                     },
                 });
@@ -1153,7 +1153,7 @@ pub const DocumentState = struct {
             // Evaluation rejects non-finite numbers; layout never receives them.
             if (!constraints_store.isFinite(constraint)) {
                 try self.addValidationDiagnostic(.@"error", constraint.page_id, constraint.target_node, constraint.origin, .{
-                    .user_report = .{ .code = "NonFiniteNumber", .message = try self.allocator.dupe(u8, "constraint offset is not a finite number") },
+                    .report = .{ .code = .NonFiniteNumber, .message = try self.allocator.dupe(u8, "constraint offset is not a finite number") },
                 });
                 continue;
             }
@@ -1167,14 +1167,14 @@ pub const DocumentState = struct {
             if (node.kind != .object) continue;
             const ownership = self.directPageOwnershipInfo(node.id);
             if (ownership.count > 1) {
-                const message = try std.fmt.allocPrint(self.allocator, "object '{s}' belongs to multiple pages", .{node.name});
+                const message = try std.fmt.allocPrint(self.allocator, "placement '{s}' belongs to several pages", .{node.name});
                 try self.addValidationDiagnostic(.@"error", null, node.id, node.origin, .{
-                    .user_report = .{ .code = "PageOwnershipConflict", .message = message },
+                    .report = .{ .code = .PageOwnershipConflict, .message = message },
                 });
             } else if (node.attached and ownership.count == 0) {
-                const message = try std.fmt.allocPrint(self.allocator, "attached object '{s}' is not contained by a page", .{node.name});
+                const message = try std.fmt.allocPrint(self.allocator, "placement '{s}' is not on a page", .{node.name});
                 try self.addValidationDiagnostic(.@"error", null, node.id, node.origin, .{
-                    .user_report = .{ .code = "PageOwnershipConflict", .message = message },
+                    .report = .{ .code = .PageOwnershipConflict, .message = message },
                 });
             }
         }
@@ -1206,11 +1206,11 @@ pub const DocumentState = struct {
         const target_name = if (target_node) |node| node.name else "unknown";
         const message = try std.fmt.allocPrint(
             self.allocator,
-            "constraint target object '{s}' belongs to page {d}, source belongs to page {d}, and registration belongs to page {d}",
+            "the constraint on '{s}' relates page {d} to page {d} but is registered on page {d}",
             .{ target_name, self.pageIndexOf(target_page), self.pageIndexOf(source_page), self.pageIndexOf(registered_page) },
         );
         try self.addValidationDiagnostic(.@"error", target_page, constraint.target_node, constraint.origin, .{
-            .user_report = .{ .code = "ConstraintAcrossPages", .message = message },
+            .report = .{ .code = .ConstraintAcrossPages, .message = message },
         });
     }
 
@@ -1231,11 +1231,11 @@ pub const DocumentState = struct {
         if (self.hasUnownedLayoutObjectDiagnostic(node_id, origin)) return;
         const message = try std.fmt.allocPrint(
             self.allocator,
-            "constraint {s} object '{s}' does not belong to a page",
+            "the constraint {s} '{s}' is not on a page",
             .{ endpoint, node.name },
         );
         try self.addValidationDiagnostic(.@"error", null, node_id, origin orelse node.origin, .{
-            .user_report = .{ .code = "UnownedLayoutObject", .message = message },
+            .report = .{ .code = .UnownedLayoutObject, .message = message },
         });
     }
 
@@ -1243,8 +1243,8 @@ pub const DocumentState = struct {
         for (self.diagnostics.entries.items) |diagnostic| {
             if (diagnostic.phase != .validation or diagnostic.node_id != node_id) continue;
             switch (diagnostic.data) {
-                .user_report => |data| {
-                    if (!std.mem.eql(u8, data.code, "UnownedLayoutObject")) continue;
+                .report => |data| {
+                    if (data.code != .UnownedLayoutObject) continue;
                     if (origin == null) return true;
                     if (diagnostic.origin == null) continue;
                     if (origin.?.eql(diagnostic.origin.?)) return true;
@@ -1259,8 +1259,8 @@ pub const DocumentState = struct {
         for (self.diagnostics.entries.items) |diagnostic| {
             if (diagnostic.phase != .validation or diagnostic.node_id != constraint.target_node) continue;
             switch (diagnostic.data) {
-                .user_report => |data| {
-                    if (!std.mem.eql(u8, data.code, "ConstraintAcrossPages")) continue;
+                .report => |data| {
+                    if (data.code != .ConstraintAcrossPages) continue;
                     if (constraint.origin == null and diagnostic.origin == null) return true;
                     if (constraint.origin == null or diagnostic.origin == null) continue;
                     if (constraint.origin.?.eql(diagnostic.origin.?)) return true;

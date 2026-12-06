@@ -34,17 +34,17 @@ fn exercise(source: []const u8, library: []const u8, options: Options) !void {
     if (options.diagnostic) |expected| {
         try testing.expectError(error.DiagnosticsFailed, compiler.analysis.analyzeDocumentState(allocator, &state));
         for (state.diagnostics.entries.items) |diagnostic| {
-            if (diagnostic.data != .user_report or !std.mem.eql(u8, diagnostic.code(), expected)) continue;
-            if (options.message) |text| if (std.mem.indexOf(u8, diagnostic.data.user_report.message, text) == null) continue;
+            if (diagnostic.data != .report or !std.mem.eql(u8, diagnostic.code(), expected)) continue;
+            if (options.message) |text| if (std.mem.indexOf(u8, diagnostic.data.report.message, text) == null) continue;
             return;
         }
         for (state.diagnostics.entries.items) |diagnostic| {
-            if (diagnostic.data == .user_report) std.debug.print("{s}\n", .{diagnostic.data.user_report.message});
+            if (diagnostic.data == .report) std.debug.print("{s}\n", .{diagnostic.data.report.message});
         }
         return error.ExpectedDiagnostic;
     }
     errdefer for (state.diagnostics.entries.items) |diagnostic| {
-        if (diagnostic.data == .user_report) std.debug.print("{f}: {s}\n", .{ diagnostic.origin orelse core.SourceOrigin{}, diagnostic.data.user_report.message });
+        if (diagnostic.data == .report) std.debug.print("{f}: {s}\n", .{ diagnostic.origin orelse core.SourceOrigin{}, diagnostic.data.report.message });
     };
     var graph = (try compiler.analysis.analyzeDocumentStateWithMode(allocator, &state, .evaluation)).?;
     defer graph.deinit();

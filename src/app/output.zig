@@ -354,7 +354,7 @@ fn outputFailureReason(buf: []u8, err: anyerror) []const u8 {
         error.CairoFailed => "the native PDF backend reported a drawing failure",
         error.ImageDecodeFailed => "an image could not be decoded while writing the output; verify that its contents match its file format",
         error.AssetConversionFailed => "an asset could not be converted while writing the output; verify the asset and required external tools",
-        error.UnsupportedAssetType => "an object refers to an unsupported asset type; use image! for images and pdf! for PDF files",
+        error.UnsupportedAssetType => "a placement refers to an unsupported asset type; use image! for images and pdf! for PDF files",
         error.InvalidFontCollection => "a font resource is not a valid OpenType font or collection",
         error.InvalidFontFaceIndex => "a font resource refers to a face index outside the font collection",
         error.FontTooLarge => "a font resource exceeds the HTML embedding size limit",

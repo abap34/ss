@@ -383,7 +383,7 @@ fn sameColor(left: core.Value, right: core.Value) bool {
 
 fn nonzeroDivisor(ctx: anytype, call: ast.CallExpr, divisor: f32) !f32 {
     if (divisor != 0) return divisor;
-    try ctx.reportAtOperator(call, "DivisionByZero", "division by zero");
+    try ctx.reportAtOperator(call, .DivisionByZero, "division by zero");
     return error.DiagnosticsFailed;
 }
 

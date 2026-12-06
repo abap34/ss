@@ -1148,7 +1148,7 @@ test "synthetic font faces produce non-fatal deduplicated warnings" {
             try testing.expectEqual(@as(usize, 1), state.diagnostics.entries.items.len);
             try testing.expectEqual(core.DiagnosticSeverity.warning, state.diagnostics.entries.items[0].severity);
             const diagnostic_message = switch (state.diagnostics.entries.items[0].data) {
-                .user_report => |data| data.message,
+                .report => |data| data.message,
                 else => return error.ExpectedFontFaceSubstitutionWarning,
             };
             try testing.expectEqualStrings(message, diagnostic_message);
@@ -2156,7 +2156,7 @@ test "document font environment rejects changes between layout and compilation" 
     try testing.expectEqual(@as(usize, 1), state.diagnostics.entries.items.len);
     for (state.diagnostics.entries.items) |diagnostic| {
         const message = switch (diagnostic.data) {
-            .user_report => |data| data.message,
+            .report => |data| data.message,
             else => return error.ExpectedFontEnvironmentDiagnostic,
         };
         try testing.expectEqualStrings("FontEnvironmentChanged", diagnostic.code());
@@ -2173,7 +2173,7 @@ test "font environment refresh failures produce actionable diagnostics" {
     try testing.expect(try render_compile.addFontEnvironmentDiagnostic(&state, error.FontEnvironmentRefreshFailed));
     try testing.expectEqual(@as(usize, 1), state.diagnostics.entries.items.len);
     const message = switch (state.diagnostics.entries.items[0].data) {
-        .user_report => |data| data.message,
+        .report => |data| data.message,
         else => return error.ExpectedFontEnvironmentDiagnostic,
     };
     try testing.expectEqualStrings("FontSetupFailed", state.diagnostics.entries.items[0].code());
@@ -2187,7 +2187,7 @@ test "font environment refresh failures produce actionable diagnostics" {
     try testing.expect(try render_compile.addFontEnvironmentDiagnostic(&state, error.PangoCreateFailed));
     try testing.expectEqual(@as(usize, 2), state.diagnostics.entries.items.len);
     const pango_message = switch (state.diagnostics.entries.items[1].data) {
-        .user_report => |data| data.message,
+        .report => |data| data.message,
         else => return error.ExpectedFontEnvironmentDiagnostic,
     };
     try testing.expectEqualStrings("TextLayoutUnavailable", state.diagnostics.entries.items[1].code());

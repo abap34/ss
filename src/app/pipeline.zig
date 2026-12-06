@@ -138,6 +138,7 @@ pub fn analyzeFile(
             .path = request.input_path,
             .source = source,
             .severity = .@"error",
+            .code = "BuildFailed",
             .message = error_report.formatBuildFailure(&message_buf, err),
             .span = null,
         });
@@ -157,6 +158,7 @@ pub fn analyzeFile(
             .path = state.projectPath(),
             .source = state.projectSource(),
             .severity = .@"error",
+            .code = "BuildFailed",
             .message = error_report.formatBuildFailure(&message_buf, err),
             .span = null,
         });
@@ -188,6 +190,7 @@ pub fn evaluateDocument(io: std.Io, state: *core.DocumentState, graph: *const an
             .path = state.projectPath(),
             .source = state.projectSource(),
             .severity = .@"error",
+            .code = "BuildFailed",
             .message = error_report.formatBuildFailure(&message_buf, err),
             .span = null,
         });
@@ -216,6 +219,7 @@ pub fn preparePages(state: *core.DocumentState, progress: ?*Progress) !core.prep
             .path = state.projectPath(),
             .source = state.projectSource(),
             .severity = .@"error",
+            .code = "BuildFailed",
             .message = error_report.formatBuildFailure(&message_buf, err),
             .span = null,
         });
@@ -349,6 +353,7 @@ fn printUnknownImportDiagnostic(
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
+        .code = "UnknownImport",
         .message = report.message,
         .span = location.span,
     });
@@ -370,6 +375,7 @@ fn printImportReadFailureDiagnostic(
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
+        .code = "ImportReadFailed",
         .message = report.message,
         .span = location.span,
     });

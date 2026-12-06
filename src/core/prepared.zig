@@ -327,8 +327,8 @@ fn resolveSemantics(state: *DocumentState, node: *const model.Node) !ObjectSeman
 
 fn invalidSemantics(state: *DocumentState, node: *const model.Node, message: []const u8) !ObjectSemantics {
     try state.addValidationDiagnostic(.@"error", null, node.id, node.origin, .{
-        .user_report = .{
-            .code = "InvalidSemanticAttributes",
+        .report = .{
+            .code = .InvalidSemanticAttributes,
             .message = try state.allocator.dupe(u8, message),
         },
     });

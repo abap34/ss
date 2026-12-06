@@ -81,7 +81,7 @@ fn checkFieldDefault(
     if (ast.Type.accepts(ty, actual.ty)) return;
     const label = try fieldTypeLabel(allocator, ty);
     defer allocator.free(label);
-    try addUserReport(state, origin, "InvalidFieldDefault", "default value does not match field type {s}", .{label});
+    try addReport(state, origin, .InvalidFieldDefault, "default value does not match field type {s}", .{label});
     return error.InvalidType;
 }
 
@@ -92,5 +92,5 @@ fn fieldTypeLabel(allocator: std.mem.Allocator, ty: ast.Type) ![]const u8 {
     };
 }
 
-const addUserReport = @import("diagnostics.zig").addUserReport;
+const addReport = @import("diagnostics.zig").addReport;
 

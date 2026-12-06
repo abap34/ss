@@ -3,6 +3,7 @@ const language_type = @import("language_type");
 const Type = language_type.Type;
 pub const GroupComposition = language_type.GroupComposition;
 const path_model = @import("path.zig");
+pub const catalog = @import("diagnostic_catalog.zig");
 
 pub const Path = path_model.Path;
 pub const PathCommand = path_model.Command;
@@ -346,17 +347,6 @@ pub const ConstraintFailure = struct {
         if (self.existing_constraint) |constraint| return constraint.origin;
         return null;
     }
-
-    /// The label under the failed constraint in the source excerpt.
-    pub fn label(self: ConstraintFailure) []const u8 {
-        return switch (self.kind) {
-            .conflict => "conflicting constraint",
-            .negative_frame_size => "this constraint makes a size negative",
-        };
-    }
-
-    /// The label of the earlier constraint that set the conflicting value.
-    pub const related_label = "earlier constraint";
 
     /// Writes what failed, the failed constraint as
     /// `Constraint.formatExpression` writes it, and the values involved.
@@ -949,9 +939,19 @@ pub const Diagnostic = struct {
     data: Data,
 
     pub const Data = union(enum) {
-        user_report: struct {
-            /// Diagnostic codes borrow static storage, such as literals or @errorName.
+        /// A report of a catalog code; `message` states what was checked.
+        report: struct {
+            code: catalog.Code,
+            message: []const u8,
+        },
+        /// A parse error recovered into a hole. The code is the parser's
+        /// error name, as the language server reports it for syntax holes.
+        syntax_error: struct {
             code: []const u8,
+            message: []const u8,
+        },
+        /// A message of `report_error` or `report_warning` in the program.
+        user_report: struct {
             message: []const u8,
         },
         asset_not_found: struct {
@@ -999,7 +999,9 @@ pub const Diagnostic = struct {
 
     pub fn code(self: Diagnostic) []const u8 {
         return switch (self.data) {
-            .user_report => |data| data.code,
+            .report => |data| @tagName(data.code),
+            .syntax_error => |data| data.code,
+            .user_report => "UserReport",
             .asset_not_found => "AssetNotFound",
             .asset_invalid => "InvalidAsset",
             .render_failed => "RenderFailed",
@@ -1014,6 +1016,8 @@ pub const Diagnostic = struct {
     pub fn deinit(self: *Diagnostic, allocator: Allocator) void {
         if (self.origin) |origin| origin.deinit(allocator);
         switch (self.data) {
+            .report => |data| allocator.free(data.message),
+            .syntax_error => |data| allocator.free(data.message),
             .user_report => |data| allocator.free(data.message),
             .asset_not_found => |data| {
                 allocator.free(data.requested_path);
@@ -1043,8 +1047,14 @@ pub const Diagnostic = struct {
 
 fn cloneDiagnosticData(allocator: Allocator, data: Diagnostic.Data) !Diagnostic.Data {
     return switch (data) {
+        .report => |value| .{
+            .report = .{ .code = value.code, .message = try allocator.dupe(u8, value.message) },
+        },
+        .syntax_error => |value| .{
+            .syntax_error = .{ .code = value.code, .message = try allocator.dupe(u8, value.message) },
+        },
         .user_report => |value| .{
-            .user_report = .{ .code = value.code, .message = try allocator.dupe(u8, value.message) },
+            .user_report = .{ .message = try allocator.dupe(u8, value.message) },
         },
         .asset_not_found => |value| blk: {
             const requested_path = try allocator.dupe(u8, value.requested_path);

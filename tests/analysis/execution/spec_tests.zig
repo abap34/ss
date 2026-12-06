@@ -160,7 +160,7 @@ test "display expansion cycles retain structural edge reasons after graph teardo
         try testing.expectEqualStrings("ExecutionDependencyCycle", diagnostic.code());
         const location = diagnostic.origin.?.location().?;
         try testing.expectEqualStrings("execution.ss", location.path.?);
-        const message = diagnostic.data.user_report.message;
+        const message = diagnostic.data.report.message;
         try testing.expect(std.mem.indexOf(u8, message, "via display expansion input") != null);
         try testing.expect(std.mem.indexOf(u8, message, "Placements(") != null);
         try testing.expect(std.mem.indexOf(u8, message, "Variable(") != null);
@@ -187,7 +187,7 @@ fn expectCycleResources(source: []const u8, statements: []const []const u8, keys
         try testing.expectEqualStrings("ExecutionDependencyCycle", diagnostic.code());
         const location = diagnostic.origin.?.location().?;
         try testing.expectEqualStrings(statements[0], source[location.span.start..location.span.end]);
-        const message = diagnostic.data.user_report.message;
+        const message = diagnostic.data.report.message;
         try testing.expectEqual(statements.len, std.mem.count(u8, message, " via "));
         for (statements) |statement| {
             const start = std.mem.indexOf(u8, source, statement).?;
@@ -433,7 +433,7 @@ fn expectOwnedDiagnostic(source: []const u8, expected_code: []const u8, expected
     for (state.diagnostics.entries.items) |diagnostic| {
         if (!std.mem.eql(u8, diagnostic.code(), expected_code)) continue;
         switch (diagnostic.data) {
-            .user_report => |data| try testing.expectEqualStrings(expected_message, data.message),
+            .report => |data| try testing.expectEqualStrings(expected_message, data.message),
             .recursive_function => |data| try testing.expectEqualStrings(expected_message, data.function_name),
             else => return error.UnexpectedDiagnosticPayload,
         }

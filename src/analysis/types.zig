@@ -27,8 +27,8 @@ pub fn ensureTypeArgumentCount(state: ?*core.DocumentState, expected: usize, act
     if (expected == actual) return;
     if (state) |document| {
         try document.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{
-                .code = "InvalidTypeArity",
+            .report = .{
+                .code = .InvalidTypeArity,
                 .message = try std.fmt.allocPrint(document.allocator, "expected {d} type arguments, got {d}", .{ expected, actual }),
             },
         });
@@ -47,9 +47,9 @@ pub fn ensurePatchTarget(state: ?*core.DocumentState, target: Type, origin: core
         const label = try target.formatAlloc(document.allocator);
         defer document.allocator.free(label);
         try document.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{
-                .code = "InvalidPatchType",
-                .message = try std.fmt.allocPrint(document.allocator, "Patch<T> requires a record type T, got {s}", .{label}),
+            .report = .{
+                .code = .InvalidPatchType,
+                .message = try std.fmt.allocPrint(document.allocator, "'Patch<T>' requires a record type 'T', got {s}", .{label}),
             },
         });
     }
@@ -152,7 +152,7 @@ pub fn ensureType(
         defer allocator.free(expected_label);
         const message = try std.fmt.allocPrint(sink.allocator, "expected {s}, got {s}", .{ expected_label, actual_label });
         try sink.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{ .code = "TypeMismatch", .message = message },
+            .report = .{ .code = .TypeMismatch, .message = message },
         });
     }
     return error.InvalidType;
@@ -170,8 +170,8 @@ pub fn ensurePlaced(
         const label = try typeInfoLabelAlloc(allocator, actual);
         defer allocator.free(label);
         try sink.addValidationDiagnostic(.@"error", null, null, origin, .{
-            .user_report = .{
-                .code = "TypeMismatch",
+            .report = .{
+                .code = .TypeMismatch,
                 .message = try std.fmt.allocPrint(sink.allocator, "expected Placed<T>, got {s}", .{label}),
             },
         });

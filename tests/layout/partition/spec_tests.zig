@@ -229,8 +229,8 @@ test "layout partition: adopted groups retain page ownership and foreign endpoin
     try state.validatePageLocalLayout();
     var cross_page = false;
     for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
-        .user_report => |report| {
-            cross_page = cross_page or std.mem.eql(u8, report.code, "ConstraintAcrossPages");
+        .report => |report| {
+            cross_page = cross_page or report.code == .ConstraintAcrossPages;
         },
         else => {},
     };

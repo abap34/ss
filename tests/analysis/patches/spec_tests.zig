@@ -26,7 +26,7 @@ fn document(text: []const u8) !core.DocumentState {
 
 fn printDiagnostics(state: *const core.DocumentState) void {
     for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
-        .user_report => |report| std.debug.print("{s}: {s}\n", .{ report.code, report.message }),
+        .report => |report| std.debug.print("{s}: {s}\n", .{ @tagName(report.code), report.message }),
         else => std.debug.print("{s}\n", .{diagnostic.code()}),
     };
 }

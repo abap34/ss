@@ -98,8 +98,16 @@ pub const DocumentDiagnostics = struct {
         self.entries.clearRetainingCapacity();
     }
 
+    /// A report takes the severity its code has in the diagnostic catalog.
     pub fn addDiagnostic(self: *DocumentDiagnostics, allocator: Allocator, diagnostic: Diagnostic) !void {
-        try self.entries.append(allocator, diagnostic);
+        var entry = diagnostic;
+        switch (entry.data) {
+            .report => |data| if (model.catalog.severity(data.code)) |severity| {
+                entry.severity = severity;
+            },
+            else => {},
+        }
+        try self.entries.append(allocator, entry);
     }
 
     pub fn deduplicateValidationUserReports(self: *DocumentDiagnostics, allocator: Allocator) void {
@@ -136,15 +144,18 @@ fn validationUserReportsMatch(left: Diagnostic, right: Diagnostic) bool {
     }
     if (!left.origin.?.eql(right.origin.?)) return false;
     if (!std.mem.eql(u8, left.code(), right.code())) return false;
-    const left_message = switch (left.data) {
-        .user_report => |data| data.message,
-        else => return false,
-    };
-    const right_message = switch (right.data) {
-        .user_report => |data| data.message,
-        else => return false,
-    };
+    const left_message = reportMessage(left) orelse return false;
+    const right_message = reportMessage(right) orelse return false;
     return std.mem.eql(u8, left_message, right_message);
+}
+
+fn reportMessage(diagnostic: Diagnostic) ?[]const u8 {
+    return switch (diagnostic.data) {
+        .report => |data| data.message,
+        .syntax_error => |data| data.message,
+        .user_report => |data| data.message,
+        else => null,
+    };
 }
 
 fn constraintFailureSame(a: ConstraintFailure, b: ConstraintFailure) bool {

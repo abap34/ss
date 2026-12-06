@@ -238,7 +238,7 @@ pub fn formatAccessSummaryWithOptions(
 ) ![]u8 {
     var out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "DependencyQuery:");
+    try out.appendSlice(allocator, "accesses of this statement:");
     var wrote_item = false;
     for (summary.reads.items) |resource| {
         try appendAccessLine(allocator, &out, "read", resource, options);

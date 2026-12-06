@@ -652,9 +652,9 @@ test "layout exhaustion survives isolated jobs and cannot be applied" {
                     try testing.expectEqual(diagnostic.data.layout_nonconvergence.limit, diagnostic.data.layout_nonconvergence.iterations);
                     try testing.expectEqualStrings("group-after-child", diagnostic.origin.?.label.?);
                     try testing.expect(diagnostic.data.layout_nonconvergence.constraint != null);
-                    const message = try utils.err.formatContextDiagnostic(testing.allocator, diagnostic, &state);
+                    const message = try utils.err.formatDiagnosticLine(testing.allocator, diagnostic, &state);
                     defer testing.allocator.free(message);
-                    try testing.expect(std.mem.indexOf(u8, message, "LayoutDidNotConverge: horizontal axis stopped during group_constraints") != null);
+                    try testing.expect(std.mem.indexOf(u8, message, "LayoutDidNotConverge: the horizontal layout did not settle while solving group constraints") != null);
                 }
             }
             try testing.expectError(error.LayoutDidNotConverge, result.validate());

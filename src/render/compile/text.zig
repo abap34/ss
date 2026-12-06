@@ -1123,11 +1123,12 @@ pub fn fontEnvironmentRefresh() !FontEnvironment {
     return environment;
 }
 
-pub fn diagnosticForError(err: anyerror) ?struct { code: []const u8, message: []const u8 } {
+/// The catalog code of a font environment failure.
+pub fn diagnosticForError(err: anyerror) ?core.catalog.Code {
     return switch (err) {
-        error.FontEnvironmentRefreshFailed => .{ .code = "FontSetupFailed", .message = "ss could not initialize or refresh Pango's Fontconfig backend. Run 'fc-list'. If it fails, repair Fontconfig or unset invalid FONTCONFIG_FILE and FONTCONFIG_PATH values. If it succeeds, verify that Pango includes its Fontconfig/FreeType backend and that ss, Pango, and Fontconfig come from the same package source. On Homebrew systems, run 'brew reinstall pango fontconfig', then rebuild or reinstall ss against those libraries" },
-        error.PangoCreateFailed => .{ .code = "TextLayoutUnavailable", .message = "Pango could not initialize or produce usable text layout data; verify that Pango and Fontconfig are installed, confirm that 'fc-list' succeeds, and check FONTCONFIG_FILE and FONTCONFIG_PATH" },
-        error.FontEnvironmentChanged => .{ .code = "FontEnvironmentChanged", .message = "the system font catalog changed while the document was being processed; retry after font installation or font-cache updates finish" },
+        error.FontEnvironmentRefreshFailed => .FontSetupFailed,
+        error.PangoCreateFailed => .TextLayoutUnavailable,
+        error.FontEnvironmentChanged => .FontEnvironmentChanged,
         else => null,
     };
 }

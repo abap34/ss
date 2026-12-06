@@ -461,9 +461,9 @@ fn applySolvedVerticalFrames(state: *Workspace, workspace: *const graph.AxisWork
         const node = state.source.getNode(child_id) orelse return error.UnknownNode;
         const height = v_state.size orelse state.frame(node.id).*.height;
         if (!std.math.isFinite(height) or (!groups.isGroupNode(node) and height <= 0)) {
-            try state.addLayoutError(workspace.graph.page_id, node.id, .{ .user_report = .{
-                .code = "InvalidFrameSize",
-                .message = try state.allocator.dupe(u8, "Component height must be finite and positive."),
+            try state.addLayoutError(workspace.graph.page_id, node.id, .{ .report = .{
+                .code = .InvalidFrameSize,
+                .message = try state.allocator.dupe(u8, "the height of a placement must be finite and positive"),
             } });
             return error.InvalidFrameSize;
         }
