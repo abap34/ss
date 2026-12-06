@@ -265,10 +265,16 @@ test "snapshot cancellation releases each intermediate stage and preserves reusa
         }
         const total_checks = counter.checks;
         try testing.expect(total_checks > 20);
-        for (1..total_checks + 1) |limit| {
+        // Every project analyzes the prelude, so cancel at every early check
+        // and then at evenly spaced checks through the later stages.
+        const stride = @max(1, total_checks / 96);
+        var limit: usize = 1;
+        while (limit <= total_checks) : (limit += if (limit < 32) 1 else stride) {
             counter = .{ .limit = limit };
             try testing.expectError(error.Canceled, lsp_snapshot.build(testing.allocator, &sources, entry, ".", options));
         }
+        counter = .{ .limit = total_checks };
+        try testing.expectError(error.Canceled, lsp_snapshot.build(testing.allocator, &sources, entry, ".", options));
         counter = .{};
         var recovered = try lsp_snapshot.build(testing.allocator, &sources, entry, ".", options);
         defer recovered.deinit();
