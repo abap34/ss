@@ -118,7 +118,8 @@ test "dependency cycle diagnostics retain source locations in both graph constru
         var state = try document(
             \\page bad
             \\  let target = pagectx()
-            \\  target.layout_h_center_offset = target.layout_h_center_offset + 1
+            \\  target.layout_h_center_offset = target.layout_v_center_offset + 1
+            \\  target.layout_v_center_offset = target.layout_h_center_offset + 1
             \\end
         );
         defer state.deinit();
@@ -166,7 +167,13 @@ test "display expansion cycles retain structural edge reasons after graph teardo
     }
 }
 
+/// `keys` name document settings on the cycle; `resources` are other
+/// resource descriptions that each label one edge of it.
 fn expectCyclePath(source: []const u8, statements: []const []const u8, keys: []const []const u8) !void {
+    return expectCycleResources(source, statements, keys, &.{});
+}
+
+fn expectCycleResources(source: []const u8, statements: []const []const u8, keys: []const []const u8, resources: []const []const u8) !void {
     for ([_]compiler.analysis.AnalysisMode{ .diagnostics_only, .evaluation }) |mode| {
         var state = try document(source);
         defer state.deinit();
@@ -194,6 +201,11 @@ fn expectCyclePath(source: []const u8, statements: []const []const u8, keys: []c
             defer testing.allocator.free(reason);
             try testing.expectEqual(@as(usize, 1), std.mem.count(u8, message, reason));
         }
+        for (resources) |resource| {
+            const reason = try std.fmt.allocPrint(testing.allocator, "via {s}", .{resource});
+            defer testing.allocator.free(reason);
+            try testing.expectEqual(@as(usize, 1), std.mem.count(u8, message, reason));
+        }
     }
 }
 
@@ -210,14 +222,16 @@ test "cycle diagnostics identify the cycle instead of an earlier downstream stat
     }, &.{ "layout_h_center_offset", "layout_v_center_offset" });
 }
 
+// A setting read before the same unit writes it reads the earlier value, so
+// a unit that places objects while counting them is the self dependency.
 test "cycle diagnostics include the resource of a self dependency" {
-    try expectCyclePath(
-        \\document
+    try expectCycleResources(
+        \\page main
         \\  let independent = 2
-        \\  let downstream = docctx().layout_h_center_offset
-        \\  docctx().layout_h_center_offset = docctx().layout_h_center_offset
+        \\  text!("A")
+        \\  text!(str(selection_count(select<Text>(pagectx()))))
         \\end
-    , &.{"docctx().layout_h_center_offset = docctx().layout_h_center_offset"}, &.{"layout_h_center_offset"});
+    , &.{"text!(str(selection_count(select<Text>(pagectx()))))"}, &.{}, &.{"Placements(type=Text"});
 }
 
 test "cycle diagnostics retain every edge of a longer closed path" {

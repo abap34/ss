@@ -379,23 +379,44 @@ fn buildDependencyEdges(allocator: std.mem.Allocator, units: []const ExecutionUn
     var writer_index = resource_index.ResourceWriterIndex.init(allocator);
     defer writer_index.deinit();
     const Setting = @import("defined_settings.zig").Key;
-    var present = std.HashMap(Setting, void, Setting.Context, std.hash_map.default_max_load_percentage).init(allocator);
+    // The first unit, in source order, that definitely defines each page setting.
+    var present = std.HashMap(Setting, usize, Setting.Context, std.hash_map.default_max_load_percentage).init(allocator);
     defer present.deinit();
     for (units, 0..) |writer, unit_index| {
         for (writer.summary.defined_settings.entries.items) |fact| {
-            if (fact.key.page != null and fact.present) try present.put(fact.key, {});
+            if (fact.key.page == null or !fact.present) continue;
+            const entry = try present.getOrPut(fact.key);
+            if (!entry.found_existing or before(units, unit_index, entry.value_ptr.*)) entry.value_ptr.* = unit_index;
         }
         for (writer.summary.writes.items) |write| try writer_index.addWrite(unit_index, write);
+    }
+
+    // Writes of a setting take effect in source order: a later write
+    // replaces an earlier one or, like `theme(with { … })`, reads and
+    // updates it.
+    for (units, 0..) |writer, unit_index| {
+        for (writer.summary.writes.items) |write| {
+            if (write != .property) continue;
+            var visitor = WriteOrderVisitor{
+                .allocator = allocator,
+                .units = units,
+                .later = unit_index,
+                .edges = edges,
+                .edge_index = &edge_index,
+            };
+            try writer_index.forEachCandidate(write, &visitor);
+        }
     }
 
     for (units, 0..) |reader, reader_index| {
         if (reader.summary.reads.items.len == 0) continue;
         for (reader.summary.reads.items) |read| {
             if (read == .property) if (read.property.unless_defined_on) |page| {
-                if (read.property.key.displayName()) |name| if (definedOnPage(&present, page, name)) continue;
+                if (read.property.key.displayName()) |name| if (definedOnPage(&present, units, reader_index, page, name)) continue;
             };
             var visitor = EdgeVisitor{
                 .allocator = allocator,
+                .units = units,
                 .read = read,
                 .reader_index = reader_index,
                 .needs_own_write = reader.summary.needsOwnWrite(read),
@@ -407,12 +428,32 @@ fn buildDependencyEdges(allocator: std.mem.Allocator, units: []const ExecutionUn
     }
 }
 
-/// Whether a page defines the setting at `name` or at an enclosing path.
-fn definedOnPage(present: anytype, page: access.PageId, name: []const u8) bool {
+/// Whether unit `a` precedes unit `b` in source order.
+fn before(units: []const ExecutionUnit, a: usize, b: usize) bool {
+    if (units[a].source_order != units[b].source_order) return units[a].source_order < units[b].source_order;
+    return a < b;
+}
+
+/// Whether a unit writes a setting that overlaps `resource`.
+fn writesSetting(summary: access.AccessSummary, resource: access.Resource) bool {
+    for (summary.writes.items) |write| {
+        if (write == .property and write.intersects(resource)) return true;
+    }
+    return false;
+}
+
+/// Whether the reader can rely on the page to define the setting at `name`
+/// or at an enclosing path. A reader that writes the setting itself reads it
+/// before its own write, so only an earlier definition counts.
+fn definedOnPage(present: anytype, units: []const ExecutionUnit, reader: usize, page: access.PageId, name: []const u8) bool {
+    const own: access.Resource = .{ .property = .{ .owner = .{ .page = page }, .key = .{ .named = name } } };
+    const updates = writesSetting(units[reader].summary, own);
     var start: usize = 0;
     while (true) {
         const end = std.mem.indexOfScalarPos(u8, name, start, '.') orelse name.len;
-        if (present.contains(.{ .page = page, .name = name[0..end] })) return true;
+        if (present.get(.{ .page = page, .name = name[0..end] })) |definer| {
+            if (!updates or before(units, definer, reader)) return true;
+        }
         if (end == name.len) return false;
         start = end + 1;
     }
@@ -440,6 +481,7 @@ const EdgeIndex = std.HashMap(EdgeKey, usize, EdgeKeyContext, std.hash_map.defau
 
 const EdgeVisitor = struct {
     allocator: std.mem.Allocator,
+    units: []const ExecutionUnit,
     read: access.Resource,
     reader_index: usize,
     needs_own_write: bool,
@@ -447,10 +489,33 @@ const EdgeVisitor = struct {
     edge_index: *EdgeIndex,
 
     pub fn visit(self: *EdgeVisitor, entry: resource_index.WriteEntry) !void {
-        if (entry.unit_index == self.reader_index and !self.needs_own_write) return;
+        if (entry.unit_index == self.reader_index) {
+            // A unit reads a setting before its own later write of it.
+            if (!self.needs_own_write or entry.resource == .property) return;
+        } else if (entry.resource == .property and
+            writesSetting(self.units[self.reader_index].summary, entry.resource) and
+            before(self.units, self.reader_index, entry.unit_index))
+        {
+            // A later write of a setting this unit also writes applies after it.
+            return;
+        }
         if (entry.resource.intersects(self.read)) {
             try addDependencyEdge(self.allocator, self.edges, self.edge_index, entry.unit_index, self.reader_index);
         }
+    }
+};
+
+/// Orders each earlier write of an overlapping setting before `later`.
+const WriteOrderVisitor = struct {
+    allocator: std.mem.Allocator,
+    units: []const ExecutionUnit,
+    later: usize,
+    edges: *std.ArrayList(DependencyEdge),
+    edge_index: *EdgeIndex,
+
+    pub fn visit(self: *WriteOrderVisitor, entry: resource_index.WriteEntry) !void {
+        if (entry.unit_index == self.later or !before(self.units, entry.unit_index, self.later)) return;
+        try addDependencyEdge(self.allocator, self.edges, self.edge_index, entry.unit_index, self.later);
     }
 };
 

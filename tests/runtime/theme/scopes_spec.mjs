@@ -120,7 +120,8 @@ end`);
     const writer = parent(graph, "theme(");
     for (const i of [0, 1]) {
       const set = parent(graph, "choose!(", i), outside = parent(graph, "footnote!(", i);
-      assert(!edge(graph, writer, set));
+      // theme() patches the effective theme, which falls back to the document's.
+      assert(edge(graph, writer, set));
       assert(edge(graph, set, outside));
       assert(!edge(graph, parent(graph, "choose!(", 1 - i), outside));
       assert.equal(edge(graph, writer, outside), fallback);
@@ -192,8 +193,8 @@ page first
 end`);
   assert.equal(text(await json(["debug", "dump", "--quiet", documentRead]))[0].content, "26");
 
-  // Arguments run before omitted defaults and the callee's body. Defining a
-  // theme in an argument cannot supply an earlier argument's read.
+  // Arguments run before omitted defaults and the callee's body. An earlier
+  // argument reads the theme before a later argument defines it.
   const callOrder = `fn define() -> Number
   theme(Theme {} with { text.size = 27 })
   return 0
@@ -206,8 +207,13 @@ page first
 end`;
   const [called] = text(await json(["debug", "dump", "--quiet", await source(callOrder)]));
   assert.deepEqual([called.content, called.render.text.font_size], ["27", 27]);
-  run(["debug", "dump", "--quiet", await source(callOrder.replace("label!(define())", "label!(pagectx().theme.text.size, define())"))],
-    "ExecutionDependencyCycle");
+  const shown = callOrder.replace("text!(str(size)", "text!(str(n) ++ \" \" ++ str(size)");
+  const [after] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(define(), pagectx().theme.text.size)"))]));
+  assert.deepEqual([after.content, after.render.text.font_size], ["0 27", 27]);
+  const [before] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(pagectx().theme.text.size, define())"))]));
+  const [initial, defined] = before.content.split(" ");
+  assert.notEqual(initial, "27");
+  assert.deepEqual([defined, before.render.text.font_size], ["0", 27]);
 
   // The original cross-page reproducer had opposite directions for two
   // settings. These are separate graphs even if all the reads precede writes.
@@ -224,7 +230,8 @@ end`);
   assert.deepEqual(text(await json(["debug", "dump", "--quiet", separate])).map(n => n.content).sort(), ["18", "42"]);
 
   // A conditional writer preceding a read is not a reason to wait for the
-  // current unit. The read can still need another unit on the unwritten path.
+  // current unit. On the unwritten path the read sees the earlier writers
+  // only: the document's theme, not a later theme() on the same page.
   for (const external of [false, true]) {
     const local = await source(components + `fn accent(enabled: Bool) -> Void
   if enabled
@@ -249,10 +256,13 @@ end`);
     const panel = parent(graph, "panel!(");
     const doc = graph.units.find(u => u.kind === "document_statement").id;
     assert(!edge(graph, panel, panel));
-    assert.equal(edge(graph, doc, panel), !external);
-    if (external) assert(edge(graph, parent(graph, "theme("), panel));
+    assert(edge(graph, doc, panel));
+    if (external) {
+      const later = parent(graph, "theme(");
+      assert(edge(graph, panel, later) && !edge(graph, later, panel));
+    }
     const output = await json(["debug", "dump", "--quiet", local]);
-    for (const [i, expected] of [external ? 23 : 12, 17].entries()) {
+    for (const [i, expected] of [12, 17].entries()) {
       const note = text(output).find(n => n.content === "Reference" && n.placement.page === output.page_order[i]);
       assert.equal(note.render.text.font_size, expected);
     }
@@ -295,13 +305,15 @@ end
 page second
   position!(page_index(pagectx()) == 2)
 end`);
+  // position! may write the setting, so it reads only the earlier writers:
+  // the later assignment on the first page does not reach it.
   const positioned = await json(["debug", "dump", "--quiet", ordinary]);
-  for (const [i, expected] of ["24", "18"].entries()) {
+  for (const [i, expected] of ["0", "18"].entries()) {
     assert.deepEqual(text(positioned).filter(n => n.placement.page === positioned.page_order[i]).map(n => n.content), [expected]);
   }
 
   // Producing the callback can read a setting even when its selection is
-  // empty. Capture that read before invoking fold or setting the page theme.
+  // empty. That read sees the theme before the unit's own theme() call.
   const reducer = `fn reducer(size: Number) -> (Number, Page) -> Number
   return (total: Number, p: Page) |-> total + size
 end
@@ -313,19 +325,22 @@ end
 page first
   setup()
 end`;
-  run(["debug", "dump", "--quiet", await source(reducer)], "ExecutionDependencyCycle");
+  run(["debug", "dump", "--quiet", await source(reducer)]);
 
-  for (const body of [
-    'footnote!("Too early")\n  theme(Theme {})',
-    'footnote!("Too early")\n  if page_index(pagectx()) == 1\n    theme(Theme {})\n  end',
-    'if page_index(pagectx()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})',
-    'theme(pagectx().theme with { text.size = 18 })',
-    'if page_index(pagectx()) == 1\n    theme(pagectx().theme with { text.size = 18 })\n  end',
-    'let parent = pagectx().theme\n  theme(parent)',
+  // A unit that reads the theme and then sets it sees the earlier theme, and
+  // later units see the one it set.
+  for (const [body, expected] of [
+    ['footnote!("Too early")\n  theme(Theme {})', [["Too early", 12], ["20", 20]]],
+    ['footnote!("Too early")\n  if page_index(pagectx()) == 1\n    theme(Theme {})\n  end', [["Too early", 12], ["20", 20]]],
+    ['if page_index(pagectx()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})', [["Middle", 20], ["20", 20]]],
+    ['theme(pagectx().theme with { text.size = 18 })', [["18", 18]]],
+    ['if page_index(pagectx()) == 1\n    theme(pagectx().theme with { text.size = 18 })\n  end', [["18", 18]]],
+    ['let parent = pagectx().theme\n  theme(parent)', [["12", 12]]],
   ]) {
     const name = body.includes("!(") ? "setup!" : "setup";
-    const input = await source(components + `fn ${name}() -> Void\n  ${body}\nend\npage first\n  ${name}()\nend`);
-    run(["debug", "dump", "--quiet", input], "ExecutionDependencyCycle");
+    const input = await source(components + `fn ${name}() -> Void\n  ${body}\nend\npage first\n  ${name}()\n  text!(str(pagectx().theme.text.size))\nend\ndocument\n  theme(Theme {} with { text.size = 12 })\nend`);
+    const placed = text(await json(["debug", "dump", "--quiet", input]));
+    assert.deepEqual(placed.map(n => [n.content, n.render.text.font_size]), expected, body);
   }
 
   // An unknown condition may leave the page theme unset. Keep the parent
@@ -416,26 +431,48 @@ end`);
     assert.equal(edge(graph, parent(graph, "docctx().background_fill"), read), fallback);
   }
 
-  // Only the taken branch can issue a second definition.
-  for (const [test, duplicate] of [["== 1", true], ["== 2", false]]) {
+  // Repeated writes apply in source order; a patch applies to the theme so
+  // far, and only the taken branch writes.
+  for (const [test, size] of [["== 1", 40], ["== 2", 30]]) {
     const input = await source(`fn extra(flag: Bool) -> Void
   if flag
-    theme(Theme {})
+    theme(with { text.size = 40 })
   end
 end
 page first
-  theme(Theme {})
+  text!("Sized")
+  theme(Theme {} with { text.size = 30 })
   extra(page_index(pagectx()) ${test})
 end`);
     await json(["debug", "schedule", input]);
-    run(["debug", "dump", "--quiet", input], duplicate ? "DuplicatePropertyDefinition" : undefined);
+    const result = await json(["debug", "dump", "--quiet", input]);
+    assert.deepEqual(result.diagnostics, []);
+    const sized = text(result).find(n => n.content === "Sized");
+    assert.equal(sized.render[sized.render.kind].font_size, size);
   }
+  const ordered = await source(`page a
+  text!("Ordered")
+  theme(with { text.size = 30 })
+  theme(with { text.size = pagectx().theme.text.size + 5 })
+end
+document
+  theme(with { text.size = 20 })
+  theme(with { text.line_height = 50 })
+end`);
+  const orderedDump = await json(["debug", "dump", "--quiet", ordered]);
+  assert.deepEqual(orderedDump.diagnostics, []);
+  const orderedText = text(orderedDump).find(n => n.content === "Ordered");
+  assert.equal(orderedText.render[orderedText.render.kind].font_size, 35);
+  assert.equal(orderedText.render[orderedText.render.kind].line_height, 50);
+
+  for (const src of [
+    'page a\n theme(pagectx().theme)\nend',
+    'document\n theme(docctx().theme)\nend',
+    'page a\n theme(Theme {})\n theme(Theme {})\nend',
+    'document\n theme(Theme {})\n theme(Theme {})\nend',
+  ]) run(["debug", "dump", "--quiet", await source(src)]);
 
   for (const [src, diagnostic] of [
-    ['page a\n theme(pagectx().theme)\nend', "ExecutionDependencyCycle"],
-    ['document\n theme(docctx().theme)\nend', "ExecutionDependencyCycle"],
-    ['page a\n theme(Theme {})\n theme(Theme {})\nend', "DuplicatePropertyDefinition"],
-    ['document\n theme(Theme {})\n theme(Theme {})\nend', "DuplicatePropertyDefinition"],
     ['page a\n theme(4)\nend', "TypeMismatch"],
     ['type Local { size: Number }\nfn display(self: Placed<Local>) -> Text\n theme(Theme {})\n return text("X")\nend\npage a\n place!(Local { size = 1 })\nend', "ImpureDisplayFunction"],
   ]) run(["debug", "dump", "--quiet", await source(src)], diagnostic);

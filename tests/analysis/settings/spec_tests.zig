@@ -138,3 +138,71 @@ test "settings: Scope is not a Page and current_scope has no page in document bl
         \\end
     , "UnknownFunction");
 }
+
+test "settings: repeated setters apply in source order and a patch updates the value so far" {
+    try expectPages(
+        \\page first
+        \\  text!(str(pagectx().theme.text.size) ++ " " ++ pagectx().notes)
+        \\  theme(with { text.size = 30 })
+        \\  theme(with { text.size = pagectx().theme.text.size + 2 })
+        \\  speaker_notes("one")
+        \\  speaker_notes("two")
+        \\end
+        \\page second
+        \\  text!(str(pagectx().theme.text.size))
+        \\end
+        \\page third
+        \\  theme(with { text.line_height = 40 })
+        \\  text!(str(pagectx().theme.text.size) ++ " " ++ str(pagectx().theme.text.line_height ?? 0))
+        \\end
+        \\document
+        \\  theme(Theme {} with { text.size = 20 })
+        \\  theme(with { text.size = docctx().theme.text.size + 1 })
+        \\end
+    , "32 two/21/21 40");
+}
+
+/// The non-display unit whose statement is `source`.
+fn unitIndex(graph: anytype, source: []const u8) !usize {
+    for (graph.units.items, 0..) |unit, index| {
+        const text = std.mem.trim(u8, unit.source[unit.span.start..unit.span.end], " \t\r\n");
+        if (unit.kind != .display and std.mem.eql(u8, text, source)) return index;
+    }
+    return error.MissingUnit;
+}
+
+fn hasEdge(graph: anytype, from: usize, to: usize) bool {
+    for (graph.edges.items) |edge| if (edge.from == from and edge.to == to) return true;
+    return false;
+}
+
+test "settings: writes follow source order and an update reads only earlier writes" {
+    var state = try document(
+        \\page first
+        \\  text!(str(pagectx().theme.text.size))
+        \\  theme(with { text.size = 30 })
+        \\  theme(with { text.size = 31 })
+        \\end
+        \\document
+        \\  theme(with { text.size = 20 })
+        \\end
+    );
+    defer state.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)) orelse return error.AnalysisFailed;
+    defer graph.deinit();
+    const reader = try unitIndex(&graph, "text!(str(pagectx().theme.text.size))");
+    const first = try unitIndex(&graph, "theme(with { text.size = 30 })");
+    const second = try unitIndex(&graph, "theme(with { text.size = 31 })");
+    const document_write = try unitIndex(&graph, "theme(with { text.size = 20 })");
+    // The later write applies after the earlier one and never before it.
+    try testing.expect(hasEdge(&graph, first, second));
+    try testing.expect(!hasEdge(&graph, second, first));
+    // The first page write updates the document's theme, though the
+    // document block comes later in the source.
+    try testing.expect(hasEdge(&graph, document_write, first));
+    // The second reads the page's theme that the first defined.
+    try testing.expect(!hasEdge(&graph, document_write, second));
+    // A reader that does not write reads the final value.
+    try testing.expect(hasEdge(&graph, second, reader));
+    try testing.expect(!hasEdge(&graph, reader, first));
+}

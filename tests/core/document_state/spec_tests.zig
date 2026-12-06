@@ -685,21 +685,22 @@ test "document state spec: identical validation user reports are deduplicated" {
     try testing.expectEqualStrings("UnknownField: different field", state.diagnostics.entries.items[2].data.user_report.message);
 }
 
-test "document state spec: node fields reject duplicate keys" {
+test "document state spec: settings fields take later writes in source order" {
     var state = try initEmptyDocumentState();
     defer state.deinit();
 
     const page = try state.addPage("Page");
-    const object = page;
 
-    try state.setNodeFieldValue(object, "fill", .{ .string = "red" });
-    try state.setNodeFieldValue(object, "stroke", .{ .string = "black" });
-    try testing.expectError(error.DuplicatePropertyDefinition, state.setNodeFieldValue(object, "fill", .{ .string = "blue" }));
+    try state.setNodeFieldValue(page, "fill", .{ .string = "red" });
+    try state.setNodeFieldValue(page, "stroke", .{ .string = "black" });
+    try state.setNodeFieldValue(page, "fill", .{ .string = "blue" });
 
-    const node = state.getNode(object).?;
+    const node = state.getNode(page).?;
     try testing.expectEqual(@as(usize, 2), node.fields.items.len);
-    try testing.expectEqualStrings("red", state.getNodeField(object, "fill").?.string);
-    try testing.expectEqualStrings("black", state.getNodeField(object, "stroke").?.string);
+    // The later write replaces the definition it overlaps.
+    try testing.expectEqual(@as(usize, 2), node.property_definitions.items.len);
+    try testing.expectEqualStrings("blue", state.getNodeField(page, "fill").?.string);
+    try testing.expectEqualStrings("black", state.getNodeField(page, "stroke").?.string);
 }
 
 test "document state spec: node field writes retain their scope and origin" {

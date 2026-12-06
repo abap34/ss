@@ -6788,19 +6788,22 @@ test "compiler semantics: lambda parameters shadow captured names in their own s
     , "case.ss:bytes:", "DuplicateBinding");
 }
 
-test "compiler semantics: document and page settings reject duplicate definitions through aliases" {
-    const scopes = [_][]const u8{ "document\nlet a = docctx()", "page main\nlet a = pagectx()" };
+test "compiler semantics: document and page settings take repeated definitions in source order through aliases" {
     const definitions = [_][]const u8{
         "a.layout_h_center_offset = 100\na.layout_h_center_offset = 200",
-        "a.background_fill = none\na.background_fill = none",
-        "let b = a\na.background_fill = none\nb.background_fill = none",
+        "let b = a\na.layout_h_center_offset = 100\nb.layout_h_center_offset = 200",
+        "a.background_fill = none\na.background_fill = c\"#123456\"\na.layout_h_center_offset = 200",
+        // A later write reads the earlier one, not its own result.
+        "a.layout_h_center_offset = 150\na.layout_h_center_offset = a.layout_h_center_offset + 50",
     };
-    for (scopes) |scope| {
-        for (definitions) |definition| {
-            const source = try std.fmt.allocPrint(testing.allocator, "{s}\n{s}\nend\n", .{ scope, definition });
-            defer testing.allocator.free(source);
-            try expectLoweringErrorDiagnostic(source, "DuplicatePropertyDefinition");
-        }
+    for (definitions) |definition| {
+        const in_document = try std.fmt.allocPrint(testing.allocator, "document\nlet a = docctx()\n{s}\nend\npage main\ntext!(str(docctx().layout_h_center_offset))\nend\n", .{definition});
+        defer testing.allocator.free(in_document);
+        try expectObjectContent(in_document, "200");
+        // A reader before the writes still reads the value they leave.
+        const in_page = try std.fmt.allocPrint(testing.allocator, "page main\nlet a = pagectx()\ntext!(str(pagectx().layout_h_center_offset))\n{s}\nend\n", .{definition});
+        defer testing.allocator.free(in_page);
+        try expectObjectContent(in_page, "200");
     }
 }
 
@@ -6823,8 +6826,8 @@ test "compiler semantics: ordinary values reject overlapping writes in both orde
     }
 }
 
-test "compiler semantics: nested aliases retain duplicate resource definitions" {
-    try expectLoweringErrorDiagnostic(
+test "compiler semantics: writes through nested aliases apply in source order" {
+    try expectObjectContent(
         \\type Inner { target: Page }
         \\type Outer { inner: Inner }
         \\page main
@@ -6832,8 +6835,9 @@ test "compiler semantics: nested aliases retain duplicate resource definitions" 
         \\  let alias = Outer { inner = Inner { target = target } }
         \\  target.layout_h_center_offset = 100
         \\  alias.inner.target.layout_h_center_offset = 200
+        \\  text!(str(target.layout_h_center_offset))
         \\end
-    , "DuplicatePropertyDefinition");
+    , "200");
 }
 
 test "compiler semantics: computed value fields wait for resource definitions" {
@@ -6878,16 +6882,17 @@ test "compiler semantics: property paths preserve resources carried through retu
     , "x=300");
 }
 
-test "compiler semantics: property paths detect value aliases of a resource" {
-    try expectLoweringErrorDiagnostic(
+test "compiler semantics: property paths order writes through value aliases of a resource" {
+    try expectObjectContent(
         \\type Box { item: Page }
         \\page main
         \\  let target = pagectx()
         \\  let box = Box { item = target }
         \\  target.layout_h_center_offset = 100
-        \\  box.item.layout_h_center_offset = 200
+        \\  box.item.layout_h_center_offset = box.item.layout_h_center_offset + 100
+        \\  text!(str(target.layout_h_center_offset))
         \\end
-    , "DuplicatePropertyDefinition");
+    , "200");
 }
 
 test "compiler semantics: fresh value construction satisfies subsequent local reads" {
@@ -6916,13 +6921,14 @@ test "compiler semantics: fresh value updates preserve prior local reads" {
     , "0:123");
 }
 
-test "compiler semantics: property definition cannot read its own final value" {
-    try expectLoweringErrorDiagnostic(
+test "compiler semantics: a property definition reads the value before it, not its own" {
+    try expectObjectContent(
         \\page main
         \\  let target = pagectx()
         \\  target.layout_h_center_offset = target.layout_h_center_offset + 1
+        \\  text!(str(target.layout_h_center_offset))
         \\end
-    , "ExecutionDependencyCycle");
+    , "1");
 }
 
 test "compiler semantics: optional nested reads retain sibling property precision" {

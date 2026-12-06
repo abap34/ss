@@ -1772,10 +1772,6 @@ fn writePropertyPathToNode(
 
     const path_text = try ast.formatRecordPath(state.allocator, path);
     defer state.allocator.free(path_text);
-    if (state.conflictingPropertyDefinition(node_id, path_text) != null) {
-        try reportDuplicatePropertyDefinition(state, origin, node_id, path_text);
-        return error.DuplicatePropertyDefinition;
-    }
     const node = state.getNode(node_id) orelse return error.UnknownNode;
     const sema = SemanticEnv.init(state, evaluation.declarations, functions).forModule(evaluation.module_id);
     if (node.kind != .document and node.kind != .page) return error.InvalidType;

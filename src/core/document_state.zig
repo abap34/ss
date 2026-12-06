@@ -979,6 +979,8 @@ pub const DocumentState = struct {
 
     // The field is a materialized value. Definitions retain the exact paths
     // that supplied it, independently of defaults and sibling definitions.
+    // Document and page settings take writes in source order: a later write
+    // replaces the definitions it overlaps. Other nodes are defined once.
     pub fn defineNodeFieldPath(
         self: *DocumentState,
         node_id: NodeId,
@@ -989,7 +991,20 @@ pub const DocumentState = struct {
         origin: ?model.SourceOrigin,
     ) !void {
         const node = self.getNode(node_id) orelse return error.UnknownNode;
-        if (self.conflictingPropertyDefinition(node_id, path) != null) return error.DuplicatePropertyDefinition;
+        const settings = node.kind == .document or node.kind == .page;
+        if (!settings and self.conflictingPropertyDefinition(node_id, path) != null) return error.DuplicatePropertyDefinition;
+        if (settings) {
+            var kept: usize = 0;
+            for (node.property_definitions.items) |definition| {
+                if (model.PropertyPath.intersects(definition.path, path)) {
+                    self.allocator.free(definition.path);
+                    continue;
+                }
+                node.property_definitions.items[kept] = definition;
+                kept += 1;
+            }
+            node.property_definitions.shrinkRetainingCapacity(kept);
+        }
         const owned_path = try self.allocator.dupe(u8, path);
         errdefer self.allocator.free(owned_path);
         var owned_value = try value.clone(self.allocator);
