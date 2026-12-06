@@ -30,7 +30,7 @@ try {
   await writeFile(path.join(directory, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.wysiwyg.refresh]\nautomatic=false\n');
   await writeFile(entry, source);
   await withLspClient({ cwd: directory, measureProfile: true }, async client => {
-    await client.initialize();
+    await client.initialize({ capabilities: { experimental: { ssRevealPage: true } } });
     await assertLenses(client, source, null, "closed file");
     const ready = client.waitForDiagnostics(uri);
     client.openDocument({ uri, text: source, version: 1 });

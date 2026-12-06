@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { LanguageClient, LanguageClientOptions, Middleware, ServerOptions, Trace } from "vscode-languageclient/node";
+import { LanguageClient, LanguageClientOptions, Middleware, ServerOptions, StaticFeature, Trace } from "vscode-languageclient/node";
 import { PageGuideDecorations, PageRangesResponse } from "./pageGuide";
 import { provideCurrentCodeLenses } from "./codeLens";
 import { initializeProjectSettings, onDidChangeProjectSettings, ProjectSettingsResponse, setProjectSettingsProvider } from "./projectConfig";
@@ -180,10 +180,24 @@ function createLanguageClient(output: vscode.OutputChannel): LanguageClient {
   };
 
   const active = new LanguageClient("ss", "ss Language Server", serverOptions, clientOptions);
+  active.registerFeature(revealPageFeature);
   serverProcesses.set(active, serverProcess);
   applyTraceSetting(active);
   return active;
 }
+
+// Page code lenses run ss.editor.revealPage, which this extension
+// registers; the server sends them only to clients that declare it.
+const revealPageFeature: StaticFeature = {
+  fillClientCapabilities(capabilities) {
+    capabilities.experimental = { ...(capabilities.experimental ?? {}), ssRevealPage: true };
+  },
+  initialize() {},
+  getState() {
+    return { kind: "static" };
+  },
+  clear() {},
+};
 
 function applyTraceSetting(active: LanguageClient): void {
   const setting = vscode.workspace.getConfiguration("ss").get<string>("lsp.trace.server", "off");

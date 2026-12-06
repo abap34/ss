@@ -31,8 +31,17 @@ try {
   await writeFile(path.join(directory, "ss.toml"), '[project]\nentry = "slide.ss"\n');
   await writeFile(entry, source);
   await writeFile(included, body);
+  // A client that cannot run ss.editor.revealPage receives no page lenses.
   await withLspClient({ cwd: directory }, async (client) => {
     const initialized = await client.initialize();
+    assert.equal(initialized.capabilities.codeLensProvider, undefined, "lenses were offered without the reveal command");
+    const ready = client.waitForDiagnostics(uri);
+    client.openDocument({ uri, text: source });
+    await ready;
+    assert.deepEqual(await client.request("textDocument/codeLens", { textDocument: { uri } }), []);
+  });
+  await withLspClient({ cwd: directory }, async (client) => {
+    const initialized = await client.initialize({ capabilities: { experimental: { ssRevealPage: true } } });
     assert.deepEqual(initialized.capabilities.codeLensProvider, { resolveProvider: false });
     const ready = client.waitForDiagnostics(uri);
     client.openDocument({ uri, text: source });

@@ -32,6 +32,7 @@ class LanguageClient {
   }
   async dispose() { this.disposed = true; }
   setTrace() {}
+  registerFeature(feature) { (this.features ??= []).push(feature); }
   isRunning() { return this.running; }
 }
 const mock = {
@@ -109,6 +110,10 @@ const { activate, deactivate, ServerProcess } = await import(
 );
 await activate({ subscriptions: [] });
 assert.equal(clients.length, 1);
+// Page code lenses need the client to declare the command they run.
+const capabilities = { experimental: { other: 1 } };
+for (const feature of clients[0].features ?? []) feature.fillClientCapabilities(capabilities);
+assert.deepEqual(capabilities.experimental, { other: 1, ssRevealPage: true });
 const restart = commands.get("ss.restartLanguageServer");
 assert.equal(typeof restart, "function");
 assert.equal(mock.restart, restart, "webview and command palette use different restart paths");

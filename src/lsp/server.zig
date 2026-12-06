@@ -105,6 +105,9 @@ const Server = struct {
     active_revision: u64 = 0,
     active_request: ?*const transport.RequestState = null,
     exiting: bool = false,
+    /// The client runs `ss.editor.revealPage`, the command page code lenses
+    /// carry; it says so with `capabilities.experimental.ssRevealPage`.
+    reveal_page_lenses: bool = false,
     wysiwyg_paths: std.StringHashMap(void),
 
     fn init(io: std.Io, allocator: std.mem.Allocator, ingress: *transport.Ingress) Server {
@@ -1161,7 +1164,8 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
         return;
     }
     if (std.mem.eql(u8, method, "initialize")) {
-        const result = try initializeResult(server.allocator);
+        server.reveal_page_lenses = clientRevealsPages(params);
+        const result = try initializeResult(server.allocator, server.reveal_page_lenses);
         defer server.allocator.free(result);
         try respond(server.allocator, id, result);
         return;
@@ -1293,6 +1297,11 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
         return;
     }
 
+    if (std.mem.eql(u8, method, "textDocument/codeLens") and !server.reveal_page_lenses) {
+        // Without the client's command, a lens could not be run.
+        try respond(server.allocator, id, "[]");
+        return;
+    }
     if (std.mem.eql(u8, method, "textDocument/codeLens") or std.mem.eql(u8, method, "ss/pageRanges")) {
         var provider = analysisProvider(server);
         var ctx = feature_symbols.Context{
@@ -1655,13 +1664,30 @@ fn editorDisplayMatches(model: editor_snapshot.Model, base_snapshot_id: []const 
 }
 
 const initializeResultPrefix =
-    \\{"capabilities":{"textDocumentSync":2,"completionProvider":{"triggerCharacters":[".","\"","@",":","/"]},"hoverProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":["="]},"definitionProvider":true,"documentSymbolProvider":true,"codeLensProvider":{"resolveProvider":false},"foldingRangeProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","function","variable","string","number","type","property","operator"],"tokenModifiers":[]},"full":true},"colorProvider":true},"serverInfo":{"name":"ss-lsp","version":
+    \\{"capabilities":{"textDocumentSync":2,"completionProvider":{"triggerCharacters":[".","\"","@",":","/"]},"hoverProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":["="]},"definitionProvider":true,"documentSymbolProvider":true,"foldingRangeProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","function","variable","string","number","type","property","operator"],"tokenModifiers":[]},"full":true},"colorProvider":true
+;
+const initializeResultServerInfo =
+    \\},"serverInfo":{"name":"ss-lsp","version":
 ;
 
-fn initializeResult(allocator: std.mem.Allocator) ![]const u8 {
+/// Whether the client declares `capabilities.experimental.ssRevealPage`.
+fn clientRevealsPages(params: ?std.json.Value) bool {
+    const value = params orelse return false;
+    if (value != .object) return false;
+    const capabilities = utils.json.fieldValue(&value.object, "capabilities") orelse return false;
+    if (capabilities.* != .object) return false;
+    const experimental = utils.json.fieldValue(&capabilities.object, "experimental") orelse return false;
+    if (experimental.* != .object) return false;
+    const reveal = utils.json.fieldValue(&experimental.object, "ssRevealPage") orelse return false;
+    return reveal.* == .bool and reveal.bool;
+}
+
+fn initializeResult(allocator: std.mem.Allocator, code_lenses: bool) ![]const u8 {
     var out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     try out.appendSlice(allocator, initializeResultPrefix);
+    if (code_lenses) try out.appendSlice(allocator, ",\"codeLensProvider\":{\"resolveProvider\":false}");
+    try out.appendSlice(allocator, initializeResultServerInfo);
     try appendJsonString(allocator, &out, build_options.version);
     try out.appendSlice(allocator, "}}");
     return out.toOwnedSlice(allocator);
