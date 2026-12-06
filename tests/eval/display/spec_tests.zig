@@ -762,6 +762,31 @@ test "native text display: an immutable theme block can be used directly and upd
     }
 }
 
+test "native text display: the kernel's size and spacing fallbacks agree with the standard library" {
+    var state = try documentWithModules(
+        \\page main
+        \\  text!("Body")
+        \\  code!("return 1", "python")
+        \\  rectangle!(width = 40, height = 20)
+        \\end
+    );
+    defer state.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)).?;
+    defer graph.deinit();
+    try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
+    const roots = state.placementRootsOf(state.graph.page_order.items[0]);
+    try testing.expectEqual(@as(usize, 3), roots.len);
+    // `std:internal/style::TextStyle.size` and `CodeStyle.size`.
+    const text = try nativeLeaf(&state, roots[0]);
+    try testing.expectEqual(core.render_policy.fallback_text_size, core.render_policy.resolveTextMetrics(&state, text).font_size);
+    const code = try nativeLeaf(&state, roots[1]);
+    try testing.expectEqual(core.render_policy.fallback_code_size, core.render_policy.resolveTextMetrics(&state, code).font_size);
+    // A shape's style declares no spacing; text and code declare their own.
+    const shape = try nativeLeaf(&state, roots[2]);
+    try testing.expectEqual(core.layout.style.fallback_spacing_after, core.layout.styleForNode(&state, shape).spacing_after);
+    try testing.expect(core.layout.styleForNode(&state, text).spacing_after != core.layout.style.fallback_spacing_after);
+}
+
 test "native text display: a native and a user display resolve the same text paint from a theme block" {
     const source =
         \\import std:theme as theme_api

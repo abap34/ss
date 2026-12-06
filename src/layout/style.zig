@@ -6,16 +6,24 @@ const render_paint = @import("../core/render_paint.zig");
 const Node = model.Node;
 const TextStyle = model.TextStyle;
 
-const DEFAULT_TEXT_STYLE = TextStyle{
-    .font_size = 20,
-    .line_height = 28,
-    .spacing_after = 24,
-};
+/// The flow spacing after an object whose style declares no `spacing_after`,
+/// such as a shape or a group. Text, code and images declare theirs in
+/// `std:internal/style` (`TextStyle`, `CodeStyle` and `ImageStyle`).
+pub const fallback_spacing_after: f32 = 24;
 
 pub const TextMetrics = render_paint.TextMetrics;
 
 pub fn styleForNode(state: anytype, node: *const Node) TextStyle {
-    return overrideTextStyleFromProperties(state, node, DEFAULT_TEXT_STYLE);
+    const text_metrics = textMetricsForNode(state, node);
+    const spacing_after = if (model.nodeTextContentKind(node) == .code)
+        fields.nonNegativePathFloatProperty(state, node, "code", &.{"spacing_after"})
+    else
+        fields.nonNegativePathFloatProperty(state, node, "spacing_after", &.{});
+    return .{
+        .font_size = text_metrics.font_size,
+        .line_height = text_metrics.line_height,
+        .spacing_after = spacing_after orelse fallback_spacing_after,
+    };
 }
 
 pub fn shouldWrapNode(state: anytype, node: *const Node) bool {
@@ -24,19 +32,6 @@ pub fn shouldWrapNode(state: anytype, node: *const Node) bool {
 
 pub fn parseNodeFloatProperty(state: anytype, node: *const Node, key: []const u8) ?f32 {
     return fields.read(state.allocator, state, node, key, &.{}, .number);
-}
-
-fn overrideTextStyleFromProperties(state: anytype, node: *const Node, base: TextStyle) TextStyle {
-    var style = base;
-    const text_metrics = textMetricsForNode(state, node);
-    style.font_size = text_metrics.font_size;
-    style.line_height = text_metrics.line_height;
-    const spacing_after = if (model.nodeTextContentKind(node) == .code)
-        fields.nonNegativePathFloatProperty(state, node, "code", &.{"spacing_after"})
-    else
-        fields.nonNegativePathFloatProperty(state, node, "spacing_after", &.{});
-    if (spacing_after) |value| style.spacing_after = value;
-    return style;
 }
 
 pub fn textMetricsForNode(state: anytype, node: *const Node) TextMetrics {

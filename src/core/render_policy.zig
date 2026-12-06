@@ -62,9 +62,15 @@ const heading_keys = [_][]const u8{ "h1", "h2", "h3", "h4", "h5", "h6" };
 pub const text_line_height_factor: f32 = 1.3;
 /// The line height of code whose style has none, per point of size.
 pub const code_line_height_factor: f32 = 1.45;
+/// The size of text without a positive `size`, as declared by the default
+/// of `std:internal/style::TextStyle.size`.
+pub const fallback_text_size: f32 = 24;
+/// The size of code without a positive `size`, as declared by the default
+/// of `std:internal/style::CodeStyle.size`.
+pub const fallback_code_size: f32 = 18;
 
 fn typographyMetrics(state: anytype, node: *const Node) paint.TextMetrics {
-    const size = positiveRecordFloatProperty(state, node, "size", &.{}) orelse 24;
+    const size = positiveRecordFloatProperty(state, node, "size", &.{}) orelse fallback_text_size;
     return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "line_height", &.{}) orelse size * text_line_height_factor };
 }
 
@@ -77,7 +83,7 @@ fn headingMetrics(heading: model.Value, base: paint.TextMetrics) paint.TextMetri
 }
 
 fn codeMetrics(state: anytype, node: *const Node) paint.TextMetrics {
-    const size = positiveRecordFloatProperty(state, node, "code", &.{"size"}) orelse 18;
+    const size = positiveRecordFloatProperty(state, node, "code", &.{"size"}) orelse fallback_code_size;
     return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "code", &.{"line_height"}) orelse size * code_line_height_factor };
 }
 
