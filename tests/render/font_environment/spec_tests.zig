@@ -1,5 +1,5 @@
 const std = @import("std");
-const c = @import("pdf_ffi").c;
+const native_text = @import("pdf_ffi").text;
 const render_text = @import("render_text");
 const native = @import("font_environment_abi");
 const testing = std.testing;
@@ -82,15 +82,15 @@ test "font input reuse detects configuration and font replacements and removals"
     try testing.expectError(error.FontEnvironmentChanged, render_text.refreshAndValidateFontEnvironment(first));
     try expectUnchanged(configured);
 
-    var shape = std.mem.zeroes(c.SsTextShape);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_shape("font input seed", "sans-serif", 400, 0, 4, 16, 320, 0, &shape));
-    defer c.ss_text_shape_free(&shape);
+    var shape = std.mem.zeroes(native_text.SsTextShape);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_shape("font input seed", "sans-serif", 400, 0, 4, 16, 320, 0, &shape));
+    defer native_text.ss_text_shape_free(&shape);
     try testing.expect(shape.run_count != 0 and shape.runs[0].font_path != null);
     const original_font_path = std.mem.span(@as([*:0]const u8, @ptrCast(shape.runs[0].font_path)));
     const font_bytes = try std.Io.Dir.cwd().readFileAlloc(testing.io, original_font_path, testing.allocator, .limited(64 * 1024 * 1024));
     defer testing.allocator.free(font_bytes);
     try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = font_path, .data = font_bytes });
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_register(font_path));
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_register(font_path));
     const registered = try render_text.fontEnvironmentRefresh();
     try expectUnchanged(registered);
     try replacePreservingMtime(font_path, font_bytes);

@@ -6,6 +6,7 @@ const render_support = @import("render_test_support");
 const render_resources = @import("render_resources");
 
 const c = @import("pdf_ffi").c;
+const native_text = @import("pdf_ffi").text;
 const native_runtime = @import("pdf_ffi").native_runtime;
 
 const testing = std.testing;
@@ -90,8 +91,8 @@ const FontMapWorker = struct {
     fn run(self: *FontMapWorker) void {
         for (0..2) |round| {
             while (self.phase.load(.seq_cst) < round + 1) std.atomic.spinLoopHint();
-            var shape = std.mem.zeroes(c.SsTextShape);
-            if (c.ss_text_shape(
+            var shape = std.mem.zeroes(native_text.SsTextShape);
+            if (native_text.ss_text_shape(
                 "persistent worker",
                 "sans-serif",
                 400,
@@ -105,7 +106,7 @@ const FontMapWorker = struct {
                 self.failed.store(true, .seq_cst);
             } else {
                 self.generations[round] = shape.environment.generation;
-                c.ss_text_shape_free(&shape);
+                native_text.ss_text_shape_free(&shape);
             }
             _ = self.completed.fetchAdd(1, .seq_cst);
         }
@@ -391,14 +392,14 @@ test "render PDF spec: writer classifies invalid input as preparation failure" {
 }
 
 test "render PDF spec: font environment selects a usable Fontconfig map" {
-    var first_environment = std.mem.zeroes(c.SsFontEnvironment);
-    var second_environment = std.mem.zeroes(c.SsFontEnvironment);
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_environment_snapshot(&first_environment));
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_environment_snapshot(&second_environment));
+    var first_environment = std.mem.zeroes(native_text.SsFontEnvironment);
+    var second_environment = std.mem.zeroes(native_text.SsFontEnvironment);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_environment_snapshot(&first_environment));
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_environment_snapshot(&second_environment));
     try testing.expectEqual(first_environment.generation, second_environment.generation);
     try testing.expectEqualSlices(u8, &first_environment.id, &second_environment.id);
-    var refreshed_environment = std.mem.zeroes(c.SsFontEnvironment);
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_environment_refresh(&refreshed_environment));
+    var refreshed_environment = std.mem.zeroes(native_text.SsFontEnvironment);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_environment_refresh(&refreshed_environment));
     try testing.expectEqual(first_environment.generation, refreshed_environment.generation);
     try testing.expectEqualSlices(u8, &first_environment.id, &refreshed_environment.id);
     const zero_environment = std.mem.zeroes(@TypeOf(first_environment.id));
@@ -406,8 +407,8 @@ test "render PDF spec: font environment selects a usable Fontconfig map" {
 }
 
 test "render PDF spec: persistent worker font maps follow registered font generations" {
-    var seed_shape = std.mem.zeroes(c.SsTextShape);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_shape(
+    var seed_shape = std.mem.zeroes(native_text.SsTextShape);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_shape(
         "font registration seed",
         "sans-serif",
         400,
@@ -418,7 +419,7 @@ test "render PDF spec: persistent worker font maps follow registered font genera
         0,
         &seed_shape,
     ));
-    defer c.ss_text_shape_free(&seed_shape);
+    defer native_text.ss_text_shape_free(&seed_shape);
     try testing.expect(seed_shape.run_count != 0);
     const font_path = try testing.allocator.dupeSentinel(u8, cStringSlice(seed_shape.runs[0].font_path), 0);
     defer testing.allocator.free(font_path);
@@ -445,12 +446,12 @@ test "render PDF spec: persistent worker font maps follow registered font genera
     const initial_generation = workers[0].generations[0];
     for (workers) |worker| try testing.expectEqual(initial_generation, worker.generations[0]);
 
-    const generation_before_registration = c.ss_font_generation();
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_register(font_path.ptr));
-    const registered_generation = c.ss_font_generation();
+    const generation_before_registration = native_text.ss_font_generation();
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_register(font_path.ptr));
+    const registered_generation = native_text.ss_font_generation();
     try testing.expect(registered_generation > generation_before_registration);
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_register(font_path.ptr));
-    try testing.expectEqual(registered_generation, c.ss_font_generation());
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_register(font_path.ptr));
+    try testing.expectEqual(registered_generation, native_text.ss_font_generation());
 
     phase.store(2, .seq_cst);
     while (completed.load(.seq_cst) != workers.len * 2) std.atomic.spinLoopHint();

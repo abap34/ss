@@ -4,6 +4,7 @@
 //! it through `hash` or `digest`, and `ss --version` prints it.
 const std = @import("std");
 const c = @import("pdf_abi");
+const text = @import("text_native").c;
 
 pub const Library = enum {
     cairo,
@@ -35,10 +36,10 @@ pub const libraries = std.enums.values(Library);
 pub fn version(library: Library) []const u8 {
     const pointer: [*c]const u8 = switch (library) {
         .cairo => c.ss_pdf_cairo_version_string(),
-        .pango => c.ss_pdf_pango_version_string(),
-        .harfbuzz => c.ss_pdf_harfbuzz_version_string(),
-        .fontconfig => c.ss_pdf_fontconfig_version_string(),
-        .freetype => c.ss_pdf_freetype_version_string(),
+        .pango => text.ss_text_pango_version_string(),
+        .harfbuzz => text.ss_text_harfbuzz_version_string(),
+        .fontconfig => text.ss_text_fontconfig_version_string(),
+        .freetype => text.ss_text_freetype_version_string(),
         .librsvg => c.ss_pdf_librsvg_version_string(),
         .gdk_pixbuf => c.ss_pdf_gdk_pixbuf_version_string(),
         .qpdf => c.ss_qpdf_version_string(),

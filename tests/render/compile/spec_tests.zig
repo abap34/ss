@@ -5,6 +5,7 @@ const allocation_testing = @import("allocation_testing");
 const ast = @import("ast");
 const core = @import("core");
 const c = @import("pdf_ffi").c;
+const native_text = @import("pdf_ffi").text;
 const render = @import("render");
 const render_compile = @import("render_compile");
 const render_emitter = @import("render_emitter");
@@ -1235,8 +1236,8 @@ test "synthetic font faces produce non-fatal deduplicated warnings" {
 test "text shaping replaces synthesized faces with an actual fallback" {
     const requested_family = "Droid Sans Fallback";
     const cjk_text = "\u{6f22}\u{5b57}";
-    var measurement = std.mem.zeroes(c.SsTextMeasurement);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_measure_layout(
+    var measurement = std.mem.zeroes(native_text.SsTextMeasurement);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_measure_layout(
         cjk_text,
         requested_family,
         700,
@@ -1247,8 +1248,8 @@ test "text shaping replaces synthesized faces with an actual fallback" {
         0,
         &measurement,
     ));
-    var shape = std.mem.zeroes(c.SsTextShape);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_shape(
+    var shape = std.mem.zeroes(native_text.SsTextShape);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_shape(
         cjk_text,
         requested_family,
         700,
@@ -1259,9 +1260,9 @@ test "text shaping replaces synthesized faces with an actual fallback" {
         0,
         &shape,
     ));
-    defer c.ss_text_shape_free(&shape);
+    defer native_text.ss_text_shape_free(&shape);
 
-    const advance_width = c.ss_text_measure_text(cjk_text, requested_family, 700, 0, 4, 48);
+    const advance_width = native_text.ss_text_measure_text(cjk_text, requested_family, 700, 0, 4, 48);
     try testing.expectApproxEqAbs(shape.logical_bounds.width, advance_width, 0.001);
     try testing.expectApproxEqAbs(measurement.logical_bounds.width, shape.logical_bounds.width, 0.001);
     try testing.expectApproxEqAbs(measurement.logical_bounds.height, shape.logical_bounds.height, 0.001);
@@ -1279,8 +1280,8 @@ test "text shaping replaces synthesized faces with an actual fallback" {
     // Reuse the same character set in a different order and at a different
     // point size. Compare with the resolved face requested directly: missing
     // glyphs and hinted advances need not scale linearly with point size.
-    var repeated = std.mem.zeroes(c.SsTextShape);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_shape(
+    var repeated = std.mem.zeroes(native_text.SsTextShape);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_shape(
         "\u{5b57}\u{6f22}",
         requested_family,
         700,
@@ -1291,11 +1292,11 @@ test "text shaping replaces synthesized faces with an actual fallback" {
         0,
         &repeated,
     ));
-    defer c.ss_text_shape_free(&repeated);
+    defer native_text.ss_text_shape_free(&repeated);
     try testing.expect(repeated.run_count != 0);
 
-    var direct = std.mem.zeroes(c.SsTextShape);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_shape(
+    var direct = std.mem.zeroes(native_text.SsTextShape);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_shape(
         "\u{5b57}\u{6f22}",
         shape.runs[0].font_family,
         700,
@@ -1306,7 +1307,7 @@ test "text shaping replaces synthesized faces with an actual fallback" {
         0,
         &direct,
     ));
-    defer c.ss_text_shape_free(&direct);
+    defer native_text.ss_text_shape_free(&direct);
     try testing.expect(direct.run_count != 0);
     try testing.expectEqualDeep(direct.logical_bounds, repeated.logical_bounds);
     try testing.expectEqualDeep(direct.ink_bounds, repeated.ink_bounds);
@@ -2146,8 +2147,8 @@ test "document font environment rejects changes between layout and compilation" 
     try render_compile.validateFontEnvironment(font_environment);
     try render_compile.refreshAndValidateFontEnvironment(font_environment);
 
-    var seed_shape = std.mem.zeroes(c.SsTextShape);
-    try testing.expectEqual(@as(c_int, 0), c.ss_text_shape(
+    var seed_shape = std.mem.zeroes(native_text.SsTextShape);
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_text_shape(
         "font environment seed",
         "sans-serif",
         400,
@@ -2158,16 +2159,16 @@ test "document font environment rejects changes between layout and compilation" 
         0,
         &seed_shape,
     ));
-    defer c.ss_text_shape_free(&seed_shape);
+    defer native_text.ss_text_shape_free(&seed_shape);
     try testing.expect(seed_shape.run_count != 0);
     try testing.expect(seed_shape.runs[0].font_path != null);
     const font_path_ptr: [*:0]const u8 = @ptrCast(seed_shape.runs[0].font_path);
     const font_path = try testing.allocator.dupeSentinel(u8, std.mem.span(font_path_ptr), 0);
     defer testing.allocator.free(font_path);
 
-    const generation_before_registration = c.ss_font_generation();
-    try testing.expectEqual(@as(c_int, 0), c.ss_font_register(font_path.ptr));
-    try testing.expect(c.ss_font_generation() > generation_before_registration);
+    const generation_before_registration = native_text.ss_font_generation();
+    try testing.expectEqual(@as(c_int, 0), native_text.ss_font_register(font_path.ptr));
+    try testing.expect(native_text.ss_font_generation() > generation_before_registration);
 
     try testing.expectError(
         error.FontEnvironmentChanged,
@@ -3055,7 +3056,7 @@ const ConcurrentFallbackShape = struct {
     weight: c_int,
 
     fn run(self: *ConcurrentFallbackShape, index: usize) void {
-        _ = c.ss_text_measure_text("Initialize thread font map", "Sans", 400, 0, 4, 12);
+        _ = native_text.ss_text_measure_text("Initialize thread font map", "Sans", 400, 0, 4, 12);
         _ = self.ready.fetchAdd(1, .release);
         while (!self.released.load(.acquire)) std.atomic.spinLoopHint();
         self.digests[index] = self.shape() catch |err| {
@@ -3065,9 +3066,9 @@ const ConcurrentFallbackShape = struct {
     }
 
     fn shape(self: *const ConcurrentFallbackShape) !u64 {
-        var shape_result = std.mem.zeroes(c.SsTextShape);
-        if (c.ss_text_shape("Concurrent fallback \xe6\xbc\xa2\xe5\xad\x97", "Droid Sans Fallback", self.weight, 0, 4, 48, 640, 0, &shape_result) != 0) return error.ShapeFailed;
-        defer c.ss_text_shape_free(&shape_result);
+        var shape_result = std.mem.zeroes(native_text.SsTextShape);
+        if (native_text.ss_text_shape("Concurrent fallback \xe6\xbc\xa2\xe5\xad\x97", "Droid Sans Fallback", self.weight, 0, 4, 48, 640, 0, &shape_result) != 0) return error.ShapeFailed;
+        defer native_text.ss_text_shape_free(&shape_result);
         if (shape_result.run_count == 0) return error.MissingGlyphRuns;
         var hash = std.hash.Wyhash.init(0);
         for (shape_result.runs[0..shape_result.run_count]) |glyph_run| {

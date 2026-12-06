@@ -3,7 +3,6 @@ const core = @import("core");
 const utils = @import("utils");
 
 const render_emitter = @import("render_emitter");
-const c = @import("pdf_ffi").c;
 const render_ir = @import("render");
 const render_resources = @import("render_resources");
 const render_text = @import("render_text");

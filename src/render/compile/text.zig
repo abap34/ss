@@ -1,6 +1,6 @@
 const std = @import("std");
 const core = @import("core");
-const c = @import("pdf_ffi").c;
+const c = @import("text_native").c;
 const native_runtime = @import("pdf_ffi").native_runtime;
 const render = @import("render");
 const resources_compile = @import("render_resources");
@@ -1483,7 +1483,7 @@ fn fontStretch(value: c_int) core.font.Stretch {
     };
 }
 
-fn nativeRect(value: c.SsPdfInkExtents) render.Rect {
+fn nativeRect(value: c.SsTextExtents) render.Rect {
     return .{ .x = value.x, .y = value.y, .width = value.width, .height = value.height };
 }
 
@@ -1520,13 +1520,13 @@ pub fn paragraphFragment(
     const glyph_start = first.glyph_start;
     const glyph_end = last.glyph_start + last.glyph_count;
     const x = native_run.x + first.x;
-    var visible_ink: ?c.SsPdfInkExtents = null;
+    var visible_ink: ?c.SsTextExtents = null;
     for (clusters) |cluster| {
         const bounds = cluster.ink_bounds;
         if (bounds.width <= 0 or bounds.height <= 0) continue;
         visible_ink = if (visible_ink) |previous| paragraph.unionBounds(previous, bounds) else bounds;
     }
-    var ink = visible_ink orelse std.mem.zeroes(c.SsPdfInkExtents);
+    var ink = visible_ink orelse std.mem.zeroes(c.SsTextExtents);
     ink.x -= x;
     ink.y -= native_run.baseline_y;
     var run = native_run;

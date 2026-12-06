@@ -1,7 +1,7 @@
 const std = @import("std");
 const font_model = @import("../../core/font.zig");
 
-const c = @import("pdf_abi");
+const c = @import("text_native").c;
 
 pub const Decoration = struct {
     strikethrough: bool = false,
@@ -167,7 +167,7 @@ fn appendDecorationBounds(
     current.* = if (current.*) |bounds| bounds.unioned(value) else value;
 }
 
-fn nativeBounds(value: c.SsPdfInkExtents) Bounds {
+fn nativeBounds(value: c.SsTextExtents) Bounds {
     return .{
         .x = @floatCast(value.x),
         .y = @floatCast(value.y),

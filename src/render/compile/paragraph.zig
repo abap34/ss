@@ -1,6 +1,6 @@
 const std = @import("std");
 const core = @import("core");
-const c = @import("pdf_ffi").c;
+const c = @import("text_native").c;
 const utils = @import("utils");
 
 const Allocator = std.mem.Allocator;
@@ -226,7 +226,7 @@ fn normalizeLines(allocator: Allocator, native: *c.SsTextShape, positions: []Pos
     }
     var top: f64 = 0;
     var width: f64 = 0;
-    var ink: ?c.SsPdfInkExtents = null;
+    var ink: ?c.SsTextExtents = null;
     for (native.lines[0..native.line_count], ascents, descents) |*line, ascent, descent| {
         const dy = top + ascent - line.baseline_y;
         line.baseline_y += dy;
@@ -249,10 +249,10 @@ fn normalizeLines(allocator: Allocator, native: *c.SsTextShape, positions: []Pos
     }
     for (positions) |*position| position.baseline_y = native.lines[position.line_index].baseline_y;
     native.logical_bounds = .{ .x = 0, .y = 0, .width = width, .height = top };
-    native.ink_bounds = ink orelse std.mem.zeroes(c.SsPdfInkExtents);
+    native.ink_bounds = ink orelse std.mem.zeroes(c.SsTextExtents);
 }
 
-pub fn unionBounds(first: c.SsPdfInkExtents, second: c.SsPdfInkExtents) c.SsPdfInkExtents {
+pub fn unionBounds(first: c.SsTextExtents, second: c.SsTextExtents) c.SsTextExtents {
     const x = @min(first.x, second.x);
     const y = @min(first.y, second.y);
     return .{ .x = x, .y = y, .width = @max(first.x + first.width, second.x + second.width) - x, .height = @max(first.y + first.height, second.y + second.height) - y };

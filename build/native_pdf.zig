@@ -30,7 +30,19 @@ pub fn configurePkgConfig(b: *std.Build) void {
     }
 }
 
-pub fn addSources(b: *std.Build, module: *Module) void {
+/// Compiles the native text library (font environment, shaping and
+/// measurement) into `module`. Layout and the renderers share it.
+pub fn addTextSources(b: *std.Build, module: *Module) void {
+    addHeaders(b, module);
+    module.addCSourceFiles(.{
+        .root = b.path("src/render/text"),
+        .files = &.{"native.c"},
+    });
+}
+
+/// Compiles the native PDF backend (Cairo drawing and raster and SVG
+/// assets) into `module`. It draws glyph runs the text library shaped.
+pub fn addPdfSources(b: *std.Build, module: *Module) void {
     addHeaders(b, module);
     module.addCSourceFiles(.{
         .root = b.path("src/render/pdf"),

@@ -8,7 +8,7 @@ const latex_references = @import("latex_references.zig");
 const utils = @import("utils");
 const cache_versions = @import("cache_versions.zig");
 
-const c = pdf_ffi.c;
+const native_text = pdf_ffi.text;
 const Color = core.render_paint.Color;
 
 pub const Context = struct {
@@ -18,7 +18,7 @@ pub const Context = struct {
     cache_dir: []const u8 = utils.render_cache.native_path,
     resource_cache: ?*render_resources.SourceCache = null,
     latex_references: ?*latex_references.Cache = null,
-    font_environment: [c.SS_FONT_ENVIRONMENT_ID_SIZE]u8 = @splat(0),
+    font_environment: [native_text.SS_FONT_ENVIRONMENT_ID_SIZE]u8 = @splat(0),
 };
 
 pub const Command = struct {

@@ -29,6 +29,7 @@ pub const ProjectModules = struct {
     render_resources: *Module,
     render_measurements: *Module,
     pdf_ffi: *Module,
+    text_native: *Module,
     render_text: *Module,
     render_emitter: *Module,
     pdf_backend: *Module,
@@ -81,6 +82,15 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         .target = ctx.target,
         .optimize = ctx.optimize,
     }).createModule();
+    const text_abi = ctx.b.addTranslateC(.{
+        .root_source_file = ctx.b.path("src/render/text/native.h"),
+        .target = ctx.target,
+        .optimize = ctx.optimize,
+    }).createModule();
+    // Layout measures text through this module alone; it never sees the PDF backend.
+    const text_native_mod = createModule(ctx, "src/render/text/native.zig", &.{}, true);
+    text_native_mod.addImport("text_abi", text_abi);
+    native_pdf.addTextSources(ctx.b, text_native_mod);
     const project_mod = createModule(ctx, "src/project.zig", &.{
         import("utils", utils_mod),
     }, true);
@@ -98,7 +108,7 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         import("fontawesome_assets", fontawesome_assets_mod),
     }, true);
     core_mod.addImport("md4c_abi", md4c_abi);
-    core_mod.addImport("pdf_abi", pdf_abi);
+    core_mod.addImport("text_native", text_native_mod);
     core_mod.addOptions("build_options", build_options);
     const tree_sitter_abi = ctx.b.addTranslateC(.{
         .root_source_file = tree_sitter.root.path(ctx.b, "runtime/source/lib/include/tree_sitter/api.h"),
@@ -111,7 +121,6 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         .root = ctx.b.path(md4c_src),
         .files = &.{"md4c.c"},
     });
-    native_pdf.addSources(ctx.b, core_mod);
     tree_sitter_build.addSources(tree_options, core_mod, tree_sitter);
 
     const render_mod = createModule(ctx, "src/render/ir.zig", &.{
@@ -121,9 +130,11 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         import("core", core_mod),
         import("utils", utils_mod),
     }, null);
-    const pdf_ffi_mod = createModule(ctx, "src/render/pdf/ffi.zig", &.{}, true);
+    const pdf_ffi_mod = createModule(ctx, "src/render/pdf/ffi.zig", &.{
+        import("text_native", text_native_mod),
+    }, true);
     pdf_ffi_mod.addImport("pdf_abi", pdf_abi);
-    native_pdf.addHeaders(ctx.b, pdf_ffi_mod);
+    native_pdf.addPdfSources(ctx.b, pdf_ffi_mod);
     const render_resources_mod = createModule(ctx, "src/render/compile/resources.zig", &.{
         import("pdf_ffi", pdf_ffi_mod),
         import("render", render_mod),
@@ -131,6 +142,7 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
     const render_text_mod = createModule(ctx, "src/render/compile/text.zig", &.{
         import("core", core_mod),
         import("pdf_ffi", pdf_ffi_mod),
+        import("text_native", text_native_mod),
         import("render", render_mod),
         import("render_resources", render_resources_mod),
         import("utils", utils_mod),
@@ -164,6 +176,7 @@ pub fn create(ctx: Context, build_options: *Step.Options, tree_sitter: tree_sitt
         .render_resources = render_resources_mod,
         .render_measurements = render_measurements_mod,
         .pdf_ffi = pdf_ffi_mod,
+        .text_native = text_native_mod,
         .render_text = render_text_mod,
         .render_emitter = render_emitter_mod,
         .pdf_backend = pdf_backend_mod,
