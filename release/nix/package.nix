@@ -7,7 +7,13 @@
 
 let
   lib = pkgs.lib;
-  version = lib.removeSuffix "\n" (builtins.readFile ../VERSION);
+  releaseVersion = lib.removeSuffix "\n" (builtins.readFile ../VERSION);
+  # build.zig reports `<release/VERSION>-dev` unless `-Dversion` names a
+  # release. A flake sees its revision but not the tags that point at it, so
+  # the package keeps that default for every checkout instead of claiming the
+  # release version whenever the tree is clean. Release channels that build a
+  # tag (the Homebrew formula) pass `-Dversion` themselves.
+  version = "${releaseVersion}-dev";
   treeSitter = import ./sources.nix {
     inherit inputs;
     inherit lib;
@@ -59,14 +65,12 @@ pkgs.stdenv.mkDerivation {
     export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-global-cache"
   '';
 
-  # `-Dversion` is only pinned for clean checkouts; a dirty tree keeps
-  # build.zig's own `<version>-dev` default so the suffix policy stays in
-  # build.zig.
+  # No `-Dversion`: build.zig's `<version>-dev` default is the version of
+  # every flake build, so the suffix policy stays in build.zig.
   installPhase = ''
     runHook preInstall
     zig build \
       -Doptimize=ReleaseFast \
-      ${lib.optionalString (self ? rev) "-Dversion=${version}"} \
       -Dcommit=${self.shortRev or self.dirtyShortRev or "unknown"} \
       install --prefix "$out"
     runHook postInstall
@@ -75,7 +79,7 @@ pkgs.stdenv.mkDerivation {
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    "$out/bin/ss" --version
+    "$out/bin/ss" --version | grep -F "ss ${version}"
     runHook postInstallCheck
   '';
 
