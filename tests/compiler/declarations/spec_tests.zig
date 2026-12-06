@@ -132,7 +132,7 @@ test "declaration index: settings defaults are evaluated from their declarations
     const fit = state.settingsDefault("fit").?;
     try testing.expectEqualStrings("warn", fit.enum_case.case_name);
     try testing.expectEqualStrings("", state.settingsDefault("notes").?.string);
-    try testing.expect(state.settingsDefault("theme").? == .none);
+    try testing.expect(state.settingsDefault("theme").? == .record);
     const page = state.getNode(state.graph.page_order.items[0]).?;
     try testing.expectApproxEqAbs(@as(f32, 0), core.fields.read(state.allocator, state, page, "layout_h_center_offset", &.{}, .number).?, 0.0001);
     try testing.expect(state.settingsDefault("unknown") == null);
