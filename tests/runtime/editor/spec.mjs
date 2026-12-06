@@ -30,8 +30,7 @@ async function testSnapshotAndSourceEdits() {
     const position = path.join(project, "position.ss");
     const uri = pathToFileURL(slide).toString();
     const positionUri = pathToFileURL(position).toString();
-    const source = `import std:themes/default as *
-import "./position" as *
+    const source = `import "./position" as *
 
 type Parts {
   root: Placed<Text>
@@ -366,9 +365,7 @@ async function testComponentWidthEdits() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    let source = `import std:themes/default as *
-
-page demo
+    let source = `page demo
 let item = text!("A component whose width is editable")
 ~!~ item.left == page.left + 80
 ~!~ item.top == page.top - 90
@@ -533,9 +530,7 @@ async function testPositionEditsAllowReflowAndMoveReturnedGroups() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = `import std:themes/default as *
-
-fn/! grouped() -> Group<Text, Text>
+    const source = `fn/! grouped() -> Group<Text, Text>
   return (text("Grouped title") // text("-")) with { gap = 30 }
 end
 
@@ -668,9 +663,7 @@ async function testSnapshotHighlightsPythonCode() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = `import std:themes/default as *
-
-page code_sample
+    const source = `page code_sample
 let snippet = <<
 def f(x):
   return x + 1
@@ -709,9 +702,7 @@ async function testSnapshotAssetsUseContentAddressedFiles() {
     const slide = path.join(project, "slide.ss");
     const asset = path.join(project, "asset.svg");
     const uri = pathToFileURL(slide).toString();
-    const source = `import std:themes/default as *
-
-page asset_preview
+    const source = `page asset_preview
 let label = text!("Asset preview")
 let picture = image!("asset.svg")
 ~ picture.left == page.left + 72
@@ -1026,9 +1017,7 @@ async function testStaleSnapshotAfterTranslationPatchUsesFullDisplay() {
 }
 
 function simpleSource(name) {
-  return `import std:themes/default as *
-
-page ${name}
+  return `page ${name}
 let item = text!("${name}")
 ~ item.width == 300
 ~ item.left == page.left + 72
@@ -1051,7 +1040,7 @@ async function testAnonymousCompositionMoves() {
       'text! "Quoted text stays intact"',
     ];
     for (const expression of expressions) {
-      let source = `import std:themes/default as *\npage demo\n  ${expression}\nend\n`;
+      let source = `page demo\n  ${expression}\nend\n`;
       await writeFile(slide, source);
       await withLspClient({ cwd: project }, async (client) => {
         await client.initialize();

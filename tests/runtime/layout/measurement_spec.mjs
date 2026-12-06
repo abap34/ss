@@ -28,9 +28,7 @@ async function testNaturalTitleWidthDoesNotSelfWrap() {
     const dumpPath = path.join(project, "dump.json");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page title
+      `page title
 heading! "original inline math"
 end
 `,
@@ -200,9 +198,7 @@ async function testDumpReportsInvalidInlineLatex() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 text!("$\\notacommand$")
 end
 `,
@@ -213,7 +209,7 @@ end
     const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
     assert(result.code !== 0, "dump should fail when LaTeX rejects inline mathematics");
     assert(output.includes("RenderFailed:"), `invalid LaTeX did not produce a render diagnostic:\n${output}`);
-    assert(output.includes("slide.ss:4:9"), `render diagnostic did not point at the failing formula:\n${output}`);
+    assert(output.includes("slide.ss:2:9"), `render diagnostic did not point at the failing formula:\n${output}`);
     assert(output.includes('| text!("$\\notacommand$")'), `measurement diagnostic omitted source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -227,9 +223,7 @@ async function testDumpReportsRasterMeasurementFailure() {
     await writeFile(path.join(project, "bad.jpg"), Buffer.from("not a jpeg"));
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 image!("bad.jpg")
 end
 `,
@@ -240,7 +234,7 @@ end
     const output = stripAnsi(`${result.stdout}\n${result.stderr}`);
     assert(result.code !== 0, "dump should fail when virtual raster measurement fails");
     assert(output.includes("RenderFailed:"), `raster measurement failure did not produce a render diagnostic:\n${output}`);
-    assert(output.includes("slide.ss:4:9"), `raster measurement diagnostic did not point at the asset source:\n${output}`);
+    assert(output.includes("slide.ss:2:9"), `raster measurement diagnostic did not point at the asset source:\n${output}`);
     assert(output.includes('| image!("bad.jpg")'), `raster measurement diagnostic omitted source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -253,9 +247,7 @@ async function testDumpReportsUnknownStandaloneIcon() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 let icon_item = icon!("fa-solid:not-an-icon")
 ~ icon_item.left == page.left + 120
 ~ icon_item.top == page.top - 120
@@ -281,8 +273,7 @@ async function testLatexScaleChangesNaturalWidth() {
     const dumpPath = path.join(project, "dump.json");
     await writeFile(
       slide,
-      `import std:themes/default as *
-import std:latex as formulas
+      `import std:latex as formulas
 
 page latex_natural
 let formula = latex!("$x + y$")
@@ -351,9 +342,7 @@ end
 }
 
 function bodyBoxSource() {
-  return `import std:themes/default as *
-
-fn body_box!(body_text: String) -> Placed<Text>
+  return `fn body_box!(body_text: String) -> Placed<Text>
   let panel = rectangle!(1, 1, with { fill = solid_fill(c"0.97,0.98,1") stroke = no_stroke() })
 
   let box = text!(body_text)

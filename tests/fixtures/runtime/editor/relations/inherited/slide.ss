@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 const left_offset: Number = 72
 
 fn movable!(guide: Placed<Text>) -> Placed<Text>

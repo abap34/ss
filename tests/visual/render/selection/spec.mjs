@@ -11,8 +11,7 @@ const ss = path.resolve(repository, process.argv[2] ?? "zig-out/bin/ss");
 const parent = path.join(repository, ".test-tmp/render-selection");
 await mkdir(parent, { recursive: true });
 const output = await mkdtemp(path.join(parent, "run-"));
-await writeFile(path.join(output, "slide.ss"), `import std:themes/default as *
-page selection
+await writeFile(path.join(output, "slide.ss"), `page selection
 let plain = text!("Plain selection target with AV pairs and office ligatures")
 ~ plain.left == page.left + 96
 ~ plain.right == page.right - 96

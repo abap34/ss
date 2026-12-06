@@ -1,7 +1,5 @@
-import std:themes/default as *
-
 page vector_image
-let heading = heading!("Explicit SVG resource", 1, default_theme().text)
+let heading = heading!("Explicit SVG resource", 1, TextStyle {})
 let picture = image!("asset.svg", ImageStyle {} with { scale = 0.72 })
 ~ heading.left == page.left + 96
 ~ heading.top == page.top - 72

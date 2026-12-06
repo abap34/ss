@@ -1,7 +1,5 @@
-import std:themes/default as *
-
 page latex_math
-let heading = heading!("LaTeX mathematics", 1, default_theme().text)
+let heading = heading!("LaTeX mathematics", 1, TextStyle {})
 let expression = latex!("$x_1^2 + \frac{\alpha}{\sqrt{y}}$")
 ~ heading.left == page.left + 96
 ~ heading.top == page.top - 72

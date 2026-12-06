@@ -1,6 +1,5 @@
 import std:code as code_api
 import std:text as text_api
-import std:themes/default as base
 
 type Example {
   code: code_api::Code
@@ -15,7 +14,7 @@ def twice(n):
     return n * 2
 >>
   language = "python"
-  style = base::default_theme().code with { size = 18 wrap = WrapMode.off }
+  style = CodeStyle {} with { size = 18 wrap = WrapMode.off }
 }
 
 page languages

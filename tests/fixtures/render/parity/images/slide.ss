@@ -1,7 +1,5 @@
-import std:themes/default as *
-
 page raster_image
-let heading = heading!("Raster image", 1, default_theme().text)
+let heading = heading!("Raster image", 1, TextStyle {})
 let picture = image!("asset.png", ImageStyle {} with { scale = 0.7 })
 ~ heading.left == page.left + 96
 ~ heading.top == page.top - 72

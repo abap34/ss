@@ -36,7 +36,7 @@ end
   const inherited = node(dump, "Inherited text that is long enough to wrap between the margins of the page and more words here");
   near(inherited.x, 40, "document margin sets the left edge");
   // The right margin keeps its default.
-  near(inherited.x + inherited.width, pageWidth - 96, "wrapped text grows to the right margin");
+  near(inherited.x + inherited.width, pageWidth - 80, "wrapped text grows to the right margin");
 
   const local = node(dump, "Local text");
   near(local.x, 200, "page margin overrides the document's");

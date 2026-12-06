@@ -1,6 +1,4 @@
-import std:themes/default as *
-
-const style: TextStyle = default_theme().text with { spacing_after = 32 }
+const style: TextStyle = TextStyle {} with { spacing_after = 32 }
 
 page split_tables
 text!(<<

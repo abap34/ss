@@ -17,6 +17,5 @@ pub const modules = [_]Module{
     .{ .spec = "std:string", .path = "stdlib/string.ss", .source = @embedFile("string.ss") },
     .{ .spec = "std:text", .path = "stdlib/text.ss", .source = @embedFile("text.ss") },
     .{ .spec = "std:theme", .path = "stdlib/theme.ss", .source = @embedFile("theme.ss") },
-    .{ .spec = "std:themes/default", .path = "stdlib/themes/default.ss", .source = @embedFile("themes/default.ss") },
     .{ .spec = "std:toc", .path = "stdlib/toc.ss", .source = @embedFile("toc.ss") },
 };

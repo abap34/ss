@@ -10,8 +10,7 @@ const entry = path.join(directory, "slide.ss");
 const included = path.join(directory, "included pages.ss");
 const uri = pathToFileURL(entry).href;
 const includedUri = pathToFileURL(included).href;
-const source = `import std:themes/default as *
-;; page Comment
+const source = `;; page Comment
 const source_example: String = "page String"
 enum Example { first second }
 page Before

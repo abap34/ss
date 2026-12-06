@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 fn/! body(content: String, style: TextStyle = presentation.text) -> Text
   return text(content, style)
 end
@@ -8,4 +6,4 @@ page main
   body!("Forward theme")
 end
 
-const presentation: Theme = default_theme() with { text.size = 22 }
+const presentation: Theme = Theme {} with { text.size = 22 }

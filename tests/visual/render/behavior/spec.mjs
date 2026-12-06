@@ -36,8 +36,7 @@ async function renderLatexCases() {
     naturalOne: 0,
     naturalTwo: 1,
   };
-  const source = `import std:themes/default as *
-import std:latex as formulas
+  const source = `import std:latex as formulas
 
 page math_scale_one
 let formula = latex!("$x + y = z$", ImageStyle {} with { scale = 1 })

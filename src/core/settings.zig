@@ -26,7 +26,7 @@ pub const VerticalFlow = enum { top, center };
 pub const OverflowPolicy = enum { warn, @"error", ignore };
 
 /// The margins when no setting is readable, as declared by the default.
-pub const fallback_margin: Insets = .{ .left = 96, .right = 96, .top = 60, .bottom = 60 };
+pub const fallback_margin: Insets = .{ .left = 80, .right = 80, .top = 60, .bottom = 60 };
 
 pub fn margin(state: anytype, page: *const Node) Insets {
     const record = recordSetting(state, page, "margin") orelse return fallback_margin;

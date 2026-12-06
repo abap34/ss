@@ -45,8 +45,7 @@ end
 async function testExplicitThemeValues() {
   const project = await mkdtempProject("ss-theme-values-");
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:themes/default as *
-const custom: Theme = default_theme() with { text.size = 31 }
+    await writeFile(path.join(project, "slide.ss"), `const custom: Theme = Theme {} with { text.size = 31 }
 page styled
   text!("Custom", custom.text)
   text!("Local", custom.text with { size = 19 })
@@ -57,7 +56,7 @@ end
     const dumpPath = path.join(project, "dump.json");
     await runSs(["debug", "dump", "slide.ss", dumpPath], project);
     const dump = JSON.parse(await readFile(dumpPath, "utf8"));
-    for (const [content, size] of [["Custom", 31], ["Local", 19], ["Unchanged", 31], ["Default", 20]]) {
+    for (const [content, size] of [["Custom", 31], ["Local", 19], ["Unchanged", 31], ["Default", 24]]) {
       const node = dump.nodes.find(candidate => candidate.content === content);
       assert(node?.placement?.input.type.name === "Text", `missing typed text: ${content}`);
       assert(node.render.text.font_size === size, `incorrect explicit style for ${content}: ${JSON.stringify(node.render.text)}`);

@@ -33,7 +33,7 @@ end
 text!("**Literal**", markup = TextMarkup.plain)
 text!("**Formatted**")
 text("Unplaced")
-heading!("Third level", 3, default_theme().text)
+heading!("Third level", 3, TextStyle {})
 end
 `);
   const raw = literal.nodes.find(n => n.content === '**Literal**');
@@ -98,8 +98,7 @@ end
 `);
   assert(contents.nodes.some(n => n.content === 'Contents'));
 
-  const sharedStyles = await dump(`import std:themes/default as base
-const theme: Theme = base::default_theme()
+  const sharedStyles = await dump(`const theme: Theme = Theme {}
 page title
  text!("Document title", theme.text with { size = 33 })
  text!("Document author", theme.text with { size = 17 })
@@ -118,7 +117,7 @@ end
     ['Document title', 33],
     ['Document author', 17],
     ['Slide title', 29],
-    ['Contents title', 36],
+    ['Contents title', 44],
     ['[1] Reference', 11],
   ]) {
     const node = sharedStyles.nodes.find(n => n.content === content);
@@ -171,17 +170,14 @@ end
   assert.deepEqual(pageNotes, ['First speaker note', 'Second speaker note\nAnother line', '']);
   assert(!notes.nodes.some(node => node.content?.includes('speaker note')), 'speaker notes must not become visible text');
 
-  for (const name of ['default']) {
-    const themed = await dump(`import std:themes/${name} as chosen
- const theme: Theme = chosen::default_theme() with { text.size = 27 }
- page theme
+  const themed = await dump(`const theme: Theme = Theme {} with { text.size = 27 }
+page theme
  text!("Default style", theme.text)
  text!("Local style", theme.text with { size = 19 })
- end
- `);
-    assert.equal(themed.nodes.find(n => n.content === 'Default style').render.text.font_size, 27);
-    assert.equal(themed.nodes.find(n => n.content === 'Local style').render.text.font_size, 19);
-  }
+end
+`);
+  assert.equal(themed.nodes.find(n => n.content === 'Default style').render.text.font_size, 27);
+  assert.equal(themed.nodes.find(n => n.content === 'Local style').render.text.font_size, 19);
 } finally {
   await rm(project, { recursive: true, force: true });
 }

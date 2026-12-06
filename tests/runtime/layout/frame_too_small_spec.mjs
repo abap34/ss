@@ -15,10 +15,8 @@ async function testWrappedTextUsesConstrainedWidthForDiagnostics() {
   try {
     await writeSlide(
       project,
-      `import std:themes/default as *
-
-page wrapped_ok
-  let body = text!("This is a deliberately long paragraph that should wrap inside the fixed width frame without reporting frame too small.", default_theme().text with {
+      `page wrapped_ok
+  let body = text!("This is a deliberately long paragraph that should wrap inside the fixed width frame without reporting frame too small.", TextStyle {} with {
     size = 22
     line_height = 30
   })
@@ -42,9 +40,7 @@ async function testMarkdownTableUsesConstrainedWidthForDiagnostics() {
   try {
     await writeSlide(
       project,
-      `import std:themes/default as *
-
-page table_ok
+      `page table_ok
   let body_content = <<
 **Observed \`kernel_seidel_2d\` updates**
 
@@ -54,7 +50,7 @@ page table_ok
 
 Repeated updates continue along the same edge after the older state is processed.
 >>
-  let body = text!(body_content, default_theme().text with {
+  let body = text!(body_content, TextStyle {} with {
     size = 16
     line_height = 22
     markdown.table.cell_padding_x = 7
@@ -82,9 +78,7 @@ async function testChromeStrokeStaysInsideFrameForDiagnostics() {
   try {
     await writeSlide(
       project,
-      `import std:themes/default as *
-
-page chrome_ok
+      `page chrome_ok
   let panel = code!("", "plain", CodeStyle {} with {
     box.fill = solid_fill(c"0.97,0.98,1")
     box.stroke = solid_stroke(c"0.80,0.84,0.90", 2)
@@ -111,10 +105,8 @@ async function testTooSmallFixedFrameReportsConstraints() {
   try {
     await writeSlide(
       project,
-      `import std:themes/default as *
-
-page too_small
-  let body = text!("SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious", default_theme().text with {
+      `page too_small
+  let body = text!("SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious", TextStyle {} with {
     size = 24
     line_height = 30
   })

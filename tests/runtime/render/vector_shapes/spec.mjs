@@ -15,7 +15,6 @@ async function testVectorShapes() {
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
 import std:graphics as *
-import std:themes/default as *
 
 page vector
 let patterned = place!(rectangle(
@@ -202,7 +201,6 @@ async function testStdlibShapeCatalog() {
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
 import std:graphics as *
-import std:themes/default as *
 
 page shape-catalog
 ${declarations}
@@ -223,7 +221,6 @@ async function testPathCommandOrderDiagnostic() {
   try {
     await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
 import std:graphics as *
-import std:themes/default as *
 
 page invalid
 path(line_to(1, 1))

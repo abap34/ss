@@ -1,7 +1,5 @@
-import std:themes/default as base
-
 fn regular() -> Theme
-  return base::default_theme() with { text.size = 18 }
+  return Theme {} with { text.size = 18 }
 end
 
 fn large() -> Theme

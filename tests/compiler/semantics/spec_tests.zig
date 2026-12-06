@@ -418,7 +418,6 @@ test "compiler semantics: composition type diagnostics identify the operand" {
 test "compiler semantics: imported function return inference diagnostics keep callee origin" {
     try expectOverlayDiagnostic(
         \\import "lib/bad"
-        \\import std:themes/default as *
         \\
         \\page ok
         \\  text!(bad())
@@ -520,7 +519,7 @@ test "compiler semantics: default alias supports theme override with prelude pla
         \\import std:text
         \\
         \\fn/! h2(content: String) -> Text
-        \\  let t = text::text(content, default_theme().text)
+        \\  let t = text::text(content, TextStyle {})
         \\  return t
         \\end
         \\
@@ -533,35 +532,31 @@ test "compiler semantics: default alias supports theme override with prelude pla
 
 test "compiler semantics: theme text size override keeps automatic line height" {
     try expectDumpContains(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let title = heading!("large text
-        \\next line", 1, default_theme().text with {
+        \\next line", 1, TextStyle {} with {
         \\    size = 64
         \\    line_height = none
         \\  })
         \\end
         \\
     , &.{
-        "\"font_size\":64.0,\"line_height\":92.8",
-        "\"height\":185.6",
+        "\"font_size\":64.0,\"line_height\":83.2",
+        "\"height\":166.4",
     });
 }
 
-test "compiler semantics: stdlib theme toc works through default aliases" {
+test "compiler semantics: stdlib toc works through its module alias" {
     try buildSource(
-        \\import std:themes/default
+        \\import std:toc
         \\page table_of_contents
-        \\  toc!("Contents")
+        \\  toc::toc!("Contents")
         \\end
     );
 }
 
 test "compiler semantics: dependency query comments report statement summaries" {
     const page_source =
-        \\import std:themes/default as *
-        \\
         \\page sample
         \\  let t = heading!("A")
         \\  ;; ^dep?
@@ -664,8 +659,6 @@ test "compiler semantics: stdlib core components build when called directly" {
 
 test "compiler semantics: latex is public" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\page formulas
         \\  latex!("$x + y$")
         \\end
@@ -675,8 +668,7 @@ test "compiler semantics: latex is public" {
 
 test "compiler semantics: stdlib display values build with explicit default theme styles" {
     try buildSourceWithAssetFixtures(
-        \\import std:themes/default as base
-        \\const theme: Theme = base::default_theme()
+        \\const theme: Theme = Theme {}
         \\page main
         \\  heading!("Heading", 1, theme.text)
         \\  text!("Body", theme.text)
@@ -697,8 +689,6 @@ test "compiler semantics: stdlib display values build with explicit default them
 
 test "compiler semantics: code_file reads source text from asset base" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\page code
         \\  code_file!("snippet.zig", "zig")
         \\end
@@ -775,7 +765,6 @@ test "compiler semantics: qualified calls bypass local shadowing" {
 
 test "compiler semantics: repeated name resolution keeps module scope" {
     try expectObjectContentWithTwoOverlays(
-        \\import std:themes/default as *
         \\import "lib/a" as a
         \\import "lib/b" as b
         \\
@@ -864,15 +853,11 @@ test "compiler semantics: imported local definitions override their imports" {
         \\end
         \\
     ,
-        \\import std:themes/default
-        \\
         \\fn/! h2(content: String) -> Text
         \\  return text("a " ++ content)
         \\end
         \\
     ,
-        \\import std:themes/default
-        \\
         \\fn/! h2(content: String) -> Text
         \\  return text("b " ++ content)
         \\end
@@ -882,7 +867,6 @@ test "compiler semantics: imported local definitions override their imports" {
 
 test "compiler semantics: extensionless path imports can be aliased and opened together" {
     try buildSourceWithOverlay(
-        \\import std:themes/default as *
         \\import "lib/types"
         \\
         \\page ok
@@ -899,8 +883,6 @@ test "compiler semantics: extensionless path imports can be aliased and opened t
 
 test "compiler semantics: branch-local let bindings do not escape their branch" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let x = "a"
         \\  if true
@@ -914,7 +896,6 @@ test "compiler semantics: branch-local let bindings do not escape their branch" 
 
 test "compiler semantics: string search primitives evaluate" {
     try expectDumpContains(
-        \\import std:themes/default as *
         \\import std:string as { before, after, contains }
         \\
         \\page strings
@@ -930,8 +911,6 @@ test "compiler semantics: string search primitives evaluate" {
 
 test "compiler semantics: let rebinding is rejected" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let x = "a"
         \\  let x = "b"
@@ -942,8 +921,6 @@ test "compiler semantics: let rebinding is rejected" {
 
 test "compiler semantics: branch let cannot shadow visible bindings" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let x = "a"
         \\  if true
@@ -956,8 +933,6 @@ test "compiler semantics: branch let cannot shadow visible bindings" {
 
 test "compiler semantics: duplicate function parameters are rejected" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad(x: String, x: String) -> String
         \\  return x
         \\end
@@ -971,8 +946,6 @@ test "compiler semantics: duplicate function parameters are rejected" {
 
 test "compiler semantics: function let cannot shadow parameters" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad(x: String) -> String
         \\  let x = "b"
         \\  return x
@@ -987,8 +960,6 @@ test "compiler semantics: function let cannot shadow parameters" {
 
 test "compiler semantics: duplicate lambda parameters are rejected" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let f = (x: String, x: String) |-> x
         \\  text!(f("a", "b"))
@@ -999,8 +970,6 @@ test "compiler semantics: duplicate lambda parameters are rejected" {
 
 test "compiler semantics: lambda parameters can shadow outer bindings" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page good
         \\  let x = "outer"
         \\  let f = (x: String) |-> x
@@ -1027,8 +996,6 @@ test "compiler semantics: singleton selections do not depend on placement collec
 
 test "compiler semantics: selection values can be reused after lookup" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  let all = pages()
         \\  let first_count = count(all)
@@ -1043,8 +1010,6 @@ test "compiler semantics: selection values can be reused after lookup" {
 
 test "compiler semantics: dynamically built text survives lowering" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  text!("hello" ++ " " ++ "world")
         \\end
@@ -1076,7 +1041,6 @@ test "compiler semantics: text alignment belongs to typed input styles" {
 
 test "compiler semantics: math alignment belongs to typed input styles" {
     try buildSource(
-        \\import std:themes/default as *
         \\import std:latex as formulas
         \\
         \\page ok
@@ -1103,8 +1067,6 @@ test "compiler semantics: LaTeX configuration is an explicit immutable input" {
 
 test "compiler semantics: enum cases type function parameters" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha Beta READY }
         \\enum Any { String Number }
         \\
@@ -1125,8 +1087,6 @@ test "compiler semantics: enum cases type function parameters" {
     );
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\
         \\fn keep_mode(mode: Mode) -> Mode
@@ -1142,8 +1102,6 @@ test "compiler semantics: enum cases type function parameters" {
 
 test "compiler semantics: enum cases are resolved before evaluation" {
     try expectDumpContains(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\
         \\fn keep_mode(mode: Mode) -> Mode
@@ -1210,8 +1168,6 @@ test "compiler semantics: record types that hold patches of themselves analyse i
 
 test "compiler semantics: enum type names are not record constructors" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\
         \\page bad
@@ -1245,8 +1201,6 @@ test "compiler semantics: enum names can be shadowed by values" {
 
 test "compiler semantics: enum type names do not depend on capitalization" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\enum mode { active String }
         \\
         \\fn keep(value: mode) -> mode
@@ -1263,7 +1217,6 @@ test "compiler semantics: enum type names do not depend on capitalization" {
 test "compiler semantics: enum types resolve through imported modules" {
     try buildSourceWithOverlay(
         \\import "lib/types"
-        \\import std:themes/default as *
         \\
         \\fn keep_mode(mode: Mode) -> Mode
         \\  return mode
@@ -1328,8 +1281,6 @@ test "compiler semantics: enum fields retain their cases through immutable updat
 
 test "compiler semantics: type names share one namespace" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Color { accent }
         \\
         \\page bad
@@ -1338,8 +1289,6 @@ test "compiler semantics: type names share one namespace" {
     , "case.ss:bytes:", "DuplicateType: type 'Color' conflicts with a built-in type");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha }
         \\type Mode {
         \\}
@@ -1350,8 +1299,6 @@ test "compiler semantics: type names share one namespace" {
     , "case.ss:bytes:", "DuplicateType: record type 'Mode' is already defined in this module");
 
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\enum Scalar { Number String }
         \\
         \\fn keep_scalar(value: Scalar) -> Scalar
@@ -1366,8 +1313,6 @@ test "compiler semantics: type names share one namespace" {
     );
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta alpha }
         \\
         \\page bad
@@ -1376,8 +1321,6 @@ test "compiler semantics: type names share one namespace" {
     , "case.ss:bytes:", "DuplicateEnumCase: enum 'Mode' already has case 'alpha'");
 
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { Alpha beta }
         \\
         \\page ok
@@ -1387,8 +1330,6 @@ test "compiler semantics: type names share one namespace" {
     );
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\type String {
         \\}
         \\
@@ -1398,8 +1339,6 @@ test "compiler semantics: type names share one namespace" {
     , "case.ss:bytes:", "DuplicateType: type 'String' conflicts with a built-in type");
 
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\type Card {
         \\}
         \\enum Mode { Card local }
@@ -1412,7 +1351,6 @@ test "compiler semantics: type names share one namespace" {
 
     try buildSourceWithOverlay(
         \\import "lib/types"
-        \\import std:themes/default as *
         \\
         \\enum Mode { RemoteType local }
         \\
@@ -1429,8 +1367,6 @@ test "compiler semantics: type names share one namespace" {
 
 test "compiler semantics: Color is a static type" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\fn keep_color(value: Color) -> Color
         \\  return value
         \\end
@@ -1444,8 +1380,6 @@ test "compiler semantics: Color is a static type" {
     );
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn keep_color(value: Color) -> Color
         \\  return value
         \\end
@@ -1459,8 +1393,6 @@ test "compiler semantics: Color is a static type" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got String");
 
     try expectObjectFieldPath(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let body = text!("color", TextStyle {} with {
         \\    color = c"#334455"
@@ -1470,8 +1402,6 @@ test "compiler semantics: Color is a static type" {
     , "color", &.{}, "0.2,0.26666668,0.33333334");
 
     try expectObjectFieldPath(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let body = text!("**bold**", TextStyle {} with {
         \\    markdown.bold.color = c"#884422"
@@ -1481,8 +1411,6 @@ test "compiler semantics: Color is a static type" {
     , "markdown", &.{ "bold", "color" }, "0.53333336,0.26666668,0.13333334");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    markdown.quote.color = "red"
@@ -1492,8 +1420,6 @@ test "compiler semantics: Color is a static type" {
     , "case.ss:bytes:", "TypeMismatch: expected Color?, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    markdown.bold.color = "red"
@@ -1505,8 +1431,6 @@ test "compiler semantics: Color is a static type" {
 
 test "compiler semantics: structured style values expand to render properties" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let body = text!("style", TextStyle {} with {
         \\    size = 33
@@ -1524,8 +1448,6 @@ test "compiler semantics: structured style values expand to render properties" {
 
 test "compiler semantics: markdown underline uses a structured style" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let body = text!("plain _underlined_ text", TextStyle {} with {
         \\    markdown.underline.stroke = Stroke { color = c"#cc3366" opacity = 0.35 width = 5 dash = "8,4" }
@@ -1542,8 +1464,6 @@ test "compiler semantics: markdown underline uses a structured style" {
     try expectObjectFieldPath(source, "markdown", &.{ "underline", "stroke", "dash" }, "8,4");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("_bad_", TextStyle {} with {
         \\    markdown.underline.stroke.opacity = "opaque"
@@ -1636,8 +1556,6 @@ test "compiler semantics: nested style updates preserve sibling leaves" {
 
 test "compiler semantics: nested style updates accept explicit none" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let body = text!("style", TextStyle {} with {
         \\    markdown.bold.color = none
@@ -1650,8 +1568,6 @@ test "compiler semantics: nested style updates accept explicit none" {
 
 test "compiler semantics: nested style updates reject invalid paths and values" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    missing = 1
@@ -1661,8 +1577,6 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
     , "case.ss:bytes:", "UnknownField: type 'TextStyle' has no field 'missing'");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    size.value = 1
@@ -1672,8 +1586,6 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
     , "case.ss:bytes:", "InvalidValueUpdatePath: field 'size' has type Number, which has no fields");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    font.family.value = "id"
@@ -1683,8 +1595,6 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
     , "case.ss:bytes:", "InvalidValueUpdatePath: field 'font.family' has type String, which has no fields");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    size = "large"
@@ -1696,10 +1606,9 @@ test "compiler semantics: nested style updates reject invalid paths and values" 
 
 test "compiler semantics: code palette constants set code and markdown colors" {
     try buildSource(
-        \\import std:themes/default as *
         \\import std:code as palettes
         \\
-        \\const theme: Theme = default_theme() with { code with palettes::one_dark }
+        \\const theme: Theme = Theme {} with { code with palettes::one_dark }
         \\
         \\page ok
         \\  code!("fn demo() -> Void\nend", "ss", theme.code)
@@ -1709,11 +1618,10 @@ test "compiler semantics: code palette constants set code and markdown colors" {
     );
 
     const explicit_source =
-        \\import std:themes/default as *
         \\import std:code as palettes
         \\
         \\page ok
-        \\  let snippet = code!("fn demo() -> Void\nend", "ss", default_theme().code with palettes::one_dark)
+        \\  let snippet = code!("fn demo() -> Void\nend", "ss", CodeStyle {} with palettes::one_dark)
         \\  let body = place!(text("```ss\nfn demo() -> Void\nend\n```") with { code = palettes::one_dark })
         \\end
         \\
@@ -1724,11 +1632,9 @@ test "compiler semantics: code palette constants set code and markdown colors" {
 
 test "compiler semantics: default theme applies code theme to code and markdown" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  code!("const value = demo(1)", "javascript")
-        \\  place!(text("```javascript\nconst value = demo(1)\n```") with { code = default_theme().code })
+        \\  place!(text("```javascript\nconst value = demo(1)\n```") with { code = CodeStyle {} })
         \\end
         \\
     ;
@@ -1740,8 +1646,6 @@ test "compiler semantics: default theme applies code theme to code and markdown"
 
 test "compiler semantics: default code fonts use the generic monospace family" {
     const code_source =
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  code!("const value = 1", "javascript")
         \\end
@@ -1750,8 +1654,6 @@ test "compiler semantics: default code fonts use the generic monospace family" {
     try expectObjectFieldPath(code_source, "code", &.{ "font", "family" }, "monospace");
 
     const markdown_source =
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  text!("```javascript\nconst value = 1\n```")
         \\end
@@ -1762,8 +1664,6 @@ test "compiler semantics: default code fonts use the generic monospace family" {
 
 test "compiler semantics: structured style value members are typed" {
     try expectObjectFieldPath(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let style = TextStyle { size = 31 }
         \\  let body = text!("style", TextStyle {} with { size = style.size })
@@ -1772,8 +1672,6 @@ test "compiler semantics: structured style value members are typed" {
     , "size", &.{}, "31");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let body = text!("bad", TextStyle {} with {
         \\    font = TextStyle {}
@@ -1803,8 +1701,6 @@ test "compiler semantics: ordinary values reject direct and nested field assignm
 
 test "compiler semantics: ordinary value updates copy nested fields" {
     try expectObjectFieldPath(
-        \\import std:themes/default as *
-        \\
         \\type Inner {
         \\  size: Number = 20
         \\  color: Color = c"#111111"
@@ -1828,8 +1724,6 @@ test "compiler semantics: ordinary value updates copy nested fields" {
     , "size", &.{}, "33");
 
     try expectObjectFieldPath(
-        \\import std:themes/default as *
-        \\
         \\type Inner {
         \\  size: Number = 20
         \\}
@@ -1853,8 +1747,6 @@ test "compiler semantics: ordinary value updates copy nested fields" {
 
 test "compiler semantics: explicit record fields override their defaults" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\type Label {
         \\  text: String = "default"
         \\}
@@ -1873,8 +1765,6 @@ test "compiler semantics: explicit record fields override their defaults" {
 
 test "compiler semantics: function defaults and closures use callee bindings" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\type Inner {
         \\  size: Number = 20
         \\}
@@ -1906,8 +1796,6 @@ test "compiler semantics: function defaults and closures use callee bindings" {
 
 test "compiler semantics: nested record member reads preserve their source value" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\type Inner {
         \\  size: Number = 20
         \\}
@@ -1929,8 +1817,6 @@ test "compiler semantics: nested record member reads preserve their source value
 
 test "compiler semantics: record update makes updated style leaves explicit" {
     try expectObjectFieldPath(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let style = TextStyle {} with {
         \\    size = 31
@@ -1943,8 +1829,6 @@ test "compiler semantics: record update makes updated style leaves explicit" {
 
 test "compiler semantics: record update rejects invalid paths and values" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let style = TextStyle {} with {
         \\    missing = 1
@@ -1954,8 +1838,6 @@ test "compiler semantics: record update rejects invalid paths and values" {
     , "case.ss:bytes:", "UnknownField: type 'TextStyle' has no field 'missing'");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let style = TextStyle {} with {
         \\    font.family.name = "bad"
@@ -1965,8 +1847,6 @@ test "compiler semantics: record update rejects invalid paths and values" {
     , "case.ss:bytes:", "InvalidValueUpdatePath: field 'font.family' has type String, which has no fields");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let style = TextStyle {} with {
         \\    size = "large"
@@ -1976,8 +1856,6 @@ test "compiler semantics: record update rejects invalid paths and values" {
     , "case.ss:bytes:", "TypeMismatch: expected Number, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let style = TextStyle {} with {
         \\    font = Font {}
@@ -1990,10 +1868,9 @@ test "compiler semantics: record update rejects invalid paths and values" {
 
 test "compiler semantics: theme values customize imported defaults and local styles" {
     const theme_source =
-        \\import std:themes/default as *
         \\import std:text as base
         \\
-        \\const presentation: Theme = default_theme() with {
+        \\const presentation: Theme = Theme {} with {
         \\    text.size = 22
         \\    text.headings.h1 with { color = c"#123456" }
         \\  }
@@ -2055,8 +1932,6 @@ test "compiler semantics: user record declarations define typed record values" {
 
 test "compiler semantics: optional fields accept none and coalesce" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\fn fallback(value: Color?) -> Color
         \\  return value ?? c"0,0,0"
         \\end
@@ -2069,8 +1944,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     );
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn id(c: Color?) -> Color
         \\  return c
         \\end
@@ -2082,8 +1955,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let style = TextStyle {} with { color = none }
         \\end
@@ -2091,8 +1962,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got None");
 
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn name(value: None) -> String
         \\  return "none"
         \\end
@@ -2104,8 +1973,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     , "none");
 
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let style = TextStyle {} with { markdown.quote.color = none }
         \\  if style.markdown.quote.color?
@@ -2118,8 +1985,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     , "unset");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let color = c"1,0,0"
         \\  if color?
@@ -2130,8 +1995,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     , "case.ss:bytes:", "TypeMismatch: '?' expects an optional value");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let color = c"1,0,0"
         \\  let value = color ?? c"0,0,0"
@@ -2140,8 +2003,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
     , "case.ss:bytes:", "TypeMismatch: '??' expects an optional value");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn fallback(value: Color?) -> Color
         \\  return value ?? "black"
         \\end
@@ -2155,8 +2016,6 @@ test "compiler semantics: optional fields accept none and coalesce" {
 
 test "compiler semantics: optional values are checked at function boundaries" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn take_color(value: Color) -> Color
         \\  return value
         \\end
@@ -2169,8 +2028,6 @@ test "compiler semantics: optional values are checked at function boundaries" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn take_maybe(value: Color?) -> Color?
         \\  return value
         \\end
@@ -2183,8 +2040,6 @@ test "compiler semantics: optional values are checked at function boundaries" {
     , "case.ss:bytes:", "TypeMismatch: expected Color?, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad_return(value: Color?) -> Color
         \\  if true
         \\    return value
@@ -2200,8 +2055,6 @@ test "compiler semantics: optional values are checked at function boundaries" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad_optional_return() -> Color?
         \\  return 1
         \\end
@@ -2213,8 +2066,6 @@ test "compiler semantics: optional values are checked at function boundaries" {
     , "case.ss:bytes:", "TypeMismatch: expected Color?, got Number");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad_default(value: Color = "red") -> Color
         \\  return value
         \\end
@@ -2226,8 +2077,6 @@ test "compiler semantics: optional values are checked at function boundaries" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad_optional_default(value: Color? = "red") -> Color?
         \\  return value
         \\end
@@ -2241,8 +2090,6 @@ test "compiler semantics: optional values are checked at function boundaries" {
 
 test "compiler semantics: optional values stay checked through multi-step flows" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn may_be_none(target: TextStyle, prefer_markup: Bool) -> Color?
         \\  if prefer_markup
         \\    return target.markdown.quote.color
@@ -2269,8 +2116,6 @@ test "compiler semantics: optional values stay checked through multi-step flows"
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_color(primary: Color?, fallback: Color?, use_primary: Bool, allow_fallback: Bool) -> Color
         \\  let chosen = primary
         \\  if use_primary
@@ -2295,8 +2140,6 @@ test "compiler semantics: optional values stay checked through multi-step flows"
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn apply_palette(target: TextStyle, primary: Color?, secondary: Color?) -> TextStyle
         \\  let chosen = primary
         \\  if target.line_height?
@@ -2314,8 +2157,6 @@ test "compiler semantics: optional values stay checked through multi-step flows"
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Status { draft reviewing ready }
         \\
         \\fn maybe_status(has_owner: Bool, has_review: Bool) -> Status?
@@ -2346,8 +2187,6 @@ test "compiler semantics: optional values stay checked through multi-step flows"
     , "case.ss:bytes:", "TypeMismatch: expected Status, got Status?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Status { draft reviewing ready }
         \\enum OtherStatus { draft reviewing ready }
         \\
@@ -2372,8 +2211,6 @@ test "compiler semantics: optional values stay checked through multi-step flows"
 
 test "compiler semantics: mismatched if branches are rejected statically" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_text_color(use_theme: Bool) -> Color
         \\  if use_theme
         \\    return c"0.1,0.1,0.1"
@@ -2389,8 +2226,6 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn maybe_accent(target: TextStyle, use_saved: Bool, force_number: Bool) -> Color?
         \\  if use_saved
         \\    return target.markdown.quote.color
@@ -2410,8 +2245,6 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     , "case.ss:bytes:", "TypeMismatch: expected Color?, got Number");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_from_branch_local(target: TextStyle, maybe_color: Color?, prefer_saved: Bool) -> Color
         \\  if prefer_saved
         \\    let chosen = maybe_color
@@ -2429,8 +2262,6 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn paint_target(target: TextStyle, maybe_color: Color?, use_optional: Bool) -> TextStyle
         \\  if use_optional
         \\    return target with { color = maybe_color }
@@ -2447,8 +2278,6 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     , "case.ss:bytes:", "TypeMismatch: expected Color, got Color?");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Status { draft ready }
         \\enum OtherStatus { draft ready }
         \\
@@ -2467,8 +2296,6 @@ test "compiler semantics: mismatched if branches are rejected statically" {
     , "case.ss:bytes:", "TypeMismatch: expected Status, got OtherStatus");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\type Card {}
         \\type Body {}
         \\
@@ -2489,8 +2316,6 @@ test "compiler semantics: mismatched if branches are rejected statically" {
 
 test "compiler semantics: if branch checks do not depend on optional types" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_score(use_score: Bool) -> Number
         \\  if use_score
         \\    return 1
@@ -2506,8 +2331,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     , "case.ss:bytes:", "TypeMismatch: expected Number, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_score(use_score: Bool) -> Number
         \\  if use_score
         \\    if "enabled"
@@ -2527,8 +2350,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     , "case.ss:bytes:", "TypeMismatch: expected Bool, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_score(use_score: Bool) -> Number
         \\  if use_score
         \\    return 1
@@ -2544,8 +2365,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     , "case.ss:bytes:", "TypeMismatch: expected Number, got Bool");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn configure_text(target: TextStyle, compact: Bool) -> TextStyle
         \\  if compact
         \\    return target with { size = "small" }
@@ -2562,8 +2381,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     , "case.ss:bytes:", "TypeMismatch: expected Number, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn choose_selection(use_pages: Bool) -> Selection<Page>
         \\  if use_pages
         \\    return pages()
@@ -2579,8 +2396,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     , "case.ss:bytes:", "TypeMismatch: expected Selection<Page>, got Selection<Placed<Text>>");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn inc(x: Number) -> Number
         \\  return x + 1
         \\end
@@ -2604,8 +2419,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
     , "case.ss:bytes:", "TypeMismatch: expected Number -> Number, got String -> String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad_void_branch(write_number: Bool) -> Void
         \\  if write_number
         \\    return 1
@@ -2623,8 +2436,6 @@ test "compiler semantics: if branch checks do not depend on optional types" {
 
 test "compiler semantics: enum optional values reject strings and other enums" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\
         \\fn take_mode(value: Mode) -> Mode
@@ -2638,8 +2449,6 @@ test "compiler semantics: enum optional values reject strings and other enums" {
     , "case.ss:bytes:", "TypeMismatch: expected Mode, got None");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\
         \\fn take_maybe(value: Mode?) -> Mode?
@@ -2653,8 +2462,6 @@ test "compiler semantics: enum optional values reject strings and other enums" {
     , "case.ss:bytes:", "TypeMismatch: expected Mode?, got String");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\enum Other { alpha beta }
         \\
@@ -2669,8 +2476,6 @@ test "compiler semantics: enum optional values reject strings and other enums" {
     , "case.ss:bytes:", "TypeMismatch: expected Mode?, got Other");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\enum Other { alpha beta }
         \\
@@ -2685,8 +2490,6 @@ test "compiler semantics: enum optional values reject strings and other enums" {
     , "case.ss:bytes:", "TypeMismatch: expected Mode, got Other");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\enum Mode { alpha beta }
         \\enum Other { alpha beta }
         \\
@@ -2800,7 +2603,7 @@ test "compiler semantics: ordinary field defaults evaluate with their declared t
 
     try expectBodyTextDefaults(
         \\page main
-        \\  text!("Body", default_theme().text)
+        \\  text!("Body", TextStyle {})
         \\end
     , .{
         .math_scale = 1.05,
@@ -2976,8 +2779,6 @@ test "compiler semantics: member reads preserve concrete field types" {
 
 test "compiler semantics: logical not inverts optional presence checks" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn optional_color_label(target: TextStyle) -> String
         \\  if not target.markdown.quote.color?
         \\    return "none"
@@ -2995,8 +2796,6 @@ test "compiler semantics: logical not inverts optional presence checks" {
     , "none:some");
 
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn none_label(value: Bool?) -> String
         \\  if not value?
         \\    return "none"
@@ -3012,8 +2811,6 @@ test "compiler semantics: logical not inverts optional presence checks" {
     , "none:some:some");
 
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn none_label(value: String?) -> String
         \\  if not value?
         \\    return "none"
@@ -3029,8 +2826,6 @@ test "compiler semantics: logical not inverts optional presence checks" {
     , "none:some:some");
 
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  if not 1
         \\    text!("bad")
@@ -3105,8 +2900,6 @@ test "compiler semantics: page number display reads the completed page graph" {
 
 test "compiler semantics: scheduled document statements share document scope" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  let label = "from document scope"
         \\  foreach(
@@ -3123,8 +2916,6 @@ test "compiler semantics: scheduled document statements share document scope" {
 
 test "compiler semantics: scheduled page statements share page scope" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page one
         \\  let label = "from page scope"
         \\  text!(label)
@@ -3135,8 +2926,6 @@ test "compiler semantics: scheduled page statements share page scope" {
 
 test "compiler semantics: variable resources keep let bindings before references" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page one
         \\  let label_text = "from variable"
         \\  text!(label_text)
@@ -3147,8 +2936,6 @@ test "compiler semantics: variable resources keep let bindings before references
 
 test "compiler semantics: document property writes schedule before reads" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  current_document().horizontal_center_offset = 11
         \\end
@@ -3160,8 +2947,6 @@ test "compiler semantics: document property writes schedule before reads" {
     , "11");
 
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page first
         \\  text!(to_string(current_document().horizontal_center_offset))
         \\end
@@ -3340,8 +3125,6 @@ test "compiler semantics: variable and property dependencies reject inverse cycl
 
 test "compiler semantics: void functions may finish without explicit return" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn remember() -> Void
         \\  current_document().horizontal_center_offset = 45
         \\end
@@ -3359,8 +3142,6 @@ test "compiler semantics: void functions may finish without explicit return" {
 
 test "compiler semantics: expression-bodied functions evaluate like return statements" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn bang(value: String) -> String = value ++ "!"
         \\
         \\fn remember() -> Void =
@@ -3379,8 +3160,6 @@ test "compiler semantics: expression-bodied functions evaluate like return state
 
 test "compiler semantics: paired expression-bodied functions place returned objects" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn/! badge(value: String) -> Text = text(value)
         \\
         \\page one
@@ -3392,8 +3171,6 @@ test "compiler semantics: paired expression-bodied functions place returned obje
 
 test "compiler semantics: expression-bodied functions are checked against result types" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn bad_number() -> Number = "missing"
         \\
         \\page bad
@@ -3403,8 +3180,6 @@ test "compiler semantics: expression-bodied functions are checked against result
     , "case.ss:bytes:", "TypeMismatch: expected Number, got String");
 
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn side_effect() -> Void =
         \\  hflow(HorizontalFlow.center, 42)
         \\
@@ -3417,8 +3192,6 @@ test "compiler semantics: expression-bodied functions are checked against result
 
 test "compiler semantics: bare return is only valid for void functions" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\fn stop() -> Void
         \\  return
         \\end
@@ -3433,8 +3206,6 @@ test "compiler semantics: bare return is only valid for void functions" {
     );
 
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn bad() -> String
         \\  return
         \\end
@@ -3447,8 +3218,6 @@ test "compiler semantics: bare return is only valid for void functions" {
 
 test "compiler semantics: void results cannot be used as values" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn side_effect() -> Void
         \\end
         \\
@@ -3461,8 +3230,6 @@ test "compiler semantics: void results cannot be used as values" {
 
 test "compiler semantics: lambda callbacks can create objs over a document selection" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  let add_each = (page_value: Page) |-> place!(text("lambda"), target = page_value)
         \\  foreach(pages(), add_each)
@@ -3476,8 +3243,6 @@ test "compiler semantics: lambda callbacks can create objs over a document selec
 
 test "compiler semantics: functions can return captured function values" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn make_label(text_value: String) -> Page -> Placed<Text>
         \\  return (page_value: Page) |-> place!(text(text_value), target = page_value)
         \\end
@@ -3498,7 +3263,6 @@ test "compiler semantics: callbacks keep their defining module scope" {
 
 test "compiler semantics: closures returned through branch scopes own captured records" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\type Box {
         \\  value: Number = 7
         \\}
@@ -3521,7 +3285,6 @@ test "compiler semantics: closures returned through branch scopes own captured r
 
 test "compiler semantics: borrowed arguments and defaults preserve record updates" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\type Box {
         \\  value: Number = 7
         \\}
@@ -3542,7 +3305,6 @@ test "compiler semantics: nested captured frames survive growth of the closure s
     var source = std.ArrayList(u8).empty;
     defer source.deinit(std.testing.allocator);
     try source.appendSlice(std.testing.allocator,
-        \\import std:themes/default as *
         \\fn make(seed: Number) -> Number -> Number -> Number
         \\  return (left: Number) |-> (right: Number) |-> seed + left + right
         \\end
@@ -3561,8 +3323,6 @@ test "compiler semantics: nested captured frames survive growth of the closure s
 
 test "compiler semantics: function values use ordinary application" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn apply(f: Number -> Number, x: Number) -> Number
         \\  return f(x)
         \\end
@@ -3580,8 +3340,6 @@ test "compiler semantics: function values use ordinary application" {
 
 test "compiler semantics: direct lambda application works" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  text!(to_string(((x: Number) |-> x + 4)(1)))
         \\end
@@ -3591,8 +3349,6 @@ test "compiler semantics: direct lambda application works" {
 
 test "compiler semantics: constants can hold function values" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\const plus_one: Number -> Number = (x: Number) |-> x + 1
         \\
         \\page ok
@@ -3681,8 +3437,6 @@ test "compiler semantics: document scope rejects the contextual page at its use"
 
 test "compiler semantics: returned lambdas are directly applicable" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn add_two() -> Number -> Number
         \\  return (x: Number) |-> x + 2
         \\end
@@ -3696,8 +3450,6 @@ test "compiler semantics: returned lambdas are directly applicable" {
 
 test "compiler semantics: returned named functions flow through branches" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn inc(x: Number) -> Number
         \\  return x + 1
         \\end
@@ -3723,8 +3475,6 @@ test "compiler semantics: returned named functions flow through branches" {
 
 test "compiler semantics: join accepts an inline typed lambda" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page one
         \\  text!(join(pages(), ",", (page_value: Page) |-> to_string(page_index(page_value))))
         \\end
@@ -3737,8 +3487,6 @@ test "compiler semantics: join accepts an inline typed lambda" {
 
 test "compiler semantics: fold accepts an inline typed lambda" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page one
         \\  text!(fold(pages(), "", (acc: String, page_value: Page) |-> acc ++ to_string(page_index(page_value))))
         \\end
@@ -3829,8 +3577,6 @@ test "compiler semantics: index_of includes explicitly placed inputs" {
 
 test "compiler semantics: document object counts wait for titles on any page" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\page one
         \\  let bonus = 100
         \\  let n_title_plus_bonus = count(select<Heading>(current_document())) + bonus
@@ -3870,8 +3616,6 @@ test "compiler semantics: index_of keeps filtered series separate" {
 
 test "compiler semantics: void lambda callbacks execute their effects" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn side_effect!(page_value: Page) -> Void
         \\  place!(text("side"), target = page_value)
         \\end
@@ -3888,8 +3632,6 @@ test "compiler semantics: void lambda callbacks execute their effects" {
 
 test "compiler semantics: function value application checks argument types" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let f = (x: Number) |-> x + 1
         \\  text!(to_string(f("oops")))
@@ -3898,8 +3640,6 @@ test "compiler semantics: function value application checks argument types" {
     );
 
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let value = 1
         \\  text!(to_string(value(2)))
@@ -3910,8 +3650,6 @@ test "compiler semantics: function value application checks argument types" {
 
 test "compiler semantics: function return annotations are checked for function values" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn bad() -> Number -> Number
         \\  return (text_value: String) |-> text_value
         \\end
@@ -3934,8 +3672,6 @@ test "compiler semantics: resource settings cannot store function values" {
 
 test "compiler semantics: function-value recursion is rejected" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn bad(x: Number) -> Number
         \\  let f = bad
         \\  return f(x)
@@ -3948,8 +3684,6 @@ test "compiler semantics: function-value recursion is rejected" {
     );
 
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn apply(f: Number -> Number, x: Number) -> Number
         \\  return f(x)
         \\end
@@ -4718,8 +4452,6 @@ test "compiler semantics: growing closure environments exhaust analysis before e
 
 test "compiler semantics: mutual recursion is rejected" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn first(x: Number) -> Number
         \\  return second(x)
         \\end
@@ -4737,8 +4469,6 @@ test "compiler semantics: mutual recursion is rejected" {
 
 test "compiler semantics: function-returning lambda recursion is rejected" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn make_bad() -> Number -> Number
         \\  return (x: Number) |-> make_bad()(x)
         \\end
@@ -4782,8 +4512,6 @@ test "compiler semantics: foreach permits unplaced values without changing membe
 
 test "compiler semantics: foreach cannot create pages while iterating pages" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  foreach(pages(), (page_value: Page) |-> new_page("extra"))
         \\end
@@ -4796,8 +4524,6 @@ test "compiler semantics: foreach cannot create pages while iterating pages" {
 
 test "compiler semantics: foreach_indexed cannot create pages while iterating pages" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  foreach_indexed(pages(), (page_value: Page, index: Number) |-> new_page(to_string(index)))
         \\end
@@ -4810,8 +4536,6 @@ test "compiler semantics: foreach_indexed cannot create pages while iterating pa
 
 test "compiler semantics: fold cannot mutate the iterated page selection" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn add_page(acc: String, page_value: Page) -> String
         \\  new_page("extra")
         \\  return acc
@@ -4826,8 +4550,6 @@ test "compiler semantics: fold cannot mutate the iterated page selection" {
 
 test "compiler semantics: join cannot mutate the iterated page selection" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn add_page(page_value: Page) -> String
         \\  new_page("extra")
         \\  return to_string(page_index(page_value))
@@ -4842,8 +4564,6 @@ test "compiler semantics: join cannot mutate the iterated page selection" {
 
 test "compiler semantics: return type inference sees branch-local bindings" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\fn branch_label(flag: Bool) -> String
         \\  if flag
         \\    let text_value = "yes"
@@ -4864,8 +4584,6 @@ test "compiler semantics: return type inference sees branch-local bindings" {
 
 test "compiler semantics: page-only primitives are rejected in document context" {
     try expectLoweringErrorDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  let p = current_page()
         \\end
@@ -4876,8 +4594,6 @@ test "compiler semantics: page-only primitives are rejected in document context"
     , "NoCurrentPage: 'current_page' requires the current page");
 
     try expectLoweringErrorDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  heading!("bad")
         \\end
@@ -4888,8 +4604,6 @@ test "compiler semantics: page-only primitives are rejected in document context"
     , "NoCurrentPage: 'heading!' requires the current page");
 
     try expectLoweringErrorDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  foreach(pages(), (page_value: Page) |-> heading!("bad"))
         \\end
@@ -4922,8 +4636,6 @@ test "compiler semantics: missing page relationships return none" {
 
 test "compiler semantics: document callbacks may use explicit pages without current page" {
     try expectObjectContent(
-        \\import std:themes/default as *
-        \\
         \\fn decorate!(page_value: Page) -> Placed<Text>
         \\  let item = place!(text("explicit"), target = page_value)
         \\  ~ item.left == page_value.left + 72
@@ -4942,8 +4654,6 @@ test "compiler semantics: document callbacks may use explicit pages without curr
 
 test "compiler semantics: document callbacks reject current page access" {
     try expectLoweringErrorDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\document
         \\  foreach(
         \\    pages(),
@@ -4957,8 +4667,6 @@ test "compiler semantics: document callbacks reject current page access" {
     , "NoCurrentPage: 'current_page' requires the current page");
 
     try expectLoweringErrorDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn make_implicit!() -> Placed<Heading>
         \\  return heading!("bad")
         \\end
@@ -5085,8 +4793,6 @@ test "compiler semantics: discard bindings keep placements created by their init
 
 test "compiler semantics: page overflow points at generated object call site" {
     const source =
-        \\import std:themes/default as *
-        \\
         \\fn make_box() -> Text
         \\  return text("wide", TextStyle {} with { wrap = WrapMode.off })
         \\end
@@ -5337,8 +5043,6 @@ test "compiler semantics: missing displays name concrete user types" {
 
 test "compiler semantics: page anchors cannot be constraint targets" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  ~ page.left == page.left
         \\end
@@ -5348,8 +5052,6 @@ test "compiler semantics: page anchors cannot be constraint targets" {
 
 test "compiler semantics: aliased placement self-anchor constraints are rejected" {
     try testing.expectError(error.ConstraintConflict, buildSource(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let a = text!("a")
         \\  let b = a
@@ -5361,8 +5063,6 @@ test "compiler semantics: aliased placement self-anchor constraints are rejected
 
 test "compiler semantics: aliased tautological self-anchor constraints are accepted" {
     try buildSource(
-        \\import std:themes/default as *
-        \\
         \\page ok
         \\  let a = text!("a")
         \\  let b = a
@@ -5374,8 +5074,6 @@ test "compiler semantics: aliased tautological self-anchor constraints are accep
 
 test "compiler semantics: explicit layout conflicts are rejected" {
     try testing.expectError(error.ConstraintConflict, buildSource(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let a = text!("a")
         \\  ~ a.left == page.left + 100
@@ -5385,8 +5083,6 @@ test "compiler semantics: explicit layout conflicts are rejected" {
     ));
 
     try testing.expectError(error.NegativeFrameSize, buildSource(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  let a = text!("a")
         \\  ~ a.left == a.right + 10
@@ -5430,8 +5126,6 @@ test "compiler semantics: size constraint updates replace inherited dimensions" 
 
 test "compiler semantics: missing constraint anchors are rejected statically" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\page bad
         \\  ~ missing.left == page.left
         \\end
@@ -5441,8 +5135,6 @@ test "compiler semantics: missing constraint anchors are rejected statically" {
 
 test "compiler semantics: duplicate user functions are rejected" {
     try expectBuildFails(
-        \\import std:themes/default as *
-        \\
         \\fn label() -> String
         \\  return "first"
         \\end
@@ -5552,8 +5244,6 @@ test "compiler semantics: nominal optional and selection mismatches are rejected
 
 test "compiler semantics: selection item annotations reject unknown type names" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\fn count_missing(items: Selection<Missing>) -> Number
         \\  return count(items)
         \\end
@@ -5566,8 +5256,6 @@ test "compiler semantics: selection item annotations reject unknown type names" 
 
 test "compiler semantics: default argument expressions are checked for nested type annotations" {
     try expectDiagnostic(
-        \\import std:themes/default as *
-        \\
         \\type Card {}
         \\
         \\fn label(callback: Card -> String = (item: Missing) |-> "missing") -> String
@@ -5909,7 +5597,6 @@ test "compiler semantics: returned closures keep captured property targets" {
 
 test "compiler semantics: record and optional function calls retain write effects" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\type Action { run: (Document -> Document)? }
         \\fn mark(item: Document) -> Document
         \\  item.horizontal_center_offset = 42
@@ -5956,7 +5643,6 @@ test "compiler semantics: selected callback aliases retain transitive reads" {
 
 test "compiler semantics: nested imported closures preserve callback effects and definition environments" {
     try expectObjectContentWithTwoOverlays(
-        \\import std:themes/default as *
         \\import "./lib/a" as a
         \\import "./lib/b" as b
         \\fn mark(item: Document) -> Document
@@ -5985,7 +5671,6 @@ test "compiler semantics: nested imported closures preserve callback effects and
 
 test "compiler semantics: default callbacks contribute effects in their definition environment" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\fn mark(item: Document) -> Document
         \\  item.horizontal_center_offset = 42
         \\  return item
@@ -6104,7 +5789,6 @@ test "compiler semantics: default facts and effects use the definition module" {
 
 test "compiler semantics: callback effects distinguish specializations and returned record updates" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\type Action { run: Document -> Document }
         \\fn mark(item: Document) -> Document
         \\  item.horizontal_center_offset = 42
@@ -6124,7 +5808,6 @@ test "compiler semantics: callback effects distinguish specializations and retur
 
 test "compiler semantics: function aliases retain effects across document blocks" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\fn label(item: Document) -> String = (to_string(item.horizontal_center_offset))
         \\document
         \\  let callback = label
@@ -6141,7 +5824,6 @@ test "compiler semantics: function aliases retain effects across document blocks
 
 test "compiler semantics: finite higher order reentry retains inner callback effects" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\fn mark(item: Document) -> Document
         \\  item.horizontal_center_offset = 42
         \\  return item
@@ -6158,7 +5840,6 @@ test "compiler semantics: finite higher order reentry retains inner callback eff
 
 test "compiler semantics: finite higher order reentry preserves returned function effects" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\fn label(item: Document) -> String = to_string(item.horizontal_center_offset)
         \\fn direct() -> Document -> String = label
         \\fn apply_factory(factory: () -> (Document -> String)) -> Document -> String = factory()
@@ -6513,7 +6194,6 @@ test "compiler semantics: void calls share direct indirect apply record and call
 
 test "compiler semantics: void indirect bare returns stop the body" {
     try expectObjectContent(
-        \\import std:themes/default as *
         \\fn stop() -> Void
         \\  current_document().horizontal_center_offset = 7
         \\  return
@@ -7141,7 +6821,6 @@ test "compiler semantics: placed references cannot be placed again" {
 
 test "compiler semantics: cached placement summaries retain their caller page" {
     try expectDumpContains(
-        \\import std:themes/default as *
         \\page first
         \\  text!("first=" ++ to_string(count(select<Heading>(current_page()))))
         \\  heading!("A")
@@ -8006,7 +7685,7 @@ test "compiler semantics: fold rejects accumulator input and output mismatches" 
 }
 
 test "compiler semantics: public display type names agree with constructors and typed queries" {
-    for ([_][]const u8{ "", "import std:themes/default as *\n" }) |imports| {
+    for ([_][]const u8{ "", "import std:text as *\n" }) |imports| {
         const body =
             \\const words: Text = text("Unused")
             \\const program: Code = code("unused = 1", "python")

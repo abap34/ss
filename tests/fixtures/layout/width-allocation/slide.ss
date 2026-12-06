@@ -6,6 +6,11 @@ const short: Text = text("Short", plain, TextMarkup.plain)
 const long: Text = text("A longer paragraph keeps the same assigned width while its words occupy more lines when the available column is narrow. The neighboring image retains its dimensions.", plain, TextMarkup.plain)
 const picture: Image = image("diagram.svg")
 
+;; The widths below assume 96pt side margins.
+document
+  margin(with { left = 96 right = 96 })
+end
+
 page single
   let content = place!(short)
 end

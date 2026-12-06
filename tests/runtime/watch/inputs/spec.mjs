@@ -17,7 +17,7 @@ const second = path.join(outside, "second.data");
 let watch;
 
 function deck(name) {
-  return `import std:themes/default as *\nimport std:assets as { read_text }\npage main\ntext!(read_text("../outside/" ++ "${name}.data"))\nend\n`;
+  return `import std:assets as { read_text }\npage main\ntext!(read_text("../outside/" ++ "${name}.data"))\nend\n`;
 }
 
 try {
@@ -61,7 +61,7 @@ try {
   const beforeDiagram = changes();
   const textPreview = await readFile(output);
   await replaceFile(source,
-    'import std:themes/default as *\npage main\nimage!("../outside/diagram.svg")\nend\n');
+    'page main\nimage!("../outside/diagram.svg")\nend\n');
   await watch.waitForOutput(output, bytes => !bytes.equals(textPreview), "image preview");
   await settle();
   assert.equal(changes(), beforeDiagram + 1, watch.log);

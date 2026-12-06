@@ -35,7 +35,7 @@ test "embedded syntax cache returns independent module trees" {
 }
 
 fn loadGraph(cache: *compiler.module_loader.EmbeddedSyntaxCache) !compiler.module_loader.ModuleGraph {
-    const source = "import std:themes/default as *\n";
+    const source = "import std:theme as *\n";
     var program = try compiler.syntax.parseWithSourceName(testing.allocator, source, "cache-test.ss");
     defer program.deinit(testing.allocator);
     return try compiler.module_loader.loadGraphWithOptions(testing.allocator, testing.io, ".", program, .{

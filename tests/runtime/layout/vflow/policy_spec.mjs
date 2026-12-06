@@ -100,7 +100,7 @@ async function testPageAnchorFixture() {
 
 async function testPageNumbersPreserveContentLayout() {
   const project = await mkdtempProject("page-number-comparison-");
-  const imports = "import std:themes/default as *\n";
+  const imports = "";
   const policies = ["", "vflow(VerticalFlow.top)", "vflow(VerticalFlow.center)", "vflow(VerticalFlow.center, 40)"];
   let comparisons = 0;
   try {
@@ -136,7 +136,7 @@ end
       for (const position of ["before", "after"]) {
         const generation = `
 fn add_number!(p: Page) -> Void
-  let number = place!(page_number(style = default_theme().text), target = p)
+  let number = place!(page_number(style = TextStyle {}), target = p)
   ~ number.right == p.right - 24
   ~ number.bottom == p.bottom + 20
 end
@@ -178,9 +178,7 @@ end
 }
 
 function vflowPolicySource() {
-  return `import std:themes/default as *
-
-document
+  return `document
 vflow(VerticalFlow.center, 40)
 end
 

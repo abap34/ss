@@ -172,16 +172,16 @@ type LatexConfig {
   preamble: String = ""
 }
 
-;; The style of text. A line height of none is the size times 1.45.
+;; The style of text. A line height of none is the size times 1.3.
 type TextStyle {
   font: Font = Font {}
-  size: Number = 20
+  size: Number = 24
   line_height: Number? = none
-  color: Color = c"0.08,0.08,0.08"
+  color: Color = c"#121417"
   align: Align = Align.left
   emoji_spacing: Number = 0.12
   wrap: WrapMode = WrapMode.on
-  spacing_after: Number = 32
+  spacing_after: Number = 28
   box: BoxStyle = BoxStyle {}
   headings: HeadingStyles = HeadingStyles {}
   markdown: MarkdownStyle = MarkdownStyle {}
@@ -189,19 +189,20 @@ type TextStyle {
 }
 
 ;; The patches headings apply to the style of the text around them. A
-;; heading that keeps the line height scales it with its size.
+;; heading that keeps the line height scales it with its size. Every level
+;; is at least as large as the body text.
 type HeadingStyles {
-  h1: Patch<TextStyle> = with { size = 36 font.weight = 700 }
-  h2: Patch<TextStyle> = with { size = 30 font.weight = 700 }
-  h3: Patch<TextStyle> = with { size = 26 font.weight = 700 }
-  h4: Patch<TextStyle> = with { size = 23 font.weight = 700 }
-  h5: Patch<TextStyle> = with { size = 20 font.weight = 700 }
-  h6: Patch<TextStyle> = with { size = 18 font.weight = 700 }
+  h1: Patch<TextStyle> = with { size = 44 font.weight = 700 }
+  h2: Patch<TextStyle> = with { size = 36 font.weight = 700 }
+  h3: Patch<TextStyle> = with { size = 30 font.weight = 700 }
+  h4: Patch<TextStyle> = with { size = 28 font.weight = 700 }
+  h5: Patch<TextStyle> = with { size = 26 font.weight = 700 }
+  h6: Patch<TextStyle> = with { size = 24 font.weight = 700 }
 }
 
 type BoldStyle {
   weight: Number = 700
-  color: Color? = none
+  color: Color? = c"#0d4d94"
 }
 
 type ItalicStyle {
@@ -209,7 +210,7 @@ type ItalicStyle {
 }
 
 type LinkStyle {
-  color: Color? = c"0.1,0.25,0.75"
+  color: Color? = c"#1a40bf"
 }
 
 type InlineCodeStyle {
@@ -220,10 +221,10 @@ type InlineCodeStyle {
 ;; A block quote: its box is indented from the text's left edge, and the
 ;; bar runs along the box's left edge.
 type QuoteStyle {
-  color: Color? = none
+  color: Color? = c"#374151"
   indent: Number = 14
-  box: BoxStyle = BoxStyle { radius = 4 padding_x = 16 padding_y = 8 }
-  bar: Stroke = Stroke { color = c"0.55,0.60,0.68" width = 3 }
+  box: BoxStyle = BoxStyle { fill = Fill { kind = FillKind.solid color = c"#f3f6fa" } radius = 4 padding_x = 16 padding_y = 8 }
+  bar: Stroke = Stroke { color = c"#4f7cac" width = 3 }
 }
 
 type ListStyle {
@@ -254,7 +255,7 @@ type MarkdownStyle {
 
 ;; Mathematics inside text, `$...$` and `$$...$$`.
 type MathStyle {
-  scale: Number = 1
+  scale: Number = 1.05
   inline_spacing: Number = 0.08
   display_gap: Number = 0.2
   display_fit: MathFit = MathFit.none
@@ -307,13 +308,18 @@ const github_light_colors: SyntaxColors = SyntaxColors {
 ;; none is the size times 1.45.
 type CodeStyle {
   font: Font = Font { family = "monospace" }
-  size: Number = 16
+  size: Number = 18
   line_height: Number? = none
   colors: SyntaxColors = github_light_colors
-  box: BoxStyle = BoxStyle { padding_x = 12 padding_y = 10 }
+  box: BoxStyle = BoxStyle {
+    fill = Fill { kind = FillKind.solid color = c"#f6f8fa" }
+    stroke = Stroke { color = c"#d0d7de" width = 1 }
+    padding_x = 12
+    padding_y = 10
+  }
   line_highlight: Fill = Fill { kind = FillKind.solid color = c"#fff2a8" }
   wrap: WrapMode = WrapMode.on
-  spacing_after: Number = 32
+  spacing_after: Number = 28
 }
 
 ;; Images ----------------------------------------------------------------------
@@ -324,7 +330,7 @@ type ImageStyle {
   scale: Number = 1
   align: Align? = none
   tint: Color? = none
-  spacing_after: Number = 32
+  spacing_after: Number = 28
   box: BoxStyle = BoxStyle {}
 }
 
@@ -349,6 +355,6 @@ type Theme {
   image: ImageStyle = ImageStyle {}
   latex: ImageStyle = ImageStyle {}
   shape: ShapeStyle = ShapeStyle {}
-  page_number: Patch<TextStyle> = with { size = 13 line_height = 16 }
+  page_number: Patch<TextStyle> = with { size = 14 line_height = 18 }
   toc: TocStyle = TocStyle {}
 }

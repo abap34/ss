@@ -278,13 +278,11 @@ render_workspace="$workspace_dir/render-workspace"
 rm -rf "$render_workspace"
 mkdir -p "$render_workspace/slides" "$render_workspace/output"
 cat > "$render_workspace/slides/release-check.ss" <<'SS'
-import std:themes/default as *
-
 page release_check
 heading!("Release check")
 text!("release binary CLI")
-text!("local", default_theme().text with { size = 16 })
-pageno!()
+text!("local", with { size = 16 })
+page_number!()
 end
 SS
 

@@ -31,9 +31,7 @@ async function testRenderFailureProducesDiagnostic() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 latex!("\\notacommand")
 end
 `,
@@ -45,7 +43,7 @@ end
     assert(result.code !== 0, "render should fail for an invalid artifact");
     assert(output.includes("RenderFailed:"), `render failure did not produce a render diagnostic:\n${output}`);
     assertLatexCommandSummary(output, "render diagnostic omitted command output summary");
-    assert(output.includes("slide.ss:4:9"), `render diagnostic omitted formula source location:\n${output}`);
+    assert(output.includes("slide.ss:2:9"), `render diagnostic omitted formula source location:\n${output}`);
     assert(output.includes('| latex!("\\notacommand")'), `render diagnostic omitted formula source excerpt:\n${output}`);
     assert(!output.includes("panic:"), `render failure should not panic:\n${output}`);
     assert(!output.includes("native pdf:"), `render failure should not bypass diagnostics:\n${output}`);
@@ -71,9 +69,7 @@ stream.write("x".repeat(140 * 1024));
     await chmod(fakePdflatex, 0o755);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page bad
+      `page bad
 latex!("x")
 end
 `,
@@ -111,9 +107,7 @@ async function testInvalidExternalExecutableIsActionable() {
     await chmod(fakePdflatex, 0o755);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page bad
+      `page bad
 latex!("x")
 end
 `,
@@ -140,9 +134,7 @@ async function testRenderFailureWritesStructuredDiagnostic() {
     const diagnosticsPath = path.join(project, "diagnostics.json");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 text!("first $x$ second $\\notacommand$ third")
 end
 `,
@@ -169,7 +161,7 @@ end
     assert(diagnostic.severity === "error", `unexpected diagnostic severity: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.code === "RenderFailed", `unexpected diagnostic code: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.path.endsWith("/slide.ss"), `unexpected diagnostic path: ${JSON.stringify(diagnostic)}`);
-    assert(diagnostic.range.start.line === 3, `unexpected diagnostic start line: ${JSON.stringify(diagnostic)}`);
+    assert(diagnostic.range.start.line === 1, `unexpected diagnostic start line: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.range.start.character === 25, `unexpected diagnostic start character: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.message.includes("Undefined control sequence"), `structured diagnostic omitted the LaTeX error: ${diagnostic.message}`);
   } finally {
@@ -183,9 +175,7 @@ async function testInlineMathRenderFailureLocatesFormula() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 text!("first $x$ second $\\notacommand$ third")
 end
 `,
@@ -197,7 +187,7 @@ end
     assert(result.code !== 0, "render should fail for invalid inline math");
     assert(output.includes("RenderFailed:"), `inline math failure did not produce a render diagnostic:\n${output}`);
     assertLatexCommandSummary(output, "inline math diagnostic omitted the LaTeX error");
-    assert(output.includes("slide.ss:4:26"), `inline math diagnostic did not point at the failing formula:\n${output}`);
+    assert(output.includes("slide.ss:2:26"), `inline math diagnostic did not point at the failing formula:\n${output}`);
     assert(output.includes('| text!("first $x$ second $\\notacommand$ third")'), `inline math diagnostic omitted source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -210,9 +200,7 @@ async function testConcatenatedMathRenderFailureLocatesSourceLiteral() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 let prefix = "first $x$ second "
 text!(prefix ++ "$\\notacommand$ third")
 end
@@ -225,7 +213,7 @@ end
     assert(result.code !== 0, "render should fail for invalid concatenated inline math");
     assert(output.includes("RenderFailed:"), `concatenated math failure did not produce a render diagnostic:\n${output}`);
     assertLatexCommandSummary(output, "concatenated math diagnostic omitted the LaTeX error");
-    assert(output.includes("slide.ss:5:19"), `concatenated math diagnostic did not point at the source literal:\n${output}`);
+    assert(output.includes("slide.ss:3:19"), `concatenated math diagnostic did not point at the source literal:\n${output}`);
     assert(output.includes('| text!(prefix ++ "$\\notacommand$ third")'), `concatenated math diagnostic omitted source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -240,9 +228,7 @@ async function testSvgAssetRenderFailureLocatesAssetReference() {
     await writeFile(path.join(project, "bad.svg"), "<svg><notclosed>\n", "utf8");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 image!("bad.svg")
 end
 `,
@@ -261,14 +247,14 @@ end
     assert(output.includes("RenderFailed:"), `SVG asset failure did not produce a render diagnostic:\n${output}`);
     assert(output.includes("ImageDecodeFailed"), `SVG asset diagnostic omitted decode failure:\n${output}`);
     assert(output.includes("verify that its contents match a supported image format"), `SVG asset diagnostic omitted corrective guidance:\n${output}`);
-    assert(output.includes("slide.ss:4:9"), `SVG asset diagnostic did not point at the asset reference:\n${output}`);
+    assert(output.includes("slide.ss:2:9"), `SVG asset diagnostic did not point at the asset reference:\n${output}`);
     assert(output.includes('| image!("bad.svg")'), `SVG asset diagnostic omitted source excerpt:\n${output}`);
 
     const payload = JSON.parse(await readFile(diagnosticsPath, "utf8"));
     assert(payload.diagnostics.length === 1, `unexpected SVG diagnostics count: ${JSON.stringify(payload)}`);
     const diagnostic = payload.diagnostics[0];
     assert(diagnostic.code === "RenderFailed", `unexpected SVG diagnostic code: ${JSON.stringify(diagnostic)}`);
-    assert(diagnostic.range.start.line === 3, `unexpected SVG diagnostic start line: ${JSON.stringify(diagnostic)}`);
+    assert(diagnostic.range.start.line === 1, `unexpected SVG diagnostic start line: ${JSON.stringify(diagnostic)}`);
     assert(diagnostic.range.start.character === 8, `unexpected SVG diagnostic start character: ${JSON.stringify(diagnostic)}`);
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -287,9 +273,7 @@ async function testDiagnosticsWriteFailurePreservesPrimaryDiagnostic() {
     await writeFile(path.join(project, "bad.svg"), "<svg><notclosed>\n", "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page bad
+      `page bad
 image!("bad.svg")
 end
 `,
@@ -330,9 +314,7 @@ async function testHtmlWriteFailureStillWritesDiagnostics() {
     const diagnosticsPath = path.join(project, "diagnostics.json");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page ok
+      `page ok
 text!("hello")
 end
 `,
@@ -392,9 +374,7 @@ async function testMismatchedPdfAssetReportsActionableDiagnostic() {
     await writeFile(path.join(project, "asset.png"), png);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page bad
+      `page bad
 pdf!("asset.png")
 end
 `,
@@ -425,9 +405,7 @@ async function testPdfCacheAccessFailureReportsCachePath() {
     await writeFile(pageCache, "not a directory\n", "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page main
+      `page main
 text!("${project}")
 end
 `,
@@ -452,9 +430,7 @@ async function testMissingAssetCheckLocatesPathLiteral() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page bad
+      `page bad
 image!("missing.svg")
 end
 `,
@@ -465,7 +441,7 @@ end
     const output = `${result.stdout}\n${result.stderr}`;
     assert(result.code !== 0, "render should fail for a missing asset");
     assert(output.includes("AssetNotFound:"), `missing asset did not produce a diagnostic:\n${output}`);
-    assert(output.includes("slide.ss:4:9"), `missing asset diagnostic did not point at the path literal:\n${output}`);
+    assert(output.includes("slide.ss:2:9"), `missing asset diagnostic did not point at the path literal:\n${output}`);
     assert(output.includes('| image!("missing.svg")'), `missing asset diagnostic omitted source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });

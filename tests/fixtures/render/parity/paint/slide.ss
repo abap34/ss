@@ -1,4 +1,3 @@
-import std:themes/default as *
 import std:graphics as { pattern_fill, hatch_pattern, crosshatch_pattern, dot_pattern, checker_pattern, gradient_down, gradient_down_right, LineCap, LineJoin }
 
 ;; Shapes and boxes share one fill and stroke model: gradients, patterns,
@@ -45,7 +44,7 @@ end
 
 page boxes
 current_page().background = solid_fill(c"1,1,1")
-let gradient_box = text!("A box with a gradient fill and a translucent stroke.", default_theme().text with {
+let gradient_box = text!("A box with a gradient fill and a translucent stroke.", TextStyle {} with {
   box.fill = linear_fill(c"#e0f2fe", c"#c7d2fe", gradient_down())
   box.stroke = Stroke { color = c"#1d4ed8" width = 8 opacity = 0.5 }
   box.radius = 18
@@ -55,7 +54,7 @@ let gradient_box = text!("A box with a gradient fill and a translucent stroke.",
 ~ gradient_box.left == page.left + 80
 ~ gradient_box.top == page.top - 80
 ~ gradient_box.width == 520
-let pattern_box = text!("A box with a crosshatch pattern, a dashed stroke and a bottom rule.", default_theme().text with {
+let pattern_box = text!("A box with a crosshatch pattern, a dashed stroke and a bottom rule.", TextStyle {} with {
   box.fill = pattern_fill(crosshatch_pattern(c"#d6d3d1", spacing = 12), c"#fafaf9")
   box.stroke = dashed_stroke(c"#57534e", 2)
   box.radius = 0
@@ -71,7 +70,7 @@ let quoted = text!(<<
 > A quote with a radial fill and a dashed bar.
 
 Inline `code` and ==highlighted== text use fills as well.
->>, default_theme().text with {
+>>, TextStyle {} with {
   markdown.quote.box.fill = radial_fill(c"#fefce8", c"#fde68a")
   markdown.quote.bar = dashed_stroke(c"#a16207", 4, 6, 4)
   markdown.inline_code.fill = solid_fill(c"#0ea5e9", 0.2)
@@ -84,7 +83,7 @@ let program = code!(<<
 fn main() {
     let total = 1 + 2;
 }
->>, "rust", default_theme().code with {
+>>, "rust", CodeStyle {} with {
   box.fill = linear_fill(c"#0f172a", c"#334155", gradient_down())
   box.stroke = solid_stroke(c"#38bdf8", 3)
   colors.plain = c"#e2e8f0"

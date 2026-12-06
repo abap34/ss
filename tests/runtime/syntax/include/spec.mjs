@@ -10,8 +10,7 @@ import { applyProtocolEdits, previewBounds, requestEdit } from "../../editor/sup
 const directory = await mkdtemp(path.join(os.tmpdir(), "ss-source-include-"));
 const main = path.join(directory, "main.ss");
 const child = path.join(directory, "parts/body.ss");
-const source = `import std:themes/default as *
-const title: String = "Shared"
+const source = `const title: String = "Shared"
 page Before
   text! "Before"
 end

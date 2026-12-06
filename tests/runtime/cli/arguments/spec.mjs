@@ -7,7 +7,7 @@ import path from "node:path";
 import { ssBin } from "../../harness.mjs";
 
 const directory = await mkdtemp(path.join(os.tmpdir(), "ss-cli-arguments-"));
-const source = 'import std:themes/default as *\npage example\ntext!("Example")\nend\n';
+const source = 'page example\ntext!("Example")\nend\n';
 const environment = { ...process.env, HOME: directory, XDG_DATA_HOME: path.join(directory, "data") };
 delete environment.NO_COLOR;
 delete environment.CLICOLOR;

@@ -558,7 +558,7 @@ test "code constructors: values allocate only at placement and defaults are inde
         \\  let unused: c::Code = c::code("Unused")
         \\end
         \\page used
-        \\  let custom = default_theme() with { code.size = 99 }
+        \\  let custom = Theme {} with { code.size = 99 }
         \\  let value: c::Code = c::code("return 1", "python")
         \\  let direct: Placed<c::Code> = c::code!("return 1", "python")
         \\  let changed = place!(value with { style = custom.code })
@@ -577,7 +577,7 @@ test "code constructors: values allocate only at placement and defaults are inde
     const children = state.childrenOf(roots[2]).?;
     try testing.expectEqual(@as(usize, 2), children.len);
     const ids = [_]core.NodeId{ roots[0], roots[1], children[0], children[1] };
-    for (ids, [_]f32{ 16, 99, 16, 16 }) |id, size| {
+    for (ids, [_]f32{ 18, 99, 18, 18 }) |id, size| {
         const node = try nativeLeaf(&state, id);
         try testing.expectEqual(core.native_display.Kind.text, node.placement.?.display.native);
         try testing.expectEqualStrings("return 1", core.nodeContent(node).?);
@@ -723,7 +723,7 @@ test "native text display: public Text preserves complete block styles without m
         try testing.expectEqual(index == 1, paint.content.text.wrap);
         try testing.expectEqual(@as(f32, 37), paint.content.text.headings[0].?.font_size);
         try testing.expectEqual(@as(f32, 43), paint.content.text.headings[0].?.line_height);
-        try testing.expectEqual(@as(f32, if (index == 0) 30 else 31), paint.content.text.headings[1].?.font_size);
+        try testing.expectEqual(@as(f32, if (index == 0) 36 else 31), paint.content.text.headings[1].?.font_size);
         try testing.expectEqual(@as(f32, 3), paint.chrome.bottom_rule.stroke.?.width);
         try testing.expectEqual(@as(f32, -4), paint.chrome.bottom_rule.offset);
         try testing.expectEqual(@as(f32, 1), paint.chrome.bottom_rule.stroke.?.color.r);
@@ -737,10 +737,9 @@ test "native text display: public Text preserves complete block styles without m
 
 test "native text display: an immutable theme block can be used directly and updated independently" {
     var state = try documentWithModules(
-        \\import std:themes/default as base
         \\fn/! styled(content: String, style: TextStyle) -> Text = text(content, style)
         \\page main
-        \\  let theme = base::default_theme()
+        \\  let theme = Theme {}
         \\  styled!("Original", theme.text)
         \\  styled!("Changed", theme.text with { size = 44 })
         \\  styled!("Reused", theme.text)
@@ -756,40 +755,38 @@ test "native text display: an immutable theme block can be used directly and upd
         const node = state.getNode(root).?;
         const paint = core.render_policy.resolve(&state, node);
         try testing.expectEqual(size, paint.content.text.typography.font_size);
-        try testing.expectEqual(@as(f32, 31), paint.content.text.typography.line_height);
+        // The theme's text has no line height, so each size scales it.
+        try testing.expectEqual(size * core.render_policy.text_line_height_factor, paint.content.text.typography.line_height);
         try testing.expectEqual(@as(f32, 28), core.nodeField(node, "spacing_after").?.number);
         try testing.expectEqual(@as(usize, 0), node.fields.items.len);
     }
 }
 
-test "native text display: every bundled theme resolves the same text paint from a block value" {
-    for ([_][]const u8{"default"}) |name| {
-        const source = try std.fmt.allocPrint(testing.allocator,
-            \\import std:themes/{s} as theme_api
-            \\fn/! styled(content: String, style: TextStyle) -> Text = text(content, style)
-            \\page main
-            \\  let theme = theme_api::default_theme()
-            \\  text!("# Theme", theme.text)
-            \\  styled!("# Theme", theme.text)
-            \\end
-        , .{name});
-        defer testing.allocator.free(source);
-        var state = try documentWithModules(source);
-        defer state.deinit();
-        var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)).?;
-        defer graph.deinit();
-        try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
-        const roots = state.placementRootsOf(state.graph.page_order.items[0]);
-        try testing.expectEqual(@as(usize, 2), roots.len);
-        const previous = state.getNode(roots[0]).?;
-        const typed = state.getNode(roots[1]).?;
-        const previous_paint = core.render_policy.resolve(&state, previous);
-        const typed_paint = core.render_policy.resolve(&state, typed);
-        try testing.expectEqualDeep(previous_paint.content.text, typed_paint.content.text);
-        try testing.expectEqualDeep(previous_paint.chrome.bottom_rule, typed_paint.chrome.bottom_rule);
-        try testing.expectEqual(core.markdown.parseModeForNode(&state, previous), core.markdown.parseModeForNode(&state, typed));
-        try testing.expectEqual(@as(usize, 0), typed.fields.items.len);
-    }
+test "native text display: a native and a user display resolve the same text paint from a theme block" {
+    const source =
+        \\import std:theme as theme_api
+        \\fn/! styled(content: String, style: TextStyle) -> Text = text(content, style)
+        \\page main
+        \\  let theme = theme_api::Theme {}
+        \\  text!("# Theme", theme.text)
+        \\  styled!("# Theme", theme.text)
+        \\end
+    ;
+    var state = try documentWithModules(source);
+    defer state.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, &state, .evaluation)).?;
+    defer graph.deinit();
+    try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
+    const roots = state.placementRootsOf(state.graph.page_order.items[0]);
+    try testing.expectEqual(@as(usize, 2), roots.len);
+    const previous = state.getNode(roots[0]).?;
+    const typed = state.getNode(roots[1]).?;
+    const previous_paint = core.render_policy.resolve(&state, previous);
+    const typed_paint = core.render_policy.resolve(&state, typed);
+    try testing.expectEqualDeep(previous_paint.content.text, typed_paint.content.text);
+    try testing.expectEqualDeep(previous_paint.chrome.bottom_rule, typed_paint.chrome.bottom_rule);
+    try testing.expectEqual(core.markdown.parseModeForNode(&state, previous), core.markdown.parseModeForNode(&state, typed));
+    try testing.expectEqual(@as(usize, 0), typed.fields.items.len);
 }
 
 fn preparePlan(state: *core.DocumentState, input: Type) !compiler.analysis.display.Plan {
@@ -1880,7 +1877,7 @@ test "native text display: public constructors preserve explicit TeX configurati
     try compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io });
     const roots = state.placementRootsOf(state.graph.page_order.items[0]);
     try testing.expectEqual(@as(usize, 3), roots.len);
-    for (roots, [_][]const u8{ "explicit", "changed", "" }, [_]f32{ 20, 31, 20 }) |root, preamble, size| {
+    for (roots, [_][]const u8{ "explicit", "changed", "" }, [_]f32{ 24, 31, 24 }) |root, preamble, size| {
         const node = state.getNode(root).?;
         try testing.expectEqual(@as(usize, 0), node.fields.items.len);
         try testing.expectEqual(size, core.render_policy.resolve(&state, node).content.text.typography.font_size);

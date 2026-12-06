@@ -26,9 +26,7 @@ async function testRenderProgress(format, output, expectedStages) {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page first
+      `page first
 text!("First page")
 end
 

@@ -10,8 +10,7 @@ try {
   const slide = path.join(project, "slide.ss");
   const dependency = path.join(project, "dependency.ss");
   const uri = pathToFileURL(slide).toString();
-  const source = `import std:themes/default as *
-import "./dependency" as *
+  const source = `import "./dependency" as *
 
 const movable_item: Number = 1
 

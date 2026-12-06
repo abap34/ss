@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 fn component!() -> Placed<Text>
   let item = text!("caller")
   ~!~item.left == page.left + 40

@@ -83,8 +83,7 @@ async function testDebugLayoutTracePreservesPreambleReadFailure() {
     await mkdir(preamblePath);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:assets as { read_text }
+      `import std:assets as { read_text }
 
 page formula
 text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex = LatexConfig { preamble = read_text("preamble.tex") })
@@ -180,9 +179,7 @@ async function testDebugLayoutConflictsDerivedCurrentPath() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page broken
+      `page broken
 let a = text!("A")
 ~ a.left == page.left + 72
 ~ a.width == 300
@@ -211,9 +208,7 @@ end
 async function writeDeck(project) {
   await writeFile(
     path.join(project, "slide.ss"),
-    `import std:themes/default as *
-
-page one
+    `page one
 text!("hello")
 text!("world")
 let item = text!("old")
@@ -227,9 +222,7 @@ end
 async function writeConflictDeck(project) {
   await writeFile(
     path.join(project, "slide.ss"),
-    `import std:themes/default as *
-
-page one
+    `page one
 let item = text!("conflict")
 ~ item.left == page.left + 80
 ~ item.left == page.left + 120

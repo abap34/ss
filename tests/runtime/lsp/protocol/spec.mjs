@@ -108,8 +108,7 @@ end
     // then allow editing again after valid source is restored and reloaded.
     const externalSlide = path.join(project, "external.ss");
     const externalUri = pathToFileURL(externalSlide).toString();
-    const externalSource = `import std:themes/default as *
-page external
+    const externalSource = `page external
 let item = text!("External")
 ~ item.left == page.left + 40
 ~ item.top == page.top - 60

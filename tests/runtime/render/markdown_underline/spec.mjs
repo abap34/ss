@@ -7,10 +7,8 @@ import { assert, ssBin } from "../../harness.mjs";
 
 const project = await mkdtemp(path.join(os.tmpdir(), "ss-markdown-underline-"));
 try {
-  await writeFile(path.join(project, "slide.ss"), `import std:themes/default as *
-
-page underline
-let body = text!("before _custom_ after", default_theme().text with {
+  await writeFile(path.join(project, "slide.ss"), `page underline
+let body = text!("before _custom_ after", TextStyle {} with {
   size = 32
   line_height = 42
   markdown.underline.stroke = Stroke { color = c"#cc3366" opacity = 0.35 width = 5 dash = "7,3" }

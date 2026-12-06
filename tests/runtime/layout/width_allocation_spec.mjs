@@ -121,7 +121,7 @@ try {
       ["row_long", "A substantially longer paragraph changes the amount of prose preceding the formula.", true],
     ];
     const picture = path.join(root, "tests/fixtures/layout/width-allocation/diagram.svg");
-    const mathSource = "import std:prelude as *\n" + cases.map(([name, prose, row]) => `
+    const mathSource = "import std:prelude as *\ndocument\n  margin(with { left = 96 right = 96 })\nend\n" + cases.map(([name, prose, row]) => `
 page ${name}
   let body = text(<<
 ${prose}

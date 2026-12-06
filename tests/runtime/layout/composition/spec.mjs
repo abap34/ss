@@ -11,6 +11,7 @@ const outputRoot = path.join(root, ".test-tmp", "layout-composition");
 await mkdir(outputRoot, { recursive: true });
 const output = await mkdtemp(path.join(outputRoot, "run-"));
 const gap = 32;
+const textSpacingAfter = 28;
 const groupSpacingAfter = 24;
 const constraintTolerance = 0.01;
 let caseCount = 0;
@@ -52,8 +53,7 @@ assert(failures.length === 0, `failed composition tests: ${failures.join(", ")}`
 console.log(`layout composition: ${caseCount} cases passed`);
 
 async function testAuthoredPlacementOrder() {
-  const { dump } = await dumpSource("authored-placement-order", `import std:themes/default as *
-page main
+  const { dump } = await dumpSource("authored-placement-order", `page main
   text!(to_string(current_document().horizontal_center_offset))
   text!("Second")
 end
@@ -169,8 +169,8 @@ place!(text("short") || text("a considerably longer line"))
 end
 `);
   const a = node(dump, "short"), b = node(dump, "a considerably longer line");
-  assertClose(a.width, 528, "first wrapped text shares the available width");
-  assertClose(b.width, 528, "second wrapped text shares the available width");
+  assertClose(a.width, 544, "first wrapped text shares the available width");
+  assertClose(b.width, 544, "second wrapped text shares the available width");
   assertClose(b.x, a.x + a.width + gap, "wrapped horizontal gap");
   assertClose(centerY(b), centerY(a), "wrapped center alignment");
 }
@@ -216,7 +216,7 @@ let g = place!(text("Short") ${operator} text("A longer line for natural measure
 end
 `);
     const after = groupNodes(split.dump)[0];
-    assertClose(after.width, 1088, "implicit outer width");
+    assertClose(after.width, 1120, "implicit outer width");
     const children = split.dump.contains.find((entry) => entry.parent === after.id)?.children;
     const contentHeight = Math.max(...split.dump.nodes.filter((item) => children.includes(item.id)).map((item) => item.height));
     assertClose(after.height, horizontal ? contentHeight : 2 * contentHeight + gap, "implicit outer height fits final-width contents");
@@ -276,8 +276,7 @@ end
     ["top", "center"].flatMap((policy) => [40, 80].map((offset) => ({ operator, policy, offset }))),
   ).entries()) {
     const { operator, policy, offset } = scenario;
-    const { dump } = await dumpSource(`equal-first-update-${index}`, `import std:themes/default as *
-page update
+    const { dump } = await dumpSource(`equal-first-update-${index}`, `page update
 vflow(VerticalFlow.${policy})
 let g = place!(text("Move me") ${operator} text("Guide"))
 ~ g.left == page.left + 80
@@ -328,13 +327,13 @@ async function testNestedSplitPlacement() {
 vflow(VerticalFlow.${policy})
 let g = place!(group(text("Short"), text("Second line") |=| text("Third")))
 ${fixedWidth ? "let inner = first(select<Group<Text, Text>>(g))\n~ inner.width == 400" : ""}
-${positioned ? "~ g.left == page.left + 96\n~ g.top == page.top - 80" : ""}
+${positioned ? "~ g.left == page.left + 80\n~ g.top == page.top - 80" : ""}
 end
 `);
         const rootId = dump.placement_roots[0].roots[0];
         const outer = groupNodes(dump).find(item => item.id === rootId);
         const inner = groupNodes(dump).find(item => item.id !== rootId);
-        assertClose(outer.x, 96, "nested group page inset");
+        assertClose(outer.x, 80, "nested group page inset");
         if (positioned) assertClose(top(outer), 640, "nested group explicit top");
         if (fixedWidth) assertClose(inner.width, 400, "nested group explicit width");
         assertSplitTree(dump, inner);
@@ -360,7 +359,7 @@ end
 `);
       const before = node(dump, "Before split"), after = node(dump, "After split");
       const g = groupNodes(dump).find(item => dump.placement_roots.some(entry => entry.roots.includes(item.id)));
-      assertClose(before.y - top(g), gap, "split follows preceding component");
+      assertClose(before.y - top(g), textSpacingAfter, "split follows preceding component");
       assertClose(g.y - top(after), groupSpacingAfter, "following component reserves split height");
       assertClose(g.height, requiredHeight(g), "split fits final-width measurements");
       assertSplitTree(dump, g);
@@ -395,22 +394,22 @@ end
   const outer = groupNodes(dump).find(item => item.placement.input.composition === "equal_horizontal");
   assertClose(b.y - top(c), 80, "updated nested spacing survives measurement");
   assertClose(outer.height, b.height + c.height + 80, "outer height includes child update");
-  assertClose(node(dump, "Before split").y - top(outer), gap, "updated split reserves space above");
+  assertClose(node(dump, "Before split").y - top(outer), textSpacingAfter, "updated split reserves space above");
   assertClose(outer.y - top(node(dump, "After split")), groupSpacingAfter, "updated split reserves space below");
   assert.equal(dump.diagnostics.length, 0);
 }
 
 async function testHorizontalSplitWidths() {
   for (const [name, constraints, width, left] of [
-    ["default", "", 1088, 96],
-    ["width", "~ g.width == 600", 600, 96],
+    ["default", "", 1120, 80],
+    ["width", "~ g.width == 600", 600, 80],
     ["width-position", "~ g.width == 600\n~ g.left == page.left + 200", 600, 200],
     ["edges", "~ g.left == page.left + 120\n~ g.right == page.right - 200", 960, 120],
-    ["left", "~ g.left == page.left + 200", 984, 200],
-    ["right", "~ g.right == page.right - 200", 984, 96],
-    ["center", "~ g.center_x == page.center_x - 100", 888, 96],
+    ["left", "~ g.left == page.left + 200", 1000, 200],
+    ["right", "~ g.right == page.right - 200", 1000, 80],
+    ["center", "~ g.center_x == page.center_x - 100", 920, 80],
     ["margins", "~ g.left == page.left + 120\n~ g.right == page.right - 180", 980, 120],
-    ["updated-width", "~ g.width == 600\n~!~ g.width == 700", 700, 96],
+    ["updated-width", "~ g.width == 600\n~!~ g.width == 700", 700, 80],
   ]) {
     const { dump } = await dumpSource(`horizontal-width-${name}`, `${prelude}
 page example
@@ -431,8 +430,7 @@ end
   await writeFile(asset, '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#2563eb"/></svg>');
   for (const policy of ["left", "center", "right"]) {
     for (const scale of [1, 0.02]) {
-      const { dump } = await dumpSource(`horizontal-inferred-${policy}-${scale}`, `import std:themes/default as *
-import std:text as { Text }
+      const { dump } = await dumpSource(`horizontal-inferred-${policy}-${scale}`, `import std:text as { Text }
 page example
 hflow(HorizontalFlow.${policy})
 let pair = place!(text("Short") |=| image("${asset}", ImageStyle {} with { scale = ${scale} }))
@@ -453,9 +451,9 @@ end
   }
 
   for (const [name, expression, width] of [
-    ["horizontal-parent", "a |=| (b |=| c)", 1088],
-    ["vertical-parent", "a /=/ (b |=| c)", 1088],
-    ["ordinary-parent", "group(a, b |=| c)", 1088],
+    ["horizontal-parent", "a |=| (b |=| c)", 1120],
+    ["vertical-parent", "a /=/ (b |=| c)", 1120],
+    ["ordinary-parent", "group(a, b |=| c)", 1120],
     ["natural-parent", "a || (b |=| c)", null],
   ]) {
     const { dump } = await dumpSource(`horizontal-width-${name}`, `${prelude}
@@ -473,7 +471,7 @@ end
       assertClose(outer.width, width, `${name} outer width`);
       assertSplitTree(dump, outer);
     } else {
-      assert(inner.width < 1088, `${name} nested split used the page width`);
+      assert(inner.width < 1120, `${name} nested split used the page width`);
       assertSplitTree(dump, inner);
     }
     assert(dump.diagnostics.length === 0, `${name} nested diagnostics: ${JSON.stringify(dump.diagnostics)}`);
@@ -482,16 +480,16 @@ end
 
 async function testVerticalSplitWidths() {
   for (const [name, constraints, width, left] of [
-    ["default", "", 1088, 96],
-    ["width", "~ g.width == 600", 600, 96],
+    ["default", "", 1120, 80],
+    ["width", "~ g.width == 600", 600, 80],
     ["width-position", "~ g.width == 600\n~ g.left == page.left + 200", 600, 200],
     ["edges", "~ g.left == page.left + 120\n~ g.right == page.right - 200", 960, 120],
-    ["left", "~ g.left == page.left + 200", 984, 200],
-    ["right", "~ g.right == page.right - 200", 984, 96],
-    ["center", "~ g.center_x == page.center_x - 100", 888, 96],
+    ["left", "~ g.left == page.left + 200", 1000, 200],
+    ["right", "~ g.right == page.right - 200", 1000, 80],
+    ["center", "~ g.center_x == page.center_x - 100", 920, 80],
     ["margins", "~ g.left == page.left + 120\n~ g.right == page.right - 180", 980, 120],
-    ["updated-width", "~ g.width == 600\n~!~ g.width == 700", 700, 96],
-    ["positioned-child", "~ a.left == page.left + 200", 1088, 96],
+    ["updated-width", "~ g.width == 600\n~!~ g.width == 700", 700, 80],
+    ["positioned-child", "~ a.left == page.left + 200", 1120, 80],
   ]) {
     const { dump } = await dumpSource(`vertical-width-${name}`, `page main
 let g = place!(text("Short") /=/ text("Second line"))
@@ -518,8 +516,8 @@ end
 `);
     const g = groupNodes(dump)[0];
     const a = node(dump, "Short"), b = dump.nodes.find(item => item.content?.startsWith("Words wrap"));
-    assertClose(g.x, 96, `${policy} page inset`);
-    assertClose(g.width, 1088, `${policy} page width`);
+    assertClose(g.x, 80, `${policy} page inset`);
+    assertClose(g.width, 1120, `${policy} page width`);
     assert(b.width <= g.width + constraintTolerance);
     assert(b.x >= g.x - constraintTolerance && b.x + b.width <= g.x + g.width + constraintTolerance);
     const aligned = item => policy === "left" ? item.x : policy === "center" ? item.x + item.width / 2 : item.x + item.width;
@@ -530,7 +528,7 @@ end
 
   for (const [name, expression, width] of [
     ["horizontal-parent", "a |=| (b /=/ c)", 800],
-    ["vertical-parent", "a /=/ (b /=/ c)", 1088],
+    ["vertical-parent", "a /=/ (b /=/ c)", 1120],
     ["ordinary-parent", "group(a, b /=/ c)", null],
     ["natural-parent", "a || (b /=/ c)", null],
   ]) {

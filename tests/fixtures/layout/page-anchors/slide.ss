@@ -1,7 +1,5 @@
-import std:themes/default as *
-
 fn block!(label: String) -> Placed<Text>
-  let item = text!(label, default_theme().text with {
+  let item = text!(label, TextStyle {} with {
     spacing_after = 24
   })
   ~ item.left == page.left + 80
@@ -11,13 +9,13 @@ fn block!(label: String) -> Placed<Text>
 end
 
 fn decoration!() -> Void
-  let badge = place!(text("DRAFT", default_theme().text))
+  let badge = place!(text("DRAFT", TextStyle {}))
   ~ badge.width == 140
   ~ badge.height == 32
   ~ badge.right == page.right - 24
   ~ badge.top == page.top - 24
 
-  let note = place!(text("Fixed note", default_theme().text))
+  let note = place!(text("Fixed note", TextStyle {}))
   ~ note.width == 200
   ~ note.height == 32
   ~ note.right == badge.right
@@ -56,7 +54,7 @@ fn add_footer!(p: Page) -> Void
 end
 
 fn add_number!(p: Page) -> Void
-  let number = place!(page_number(style = default_theme().text), target = p)
+  let number = place!(page_number(style = TextStyle {}), target = p)
   ~ number.right == p.right - 24
   ~ number.bottom == p.bottom + 20
 end

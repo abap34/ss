@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 fn component!() -> Placed<Text>
   let item = text!("move")
   ~ item.center_x == page.center_x

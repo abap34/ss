@@ -1,4 +1,3 @@
-import std:themes/default as *
 import std:graphics as { BoxStyle }
 
 page geometry

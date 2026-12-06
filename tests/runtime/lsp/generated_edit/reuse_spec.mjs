@@ -30,10 +30,9 @@ async function testReuse(kind) {
     await writeFile(path.join(project, "asset.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"));
     await writeFile(path.join(project, "snippet.txt"), "UNCHANGED_EXTERNAL_INPUT\n");
     await writeFile(path.join(project, "fragment.tex"), String.raw`\rule{12pt}{10pt}`);
-    const moduleSource = 'import std:themes/default as *\nfn watched_item!() -> Placed<Text>\nreturn text!("Module input")\nend\n';
+    const moduleSource = 'fn watched_item!() -> Placed<Text>\nreturn text!("Module input")\nend\n';
     await writeFile(path.join(project, "parts.ss"), moduleSource);
-    let source = `import std:themes/default as *
-${kind === "module" ? 'import "./parts" as *\n' : ""}page first
+    let source = `${kind === "module" ? 'import "./parts" as *\n' : ""}page first
 let marker = "👋"
 let item = ${expression}
 ~!~ item.left == page.left + 20

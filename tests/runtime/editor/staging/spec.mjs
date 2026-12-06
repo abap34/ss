@@ -9,8 +9,7 @@ const directory = await mkdtemp(path.join(os.tmpdir(), "ss-editor-staging-"));
 try {
   const file = path.join(directory, "slide.ss");
   const uri = pathToFileURL(file).href;
-  let source = `import std:themes/default as *
-page Demo
+  let source = `page Demo
   let item = text! "Always drawn"
   ~!~ item.left == page.left + 20
   ~!~ item.top == page.top - 40

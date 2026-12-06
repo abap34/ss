@@ -1,8 +1,5 @@
-import std:themes/default as *
-
-const theme: Theme = default_theme(ThemeOptions {
-  font_family = "DejaVu Sans"
-}) with {
+const theme: Theme = Theme {} with {
+  text.font.family = "DejaVu Sans"
   text.size = 28
   text.line_height = 36
 }

@@ -1,6 +1,4 @@
-import std:themes/default as *
-
-const base: Theme = default_theme() with {
+const base: Theme = Theme {} with {
   text.size = 26
   text.line_height = 36
   text.color = c"#102a43"

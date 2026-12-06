@@ -11,7 +11,8 @@ const fixtures = path.resolve(specDir, "../../fixtures/runtime/theme");
 
 await testEveryHeadingPatchReachesRenderIr();
 await testProjectThemeWrapperPreservesHeadingPatch();
-await testThemeOptions();
+await testDeckThemePatch();
+await testDefaultTheme();
 
 async function testEveryHeadingPatchReachesRenderIr() {
   const node = await dumpTextNode(path.join(fixtures, "markdown-headings"), "HeadingOne");
@@ -42,16 +43,16 @@ async function testProjectThemeWrapperPreservesHeadingPatch() {
   assertHeadingPaint(
     paint.markdown_headings?.h2,
     {
-      fontSize: 30,
-      lineHeight: 40.4,
+      fontSize: 36,
+      lineHeight: 36 * 1.3,
       color: [13 / 255, 125 / 255, 22 / 255],
     },
     "wrapped h2",
   );
 }
 
-async function testThemeOptions() {
-  const nodes = await dumpNodes(path.join(fixtures, "options-default"));
+async function testDeckThemePatch() {
+  const nodes = await dumpNodes(path.join(fixtures, "deck-patch"));
   const body = findTextNode(nodes, "SettingsBody");
   const heading = findTextNode(nodes, "SettingsHead");
   const title = findTextNode(nodes, "SettingsTitle");
@@ -80,7 +81,46 @@ async function testThemeOptions() {
 
   assert(original.render?.text?.font.family === "Helvetica", `default theme was mutated: ${original.render?.text?.font.family}`);
   assert(fontOnly.render?.text?.font.family === "Fixture Sans", `font-only setting was not applied: ${fontOnly.render?.text?.font.family}`);
-  assertColor(fontOnly.render?.text?.color, [0.07, 0.08, 0.10], "font-only preserved body color");
+  assertColor(fontOnly.render?.text?.color, [18 / 255, 20 / 255, 23 / 255], "font-only preserved body color");
+}
+
+// `Theme {}` is the look of a deck that sets nothing: 24pt body text with
+// headings at least as large, code at 18pt and an 80pt left margin.
+async function testDefaultTheme() {
+  const nodes = await dumpNodes(path.join(fixtures, "defaults"));
+  const body = findTextNode(nodes, "DefaultBody");
+  const text = body.render?.text;
+  assert(text, `body text paint was not emitted: ${JSON.stringify(body.render)}`);
+  assert(text.font.family === "Helvetica", `body font: ${text.font.family}`);
+  assertNear(text.font_size, 24, "body font size");
+  assertNear(text.line_height, 31.2, "body line height");
+  assertColor(text.color, [18 / 255, 20 / 255, 23 / 255], "body color");
+  assertColor(text.link_color, [26 / 255, 64 / 255, 191 / 255], "link color");
+  assertColor(text.markdown_bold_color, [13 / 255, 77 / 255, 148 / 255], "bold color");
+
+  const sizes = { h1: 44, h2: 36, h3: 30, h4: 28, h5: 26, h6: 24 };
+  for (const [level, size] of Object.entries(sizes)) {
+    const heading = text.markdown_headings?.[level];
+    assert(heading, `${level} paint was not emitted`);
+    assertNear(heading.font_size, size, `${level} font size`);
+    assert(heading.font_size >= text.font_size, `${level} is smaller than the body text`);
+    assertNear(heading.line_height, 31.2 * size / 24, `${level} line height`);
+  }
+
+  const heading = findTextNode(nodes, "DefaultHeading");
+  assertNear(heading.render?.text?.font_size, 44, "heading font size");
+  assertNear(heading.x, 80, "heading left edge");
+  assertNear(body.x, 80, "body left edge");
+
+  const code = nodes.find((node) => node.content === "let x = 1" && node.render?.code);
+  assert(code, "code paint was not emitted");
+  assertNear(code.render.code.font_size, 18, "code font size");
+  assertNear(code.render.code.line_height, 18 * 1.45, "code line height");
+
+  const number = nodes.find((node) => node.placement?.input.type.name === "PageNumber");
+  const pageNumber = nodes.find((node) => node.id === number.placement.children[0]);
+  assertNear(pageNumber?.render?.text?.font_size, 14, "page number font size");
+  assertNear(pageNumber?.render?.text?.line_height, 18, "page number line height");
 }
 
 async function dumpTextNode(fixture, contentFragment) {

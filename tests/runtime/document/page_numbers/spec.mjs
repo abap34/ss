@@ -59,14 +59,13 @@ try {
   run("render", "--quiet", numbering, "--output", path.join(output, "numbering.pdf"));
 
   // Check the drawn rows, not just the string produced by the heading query.
-  // Also cover two contents pages that use different theme providers.
+  // Also cover two contents pages that use different themes.
   const hasPdfText = spawnSync("pdftotext", ["-v"], { timeout: 5000 }).status === 0;
-  await writeFile(path.join(output, "contents.ss"), `import std:themes/default as base
-page overview
+  await writeFile(path.join(output, "contents.ss"), `page overview
   toc!("Contents")
 end
 page styled
-  theme(base::default_theme())
+  theme(with { text.size = 20 })
   toc!("Agenda")
 end
 page design

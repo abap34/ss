@@ -145,7 +145,7 @@ async function testLargeDocumentDefinitionUsesSnapshotFallback() {
     const themeSource = `import std:text as default
 
 fn/! ultra_big(content: String) -> Text
-  return default::text(content, default_theme().text)
+  return default::text(content, TextStyle {})
 end
 `;
     const filler = Array.from({ length: 8000 }, (_, index) => `;; filler ${index}`).join("\n");
@@ -1125,7 +1125,7 @@ type Badge {
 }
 
 page feature
-let heading = text!("${title}", default_theme().text with {
+let heading = text!("${title}", TextStyle {} with {
   color = c"${color}"
 })
 end

@@ -39,8 +39,7 @@ async function testFontEnvironmentChange(fontDirectory) {
     const configuration = `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><dir>${xml(fontDirectory)}</dir><cachedir>${xml(fontCache)}</cachedir><!-- a --></fontconfig>\n`;
     await writeFile(config, configuration);
     process.env.FONTCONFIG_FILE = config;
-    let source = `import std:themes/default as *
-page demo
+    let source = `page demo
 let item = text!("Move me")
 end
 `;
@@ -99,8 +98,7 @@ async function testLatexInputChange() {
     const uri = pathToFileURL(slide).toString();
     const input = path.join(fixture, "fragment.tex");
     await writeFile(input, String.raw`\color{red}\rule{12pt}{10pt}`);
-    let source = String.raw`import std:themes/default as *
-page demo
+    let source = String.raw`page demo
 let item = text!("$\input{fragment.tex}$")
 end
 `;

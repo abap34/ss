@@ -35,12 +35,10 @@ class @FORMULA_CLASS@ < Formula
 
   test do
     (testpath/"slide.ss").write <<~EOS
-      import std:themes/default as *
-
       page home
       heading!("Homebrew")
       text!("ss formula smoke")
-      text!("v#{version}", default_theme().text with { size = 16 })
+      text!("v#{version}", with { size = 16 })
       end
     EOS
 

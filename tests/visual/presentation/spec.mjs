@@ -20,8 +20,7 @@ const secondNotes = "";
 const canRenderLatex = await exec("pdflatex", ["--version"], { timeout: 10_000 }).then(() => true, () => false);
 await mkdir(output, { recursive: true });
 await writeFile(path.join(output, "asset.pdf"), pdfAsset());
-await writeFile(path.join(output, "slide.ss"), `import std:themes/default as *
-page first
+await writeFile(path.join(output, "slide.ss"), `page first
 current_page().speaker_notes = <<
 ${firstNotes}
 >>
@@ -38,8 +37,7 @@ end
 `);
 await writeFile(path.join(output, "ss.toml"), '[project]\nentry = "slide.ss"\n');
 const run = (args, options = {}) => exec(ss, args, { cwd: output, timeout: 120_000, ...options });
-await writeFile(path.join(output, "font.ss"), `import std:themes/default as *
-page embedded_font
+await writeFile(path.join(output, "font.ss"), `page embedded_font
 text!("Embedded **bold** font 0123456789")
 end
 `);

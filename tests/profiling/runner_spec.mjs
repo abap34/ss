@@ -10,7 +10,7 @@ import { ProfileSession, statistics } from "./session.mjs";
 import { runSettings } from "./settings.mjs";
 
 const optimize = process.argv[3] ?? "ReleaseSafe";
-const source = 'import std:themes/default as *\npage first\ntext!("Alpha")\nend\n';
+const source = 'page first\ntext!("Alpha")\nend\n';
 
 test("run settings support all build modes and validate effective limits", { timeout: 5000 }, () => {
   for (const mode of ["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"]) assert.equal(runSettings(mode, {}).optimize, mode);

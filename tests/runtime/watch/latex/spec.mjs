@@ -26,8 +26,7 @@ const callsFile = path.join(directory, "tex-calls");
 const raceMarker = path.join(directory, "change-after-tex");
 const previousPath = process.env.PATH;
 let watch;
-const source = String.raw`import std:themes/default as *
-import std:latex as formulas
+const source = String.raw`import std:latex as formulas
 import std:assets as { read_text }
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 page dependencies

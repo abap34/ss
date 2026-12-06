@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 page headings
 let content = <<
 # HeadingOne

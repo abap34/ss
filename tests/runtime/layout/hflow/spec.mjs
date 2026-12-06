@@ -61,7 +61,7 @@ end`);
   close(anchor(a, policy), anchor(b, policy), "page alignment");
   const left = Math.min(a.x, b.x), right = Math.max(a.x + a.width, b.x + b.width);
   close(policy === "left" ? left : policy === "center" ? (left + right) / 2 : right,
-    policy === "left" ? 96 : policy === "center" ? 665 : 1184, "page placement");
+    policy === "left" ? 80 : policy === "center" ? 665 : 1200, "page placement");
 }
 
 for (const policy of ["left", "center", "right"]) {
@@ -119,7 +119,7 @@ page inherited_again
 let d = place!(box("Inherited again", 120, 80))
 end`);
 close(anchor(node(pages, "Inherited"), "center"), 680, "document center offset");
-close(node(pages, "Overridden").x, 96, "page left override");
+close(node(pages, "Overridden").x, 80, "page left override");
 close(anchor(node(pages, "Reset"), "center"), 640, "page offset reset");
 close(anchor(node(pages, "Inherited again"), "center"), 680, "page override did not leak");
 

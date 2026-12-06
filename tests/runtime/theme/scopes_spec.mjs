@@ -330,9 +330,9 @@ end`;
   // A unit that reads the theme and then sets it sees the earlier theme, and
   // later units see the one it set.
   for (const [body, expected] of [
-    ['footnote!("Too early")\n  theme(Theme {})', [["Too early", 12], ["20", 20]]],
-    ['footnote!("Too early")\n  if page_index(current_page()) == 1\n    theme(Theme {})\n  end', [["Too early", 12], ["20", 20]]],
-    ['if page_index(current_page()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})', [["Middle", 20], ["20", 20]]],
+    ['footnote!("Too early")\n  theme(Theme {})', [["Too early", 12], ["24", 24]]],
+    ['footnote!("Too early")\n  if page_index(current_page()) == 1\n    theme(Theme {})\n  end', [["Too early", 12], ["24", 24]]],
+    ['if page_index(current_page()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})', [["Middle", 24], ["24", 24]]],
     ['theme(current_page().theme with { text.size = 18 })', [["18", 18]]],
     ['if page_index(current_page()) == 1\n    theme(current_page().theme with { text.size = 18 })\n  end', [["18", 18]]],
     ['let parent = current_page().theme\n  theme(parent)', [["12", 12]]],

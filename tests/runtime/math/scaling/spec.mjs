@@ -16,9 +16,7 @@ async function testInlineMathKeepsBaseSizeAcrossScripts() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page inline_math_size
+      `page inline_math_size
 let body = text! <<
 $x$
 $x_i$
@@ -56,9 +54,7 @@ async function testLatexRendererUsesReferenceHeight() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page inline_math_size
+      `page inline_math_size
 let body = text!(<<
 $\\FallbackMath{x}$
 $\\FallbackMath{x_i^j}$
@@ -95,8 +91,7 @@ async function testLatexRespectsFixedFrameHeight() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:latex as formulas
+      `import std:latex as formulas
 
 page latex_fixed_height
 let formula = latex! <<

@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 page wrap_enabled
 let table_content = <<
 | content | value |
@@ -7,7 +5,7 @@ let table_content = <<
 | one two three four five six seven eight nine ten | A |
 | one two three four five six seven eight nine ten | B |
 >>
-let table = text!(table_content, default_theme().text with {
+let table = text!(table_content, TextStyle {} with {
   wrap = WrapMode.on
 })
 ~ table.left == page.left + 60
@@ -25,7 +23,7 @@ let table_content = <<
 | one two three four five six seven eight nine ten | A |
 | one two three four five six seven eight nine ten | B |
 >>
-let table = text!(table_content, default_theme().text with {
+let table = text!(table_content, TextStyle {} with {
   wrap = WrapMode.off
 })
 ~ table.left == page.left + 60

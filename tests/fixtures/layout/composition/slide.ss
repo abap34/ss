@@ -1,4 +1,3 @@
-import std:themes/default as *
 import std:text as text_api
 
 page composition

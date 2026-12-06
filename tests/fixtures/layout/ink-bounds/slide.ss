@@ -1,8 +1,7 @@
-import std:themes/default as *
 import std:text as { FontStyle }
 
 page ink_bounds
-let left = text!("j", default_theme().text with {
+let left = text!("j", TextStyle {} with {
   wrap = WrapMode.off
   size = 24
   line_height = 36
@@ -12,7 +11,7 @@ let left = text!("j", default_theme().text with {
 ~ left.left == page.left
 ~ left.top == page.top - 80
 
-let right = text!("f", default_theme().text with {
+let right = text!("f", TextStyle {} with {
   wrap = WrapMode.off
   size = 24
   line_height = 36

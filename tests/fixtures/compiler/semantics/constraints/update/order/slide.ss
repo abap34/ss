@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 page demo
   let item = text!("duplicate")
   ~!~item.left == page.left + 40

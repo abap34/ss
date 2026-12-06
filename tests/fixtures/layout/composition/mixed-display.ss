@@ -1,5 +1,5 @@
 page _
-  let theme = default_theme()
+  let theme = Theme {}
   let text_item = text! <<
 Context-sensitive and field-sensitive analysis
 

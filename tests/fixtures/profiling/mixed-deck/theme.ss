@@ -1,4 +1,3 @@
-import std:themes/default as { default_theme }
 import std:text as native_text
 import std:text as { TextStyle }
 import std:latex as { LatexConfig }
@@ -9,13 +8,13 @@ const theme: Theme = item061()
 const latex_config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 
 fn item061() -> Theme
-  let value = default_theme(ThemeOptions {
-    font_family = "M PLUS 1p"
-    code_font_family = "JuliaMono"
-    text_color = c"#000009"
-    accent_color = accent
-    muted_color = c"#808080"
-  }) with {
+  let value = Theme {} with {
+    text.font.family = "M PLUS 1p"
+    text.color = c"#000009"
+    text.markdown.link.color = accent
+    text.markdown.quote.color = c"#808080"
+    text.markdown.quote.bar.color = accent
+    code.font.family = "JuliaMono"
     text.size = 28
     text.line_height = 36
     text.markdown.bold.color = c"#000009"

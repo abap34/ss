@@ -78,7 +78,7 @@ test "settings: a page reads its own setting, then the document's, then the defa
         \\page only
         \\  text!(to_string(current_page().theme.text.size) ++ " " ++ to_string(current_document().theme.text.size))
         \\end
-    , "20 20");
+    , "24 24");
 }
 
 test "settings: setters write the scope of the block that calls them" {
@@ -185,7 +185,7 @@ test "settings: margin patches the margins so far, and background and overflow r
         \\  margin(with { top = 5 })
         \\  background(solid_fill(c"#102030"))
         \\end
-    , "10 20 5 60|error/96 5|document background");
+    , "10 20 5 60|error/80 5|document background");
 }
 
 /// The non-display unit whose statement is `source`.

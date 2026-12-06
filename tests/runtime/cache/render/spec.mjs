@@ -186,9 +186,7 @@ async function testMeasurementCacheIsReused() {
     const slide = path.join(project, "slide.ss");
     await writeFile(
       slide,
-      `import std:themes/default as *
-
-page measure
+      `page measure
 text!("A moderately long line that goes through native text measurement.")
 end
 `,
@@ -294,9 +292,7 @@ exit 1
     await chmod(fakePdflatex, 0o755);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page main
+      `page main
 latex!("$x$")
 end
 `,
@@ -340,9 +336,7 @@ async function testCacheClearRemovesStaleLeaseRecords() {
 }
 
 function deckSource(pages) {
-  return `import std:themes/default as *
-
-${pages
+  return `${pages
   .map(
     (text, index) => `page p${index + 1}
 text!("${text}")
@@ -353,9 +347,7 @@ end`,
 }
 
 function uriLinkDeckSource(target) {
-  return `import std:themes/default as *
-
-page link
+  return `page link
 text! <<
 [Jump](${target})
 >>

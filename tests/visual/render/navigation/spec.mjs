@@ -177,18 +177,17 @@ async function runStandalone() {
 }
 
 function navigationFixture() {
-  return `import std:themes/default as *
-import std:assets as { pdf!, PdfBox }
+  return `import std:assets as { pdf!, PdfBox }
 import std:graphics as { BoxStyle }
 
 page first
-let title = heading!("First page", 1, default_theme().text)
+let title = heading!("First page", 1, TextStyle {})
 ~ title.left == page.left + 96
 ~ title.top == page.top - 72
 end
 
 page second
-let title = heading!("Second page", 1, default_theme().text)
+let title = heading!("Second page", 1, TextStyle {})
 ~ title.left == page.left + 96
 ~ title.top == page.top - 72
 end

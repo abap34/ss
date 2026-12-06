@@ -10,8 +10,7 @@ await mkdir(scratch, { recursive: true });
 const project = await mkdtemp(path.join(scratch, "run-"));
 const slide = path.join(project, "slide.ss");
 const uri = pathToFileURL(slide).href;
-const source = `import std:themes/default as *
-fn label(value: String) -> Text
+const source = `fn label(value: String) -> Text
   return text(value)
 end
 ${Array.from({ length: 16 }, (_, i) => `page sample_${i}

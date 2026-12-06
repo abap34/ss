@@ -11,7 +11,7 @@ const entry = path.join(directory, "slide.ss");
 const uri = pathToFileURL(entry).href;
 const query = { textDocument: { uri } };
 const pages = 'page Before\n  text!("Before")\nend\npage "After"\n  text!("After")\nend\n';
-const source = `import std:themes/default as *\n${pages}`;
+const source = `${pages}`;
 async function assertLenses(client, text, version, label, names = ["Before", '"After"']) {
   const lenses = await client.request("textDocument/codeLens", query);
   assert.equal(lenses.length, names.length, `${label}: lost navigation ${JSON.stringify(lenses)}`);

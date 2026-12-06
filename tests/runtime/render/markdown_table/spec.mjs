@@ -16,9 +16,7 @@ async function testMarkdownTableRightAlignment() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page table_align
+      `page table_align
 margin(with { left = 120 right = 420 })
 let body_content = <<
 | Left | Right |
@@ -26,7 +24,7 @@ let body_content = <<
 | L | R |
 | Wide left text | 9 |
 >>
-let body = text!(body_content, default_theme().text with {
+let body = text!(body_content, TextStyle {} with {
   wrap = WrapMode.on
 })
 ~ body.top == page.top - 80

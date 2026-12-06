@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 page introduction
 current_page().speaker_notes = <<
 Introduce the problem.

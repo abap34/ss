@@ -12,8 +12,7 @@ const parent = path.join(repository, ".test-tmp/render-links");
 await mkdir(parent, { recursive: true });
 const output = await mkdtemp(path.join(parent, "run-"));
 const target = "https://example.invalid/reference?a=1&b=2";
-await writeFile(path.join(output, "slide.ss"), `import std:themes/default as *
-page links
+await writeFile(path.join(output, "slide.ss"), `page links
 let body = text!("[A long link that wraps across several lines](${target})")
 ~ body.left == page.left + 96
 ~ body.right == body.left + 240

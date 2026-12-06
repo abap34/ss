@@ -8,7 +8,8 @@ import { singlePagePdfAsset } from "../../../support/assets/pdf.mjs";
 const scratch = path.join(root, ".test-tmp/layout/display");
 await mkdir(scratch, { recursive: true });
 const output = await mkdtemp(path.join(scratch, "run-"));
-const tolerance = 0.1;
+// Dumps round coordinates to 0.1, so a difference of two can be off by 0.1.
+const tolerance = 0.15;
 const close = (actual, expected, message) => assert(Math.abs(actual - expected) < tolerance, `${message}: ${actual} != ${expected}`);
 const top = node => node.y + node.height;
 function run(...args) {
@@ -32,7 +33,7 @@ function roots(dump, page) {
   return dump.nodes.filter(node => node.placement?.page === page && node.placement.parent === page);
 }
 function checkFlow(before, group, after, policy, label) {
-  close(before.y - top(group), 32, `${label}: preceding text reserves the row height`);
+  close(before.y - top(group), 28, `${label}: preceding text reserves the row height`);
   close(group.y - top(after), 24, `${label}: following text starts below the row`);
   if (policy === "center") close((top(before) + after.y) / 2, 360, `${label}: body is centered`);
 }
@@ -48,7 +49,7 @@ try {
   for (const [index, page] of pages.page_order.entries()) {
     const [header, intro, row] = roots(pages, page);
     assert.equal(row.placement.input.composition, "equal_horizontal");
-    close(row.width, 1088, "row width");
+    close(row.width, 1120, "row width");
     close(intro.y - top(row), 28, "intro is above the two columns");
     assert(top(intro) <= header.y + tolerance, "body overlaps the fixed header");
     close((top(intro) + row.y) / 2, 360, "intro and row share vertical centering");
@@ -56,8 +57,8 @@ try {
     const [image] = children(pages, pdf);
     assert.equal(pdf.placement.input.type.name, "Pdf");
     assert.equal(image.placement.display.kind, "image");
-    close(text.width, 528, "text column width");
-    close(pdf.width, 528, "PDF column width");
+    close(text.width, 544, "text column width");
+    close(pdf.width, 544, "PDF column width");
     close(pdf.x - text.x - text.width, 32, "column gap");
     close(image.height, index === 0 ? 361 * 0.75 + 20 : 229 + 20, "PDF keeps its content height and padding");
     close(pdf.height, image.height, "display expansion shares the returned height");

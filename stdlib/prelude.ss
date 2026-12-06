@@ -135,7 +135,3 @@ import std:query as {
 import std:string as {
   to_string,
 }
-import std:themes/default as {
-  ThemeOptions,
-  default_theme,
-}

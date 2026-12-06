@@ -34,12 +34,12 @@ async function testSizing() {
     { name: 'zero_gap', formula: aligned, style: 'math.display_gap = 0' },
     { name: 'large_gap', formula: aligned, style: 'math.display_gap = 1' },
   ];
-  const source = 'import std:themes/default as *\nimport std:text as { MathFit }\n' + cases.map(c => `
+  const source = 'import std:text as { MathFit }\n' + cases.map(c => `
 page ${c.name}
   let content = <<
 ${c.content ?? `$$\n${c.formula}\n$$`}
 >>
-  let base_style = default_theme().text with {
+  let base_style = TextStyle {} with {
     size = 24
     math.scale = 1
   }

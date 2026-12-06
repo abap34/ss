@@ -10,8 +10,7 @@ import { terminateProcessTree } from "../process.mjs";
 import { command, digest, summarizeRecording, traceProcessor } from "../../profiling/tools.mjs";
 
 const project = await mkdtemp(path.join(tmpdir(), "ss-profile-spec-"));
-const source = `import std:themes/default as *
-page first
+const source = `page first
 let heading = text!("Alpha PROFILE_PRIVATE_TOKEN")
 end
 page second
@@ -91,7 +90,7 @@ async function testCli() {
   for (const args of [["--profile-buffer-kb", "2"], ["--profile-buffer-kb", "64"], ["--profile", path.join(project, "invalid"), "--profile-buffer-kb", "1048577"]]) {
     assert.notEqual((await run(["debug", "dump", "slide.ss", ...args])).code, 0);
   }
-  const crowded = "import std:themes/default as *\n" + Array.from({ length: 100 }, (_, index) => `page p${index}\ntext!("Page ${index}")\nend\n`).join("");
+  const crowded = "" + Array.from({ length: 100 }, (_, index) => `page p${index}\ntext!("Page ${index}")\nend\n`).join("");
   await writeFile(path.join(project, "crowded.ss"), crowded);
   const limitedDirectory = path.join(project, "limited");
   const limitedRun = await run(["debug", "dump", "crowded.ss", "crowded.json", "--quiet", "--profile", limitedDirectory, "--profile-buffer-kb", "64"]);

@@ -1,9 +1,10 @@
-import std:themes/default as { default_theme }
-
 const accent: Color = c"#2563eb"
-const theme: Theme = default_theme(ThemeOptions { accent_color = accent }) with {
+const theme: Theme = Theme {} with {
   text.size = 26
   text.line_height = 38
+  text.markdown.link.color = accent
+  text.markdown.bold.color = accent
+  text.markdown.quote.bar.color = accent
   text.headings.h1 with { color = accent }
   code.size = 22
 }

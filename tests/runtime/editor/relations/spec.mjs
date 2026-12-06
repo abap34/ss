@@ -310,8 +310,7 @@ async function testRelativeEditsCompleteMovedAxes() {
       for (const [index, scenario] of cases.entries()) {
         const slide = path.join(project, `axes-${index}.ss`);
         const uri = pathToFileURL(slide).toString();
-        const source = `import std:themes/default as *
-page demo
+        const source = `page demo
 ${scenario.policy ?? "vflow(VerticalFlow.top)"}
 ${scenario.header ?? ""}
 ${scenario.composition ? `let pair = place!(text("${scenario.reverse ? "Move me" : "Guide"}", TextStyle {} with { wrap = WrapMode.off }) ${scenario.composition} text("${scenario.reverse ? "Guide" : "Move me"}", TextStyle {} with { wrap = WrapMode.off }))

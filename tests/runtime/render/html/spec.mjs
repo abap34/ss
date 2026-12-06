@@ -15,9 +15,7 @@ async function testDeterministicSingleFileReplacement() {
     await writeFile(path.join(project, "shape.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#369"/></svg>\n');
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page first
+      `page first
 image!("shape.svg")
 image!("shape.svg")
 end
@@ -150,9 +148,7 @@ async function testWatchPublishesHtmlGenerations() {
 async function writeSlide(project, body) {
   await writeFile(
     path.join(project, "slide.ss"),
-    `import std:themes/default as *
-
-page demo
+    `page demo
 ${body}
 end
 `,

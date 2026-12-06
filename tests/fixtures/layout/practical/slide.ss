@@ -1,10 +1,8 @@
-import std:themes/default as *
-
 ;; Synthetic regression examples. No content is taken from a real slide deck.
 const column_width: Number = 1000
 const column_policy: VerticalFlow = VerticalFlow.top
 
-const theme: Theme = default_theme()
+const theme: Theme = Theme {}
 
 type Card { title: String detail: String }
 fn display(self: Placed<Card>) -> Group<Shape, Text>

@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 page ok
   let body = text!("## Heading", TextStyle {} with {
     size = 19

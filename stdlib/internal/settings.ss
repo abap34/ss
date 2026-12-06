@@ -9,7 +9,7 @@ type PageSettings {
   background: Fill = Fill { kind = FillKind.solid color = c"#ffffff" }
   ;; Flowed objects lie between the left and right margins; vertical flow
   ;; starts below the top margin and centers between the top and bottom.
-  margin: Insets = Insets { left = 96 right = 96 top = 60 bottom = 60 }
+  margin: Insets = Insets { left = 80 right = 80 top = 60 bottom = 60 }
   horizontal_flow: HorizontalFlow = HorizontalFlow.left
   horizontal_center_offset: Number = 0
   vertical_flow: VerticalFlow = VerticalFlow.center

@@ -168,9 +168,7 @@ async function testContinuousPositionEdits() {
       LD_PRELOAD: path.resolve(responseDelayLibrary),
       SS_TEST_EDIT_RESPONSE_BARRIER: responseBarrier,
     } : process.env;
-    let source = `import std:themes/default as *
-
-page demo
+    let source = `page demo
 let item = text!("Move me")
 ~ item.width == 300
 end
@@ -328,9 +326,7 @@ async function testSignedZeroPositionEdits() {
   try {
     const slide = path.join(fixture, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    let source = `import std:themes/default as *
-
-page demo
+    let source = `page demo
 let item = text!("Move me")
 ~ item.width == 300
 ~!~ item.left == page.left + 0
@@ -440,9 +436,7 @@ async function testReadTextForcesFullDisplay() {
   try {
     const slide = path.join(fixture, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    let source = `import std:themes/default as *
-
-page demo
+    let source = `page demo
 let item = code_file!("snippet.txt", "plain")
 ~!~ item.left == page.left + 20
 ~!~ item.top == page.top - 40
@@ -520,7 +514,6 @@ async function testPageSpaceFillForcesFullDisplay() {
     const slide = path.join(fixture, "slide.ss");
     const uri = pathToFileURL(slide).toString();
     let source = `import std:graphics as { gradient_down_right, GradientSpread, PaintSpace }
-import std:themes/default as *
 
 page demo
 let item = place!(rectangle(
@@ -617,8 +610,7 @@ async function testWatchedModuleChangeForcesFullDisplay() {
     const module = path.join(fixture, "parts.ss");
     const uri = pathToFileURL(slide).toString();
     const moduleUri = pathToFileURL(module).toString();
-    let source = `import std:themes/default as *
-import "./parts" as *
+    let source = `import "./parts" as *
 
 page demo
 let item = watched_item!()
@@ -626,10 +618,8 @@ let item = watched_item!()
 ~!~ item.top == page.top - 40
 end
 `;
-    const initialModuleSource = `import std:themes/default as *
-
-fn watched_item!() -> Placed<Text>
-  return text!("Watched module", default_theme().text with {
+    const initialModuleSource = `fn watched_item!() -> Placed<Text>
+  return text!("Watched module", TextStyle {} with {
     color = c"#ff0000"
   })
 end
@@ -724,9 +714,7 @@ async function testExternalVectorAssetForcesFullDisplay() {
     const slide = path.join(fixture, "slide.ss");
     const asset = path.join(fixture, "asset.svg");
     const uri = pathToFileURL(slide).toString();
-    let source = `import std:themes/default as *
-
-page demo
+    let source = `page demo
 let item = image!("asset.svg")
 ~!~ item.left == page.left + 20
 ~!~ item.top == page.top - 40

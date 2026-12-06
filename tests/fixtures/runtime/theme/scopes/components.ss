@@ -1,9 +1,9 @@
-import std:document as { heading_text }
-
 type Badge { label: String }
 
+;; A badge reads the theme of the page it is placed on.
 fn display(self: Placed<Badge>) -> Text
-  return heading_text(self.value.label, 6)
+  let style = self.page.theme.text
+  return text(self.value.label, style with style.headings.h6)
 end
 
 fn setup!(value: Theme) -> Void

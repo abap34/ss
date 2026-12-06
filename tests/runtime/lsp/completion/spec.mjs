@@ -76,7 +76,7 @@ async function testProjectCompletionLifecycle() {
 import std:text as *
 
 fn module_label!(text_value: String, color_name: Color = c"0.07,0.08,0.10") -> Placed<Text>
-  return text!(text_value, default_theme().text with {
+  return text!(text_value, TextStyle {} with {
     size = 24
     color = color_name
   })
@@ -143,7 +143,7 @@ end
     const updates = libraryValidSource
       .replace("t with { style = TextStyle {} with { size = 64 } }", "t with {}")
       .replace("    size = 24\n    color = color_name", "    ") + `
-fn/! very_small_text(content: String, style: TextStyle = default_theme().text) -> Text
+fn/! very_small_text(content: String, style: TextStyle = TextStyle {}) -> Text
   return default::text(content, style with { size = 16 line_height = 18  })
 end
 `;
@@ -151,7 +151,7 @@ end
     const blockFields = ["font", "size", "line_height", "color", "align", "emoji_spacing", "wrap", "spacing_after", "box", "headings", "markdown", "math"];
     for (const [cursor, fields] of [
       ["let styled = t with {", ["content", "style", "code", "semantics"]],
-      ["default_theme().text with {\n    ", blockFields],
+      ["TextStyle {} with {\n    ", blockFields],
       ["size = 16 ", blockFields],
       ["line_height = 18", blockFields],
       ["line_height = 18 ", blockFields],
@@ -461,7 +461,7 @@ fn themed(theme_value: Theme) -> Text
 end
 
 page title
-  place!(themed(default_theme()))
+  place!(themed(Theme {}))
 end
 `;
     await writeFile(slide, localSource, "utf8");

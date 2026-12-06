@@ -71,7 +71,7 @@ async function testActiveLease(force = false) {
       `#!/bin/sh\n: > ${quote(path.join(project, "started"))}\nwhile [ ! -e ${quote(release)} ]; do /bin/sleep 0.02; done\nexit 1\n`);
     await chmod(executable, 0o755);
     await writeFile(path.join(project, "active.ss"),
-      'import std:themes/default as *\npage main\nlatex!("$x$")\nend\n');
+      'page main\nlatex!("$x$")\nend\n');
     active = render(project, "active.ss", {
       allowFailure: true,
       env: { PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ""}` },
@@ -205,7 +205,7 @@ async function testPublishedEditorResources() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = (index) => `import std:themes/default as *\npage main\nimage!("image-${index}.svg")\nend\n`;
+    const source = (index) => `page main\nimage!("image-${index}.svg")\nend\n`;
     for (let index = 0; index < 7; index += 1) {
       await writeFile(path.join(project, `image-${index}.svg`),
         `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><!--${"x".repeat(700 * 1024)}--><rect width="120" height="80" fill="rgb(${index * 30},20,30)"/></svg>`);

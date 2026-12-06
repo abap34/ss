@@ -1485,7 +1485,8 @@ test "layout solver: horizontal policy measures the complete row through display
 
             const frame = (try state_layout.frame(row)).*;
             try expectFloat(392, frame.width);
-            const expected: f32 = if (std.mem.eql(u8, policy, "center")) 640 - frame.width / 2 else if (std.mem.eql(u8, policy, "right")) 1184 - frame.width else 96;
+            const margin = core.settings.fallback_margin;
+            const expected: f32 = if (std.mem.eql(u8, policy, "center")) 640 - frame.width / 2 else if (std.mem.eql(u8, policy, "right")) core.layout.Defaults.width - margin.right - frame.width else margin.left;
             try expectFloat(expected, frame.x);
             try expectFloat(frame.x, (try state_layout.frame(a)).*.x);
             try expectFloat(frame.x + 152, (try state_layout.frame(b)).*.x);
@@ -2269,7 +2270,7 @@ test "layout metrics use measured font width for wrapped text height" {
     const node = state.getNode(object).?;
     (try state_layout.frame(object)).*.width = 480;
 
-    try expectFloat(43.5, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(39, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 }
 
 test "layout metrics: chrome padding is part of visual bounds and yields a content frame" {
@@ -2466,11 +2467,11 @@ test "layout metrics derive line height from explicit text size" {
     try setTextSize(&state, object, "30");
 
     const node = state.getNode(object).?;
-    try expectFloat(87, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(78, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 
     const resolved = core.render_policy.resolve(&state, node);
     try expectFloat(30, resolved.content.text.typography.font_size);
-    try expectFloat(43.5, resolved.content.text.typography.line_height);
+    try expectFloat(39, resolved.content.text.typography.line_height);
 }
 
 test "layout metrics honor explicit text and layout line heights" {
@@ -2508,10 +2509,10 @@ test "layout metrics treat zero line heights as automatic" {
     try setTextLineHeight(&state, object, "0");
 
     const node = state.getNode(object).?;
-    try expectFloat(87, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
+    try expectFloat(78, (try metrics.intrinsicHeight(try state_layout.work(), node, (try state_layout.frame(node.id)).*)));
 
     const resolved = core.render_policy.resolve(&state, node);
-    try expectFloat(43.5, resolved.content.text.typography.line_height);
+    try expectFloat(39, resolved.content.text.typography.line_height);
 }
 
 test "render policy: invalid numeric properties fall back before rendering" {
@@ -2532,8 +2533,8 @@ test "render policy: invalid numeric properties fall back before rendering" {
 
     const resolved = core.render_policy.resolve(&state, state.getNode(object).?);
     const text = resolved.content.text;
-    try expectFloat(20, text.typography.font_size);
-    try expectFloat(29, text.typography.line_height);
+    try expectFloat(24, text.typography.font_size);
+    try expectFloat(31.2, text.typography.line_height);
     try expectFloat(1, text.math.scale);
     try expectFloat(0, resolved.chrome.pad_x);
     try expectFloat(0, resolved.chrome.pad_y);
@@ -2943,8 +2944,8 @@ test "layout allocation: separate formulas center in the column independently of
         try state.collectDefaultAlignments();
         var context: u8 = 0;
         try solveDocumentStateWithOptions(&fixture, null, .{ .measurement_provider = .{ .context = &context, .measure = FormulaMeasurement.measure } });
-        try expectFloat(1088, (try fixture.frame(column)).width);
-        try expectFloat(1088, (try fixture.frame(body)).width);
+        try expectFloat(1120, (try fixture.frame(column)).width);
+        try expectFloat(1120, (try fixture.frame(body)).width);
         try expectFloat(300, (try fixture.frame(formula)).width);
         try expectFloat(490, (try fixture.frame(formula)).x);
     }

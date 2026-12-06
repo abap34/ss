@@ -3,7 +3,6 @@ import "./components" as *
 
 document
   theme(deck::theme)
-  margin(with { left = 80 right = 80 })
 end
 
 page title

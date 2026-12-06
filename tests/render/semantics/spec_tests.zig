@@ -128,7 +128,7 @@ test "reusable native inputs read only the theme of their placement page" {
                     try testing.expectEqual(size * 1.4, effective.typography.line_height);
                     try testing.expectEqual(@as(u16, 650), effective.typography.font.weight);
                     try testing.expectEqualStrings(family, effective.typography.font.family);
-                } else try testing.expectEqual(@as(f32, 13), paint.typography.font_size);
+                } else try testing.expectEqual(@as(f32, 14), paint.typography.font_size);
                 seen += 1;
             },
             .vector_asset => |asset| {

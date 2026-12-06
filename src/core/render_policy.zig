@@ -58,12 +58,14 @@ pub fn resolveTextForNode(state: anytype, node: *const Node) ?paint.TextPaint {
 
 const heading_keys = [_][]const u8{ "h1", "h2", "h3", "h4", "h5", "h6" };
 
-/// The line height of text and code whose style has none, per point of size.
-pub const line_height_factor: f32 = 1.45;
+/// The line height of text whose style has none, per point of size.
+pub const text_line_height_factor: f32 = 1.3;
+/// The line height of code whose style has none, per point of size.
+pub const code_line_height_factor: f32 = 1.45;
 
 fn typographyMetrics(state: anytype, node: *const Node) paint.TextMetrics {
-    const size = positiveRecordFloatProperty(state, node, "size", &.{}) orelse 20;
-    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "line_height", &.{}) orelse size * line_height_factor };
+    const size = positiveRecordFloatProperty(state, node, "size", &.{}) orelse 24;
+    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "line_height", &.{}) orelse size * text_line_height_factor };
 }
 
 /// A heading patch over the text's metrics. A patch that keeps the line
@@ -75,8 +77,8 @@ fn headingMetrics(heading: model.Value, base: paint.TextMetrics) paint.TextMetri
 }
 
 fn codeMetrics(state: anytype, node: *const Node) paint.TextMetrics {
-    const size = positiveRecordFloatProperty(state, node, "code", &.{"size"}) orelse 16;
-    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "code", &.{"line_height"}) orelse size * line_height_factor };
+    const size = positiveRecordFloatProperty(state, node, "code", &.{"size"}) orelse 18;
+    return .{ .font_size = size, .line_height = positiveRecordFloatProperty(state, node, "code", &.{"line_height"}) orelse size * code_line_height_factor };
 }
 
 fn textEmojiSpacing(state: anytype, node: *const Node) f32 {

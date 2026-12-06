@@ -1,4 +1,3 @@
-import std:themes/default as *
 import std:latex as formulas
 import std:assets as { read_text }
 

@@ -39,8 +39,7 @@ async function testLuaLaTeXRendersJapaneseText() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:latex as formulas
+      `import std:latex as formulas
 
 const config: LatexConfig = LatexConfig {
   engine = formulas::LatexEngine.lualatex
@@ -68,8 +67,7 @@ async function testMarkdownMathUsesPreambleFallback() {
     await writeFile(path.join(project, "preamble.tex"), "\\newcommand{\\ArchiveMacro}{\\text{MacroToken42}}\n", "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:assets as { read_text }
+      `import std:assets as { read_text }
 
 page formula
 text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex = LatexConfig { preamble = read_text("preamble.tex") })
@@ -104,9 +102,7 @@ async function testInlineMathRemainsSelectable() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page formula
+      `page formula
 let formula = latex!("$\\mathrm{SelectableMathToken}$")
 ~ formula.left == page.left + 120
 ~ formula.top == page.top - 180
@@ -128,9 +124,7 @@ async function testLiteralLatexBodySupportsTextModeEnvironments() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page body
+      `page body
 latex! <<
 \\begin{tabular}{ll}
 LiteralBodyToken & PlainTextToken \\\\
@@ -156,8 +150,7 @@ async function testAlgorithm2eRemainsSelectable() {
     await writeFile(path.join(project, "preamble.tex"), "\\usepackage[ruled,vlined]{algorithm2e}\n", "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:latex as formulas
+      `import std:latex as formulas
 import std:assets as { read_text }
 
 page algorithm
@@ -195,9 +188,7 @@ async function testExplicitLatexBodiesShareOneEngineProcess() {
     const instrumented = await instrumentPdflatex(project);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page formulas
+      `page formulas
 latex!("$x + y$")
 latex!("$a + b$")
 end
@@ -220,9 +211,7 @@ async function testMarkdownAndExplicitLatexShareOneEngineProcess() {
     const instrumented = await instrumentPdflatex(project);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page formulas
+      `page formulas
 text!("Inline $x + y$")
 text! <<
 $$a + b$$
@@ -248,8 +237,7 @@ async function testLatexConfigurationsCreateSeparateEngineProcesses() {
     const instrumented = await instrumentPdflatex(project);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:latex as formulas
+      `import std:latex as formulas
 
 page first
 latex!("$\\ScopedToken$", ImageStyle {}, LatexConfig { preamble = "\\newcommand{\\ScopedToken}{First}" })
@@ -278,8 +266,7 @@ async function testLatexArtifactCacheIsReusedAndInvalidated() {
     await writeFile(path.join(project, "preamble.tex"), "\\newcommand{\\CacheToken}{First}\n", "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-import std:latex as formulas
+      `import std:latex as formulas
 import std:assets as { read_text }
 
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }

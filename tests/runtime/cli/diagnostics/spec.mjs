@@ -543,9 +543,7 @@ async function testStandardLibraryEvaluationReportsItsSource() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page main
+      `page main
 code_file!("missing.txt")
 end
 `,
@@ -846,9 +844,7 @@ query = "missing-highlights.scm"
     );
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:themes/default as *
-
-page main
+      `page main
 code!("print('hello')", "snippet")
 end
 `,
@@ -984,13 +980,13 @@ end
       `import std:text as default
 
 fn/! success_text(content: String) -> Text
-  return default::text(content, default_theme().text with {
+  return default::text(content, TextStyle {} with {
     unknown_field = 3
   })
 end
 
 fn/! danger_text(content: String) -> Text
-  return default::text(content, default_theme().text with {
+  return default::text(content, TextStyle {} with {
     unknown_field = 3
   })
 end
@@ -1014,7 +1010,7 @@ end
 async function testFailedBindingsSuppressDependentDiagnostics() {
   const project = await mkdtempProject("ss-cli-failed-binding-diagnostics-");
   try {
-    await writeFile(path.join(project, "theme.ss"), `const broken_theme: Theme = default_theme() with {
+    await writeFile(path.join(project, "theme.ss"), `const broken_theme: Theme = Theme {} with {
   text.markdown.missing = 1
 }
 `, "utf8");

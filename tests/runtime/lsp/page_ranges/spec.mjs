@@ -10,14 +10,14 @@ const directory = await mkdtemp(path.join(scratch, "project-"));
 const entry = path.join(directory, "slide.ss");
 const uri = pathToFileURL(entry).href;
 const query = { textDocument: { uri } };
-const initial = 'import std:themes/default as *\npage _\n  text!("First")\nend\n';
+const initial = 'page _\n  text!("First")\nend\n';
 let cases = 0;
 try {
   await writeFile(path.join(directory, "ss.toml"), '[project]\nentry="slide.ss"\n[editor.wysiwyg.refresh]\nautomatic=false\n');
   await writeFile(entry, initial);
   await withLspClient({ cwd: directory, measureProfile: true }, async client => {
     await client.initialize();
-    assert.deepEqual(await client.request("ss/pageRanges", query), { version: null, pages: [{ startLine: 1, endLine: 3 }] });
+    assert.deepEqual(await client.request("ss/pageRanges", query), { version: null, pages: [{ startLine: 0, endLine: 2 }] });
     const ready = client.waitForDiagnostics(uri);
     client.openDocument({ uri, text: initial, version: 1 });
     assert.deepEqual((await ready).params.diagnostics, []);
@@ -57,8 +57,8 @@ try {
       expected.push([start, start + 3]);
     }
     await check(lines.join("\n"), expected, "one range per physical declaration, independent of stages and repeated names");
-    await check(`import "./not-created-yet" as pending\ninclude "not-created-yet.ss"\n${initial.replace('import std:themes/default as *\n', '')}`, [[2, 4]], "imports and includes do not require module resolution");
-    await check(initial.replace('text!("First")', 'let invalid: Number = false'), [[1, 3]], "type checking is not needed for page boundaries");
+    await check(`import "./not-created-yet" as pending\ninclude "not-created-yet.ss"\n${initial}`, [[2, 4]], "imports and includes do not require module resolution");
+    await check(initial.replace('text!("First")', 'let invalid: Number = false'), [[0, 2]], "type checking is not needed for page boundaries");
     for (const source of [
       initial.replace('text!("First")', 'text!('),
       initial.replace('text!("First")', 'text!("'),
@@ -67,12 +67,12 @@ try {
       initial.slice(0, initial.lastIndexOf('end')),
       `const style = Appearance {\n${initial}`,
     ]) await check(source, null, "incomplete syntax must not publish an empty or partial page list");
-    await check(initial, [[1, 3]], "repairing syntax restores authoritative boundaries");
+    await check(initial, [[0, 2]], "repairing syntax restores authoritative boundaries");
     await check('const example: String = <<\npage Fake\nend\n>>\n', [], "valid source without pages clears decorations");
     await check('', [], "an empty document has no pages");
     const pending = [];
     for (let i = 0; i < 20; i++) {
-      pending.push(check(initial, [[1, 3]], `overlapping edit ${i}`));
+      pending.push(check(initial, [[0, 2]], `overlapping edit ${i}`));
       client.notify("workspace/didChangeWatchedFiles", { changes: [{ uri, type: 2 }] });
     }
     await Promise.all(pending);

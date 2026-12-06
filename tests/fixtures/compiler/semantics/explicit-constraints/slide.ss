@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 fn beside<A, B>(a: Placed<A>, b: Placed<B>, gap: Number = 24) -> Constraints
   return constraints(
     (b.left == a.right + gap),

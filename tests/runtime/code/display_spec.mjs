@@ -79,7 +79,7 @@ end
   assert.equal(placed.length, 3);
   assert(!constructed.nodes.some(node => node.content === "UNPLACED"));
   assert.deepEqual(placed.map(node => node.content), Array(3).fill("return 17\n"));
-  assert.deepEqual(placed.map(node => node.render.code.font_size), [16, 16, 22]);
+  assert.deepEqual(placed.map(node => node.render.code.font_size), [18, 18, 22]);
   assert.deepEqual(placed[0].placement.input, placed[1].placement.input);
   assert.equal(new Set(placed.map(node => node.id)).size, 3);
   for (const node of placed) {

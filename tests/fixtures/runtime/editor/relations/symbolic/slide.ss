@@ -1,5 +1,3 @@
-import std:themes/default as *
-
 const horizontal_gap: Number = 20
 const vertical_gap: Number = 30
 
