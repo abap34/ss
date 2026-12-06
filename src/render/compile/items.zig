@@ -3390,6 +3390,7 @@ fn layoutCodeBlock(ctx: *DrawContext, frame: Frame, content: []const u8, code: C
     return @max(height, style.line_height);
 }
 
+/// A line of code without a highlight language, drawn in the plain color.
 fn drawCodeLine(
     ctx: *DrawContext,
     x: f32,
@@ -3404,35 +3405,8 @@ fn drawCodeLine(
     wrap: bool,
     background: ?core.render_paint.VectorFillPaint,
 ) !f32 {
-    if (code.language == null or !std.ascii.eqlIgnoreCase(code.language.?, "python")) {
-        var plain = [_]InlineSpan{.{ .text = line, .font = font, .color = code.colors.get(.plain) }};
-        return drawCodeSpans(ctx, x, y_top, width, &plain, font, font_size, line_height, emoji_spacing, wrap, background);
-    }
-
-    var spans = std.ArrayList(InlineSpan).empty;
-    defer spans.deinit(ctx.allocator);
-    defer deinitInlineSpans(ctx.allocator, spans.items);
-    var index: usize = 0;
-    while (index < line.len) {
-        const start = index;
-        const byte = line[index];
-        const color = if (byte == '#') blk: {
-            index = line.len;
-            break :blk code.colors.get(.comment);
-        } else if (byte == '"' or byte == '\'') blk: {
-            index = utils.source.skipQuotedString(line, index, line.len, byte);
-            break :blk code.colors.get(.string);
-        } else if (utils.source.isIdentifierStart(byte)) blk: {
-            index += 1;
-            while (index < line.len and utils.source.isIdentifierContinue(line[index])) index += 1;
-            break :blk if (isPythonKeyword(line[start..index])) code.colors.get(.keyword) else code.colors.get(.plain);
-        } else blk: {
-            index = @min(index + (std.unicode.utf8ByteSequenceLength(byte) catch 1), line.len);
-            break :blk code.colors.get(.plain);
-        };
-        try inline_layout.appendTextSpan(inlineContext(ctx), &spans, line[start..index], font, color, null, false, false, .{}, .{ .start = start, .end = index });
-    }
-    return drawCodeSpans(ctx, x, y_top, width, spans.items, font, font_size, line_height, emoji_spacing, wrap, background);
+    var plain = [_]InlineSpan{.{ .text = line, .font = font, .color = code.colors.get(.plain) }};
+    return drawCodeSpans(ctx, x, y_top, width, &plain, font, font_size, line_height, emoji_spacing, wrap, background);
 }
 
 const CodeRows = struct {
@@ -3461,20 +3435,6 @@ fn drawCodeSpans(ctx: *DrawContext, x: f32, y_top: f32, width: f32, spans: []Inl
     }
     const placed = try drawPreparedParagraph(ctx, x, baseline, width, spans, paint, &prepared, .left);
     return @max(baseline - placed.next_baseline, line_height);
-}
-
-fn isPythonKeyword(segment: []const u8) bool {
-    const keywords = [_][]const u8{
-        "False",  "None",   "True",    "and",      "as",       "assert", "async",
-        "await",  "break",  "class",   "continue", "def",      "del",    "elif",
-        "else",   "except", "finally", "for",      "from",     "global", "if",
-        "import", "in",     "is",      "lambda",   "nonlocal", "not",    "or",
-        "pass",   "raise",  "return",  "try",      "while",    "with",   "yield",
-    };
-    for (keywords) |keyword| {
-        if (std.mem.eql(u8, segment, keyword)) return true;
-    }
-    return false;
 }
 
 fn drawLatexCommand(ctx: *DrawContext, command: *const ObjectCommand, frame: Frame, latex: LatexPaint) !void {
