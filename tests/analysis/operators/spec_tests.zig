@@ -124,3 +124,87 @@ test "resolved references: evaluation uses the declarations the checker recorded
     _ = state.resolved_references.remove(shift_call.?);
     try testing.expectError(error.UnresolvedReference, compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io }));
 }
+
+fn analyzeAndEvaluate(state: *core.DocumentState) !void {
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, state, .evaluation)) orelse return error.AnalysisFailed;
+    defer graph.deinit();
+    try compiler.lowering.evaluateDocument(state, &graph, .{ .io = testing.io });
+}
+
+fn printDiagnostics(state: *const core.DocumentState) void {
+    for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
+        .user_report => |report| std.debug.print("{s}: {s}\n", .{ report.code, report.message }),
+        else => std.debug.print("{s}\n", .{diagnostic.code()}),
+    };
+}
+
+/// Checks and evaluates a document that reports no error.
+fn expectEvaluates(text: []const u8) !void {
+    var state = try document(text);
+    defer state.deinit();
+    analyzeAndEvaluate(&state) catch |err| {
+        printDiagnostics(&state);
+        return err;
+    };
+    for (state.diagnostics.entries.items) |diagnostic| if (diagnostic.severity == .@"error") {
+        printDiagnostics(&state);
+        return error.UnexpectedDiagnostic;
+    };
+}
+
+fn expectReported(text: []const u8, code: []const u8, fragment: []const u8) !void {
+    var state = try document(text);
+    defer state.deinit();
+    analyzeAndEvaluate(&state) catch {};
+    for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
+        .user_report => |report| if (std.mem.eql(u8, report.code, code) and std.mem.indexOf(u8, report.message, fragment) != null) return,
+        else => {},
+    };
+    std.debug.print("expected {s} containing '{s}'\n", .{ code, fragment });
+    printDiagnostics(&state);
+    return error.ExpectedDiagnosticMissing;
+}
+
+test "logical operators: 'and' and 'or' evaluate the right operand only when needed" {
+    try expectEvaluates(
+        \\fn fail(message: String) -> Bool
+        \\  report_error(message)
+        \\  return true
+        \\end
+        \\page main
+        \\  if false and fail("'and' evaluated its right operand")
+        \\    report_error("false and x is true")
+        \\  end
+        \\  if true or fail("'or' evaluated its right operand")
+        \\  else
+        \\    report_error("true or x is false")
+        \\  end
+        \\  if not (true and false) and (false or true) and not false
+        \\  else
+        \\    report_error("logical operators combine incorrectly")
+        \\  end
+        \\  let ready = page_index(page) == 2
+        \\  let shown = ready and fail("a false left operand decides 'and'")
+        \\  let hidden = not ready or fail("a true left operand decides 'or'")
+        \\end
+    );
+    try expectReported(
+        \\fn fail(message: String) -> Bool
+        \\  report_error(message)
+        \\  return true
+        \\end
+        \\page main
+        \\  let checked = page_index(page) == 1 and fail("right operand ran")
+        \\end
+    , "UserReport", "right operand ran");
+}
+
+test "logical operators: operands must be Bool" {
+    try expectReported("page main\n  let value = 1 and true\nend\n", "TypeMismatch", "Bool");
+    try expectReported("page main\n  let value = true or \"yes\"\nend\n", "TypeMismatch", "Bool");
+    try expectReported("page main\n  let value = not 1\nend\n", "TypeMismatch", "Bool");
+    try testing.expectEqual(operators.Implementation.boolean_and, implementation(.@"and", &.{ Type.boolean, Type.boolean }).?);
+    try testing.expectEqual(operators.Implementation.boolean_or, implementation(.@"or", &.{ Type.boolean, Type.boolean }).?);
+    try testing.expect(operators.shortCircuits(.boolean_or));
+    try testing.expect(!operators.shortCircuits(.boolean_not));
+}

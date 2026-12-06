@@ -28,6 +28,7 @@ pub fn expected(err: anyerror) ?[]const u8 {
         error.ExpectedString => "string or page name",
         error.ExpectedIdentifier => "identifier",
         error.ExpectedExpression => "expression",
+        error.PrefixBangNegation => "'not' before a Bool operand; '!' only marks placing functions",
         error.MixedCompositionDirections => "parentheses around mixed '||', '//', '|=|' and '/=/' compositions",
         error.ExpectedMemberName => "member name",
         error.ReservedIdentifier => "non-keyword identifier",

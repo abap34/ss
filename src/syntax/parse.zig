@@ -1346,7 +1346,7 @@ const Parser = struct {
     fn parseCompositionExpr(self: *Parser) anyerror!Expr {
         source.skipInlineSpaces(self.source, &self.pos);
         const left_start = self.pos;
-        var left = try self.parseSelectionUnionExpr();
+        var left = try self.parseOrExpr();
         errdefer left.deinit(self.allocator);
         var direction: ?CompositionOperator = null;
         while (true) {
@@ -1420,13 +1420,56 @@ const Parser = struct {
             if (self.recovering) return self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
             return self.fail(error.ExpectedExpression);
         }
-        return self.parseSelectionUnionExpr();
+        return self.parseOrExpr();
     }
 
+    /// Whether a keyword that cannot begin an expression starts here.
     fn startsKeyword(self: *const Parser) bool {
         var end = self.pos;
         if (!scanner.scanIdentifier(self.source, &end)) return false;
-        return scanner.isKeyword(self.source[self.pos..end]);
+        const word = self.source[self.pos..end];
+        return scanner.isKeyword(word) and !std.mem.eql(u8, word, "not");
+    }
+
+    /// Logical operators bind weaker than selections and comparisons and
+    /// stronger than composition: `or` < `and` < `not` < `|`.
+    fn parseOrExpr(self: *Parser) anyerror!Expr {
+        return self.parseLogicalExpr("or", .logical_or);
+    }
+
+    fn parseAndExpr(self: *Parser) anyerror!Expr {
+        return self.parseLogicalExpr("and", .logical_and);
+    }
+
+    fn parseLogicalExpr(self: *Parser, comptime keyword: []const u8, comptime operation: ast.Operator) anyerror!Expr {
+        var left = if (operation == .logical_or) try self.parseAndExpr() else try self.parseNotExpr();
+        errdefer left.deinit(self.allocator);
+        while (true) {
+            source.skipInlineSpaces(self.source, &self.pos);
+            const operator_start = self.pos;
+            if (!self.consumeKeywordNoTrivia(keyword)) return left;
+            source.skipInlineSpaces(self.source, &self.pos);
+            var right = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
+                if (!self.recovering) return self.fail(error.ExpectedExpression);
+                break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
+            } else if (operation == .logical_or) try self.parseAndExpr() else try self.parseNotExpr();
+            errdefer right.deinit(self.allocator);
+            left = try self.makeOperation(operation, &.{ left, right }, .{ .start = operator_start, .end = operator_start + keyword.len });
+        }
+    }
+
+    fn parseNotExpr(self: *Parser) anyerror!Expr {
+        try self.checkCanceled();
+        source.skipInlineSpaces(self.source, &self.pos);
+        const operator_start = self.pos;
+        if (!self.consumeKeywordNoTrivia("not")) return self.parseSelectionUnionExpr();
+        source.skipInlineSpaces(self.source, &self.pos);
+        var operand = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
+            if (!self.recovering) return self.fail(error.ExpectedExpression);
+            break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
+        } else try self.parseNotExpr();
+        errdefer operand.deinit(self.allocator);
+        return self.makeOperation(.logical_not, &.{operand}, .{ .start = operator_start, .end = operator_start + "not".len });
     }
 
     fn trimExpressionSpan(self: *const Parser, start: usize, end: usize) ast.Span {
@@ -1599,11 +1642,8 @@ const Parser = struct {
             return .{ .dereference = .{ .target = operand } };
         }
         if (!self.eof() and self.source[self.pos] == '!' and !source.startsWithAt(self.source, self.pos, "!=")) {
-            const operator_start = self.pos;
-            self.pos += 1;
-            var arg = try self.parseUnaryExpr();
-            errdefer arg.deinit(self.allocator);
-            return self.makeOperation(.logical_not, &.{arg}, .{ .start = operator_start, .end = operator_start + 1 });
+            // '!' only marks placing functions; negation is spelled `not`.
+            return self.failSpan(.{ .start = self.pos, .end = self.pos + 1 }, error.PrefixBangNegation);
         }
         if (!self.eof() and self.source[self.pos] == '-') {
             const operator_start = self.pos;

@@ -5,7 +5,7 @@ type NumberingState {
 
 fn step<T>(state: NumberingState, item: Placed<T>, target: Placed<T>) -> NumberingState
   let next = state.count + 1
-  if !selection_empty(selection(item) & selection(target))
+  if not selection_empty(selection(item) & selection(target))
     return NumberingState { count = next result = next }
   end
   return state with { count = next }

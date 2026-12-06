@@ -20,6 +20,9 @@
   "show"
   "if"
   "else"
+  "and"
+  "or"
+  "not"
 ] @keyword
 
 [

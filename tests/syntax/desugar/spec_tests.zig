@@ -434,7 +434,7 @@ test "desugar: arithmetic string and boolean operators produce primitive calls" 
         \\page Expr
         \\  let value = 1 + 2 * -3
         \\  let text = "a" ++ "b" ++ "c"
-        \\  let flag = !false
+        \\  let flag = not false
         \\end
         \\
     );

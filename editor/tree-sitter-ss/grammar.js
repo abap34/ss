@@ -1,13 +1,16 @@
 const PREC = {
-  call: 11,
-  unary: 10,
-  mul: 9,
-  add: 8,
-  concat: 7,
-  coalesce: 6,
-  compare: 5,
-  intersection: 4,
-  union: 3,
+  call: 14,
+  unary: 13,
+  mul: 12,
+  add: 11,
+  concat: 10,
+  coalesce: 9,
+  compare: 8,
+  intersection: 7,
+  union: 6,
+  not: 5,
+  and: 4,
+  or: 3,
   composition: 2,
 };
 
@@ -233,6 +236,8 @@ module.exports = grammar({
     ),
 
     binary_expression: $ => choice(
+      prec.left(PREC.or, seq($._expression, "or", $._expression)),
+      prec.left(PREC.and, seq($._expression, "and", $._expression)),
       prec.left(PREC.union, seq($._expression, "|", $._expression)),
       prec.left(PREC.intersection, seq($._expression, "&", $._expression)),
       prec.left(PREC.compare, seq($._expression, choice("==", "!=", "<", "<=", ">", ">="), $._expression)),
@@ -252,7 +257,10 @@ module.exports = grammar({
     )),
 
     binding_reference: $ => prec(PREC.unary, seq("&", choice($.identifier, $.qualified_identifier))),
-    unary_expression: $ => prec(PREC.unary, seq(choice("-", "!", "*"), $._expression)),
+    unary_expression: $ => choice(
+      prec(PREC.unary, seq(choice("-", "*"), $._expression)),
+      prec(PREC.not, seq("not", $._expression)),
+    ),
     text_call_expression: $ => prec(PREC.call, seq(
       field("function", $.callable_identifier),
       field("text", choice($.string, $.block_text)),

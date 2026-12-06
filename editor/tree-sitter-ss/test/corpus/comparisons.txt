@@ -83,3 +83,32 @@ end
       value: (binary_expression
         (property_default_expression property: (identifier) default: (identifier))
         (identifier)))))
+
+================================================================================
+Logical operators
+================================================================================
+
+page Logic
+  let both = a and b or c
+  let negated = not a | b and c
+  let compared = not a == b
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (page_declaration
+    name: (identifier)
+    (let_statement
+      name: (identifier)
+      value: (binary_expression
+        (binary_expression (identifier) (identifier))
+        (identifier)))
+    (let_statement
+      name: (identifier)
+      value: (binary_expression
+        (unary_expression (binary_expression (identifier) (identifier)))
+        (identifier)))
+    (let_statement
+      name: (identifier)
+      value: (unary_expression (binary_expression (identifier) (identifier))))))

@@ -50,6 +50,8 @@ pub fn Tree(comptime surface: bool) type {
             gt,
             ge,
             logical_not,
+            logical_and,
+            logical_or,
             neg,
             selection_union,
             selection_intersection,

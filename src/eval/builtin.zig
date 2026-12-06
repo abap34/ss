@@ -348,6 +348,15 @@ pub fn evalOperator(ctx: anytype, call: ast.CallExpr, implementation: operators.
             defer operand.deinit(allocator);
             return .{ .boolean = !operand.boolean };
         },
+        // The right operand runs only when the left one does not decide.
+        .boolean_and, .boolean_or => {
+            var left = try ctx.evalExprValue(call.args.items[0]);
+            defer left.deinit(allocator);
+            if (left.boolean == (implementation == .boolean_or)) return .{ .boolean = left.boolean };
+            var right = try ctx.evalExprValue(call.args.items[1]);
+            defer right.deinit(allocator);
+            return .{ .boolean = right.boolean };
+        },
         else => {},
     }
     var left = try ctx.evalExprValue(call.args.items[0]);
@@ -355,7 +364,7 @@ pub fn evalOperator(ctx: anytype, call: ast.CallExpr, implementation: operators.
     var right = try ctx.evalExprValue(call.args.items[1]);
     defer right.deinit(allocator);
     return switch (implementation) {
-        .number_neg, .boolean_not => unreachable,
+        .number_neg, .boolean_not, .boolean_and, .boolean_or => unreachable,
         .number_add => .{ .number = try ctx.finite(call, left.number + right.number) },
         .number_sub => .{ .number = try ctx.finite(call, left.number - right.number) },
         .number_mul => .{ .number = try ctx.finite(call, left.number * right.number) },

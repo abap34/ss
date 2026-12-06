@@ -5,6 +5,10 @@
 //! records the selected `Implementation`; evaluation, the abstract
 //! interpretation of execution and editor queries read that record instead
 //! of inspecting operand values or types again.
+//!
+//! `and` and `or` are short-circuiting: evaluation and the abstract
+//! interpretation evaluate the right operand only when the left operand
+//! does not decide the result, like the arms of a conditional.
 const std = @import("std");
 const Type = @import("type.zig").Type;
 
@@ -22,6 +26,8 @@ pub const Operator = enum {
     gt,
     ge,
     not,
+    @"and",
+    @"or",
     selection_union,
     selection_intersection,
 
@@ -39,7 +45,9 @@ pub const Operator = enum {
             .le => "<=",
             .gt => ">",
             .ge => ">=",
-            .not => "!",
+            .not => "not",
+            .@"and" => "and",
+            .@"or" => "or",
             .selection_union => "|",
             .selection_intersection => "&",
         };
@@ -61,6 +69,9 @@ pub const Implementation = enum {
     number_gt,
     number_ge,
     boolean_not,
+    /// Short-circuiting conjunction and disjunction.
+    boolean_and,
+    boolean_or,
     string_concat,
     /// `Anchor + Number`, `Number + Anchor` and `Anchor - Number` move a position.
     anchor_add_number,
@@ -178,6 +189,8 @@ const overloads = [_]Overload{
     compare(.gt, .number_gt),
     compare(.ge, .number_ge),
     .{ .operator = .not, .operands = &.{.boolean}, .result = .{ .type = Type.boolean }, .implementation = .boolean_not },
+    arith(.@"and", .boolean, .boolean, Type.boolean, .boolean_and),
+    arith(.@"or", .boolean, .boolean, Type.boolean, .boolean_or),
     selectionOp(.selection_union, .selection_union),
     selectionOp(.selection_intersection, .selection_intersection),
 };
@@ -280,6 +293,12 @@ pub fn selectionElement(left: Type, right: Type) ?Type {
     const right_item = right.selectionItem();
     if ((left_item.kind != .placed and left_item.kind != .page) or !Type.eql(left_item, right_item)) return null;
     return left_item;
+}
+
+/// Whether the right operand is evaluated only when the left operand does
+/// not decide the result.
+pub fn shortCircuits(implementation: Implementation) bool {
+    return implementation == .boolean_and or implementation == .boolean_or;
 }
 
 /// The result type of a resolved overload. The returned type borrows the

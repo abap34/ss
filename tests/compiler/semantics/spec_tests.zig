@@ -918,7 +918,7 @@ test "compiler semantics: string search primitives evaluate" {
         \\page strings
         \\  let source = "abc target xyz"
         \\  text!(str_before(source, "target") ++ "|" ++ str_after(source, "target"))
-        \\  if !str_contains(source, "target")
+        \\  if not str_contains(source, "target")
         \\    report_error("missing")
         \\  end
         \\end
@@ -2956,7 +2956,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\import std:themes/default as *
         \\
         \\fn optional_color_label(target: TextBlockStyle) -> String
-        \\  if !target.code.chrome.fill?
+        \\  if not target.code.chrome.fill?
         \\    return "none"
         \\  else
         \\    return "some"
@@ -2975,7 +2975,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\import std:themes/default as *
         \\
         \\fn none_label(value: Bool?) -> String
-        \\  if !value?
+        \\  if not value?
         \\    return "none"
         \\  else
         \\    return "some"
@@ -2992,7 +2992,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\import std:themes/default as *
         \\
         \\fn none_label(value: String?) -> String
-        \\  if !value?
+        \\  if not value?
         \\    return "none"
         \\  else
         \\    return "some"
@@ -3009,7 +3009,7 @@ test "compiler semantics: logical not inverts optional presence checks" {
         \\import std:themes/default as *
         \\
         \\page bad
-        \\  if !1
+        \\  if not 1
         \\    text!("bad")
         \\  end
         \\end
@@ -3597,7 +3597,7 @@ test "compiler semantics: page capability follows reachable branches and invoked
         \\  end
         \\  return 42
         \\end
-        \\fn flip(flag: Bool) -> Bool = !flag
+        \\fn flip(flag: Bool) -> Bool = not flag
         \\document
         \\  let target = new_page(docctx(), "Result")
         \\  place_on!(target, text(str(choose(flip(false)))))
@@ -5239,10 +5239,9 @@ test "compiler semantics: operators do not resolve ordinary functions with inter
         \\fn add(a: Number, b: Number) -> Number = 99
         \\fn concat(a: String, b: String) -> String = "custom"
         \\fn eq(a: Number, b: Number) -> Bool = false
-        \\fn not(value: Bool) -> Bool = value
         \\fn neg(value: Number) -> Number = 99
         \\page main
-        \\  if !(1 + 2 * 3 == 7)
+        \\  if not (1 + 2 * 3 == 7)
         \\    report_error("operator resolved a user function")
         \\  end
         \\  text!(str(-2 - (-3)) ++ ":" ++ str(8 / 2) ++ ":" ++ concat("a", "b"))
@@ -5531,24 +5530,24 @@ test "compiler semantics: unresolved names are diagnosed inside compound type an
 
 test "compiler semantics: numeric comparisons evaluate both outcomes" {
     const failures = [_][]const u8{
-        "!(1==1)",
+        "not (1==1)",
         "1==2",
         "2==1",
         "1!=1",
-        "!(1!=2)",
-        "!(2!=1)",
+        "not (1!=2)",
+        "not (2!=1)",
         "1<1",
-        "!(1<2)",
+        "not (1<2)",
         "2<1",
-        "!(1<=1)",
-        "!(1<=2)",
+        "not (1<=1)",
+        "not (1<=2)",
         "2<=1",
         "1>1",
         "1>2",
-        "!(2>1)",
-        "!(1>=1)",
+        "not (2>1)",
+        "not (1>=1)",
         "1>=2",
-        "!(2>=1)",
+        "not (2>=1)",
     };
     for (failures) |condition| {
         const source = try std.fmt.allocPrint(

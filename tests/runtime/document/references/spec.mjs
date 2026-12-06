@@ -105,10 +105,10 @@ try {
   // Carry a Boolean through a record and a closure. The unchosen target
   // deliberately depends on the result, so a spurious dependency is a cycle.
   const precise = flag => [title, pick, "type Choice { flag: Bool }",
-    "fn invert(x: Bool) -> Bool = !x",
+    "fn invert(x: Bool) -> Bool = not x",
     "page precise", '  let good = text!("Reachable")',
     "  let c = Choice { flag = " + flag + " }",
-    "  let choose = () |-> pick(invert(!c.flag), &good, &other)",
+    "  let choose = () |-> pick(invert(not c.flag), &good, &other)",
     '  let result: Placed<Text> = text!("Picked " ++ title(choose()))',
     '  let other: Placed<Text> = text!(title(&result))', "end"].join("\n");
   assert.deepEqual(await texts(await source(precise("true"))), ["Reachable", "Picked Reachable", "Picked Reachable"]);

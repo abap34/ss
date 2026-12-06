@@ -35,6 +35,10 @@ pub const all = [_]Keyword{
     .{ .spelling = "enum", .kind = .reserved },
     .{ .spelling = "if", .kind = .reserved },
     .{ .spelling = "else", .kind = .reserved },
+    // Logical operators are spelled as words; '!' marks placement only.
+    .{ .spelling = "and", .kind = .reserved },
+    .{ .spelling = "or", .kind = .reserved },
+    .{ .spelling = "not", .kind = .reserved },
     // Statement-initial keywords are reserved: as identifiers they would make
     // a call statement such as `show(x)` ambiguous with the block form.
     .{ .spelling = "stages", .kind = .reserved },

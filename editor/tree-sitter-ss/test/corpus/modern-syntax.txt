@@ -20,7 +20,7 @@ page Lambda
   let colored = title with { style.text.color = c"#334455" }
   let marker: Text? = none
   let has_marker = marker?
-  let missing_marker = !has_marker
+  let missing_marker = not has_marker
   let label = marker ?? colored
   let sample = code <<
 fn sample() -> Number

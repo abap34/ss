@@ -267,6 +267,32 @@ fn coalesceFact(self: *Interpreter, coalesce: ast.CoalesceExpr, env: *const Env)
     return fact;
 }
 
+/// `a and b` and `a or b` evaluate `b` only when `a` does not decide the
+/// result. Like an arm of a conditional, `b` runs on some paths only when
+/// the truth of `a` is unknown, so its effects are possible but its
+/// setting definitions do not hold afterwards.
+fn logicalFact(self: *Interpreter, call: ast.CallExpr, implementation: ast.types.operators.Implementation, env: *const Env) !Fact {
+    var fact = try expr(self, call.args.items[0], env);
+    fact.property = null;
+    const decided: domain.Alternatives = if (implementation == .boolean_or) .yes else .no;
+    const left = if (self.discovering()) fact.value.truth else fact.value.truth.orUnknown();
+    if (left == .bottom) {
+        // A pending input has no successor yet; discovery revisits it.
+        fact.value = Value.init(self.allocator);
+        return fact;
+    }
+    if (left == decided) {
+        fact.value = Value.boolean(self.allocator, decided);
+        return fact;
+    }
+    var right = try expr(self, call.args.items[1], env);
+    if (left == .either) right.access.defined_settings.clear();
+    try fact.access.appendSequential(right.access);
+    const truth = if (self.discovering()) right.value.truth else right.value.truth.orUnknown();
+    fact.value = Value.boolean(self.allocator, if (left == .either) truth.join(decided) else truth);
+    return fact;
+}
+
 /// A page setting with a document fallback reads the document setting only
 /// when that page does not define the setting itself.
 fn guardFallback(self: *Interpreter, guard: ?interpreter.PropertyRead, fallback: *AccessSummary) void {
@@ -341,6 +367,9 @@ fn callFact(self: *Interpreter, call: ast.CallExpr, env: *const Env) !Fact {
         },
         .primitive => |descriptor| return self.primitive(call, descriptor, env),
         .operator => {
+            if (call.callee.call_id) |id| if (self.state.operator_overloads.get(id)) |implementation| {
+                if (ast.types.operators.shortCircuits(implementation)) return logicalFact(self, call, implementation, env);
+            };
             const args = try arguments(self, call.args.items, env, .unordered);
             return .{ .value = try @import("primitives.zig").operatorValue(self, call, args.values), .access = args.access };
         },

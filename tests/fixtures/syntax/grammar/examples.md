@@ -262,3 +262,27 @@ fn stop(phase: Number) -> Void
   end
 end
 ```
+
+`??` is right-associative and binds weaker than `++` and stronger than
+comparisons, so `a ?? b ++ c` is `a ?? (b ++ c)` and `c + a ?? b` is
+`(c + a) ?? b`.
+
+<!-- syntax: accept expression -->
+```ss
+title ?? "Untitled" ++ suffix == "x"
+```
+
+Logical operators are the reserved words `and`, `or` and `not`. `and` and
+`or` evaluate their right operand only when the left operand does not decide
+the result. They bind weaker than selections and comparisons:
+`or` < `and` < `not` < `|` < `&` < comparisons.
+
+<!-- syntax: accept expression -->
+```ss
+not ready and count > 0 or fallback
+```
+
+<!-- syntax: reject expression PrefixBangNegation -->
+```ss
+!ready
+```

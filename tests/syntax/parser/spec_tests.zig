@@ -1455,7 +1455,7 @@ test "syntax spec: composition binds less tightly than existing expression opera
         \\  let arithmetic = 1 + 2 * -3 // 8 / 2
         \\  let concatenated = "a" ++ "b" || "c"
         \\  let fallback = optional ?? a || b ?? c
-        \\  let checked = a? || !b
+        \\  let checked = a? || not b
         \\end
     );
     defer parsed.deinit();
@@ -2828,7 +2828,7 @@ test "syntax spec: surface operators retain precedence and left associativity" {
         \\page Demo
         \\  let value = 1 + 2 * -3
         \\  let text = "a" ++ "b" ++ "c"
-        \\  let flag = !false
+        \\  let flag = not false
         \\end
     );
     defer parsed.deinit(testing.allocator);
