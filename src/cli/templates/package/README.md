@@ -11,7 +11,7 @@ ss render --project . --output example.pdf
 ## Use in another project
 
 ```sh
-ss add --git REPOSITORY_URL
+ss package add --git REPOSITORY_URL
 ```
 
 ```ss
