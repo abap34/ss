@@ -47,19 +47,34 @@ pub fn configuredRoots(allocator: std.mem.Allocator, io: std.Io) !Roots {
 /// `stdlib/<version>-<hash>`, where the hash covers every embedded module,
 /// so builds with different sources never share copies.
 pub fn cacheDirIn(allocator: std.mem.Allocator, cache_root: []const u8) ![]u8 {
-    var hasher = std.crypto.hash.sha2.Sha256.init(.{});
-    for (stdlib_assets.modules) |module| {
-        hasher.update(module.spec);
-        hasher.update(&.{0});
-        hasher.update(module.source);
-        hasher.update(&.{0});
-    }
-    var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
-    hasher.final(&digest);
-    const hex = std.fmt.bytesToHex(digest[0..8], .lower);
-    const name = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ stdlib_build.version, &hex });
+    const name = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ stdlib_build.version, embeddedSourcesHash() });
     defer allocator.free(name);
     return std.fs.path.join(allocator, &.{ cache_root, "stdlib", name });
+}
+
+/// The first eight bytes of the SHA-256 of every embedded module, in hex.
+/// The sources are fixed in the binary, so the hash is computed once rather
+/// than on every analysis or definition request.
+fn embeddedSourcesHash() *const [16]u8 {
+    const Once = struct {
+        var mutex: std.atomic.Mutex = .unlocked;
+        var hex: ?[16]u8 = null;
+    };
+    while (!Once.mutex.tryLock()) std.atomic.spinLoopHint();
+    defer Once.mutex.unlock();
+    if (Once.hex == null) {
+        var hasher = std.crypto.hash.sha2.Sha256.init(.{});
+        for (stdlib_assets.modules) |module| {
+            hasher.update(module.spec);
+            hasher.update(&.{0});
+            hasher.update(module.source);
+            hasher.update(&.{0});
+        }
+        var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
+        hasher.final(&digest);
+        Once.hex = std.fmt.bytesToHex(digest[0..8], .lower);
+    }
+    return &Once.hex.?;
 }
 
 /// A file on disk with the source of the `std:` module `spec`, for editors
