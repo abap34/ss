@@ -66,7 +66,7 @@ page overview
   toc!("Contents")
 end
 page styled
-  theme!(base::default_theme())
+  theme(base::default_theme())
   toc!("Agenda")
 end
 page design

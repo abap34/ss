@@ -2,7 +2,7 @@ import "./theme" as deck
 import "./components" as ui
 
 document
-  theme!(document_style)
+  theme(document_style)
   ui::add_pageno_all!(document)
   let document = docctx()
 end
@@ -14,7 +14,7 @@ page overview
 end
 
 page method
-  theme!(page_style)
+  theme(page_style)
   let description = text!(format(title.value.title))
   let format = (value: String) |-> prefix ++ value
   let prefix = "Read "
@@ -30,7 +30,7 @@ page result
   let content = group!(title, claim)
   let title = heading!("Results")
   let claim = place!(ui::Claim { title = "Result" })
-  theme!(page_style)
+  theme(page_style)
   let page_style = deck::large()
 end
 
@@ -40,7 +40,7 @@ page staged
   show phase >= 2
     let label = text!("Stage " ++ str(phase))
   end
-  theme!(page_style)
+  theme(page_style)
   let page_style = deck::regular() with { text.size = 18 + phase }
 end
 

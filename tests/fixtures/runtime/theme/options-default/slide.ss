@@ -9,7 +9,7 @@ const theme: Theme = base::default_theme(ThemeOptions {
 })
 
 document
-  theme!(theme)
+  theme(theme)
 end
 
 page title_settings

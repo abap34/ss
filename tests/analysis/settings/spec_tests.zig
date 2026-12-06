@@ -1,0 +1,140 @@
+//! Settings scopes: `Scope`, `current_scope()`, settings written through a
+//! scope and the effective read of a page setting (page, then document,
+//! then the declared default).
+const std = @import("std");
+const compiler = @import("compiler");
+const core = compiler.core;
+const testing = std.testing;
+
+fn document(text: []const u8) !core.DocumentState {
+    const allocator = testing.allocator;
+    var source = try allocator.dupe(u8, text);
+    defer allocator.free(source);
+    var syntax = try compiler.syntax.parseWithSourceName(allocator, source, "settings-spec.ss");
+    defer syntax.deinit(allocator);
+    var index = try compiler.analysis.loadModuleIndex(allocator, testing.io, ".", syntax, .{});
+    defer index.deinit();
+    return compiler.analysis.buildDocumentState(allocator, "settings-spec.ss", ".", &source, &syntax, &index);
+}
+
+fn analyzeAndEvaluate(state: *core.DocumentState) !void {
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(testing.allocator, state, .evaluation)) orelse return error.AnalysisFailed;
+    defer graph.deinit();
+    try compiler.lowering.evaluateDocument(state, &graph, .{ .io = testing.io });
+}
+
+fn printDiagnostics(state: *const core.DocumentState) void {
+    for (state.diagnostics.entries.items) |diagnostic| switch (diagnostic.data) {
+        .user_report => |report| std.debug.print("{s}: {s}\n", .{ report.code, report.message }),
+        else => std.debug.print("{s}\n", .{diagnostic.code()}),
+    };
+}
+
+/// The display contents of the text objects of each page, in page order,
+/// pages separated by '/' and objects by '|'.
+fn expectPages(text: []const u8, expected: []const u8) !void {
+    var state = try document(text);
+    defer state.deinit();
+    analyzeAndEvaluate(&state) catch |err| {
+        printDiagnostics(&state);
+        return err;
+    };
+    var contents = std.ArrayList(u8).empty;
+    defer contents.deinit(testing.allocator);
+    for (state.graph.page_order.items, 0..) |page, page_index| {
+        if (page_index != 0) try contents.append(testing.allocator, '/');
+        for (state.placementRootsOf(page), 0..) |root, index| {
+            if (index != 0) try contents.append(testing.allocator, '|');
+            try contents.appendSlice(testing.allocator, core.nodeDisplayContent(state.getNode(root).?));
+        }
+    }
+    try testing.expectEqualStrings(expected, contents.items);
+}
+
+fn expectReported(text: []const u8, code: []const u8) !void {
+    var state = try document(text);
+    defer state.deinit();
+    analyzeAndEvaluate(&state) catch {};
+    for (state.diagnostics.entries.items) |diagnostic| if (std.mem.eql(u8, diagnostic.code(), code)) return;
+    std.debug.print("expected {s}\n", .{code});
+    printDiagnostics(&state);
+    return error.ExpectedDiagnosticMissing;
+}
+
+test "settings: a page reads its own setting, then the document's, then the default" {
+    try expectPages(
+        \\page first
+        \\  text!(str(pagectx().theme.text.size))
+        \\end
+        \\page second
+        \\  theme(Theme {} with { text.size = 12 })
+        \\  text!(str(pagectx().theme.text.size))
+        \\end
+        \\document
+        \\  theme(Theme {} with { text.size = 30 })
+        \\end
+    , "30/12");
+    try expectPages(
+        \\page only
+        \\  text!(str(pagectx().theme.text.size) ++ " " ++ str(docctx().theme.text.size))
+        \\end
+    , "20 20");
+}
+
+test "settings: setters write the scope of the block that calls them" {
+    try expectPages(
+        \\fn notes_for(label: String) -> Void
+        \\  speaker_notes(label)
+        \\end
+        \\document
+        \\  notes_for("deck")
+        \\  hflow(HorizontalFlow.center, 7)
+        \\end
+        \\page first
+        \\  notes_for("first")
+        \\  text!(pagectx().notes ++ " " ++ docctx().notes)
+        \\end
+        \\page second
+        \\  text!(pagectx().notes ++ " " ++ str(pagectx().layout_h_center_offset))
+        \\end
+    , "first deck/deck 7");
+}
+
+test "settings: a Scope target accepts pages and documents" {
+    try expectPages(
+        \\fn offset(target: Scope, value: Number) -> Void
+        \\  target.layout_v_center_offset = value
+        \\end
+        \\page first
+        \\  offset(current_scope(), 3)
+        \\  vflow(VerticalFlow.top, target = docctx())
+        \\  speaker_notes("moved", target = first(pages()))
+        \\end
+        \\page second
+        \\  text!(str(pagectx().layout_v_center_offset) ++ " " ++ docctx().notes)
+        \\end
+        \\page third
+        \\  let s: Scope = current_scope()
+        \\  s.layout_v_center_offset = 5
+        \\  text!(str(pagectx().layout_v_center_offset))
+        \\end
+    , "/0 /5");
+}
+
+test "settings: Scope is not a Page and current_scope has no page in document blocks" {
+    try expectReported(
+        \\page first
+        \\  let p: Page = current_scope()
+        \\end
+    , "TypeMismatch");
+    try expectReported(
+        \\document
+        \\  current_scope().missing = 1
+        \\end
+    , "UnknownField");
+    try expectReported(
+        \\document
+        \\  define_theme!(Theme {})
+        \\end
+    , "UnknownFunction");
+}

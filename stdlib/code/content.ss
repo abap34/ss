@@ -1,4 +1,3 @@
-import std:theme as { theme_for }
 import std:text/content as { Text, TextContent, TextContentKind }
 import std:text/style as { TextBlockStyle }
 import std:text/types as { TextParseMode, TextSemantics, SemanticRole }
@@ -11,7 +10,7 @@ type Code {
 }
 
 fn display(self: Placed<Code>) -> Text
-  let base = self.value.style ?? theme_for(self.page).text
+  let base = self.value.style ?? self.page.theme.text
   return Text {
     content = TextContent { kind = TextContentKind.code source = self.value.source language = self.value.language highlight_lines = self.value.highlight_lines parse = TextParseMode.none }
     style = base

@@ -2830,8 +2830,8 @@ test "compiler semantics: ordinary field defaults evaluate with their declared t
 test "compiler semantics: flow settings distinguish horizontal and vertical policies" {
     try buildSource(
         \\document
-        \\  hflow_doc(HorizontalFlow.right, 12)
-        \\  vflow_doc(VerticalFlow.top, 24)
+        \\  hflow(HorizontalFlow.right, 12)
+        \\  vflow(VerticalFlow.top, 24)
         \\end
         \\page main
         \\  hflow(HorizontalFlow.center)
@@ -2845,7 +2845,7 @@ test "compiler semantics: flow settings distinguish horizontal and vertical poli
     , "case.ss:bytes:", "TypeMismatch: expected HorizontalFlow, got VerticalFlow");
     try expectDiagnostic(
         \\document
-        \\  vflow_doc(HorizontalFlow.center)
+        \\  vflow(HorizontalFlow.center)
         \\end
     , "case.ss:bytes:", "TypeMismatch: expected VerticalFlow, got HorizontalFlow");
     try expectDiagnostic(
@@ -3308,7 +3308,7 @@ test "compiler semantics: expression-bodied functions evaluate like return state
         \\fn bang(value: String) -> String = value ++ "!"
         \\
         \\fn remember() -> Void =
-        \\  hflow_doc(HorizontalFlow.center, 41)
+        \\  hflow(HorizontalFlow.center, 41)
         \\
         \\document
         \\  remember()
@@ -3350,7 +3350,7 @@ test "compiler semantics: expression-bodied functions are checked against result
         \\import std:themes/default as *
         \\
         \\fn side_effect() -> Void =
-        \\  hflow_doc(HorizontalFlow.center, 42)
+        \\  hflow(HorizontalFlow.center, 42)
         \\
         \\page bad
         \\  let value = side_effect()

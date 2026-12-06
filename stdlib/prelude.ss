@@ -13,13 +13,11 @@ import std:math/types as { LatexConfig, LatexEngine, MathFit }
 import std:text/style as { TextBlockStyle }
 import std:text/types as { BoldAppearance, FontFace, FontOverride, FontStretch, FontStyle, HeadingLevels, InlineCodeAppearance, ItalicAppearance, LinkAppearance, ListAppearance, MarkdownAppearance, MarkdownUnderlineStyle, QuoteAppearance, QuoteBar, TableAppearance, TextMathStyle, TextParseMode, TypographyOverride }
 import std:theme/types as { PageAppearance, Theme, ThemeOptions }
-import std:theme as { theme!, document_theme, theme_for }
+import std:theme as { theme }
 import std:layout as {
   place!,
   hflow,
-  hflow_doc,
   vflow,
-  vflow_doc,
 }
 import std:text as {
   Text,
@@ -70,7 +68,7 @@ import std:components/toc as {
 import std:document as {
   Heading,
   PageNumber,
-  note!,
+  speaker_notes,
   heading,
   heading!,
   number_of,

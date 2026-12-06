@@ -8,7 +8,7 @@ const theme: Theme = default_theme(ThemeOptions {
 }
 
 document
-vflow_doc(VerticalFlow.center)
+vflow(VerticalFlow.center)
 end
 
 page bullet

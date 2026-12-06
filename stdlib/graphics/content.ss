@@ -1,4 +1,3 @@
-import std:theme as { theme_for }
 import std:graphics/types as { VectorStyle, VectorStrokeStyle, MarkerStyle }
 
 type PathShape {
@@ -14,7 +13,7 @@ type PathShape {
 
 fn display(self: Placed<PathShape>) -> PathShape
   if self.value.stroke_only
-    return self.value with { style = VectorStyle { stroke = self.value.style?.stroke ?? self.value.line_stroke ?? theme_for(self.page).path_shape.stroke } }
+    return self.value with { style = VectorStyle { stroke = self.value.style?.stroke ?? self.value.line_stroke ?? self.page.theme.path_shape.stroke } }
   end
-  return self.value with { style = self.value.style ?? theme_for(self.page).path_shape }
+  return self.value with { style = self.value.style ?? self.page.theme.path_shape }
 end

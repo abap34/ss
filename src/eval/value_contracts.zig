@@ -32,6 +32,7 @@ pub fn valueConformsToType(state: anytype, value: core.Value, expected: ast.Type
         }
         return true;
     }
+    if (expected.kind == .scope) return value == .page or value == .document;
     if (expected.kind == .record) {
         return switch (value) {
             .record => |record| ast.Type.eql(record.ty, expected),
@@ -90,6 +91,6 @@ fn expectedRuntimeKind(expected: ast.Type) ?core.ValueTag {
         .boolean => .boolean,
         .constraints => .constraints,
         .void => .void,
-        .optional, .any, .hole, .parameter, .unresolved => null,
+        .optional, .any, .hole, .parameter, .unresolved, .scope => null,
     };
 }

@@ -118,11 +118,11 @@ const shared: Label = Label { content = () |-> (*&target::title).value.content.s
 page first
   place!(shared)
   place!(shared)
-  theme!(Theme {} with { text.size = 13 })
+  theme(Theme {} with { text.size = 13 })
 end
 page second
   place!(shared)
-  theme!(Theme {} with { text.size = 31 })
+  theme(Theme {} with { text.size = 31 })
 end
 page target
   let title = text!("Captured target")

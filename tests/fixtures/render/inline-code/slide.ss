@@ -10,7 +10,7 @@ const styled: Theme = base with {
 }
 
 document
-  theme!(styled)
+  theme(styled)
 end
 
 page styled

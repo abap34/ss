@@ -1616,7 +1616,7 @@ fn inferSelectCallInfo(
 }
 
 fn fieldTypeForTarget(sema: *const SemanticEnv, target_info: TypeInfo, key: []const u8) ?Type {
-    if (target_info.ty.kind == .document or target_info.ty.kind == .page) {
+    if (target_info.ty.kind == .document or target_info.ty.kind == .page or target_info.ty.kind == .scope) {
         const field = sema.settingsField(key) orelse return null;
         return field.value_type;
     }

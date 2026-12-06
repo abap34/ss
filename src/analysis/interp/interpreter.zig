@@ -643,6 +643,7 @@ pub fn ownerForType(ty: ast.Type) ?domain.Owner {
     return switch (ty.kind) {
         .document => .document,
         .page => .{ .page = null },
+        .scope => .any,
         .selection => if (ty.selectionItem().kind == .page) .{ .page = null } else null,
         .optional => if (ty.optional_child) |child| ownerForType(child.*) else null,
         else => null,

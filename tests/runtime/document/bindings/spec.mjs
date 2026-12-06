@@ -94,7 +94,7 @@ try {
 
   await dump("document-blocks", `
     document
-      theme!(later)
+      theme(later)
     end
     ${page('text!("Document theme")')}
     document
@@ -224,7 +224,7 @@ try {
     show phase >= 2
       let title = text!("Stage " ++ str(phase))
     end
-    theme!(page_theme)
+    theme(page_theme)
     let page_theme = Theme {} with { text.size = 14 + phase }
   `));
   assert.equal(staged.page_order.length, 3);

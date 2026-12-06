@@ -63,6 +63,8 @@ pub const Type = struct {
         any,
         document,
         page,
+        /// A page or the document: where settings are written and read.
+        scope,
         unresolved,
         placed,
         group,
@@ -89,6 +91,7 @@ pub const Type = struct {
     pub const any = Type{ .kind = .any };
     pub const document = Type{ .kind = .document };
     pub const page = Type{ .kind = .page };
+    pub const scope = Type{ .kind = .scope };
     pub const anchor = Type{ .kind = .anchor };
     pub const dimension = Type{ .kind = .dimension };
     pub const function = Type{ .kind = .function };
@@ -379,6 +382,8 @@ pub const Type = struct {
                 expected.nominal_module_id == actual.nominal_module_id and
                 eql(expected, actual);
         }
+        // Page <= Scope and Document <= Scope.
+        if (expected.kind == .scope) return actual.kind == .scope or actual.kind == .page or actual.kind == .document;
         if (expected.kind != actual.kind) return false;
         if (expected.kind == .function) {
             if (expected.fn_result == null) return true;
@@ -520,6 +525,7 @@ pub const Type = struct {
             .any => "Any",
             .document => "Document",
             .page => "Page",
+            .scope => "Scope",
             .unresolved => "UnresolvedType",
             .placed => "Placed",
             .reference => "Ref",

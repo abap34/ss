@@ -2,7 +2,7 @@ import "./theme" as deck
 import "./components" as *
 
 document
-  theme!(deck::theme)
+  theme(deck::theme)
 end
 
 page title
@@ -27,7 +27,7 @@ page text_and_code
   ~ command.top == body.bottom - 32
 
   footnote!("Source: add a reference here.")
-  note! "Add speaker notes here."
+  speaker_notes "Add speaker notes here."
 end
 
 page composition

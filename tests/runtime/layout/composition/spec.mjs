@@ -898,7 +898,7 @@ async function testFixture() {
 
 function policyPairSource({ documentPolicy, pagePolicy, before = "", after = "", fixedLeft = true } = {}) {
   return `${prelude}
-${documentPolicy ? `document\nvflow_doc(VerticalFlow.${documentPolicy})\nend\n` : ""}
+${documentPolicy ? `document\nvflow(VerticalFlow.${documentPolicy})\nend\n` : ""}
 page main
 ${pagePolicy ? `vflow(VerticalFlow.${pagePolicy})` : ""}
 let placed = place!(box("A", 120, 80) || box("B", 180, 60))

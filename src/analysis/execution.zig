@@ -392,7 +392,7 @@ fn buildDependencyEdges(allocator: std.mem.Allocator, units: []const ExecutionUn
         if (reader.summary.reads.items.len == 0) continue;
         for (reader.summary.reads.items) |read| {
             if (read == .property) if (read.property.unless_defined_on) |page| {
-                if (read.property.key.displayName()) |name| if (present.contains(.{ .page = page, .name = name })) continue;
+                if (read.property.key.displayName()) |name| if (definedOnPage(&present, page, name)) continue;
             };
             var visitor = EdgeVisitor{
                 .allocator = allocator,
@@ -404,6 +404,17 @@ fn buildDependencyEdges(allocator: std.mem.Allocator, units: []const ExecutionUn
             };
             try writer_index.forEachCandidate(read, &visitor);
         }
+    }
+}
+
+/// Whether a page defines the setting at `name` or at an enclosing path.
+fn definedOnPage(present: anytype, page: access.PageId, name: []const u8) bool {
+    var start: usize = 0;
+    while (true) {
+        const end = std.mem.indexOfScalarPos(u8, name, start, '.') orelse name.len;
+        if (present.contains(.{ .page = page, .name = name[0..end] })) return true;
+        if (end == name.len) return false;
+        start = end + 1;
     }
 }
 

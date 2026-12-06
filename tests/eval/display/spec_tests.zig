@@ -846,6 +846,8 @@ test "display plan: nested generic wrappers terminate at the native Text type" {
     const outer_placement = try register(&state, page, outer, "value", state.getNode(inner_placement).?.placement.?.value);
     var evaluation = try compiler.evaluation.EvalContext.init(testing.allocator, &state, &graph, .{ .io = testing.io });
     defer evaluation.deinit();
+    // Native displays read the effective page theme, which needs the defaults.
+    try compiler.evaluation.evaluateSettingsDefaults(&evaluation);
     var id = outer_placement;
     for (plan.steps.items, 0..) |step, index| {
         try testing.expect(Type.eql(step.input, state.getNode(id).?.placement.?.value.record.ty));

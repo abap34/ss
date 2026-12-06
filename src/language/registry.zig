@@ -5,8 +5,8 @@ const Type = types.Type;
 
 pub const PrimitiveCall = enum {
     pagectx,
-    define_theme,
     docctx,
+    current_scope,
     select,
     selection,
     previous_page,
@@ -77,8 +77,6 @@ pub const Effects = struct {
     /// Requires the current page; only page units provide one.
     requires_current_page: bool = false,
     creates_page: bool = false,
-    /// Defines this setting of the scope the caller runs in.
-    defines_scope_setting: ?[]const u8 = null,
     placement: Placement = .none,
     reports_diagnostics: bool = false,
 
@@ -89,12 +87,12 @@ pub const Effects = struct {
     /// Display functions read their input and the document but change
     /// nothing and read no external input.
     pub fn usableInDisplay(self: Effects) bool {
-        return self.placement == .none and self.defines_scope_setting == null and !self.creates_page and !self.reads_files and !self.reports_diagnostics;
+        return self.placement == .none and !self.creates_page and !self.reads_files and !self.reports_diagnostics;
     }
 
     /// Writes that change the document a layout is computed from.
     pub fn writesLayoutInput(self: Effects) bool {
-        return self.placement != .none or self.creates_page or self.defines_scope_setting != null;
+        return self.placement != .none or self.creates_page;
     }
 };
 
@@ -139,9 +137,9 @@ pub const PrimitiveCallbackSpec = struct {
 };
 
 const primitive_descriptors = [_]PrimitiveDescriptor{
-    .{ .op = .define_theme, .name = "define_theme!", .min_arity = 1, .max_arity = 1, .arg_names = &.{"theme"}, .arg_types = &.{Type.recordType("Theme")}, .type_module = "std:theme/types", .result_type = .{ .kind = .void }, .effects = .{ .reads_caller_scope = true, .defines_scope_setting = "theme" }, .summary = "Define the theme of the enclosing document or page" },
     .{ .op = .pagectx, .name = "pagectx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.page, .effects = .{ .reads_caller_scope = true, .requires_current_page = true }, .summary = "Return the current page context" },
     .{ .op = .docctx, .name = "docctx", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.document, .summary = "Return the current document context" },
+    .{ .op = .current_scope, .name = "current_scope", .min_arity = 0, .max_arity = 0, .arg_names = &.{}, .arg_types = &.{}, .result_type = Type.scope, .effects = .{ .reads_caller_scope = true }, .summary = "Return the page of the enclosing page block, or the document in a document block" },
     .{ .op = .select, .name = "select", .min_arity = 1, .max_arity = 1, .arg_names = &.{"scope"}, .arg_types = &.{Type.any}, .type_parameter_count = 1, .result_type = Type.selection(.any), .result_policy = .typed_search, .effects = .{ .reads_placements = true }, .summary = "Select typed placements within a document, page, or placement subtree" },
     .{ .op = .selection, .name = "selection", .min_arity = 1, .max_arity = 1, .arg_names = &.{"placement"}, .arg_types = &.{Type.any}, .result_type = Type.selection(.any), .result_policy = .singleton_selection, .summary = "Return a placement as a one-element Selection of its own type" },
     .{ .op = .previous_page, .name = "previous_page", .min_arity = 1, .max_arity = 1, .arg_names = &.{"page"}, .arg_types = &.{Type.page}, .result_type = .{ .kind = .optional, .optional_child = @constCast(&Type.page) }, .effects = .{ .reads_pages = .order }, .summary = "Return the previous page, or none for the first page" },
@@ -192,6 +190,9 @@ comptime {
             @compileError("a variadic primitive names its one repeated parameter: " ++ descriptor.name);
         if (descriptor.effects.requires_current_page and !descriptor.effects.reads_caller_scope)
             @compileError("a current-page requirement depends on the caller scope: " ++ descriptor.name);
+        // A name ends in '!' exactly when the operation places objects.
+        if (descriptor.effects.placesObjects() != std.mem.endsWith(u8, descriptor.name, "!"))
+            @compileError("a primitive name ends in '!' if and only if it places objects: " ++ descriptor.name);
     }
 }
 

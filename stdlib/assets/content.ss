@@ -1,4 +1,3 @@
-import std:theme as { theme_for }
 import std:assets/style as { ImageStyle }
 import std:assets/types as { PdfPageBox }
 import std:math/types as { LatexConfig }
@@ -36,7 +35,7 @@ type Icon {
 }
 
 fn display(self: Placed<Image>) -> Image
-  return self.value with { style = self.value.style ?? theme_for(self.page).image }
+  return self.value with { style = self.value.style ?? self.page.theme.image }
 end
 
 fn display(self: Placed<Pdf>) -> Image

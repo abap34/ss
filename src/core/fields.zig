@@ -26,9 +26,25 @@ pub fn ReadResult(comptime as: ReadAs) type {
     };
 }
 
+/// The effective value of a field. A page setting the page does not define
+/// is the document's, and one the document does not define either is the
+/// declared default.
 pub fn get(allocator: std.mem.Allocator, state: anytype, node: *const Node, key: []const u8) !?ValueSlot {
     if (model.nodeField(node, key)) |found| return .{ .value = found };
+    if (node.kind == .page) if (documentNode(state)) |document| {
+        if (model.nodeField(document, key)) |found| return .{ .value = found };
+    };
     return defaultValue(allocator, state, node, key);
+}
+
+fn documentNode(state: anytype) ?*const Node {
+    const State = @typeInfo(@TypeOf(state)).pointer.child;
+    if (!@hasField(State, "graph")) return null;
+    const id = state.graph.document_id;
+    const nodes = state.graph.nodes.items;
+    if (id != 0 and id - 1 < nodes.len and nodes[id - 1].id == id) return &nodes[id - 1];
+    for (nodes) |*node| if (node.id == id) return node;
+    return null;
 }
 
 pub fn read(

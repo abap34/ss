@@ -8,7 +8,7 @@ fn display(self: Placed<Claim>) -> Text
 end
 
 fn footnote!(content: String) -> Placed<Text>
-  let item = text!(content, deck::footnote_style(theme_for(pagectx())))
+  let item = text!(content, deck::footnote_style(pagectx().theme))
   ~ item.left == page.left + 72
   ~ item.bottom == page.bottom + 32
   return item

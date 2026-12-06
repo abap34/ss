@@ -35,23 +35,20 @@ test "prepared backgrounds use the same page theme fallback as display functions
         \\page inherited
         \\end
         \\page local
-        \\  theme!(Theme {} with { page.background_fill = c"#00ff00" })
-        \\end
-        \\page absent
-        \\  pagectx().theme = none
+        \\  theme(Theme {} with { page.background_fill = c"#00ff00" })
         \\end
         \\page explicit
         \\  pagectx().background_fill = c"#0000ff"
         \\end
         \\document
-        \\  theme!(Theme {} with { page.background_fill = c"#ff0000" })
+        \\  theme(Theme {} with { page.background_fill = c"#ff0000" })
         \\end
     );
     defer state.deinit();
     try evaluate(&state);
     var pages = try core.prepared.prepare(testing.allocator, &state);
     defer pages.deinit(testing.allocator);
-    const expected = [_][3]f32{ .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 1, 0, 0 }, .{ 0, 0, 1 } };
+    const expected = [_][3]f32{ .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 } };
     try testing.expectEqual(expected.len, pages.pages.len);
     for (pages.pages, expected) |page, rgb| {
         const color = page.background orelse return error.MissingBackground;
@@ -81,7 +78,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\end
         \\page special
         \\  examples!()
-        \\  theme!(document_theme() with {
+        \\  theme(docctx().theme with {
         \\    text.font.family = "DejaVu Serif"
         \\    text.align = Align.right
         \\    text.emoji_spacing = 0.5
@@ -92,7 +89,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\  })
         \\end
         \\document
-        \\  theme!(Theme {} with {
+        \\  theme(Theme {} with {
         \\    text.font.family = "DejaVu Sans"
         \\    text.size = 20
         \\    text.line_height = 28
@@ -213,7 +210,7 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
         \\>>)
         \\end
         \\document
-        \\  theme!(Theme {} with {
+        \\  theme(Theme {} with {
         \\    text.code.line_height = 25
         \\    text.code.line_highlight_fill = c"#00ff00"
         \\    text.code.chrome.bottom_rule.color = c"#ff0000"

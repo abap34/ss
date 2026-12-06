@@ -82,10 +82,11 @@ pub fn checkedAnnotation(
     return refineTypeInfo(infoFromType(expected), inferred);
 }
 
-/// Settings properties are read from and written to documents and pages.
+/// Settings properties are read from and written to documents, pages and
+/// scopes, which are either.
 pub fn isPropertyTarget(info: TypeInfo) bool {
     return switch (info.ty.kind) {
-        .document, .page => true,
+        .document, .page, .scope => true,
         else => false,
     };
 }

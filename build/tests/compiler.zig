@@ -72,6 +72,10 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
         import("compiler", compiler_mod),
     }, true);
     _ = suite.add(operators_spec_mod, .{ .name = "test-operators", .description = "Check the operator overload table and the overloads and references the checker records" });
+    const settings_spec_mod = createModule(ctx, "tests/analysis/settings/spec_tests.zig", &.{
+        import("compiler", compiler_mod),
+    }, true);
+    _ = suite.add(settings_spec_mod, .{ .name = "test-settings-scope", .description = "Check Scope, current_scope, settings setters and effective page settings" });
     const arguments_spec_mod = createModule(ctx, "tests/analysis/arguments/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);

@@ -485,7 +485,7 @@ pub fn executeGraph(
 /// Settings defaults are ordinary expressions of the settings record. They
 /// are evaluated once, in document scope, before any execution unit reads a
 /// setting; static analysis has rejected defaults that need a page or place.
-fn evaluateSettingsDefaults(evaluation: *EvalContext) !void {
+pub fn evaluateSettingsDefaults(evaluation: *EvalContext) !void {
     const state = evaluation.state;
     const id = state.declaration_index.settingsId() orelse return;
     const record = state.declaration_index.record(id) orelse return;
@@ -1125,15 +1125,6 @@ const BuiltinContext = struct {
         return self.evalExprValue(call.args.items[index]);
     }
 
-    /// Defines `field` of the scope the caller runs in from the only argument.
-    pub fn defineScopeSetting(self: *BuiltinContext, call: CallExpr, field: []const u8) !core.Value {
-        var value = try self.argument(call, 0);
-        defer value.deinit(self.state.allocator);
-        const owner = if (self.scope == .page) self.page_id else self.state.graph.document_id;
-        try writeNodeFieldValue(self.state, owner, field, value, self.current_origin, self.evaluation.frames.depth);
-        return .{ .void = {} };
-    }
-
     pub fn currentPageValue(self: *const BuiltinContext) !core.Value {
         std.debug.assert(self.scope == .page);
         return .{ .page = self.page_id };
@@ -1141,6 +1132,11 @@ const BuiltinContext = struct {
 
     pub fn currentDocumentValue(self: *const BuiltinContext) core.Value {
         return .{ .document = self.state.graph.document_id };
+    }
+
+    /// The page of a page unit or the document of a document unit.
+    pub fn currentScopeValue(self: *const BuiltinContext) core.Value {
+        return if (self.scope == .page) .{ .page = self.page_id } else self.currentDocumentValue();
     }
 
     pub fn runSelectCall(self: *BuiltinContext, call: CallExpr) anyerror!core.Value {

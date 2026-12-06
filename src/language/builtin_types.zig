@@ -15,6 +15,7 @@ pub const BuiltinType = struct {
 pub const annotations = [_]BuiltinType{
     .{ .name = "Document", .ty = ast.Type.document },
     .{ .name = "Page", .ty = ast.Type.page },
+    .{ .name = "Scope", .ty = ast.Type.scope },
     .{ .name = "Group", .ty = .{ .kind = .group } },
     .{ .name = "Ref", .ty = .{ .kind = .reference } },
     .{ .name = "Placed", .ty = .{ .kind = .placed } },

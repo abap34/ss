@@ -8,5 +8,5 @@ end
 
 fn setup!(value: Theme) -> Void
   text!("Same unit")
-  theme!(value)
+  theme(value)
 end

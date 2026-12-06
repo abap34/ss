@@ -1,4 +1,3 @@
-import std:theme as { theme_for }
 import std:text/style as { TextBlockStyle }
 import std:text/types as { TextSemantics, TextParseMode }
 import std:math/types as { LatexConfig }
@@ -26,5 +25,5 @@ type Text {
 }
 
 fn display(self: Placed<Text>) -> Text
-  return self.value with { style = self.value.style ?? theme_for(self.page).text }
+  return self.value with { style = self.value.style ?? self.page.theme.text }
 end

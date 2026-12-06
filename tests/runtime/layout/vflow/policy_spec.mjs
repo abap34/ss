@@ -101,7 +101,7 @@ async function testPageAnchorFixture() {
 async function testPageNumbersPreserveContentLayout() {
   const project = await mkdtempProject("page-number-comparison-");
   const imports = "import std:themes/default as *\n";
-  const policies = ["", "vflow_doc(VerticalFlow.top)", "vflow_doc(VerticalFlow.center)", "vflow_doc(VerticalFlow.center, 40)"];
+  const policies = ["", "vflow(VerticalFlow.top)", "vflow(VerticalFlow.center)", "vflow(VerticalFlow.center, 40)"];
   let comparisons = 0;
   try {
     for (const policy of policies) {
@@ -181,7 +181,7 @@ function vflowPolicySource() {
   return `import std:themes/default as *
 
 document
-vflow_doc(VerticalFlow.center, 40)
+vflow(VerticalFlow.center, 40)
 end
 
 page inherited

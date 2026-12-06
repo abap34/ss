@@ -21,7 +21,7 @@ page result
   let b = ui::card!("Result", &method::a)
   heading!("Results")
   place!(repeated)
-  theme!(deck::large)
+  theme(deck::large)
   pageno!()
 end
 
@@ -29,10 +29,10 @@ page staged
   stages phase { 1:3 }
   let a = ui::card!("First " ++ str(phase), &staged::b)
   let b = ui::card!("Second " ++ str(phase), &a)
-  theme!(deck::regular with { text.size = 17 + phase })
+  theme(deck::regular with { text.size = 17 + phase })
   pageno!()
 end
 
 document
-  theme!(deck::regular)
+  theme(deck::regular)
 end

@@ -162,7 +162,7 @@ fn recordFact(self: *Interpreter, record: ast.RecordExpr, env: *const Env) !Fact
 pub fn memberValue(self: *Interpreter, target: Value, name: []const u8) !Value {
     // Explicit record updates refine even an otherwise unknown record.
     if (target.fields.get(name)) |field| return field;
-    if (target.owner) |owner| if (owner != .any) if (self.sema.settingsField(name)) |descriptor| return self.typeValue(descriptor.value_type, 0);
+    if (target.owner != null) if (self.sema.settingsField(name)) |descriptor| return self.typeValue(descriptor.value_type, 0);
     return target.getField(name);
 }
 
@@ -212,8 +212,18 @@ fn memberFact(self: *Interpreter, member: ast.MemberExpr, env: *const Env) !Fact
     const key = try std.mem.join(self.strings, ".", path.items);
     const resource = Resource.makeProperty(found.owner, key);
     if (!fact.access.defined_settings.satisfies(resource)) try self.addRead(&fact.access, resource);
+    if (found.owner == .page) try inheritedRead(self, &fact.access, found.owner.page, key);
     fact.property = .{ .owner = found.owner, .key = key };
     return fact;
+}
+
+/// A page that does not define a setting reads the document's: record that
+/// read unless the page itself defines the setting.
+fn inheritedRead(self: *Interpreter, access: *AccessSummary, page: ?domain.PageId, key: []const u8) !void {
+    if (self.sema.settingsField(core.PropertyPath.root(key)) == null) return;
+    var read = Resource.makeProperty(.document, key);
+    read.property.unless_defined_on = page;
+    if (!access.defined_settings.satisfies(read)) try self.addRead(access, read);
 }
 
 fn dereferenceFact(self: *Interpreter, target: ast.Expr, env: *const Env) !Fact {
@@ -655,6 +665,9 @@ fn simpleStatement(self: *Interpreter, stmt: ast.Statement, env: *Env, policy: L
             }
             const property_name = if (path.len == 0) null else try ast.formatRecordPath(self.strings, path);
             const resolved_owner = owner orelse .any;
+            // A nested write updates a copy of the page's effective setting,
+            // which the page may inherit from the document.
+            if (path.len > 1 and resolved_owner == .page) try inheritedRead(self, summary, resolved_owner.page, path[0].name);
             try self.addWrite(summary, Resource.makeProperty(resolved_owner, property_name));
             if (property_name) |name| if (self.tracksAccess()) try summary.defined_settings.define(self.allocator, resolved_owner, name, value.value.present == .yes);
             summary.writes_layout_input = true;

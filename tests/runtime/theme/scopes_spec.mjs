@@ -51,7 +51,7 @@ try {
   assert.deepEqual(shared[0].placement.input, shared[1].placement.input);
   assert(inputField(text(dump).find(n => n.content === "Explicit").placement.input, "style").kind === "record");
   const g = await json(["debug", "schedule", fixture]);
-  const doc = parent(g, "appearance::theme!");
+  const doc = parent(g, "appearance::theme(");
   const page = parent(g, "ui::setup!");
   assert(edge(g, doc, parent(g, "let large")));
   for (const [i, writer] of [doc, page, doc].entries()) {
@@ -69,18 +69,18 @@ try {
   await writeFile(path.join(cwd, "theme.ss"), "fn footnote_style(t: Theme) -> TextBlockStyle = t.text\n");
   const components = 'import "./components" as { footnote! }\n';
   const nested = await source(components + `fn setup!(t: Theme) -> Void
-  theme!(t)
+  theme(t)
   footnote!("Inside")
 end
 page local
   footnote!("Earlier in source")
-  setup!(document_theme() with { text.size = 13 })
+  setup!(docctx().theme with { text.size = 13 })
 end
 document
-  theme!(Theme {} with { text.size = 9 })
+  theme(Theme {} with { text.size = 9 })
 end`);
   const nestedGraph = await json(["debug", "schedule", nested]);
-  const chain = ["theme!(", "setup!(", "footnote!("].map(prefix => parent(nestedGraph, prefix));
+  const chain = ["theme(", "setup!(", "footnote!("].map(prefix => parent(nestedGraph, prefix));
   assert(edge(nestedGraph, chain[0], chain[1]) && edge(nestedGraph, chain[1], chain[2]));
   assert(!edge(nestedGraph, chain[1], chain[1]));
   assert.deepEqual(nestedGraph.execution_order.filter(id => chain.includes(id)), chain);
@@ -90,10 +90,10 @@ end`);
 
   // Only paths reaching the footnote need the definition. Callers must
   // include early returns when deciding whether the page overrides the document.
-  for (const [otherwise, fallback] of [["return", true], ["theme!(Theme {} with { text.size = 17 })", false]]) {
+  for (const [otherwise, fallback] of [["return", true], ["theme(Theme {} with { text.size = 17 })", false]]) {
     const input = await source(components + `fn choose!(flag: Bool) -> Void
   if flag
-    theme!(Theme {} with { text.size = 13 })
+    theme(Theme {} with { text.size = 13 })
   else
     ${otherwise}
   end
@@ -108,10 +108,10 @@ page second
   footnote!("Outside second")
 end
 document
-  theme!(Theme {} with { text.size = 9 })
+  theme(Theme {} with { text.size = 9 })
 end`);
     const graph = await json(["debug", "schedule", input]);
-    const writer = parent(graph, "theme!(");
+    const writer = parent(graph, "theme(");
     for (const i of [0, 1]) {
       const set = parent(graph, "choose!(", i), outside = parent(graph, "footnote!(", i);
       assert(!edge(graph, writer, set));
@@ -134,7 +134,7 @@ end`);
       type Flags<T> { enabled: Bool item: T }
       fn capture<T>(value: T) -> () -> T = () |-> value
       const choice: () -> Flags<${type}> = capture(Flags<${type}> { enabled = ${enabled} item = ${payload} })
-      const current: () -> Theme = () |-> theme_for(pagectx())
+      const current: () -> Theme = () |-> pagectx().theme
       fn/! label(content: String) -> Text
         let options = choice()
         if options.enabled
@@ -150,12 +150,12 @@ end`);
     page first
       alpha::label!("Alpha")
       beta::label!("Beta")
-      theme!(Theme {} with { text.size = 18 })
+      theme(Theme {} with { text.size = 18 })
     end
     page second
       alpha::label!("Alpha")
       beta::label!("Beta")
-      theme!(Theme {} with { text.size = 29 })
+      theme(Theme {} with { text.size = 29 })
     end
   `);
   const constantOutput = await json(["debug", "dump", "--quiet", constantClosures]);
@@ -166,17 +166,17 @@ end`);
   }
   const constantGraph = await json(["debug", "schedule", constantClosures]);
   for (const index of [0, 1]) {
-    const writer = parent(constantGraph, "theme!(", index);
+    const writer = parent(constantGraph, "theme(", index);
     for (const module of ["alpha", "beta"]) {
       const reader = parent(constantGraph, `${module}::label!`, index);
       assert(edge(constantGraph, writer, reader));
-      assert(!edge(constantGraph, parent(constantGraph, "theme!(", 1 - index), reader));
+      assert(!edge(constantGraph, parent(constantGraph, "theme(", 1 - index), reader));
     }
   }
 
   const documentRead = await source(`fn apply!(t: Theme) -> Void
-  theme!(t)
-  docctx().layout_h_center_offset = document_theme().text.size
+  theme(t)
+  docctx().layout_h_center_offset = docctx().theme.text.size
 end
 document
   apply!(Theme {} with { text.size = 26 })
@@ -189,18 +189,18 @@ end`);
   // Arguments run before omitted defaults and the callee's body. Defining a
   // theme in an argument cannot supply an earlier argument's read.
   const callOrder = `fn define!() -> Number
-  theme!(Theme {} with { text.size = 27 })
+  theme(Theme {} with { text.size = 27 })
   return 0
 end
-fn label!(n: Number, size: Number = theme_for(pagectx()).text.size) -> Placed<Text>
-  return text!(str(size), theme_for(pagectx()).text)
+fn label!(n: Number, size: Number = pagectx().theme.text.size) -> Placed<Text>
+  return text!(str(size), pagectx().theme.text)
 end
 page first
   label!(define!())
 end`;
   const [called] = text(await json(["debug", "dump", "--quiet", await source(callOrder)]));
   assert.deepEqual([called.content, called.render.text.font_size], ["27", 27]);
-  run(["debug", "dump", "--quiet", await source(callOrder.replace("label!(define!())", "label!(theme_for(pagectx()).text.size, define!())"))],
+  run(["debug", "dump", "--quiet", await source(callOrder.replace("label!(define!())", "label!(pagectx().theme.text.size, define!())"))],
     "ExecutionDependencyCycle");
 
   // The original cross-page reproducer had opposite directions for two
@@ -222,7 +222,7 @@ end`);
   for (const external of [false, true]) {
     const local = await source(components + `fn accent!(enabled: Bool) -> Void
   if enabled
-    theme!(Theme {} with { text.size = 17 })
+    theme(Theme {} with { text.size = 17 })
   end
 end
 fn panel!(enabled: Bool) -> Void
@@ -231,20 +231,20 @@ fn panel!(enabled: Bool) -> Void
 end
 page first
   panel!(page_index(pagectx()) == 2)
-  ${external ? "theme!(Theme {} with { text.size = 23 })" : ""}
+  ${external ? "theme(Theme {} with { text.size = 23 })" : ""}
 end
 page second
   panel!(page_index(pagectx()) == 2)
 end
 document
-  theme!(Theme {} with { text.size = 12 })
+  theme(Theme {} with { text.size = 12 })
 end`);
     const graph = await json(["debug", "schedule", local]);
     const panel = parent(graph, "panel!(");
     const doc = graph.units.find(u => u.kind === "document_statement").id;
     assert(!edge(graph, panel, panel));
     assert.equal(edge(graph, doc, panel), !external);
-    if (external) assert(edge(graph, parent(graph, "theme!("), panel));
+    if (external) assert(edge(graph, parent(graph, "theme("), panel));
     const output = await json(["debug", "dump", "--quiet", local]);
     for (const [i, expected] of [external ? 23 : 12, 17].entries()) {
       const note = text(output).find(n => n.content === "Reference" && n.placement.page === output.page_order[i]);
@@ -257,7 +257,7 @@ end`);
     footnote!("Reference")
     return
   end
-  theme!(Theme {} with { text.size = 17 })
+  theme(Theme {} with { text.size = 17 })
   footnote!("Reference")
 end
 page first
@@ -267,7 +267,7 @@ page second
   panel!(page_index(pagectx()) == 2)
 end
 document
-  theme!(Theme {} with { text.size = 12 })
+  theme(Theme {} with { text.size = 12 })
 end`);
   const branches = await json(["debug", "dump", "--quiet", exclusive]);
   for (const [i, expected] of [12, 17].entries()) {
@@ -301,8 +301,8 @@ end`);
 end
 fn setup!() -> Void
   let empty = selection_filter(pages(), (p: Page) |-> false)
-  let f = fold(empty, 0, reducer(theme_for(pagectx()).text.size))
-  theme!(Theme {})
+  let f = fold(empty, 0, reducer(pagectx().theme.text.size))
+  theme(Theme {})
 end
 page first
   setup!()
@@ -310,12 +310,12 @@ end`;
   run(["debug", "dump", "--quiet", await source(reducer)], "ExecutionDependencyCycle");
 
   for (const body of [
-    'footnote!("Too early")\n  theme!(Theme {})',
-    'footnote!("Too early")\n  if page_index(pagectx()) == 1\n    theme!(Theme {})\n  end',
-    'if page_index(pagectx()) == 1\n    theme!(Theme {})\n  end\n  footnote!("Middle")\n  theme!(Theme {})',
-    'theme!(theme_for(pagectx()) with { text.size = 18 })',
-    'if page_index(pagectx()) == 1\n    theme!(theme_for(pagectx()) with { text.size = 18 })\n  end',
-    'let parent = theme_for(pagectx())\n  theme!(parent)',
+    'footnote!("Too early")\n  theme(Theme {})',
+    'footnote!("Too early")\n  if page_index(pagectx()) == 1\n    theme(Theme {})\n  end',
+    'if page_index(pagectx()) == 1\n    theme(Theme {})\n  end\n  footnote!("Middle")\n  theme(Theme {})',
+    'theme(pagectx().theme with { text.size = 18 })',
+    'if page_index(pagectx()) == 1\n    theme(pagectx().theme with { text.size = 18 })\n  end',
+    'let parent = pagectx().theme\n  theme(parent)',
   ]) {
     const input = await source(components + `fn setup!() -> Void\n  ${body}\nend\npage first\n  setup!()\nend`);
     run(["debug", "dump", "--quiet", input], "ExecutionDependencyCycle");
@@ -328,19 +328,19 @@ end`;
   if not flag
     return
   end
-  theme!(Theme {} with { text.size = 42 })
+  theme(Theme {} with { text.size = 42 })
 end
 page local
   text!("Conditional")
   maybe!(page_index(pagectx()) ${comparison})
 end
 document
-  theme!(Theme {} with { text.size = 23 })
+  theme(Theme {} with { text.size = 23 })
 end`);
     const graph = await json(["debug", "schedule", input]);
     const target = display(graph, parent(graph, 'text!("Conditional")'));
     assert(edge(graph, parent(graph, "maybe!("), target));
-    assert(edge(graph, parent(graph, "theme!("), target));
+    assert(edge(graph, parent(graph, "theme("), target));
     assert.equal(text(await json(["debug", "dump", "--quiet", input]))[0].render.text.font_size, size);
   }
 
@@ -351,22 +351,22 @@ end`);
     ["(*&destination::anchor).page", true],
   ]) {
     const cross = await source(`type Marker { label: String }
-fn display(self: Placed<Marker>) -> Text = text(self.value.label, theme_for(pagectx()).text)
+fn display(self: Placed<Marker>) -> Text = text(self.value.label, pagectx().theme.text)
 page caller
   place_on!(${destination}, Marker { label = "Moved" })
-  theme!(Theme {} with { text.size = 16 })
+  theme(Theme {} with { text.size = 16 })
 end
 page destination
   let anchor = text!("Anchor")
-  theme!(Theme {} with { text.size = 37 })
+  theme(Theme {} with { text.size = 37 })
 end`);
     const moved = text(await json(["debug", "dump", "--quiet", cross])).find(n => n.content === "Moved");
     assert.equal(moved.render.text.font_size, 37);
 
     const routes = await json(["debug", "schedule", cross]);
     const target = display(routes, parent(routes, "place_on!("));
-    assert(edge(routes, parent(routes, "theme!(", 1), target));
-    if (exact) assert(!edge(routes, parent(routes, "theme!("), target));
+    assert(edge(routes, parent(routes, "theme(", 1), target));
+    if (exact) assert(!edge(routes, parent(routes, "theme("), target));
   }
 
   // Defining an optional setting as none settles the local read but still
@@ -413,11 +413,11 @@ end`);
   for (const [test, duplicate] of [["== 1", true], ["== 2", false]]) {
     const input = await source(`fn extra!(flag: Bool) -> Void
   if flag
-    theme!(Theme {})
+    theme(Theme {})
   end
 end
 page first
-  theme!(Theme {})
+  theme(Theme {})
   extra!(page_index(pagectx()) ${test})
 end`);
     await json(["debug", "schedule", input]);
@@ -425,12 +425,12 @@ end`);
   }
 
   for (const [src, diagnostic] of [
-    ['page a\n theme!(theme_for(pagectx()))\nend', "ExecutionDependencyCycle"],
-    ['document\n theme!(document_theme())\nend', "ExecutionDependencyCycle"],
-    ['page a\n theme!(Theme {})\n theme!(Theme {})\nend', "DuplicatePropertyDefinition"],
-    ['document\n theme!(Theme {})\n theme!(Theme {})\nend', "DuplicatePropertyDefinition"],
-    ['page a\n theme!(4)\nend', "TypeMismatch"],
-    ['type Local { size: Number }\nfn display(self: Placed<Local>) -> Text\n theme!(Theme {})\n return text("X")\nend\npage a\n place!(Local { size = 1 })\nend', "ImpureDisplayFunction"],
+    ['page a\n theme(pagectx().theme)\nend', "ExecutionDependencyCycle"],
+    ['document\n theme(docctx().theme)\nend', "ExecutionDependencyCycle"],
+    ['page a\n theme(Theme {})\n theme(Theme {})\nend', "DuplicatePropertyDefinition"],
+    ['document\n theme(Theme {})\n theme(Theme {})\nend', "DuplicatePropertyDefinition"],
+    ['page a\n theme(4)\nend', "TypeMismatch"],
+    ['type Local { size: Number }\nfn display(self: Placed<Local>) -> Text\n theme(Theme {})\n return text("X")\nend\npage a\n place!(Local { size = 1 })\nend', "ImpureDisplayFunction"],
   ]) run(["debug", "dump", "--quiet", await source(src)], diagnostic);
 } finally {
   await rm(cwd, { recursive: true, force: true });

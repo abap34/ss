@@ -8,9 +8,9 @@ const utils_color = @import("utils").color;
 
 pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.PrimitiveDescriptor) anyerror!core.Value {
     return switch (descriptor.op) {
-        .define_theme => ctx.defineScopeSetting(call, descriptor.effects.defines_scope_setting.?),
         .pagectx => ctx.currentPageValue(),
         .docctx => ctx.currentDocumentValue(),
+        .current_scope => ctx.currentScopeValue(),
         .select => try ctx.runSelectCall(call),
         .selection => blk: {
             var placement = try ctx.argument(call, 0);

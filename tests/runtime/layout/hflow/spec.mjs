@@ -41,7 +41,7 @@ for (const [documentPolicy, pagePolicy, expected] of [
   ["right", "left", "left"], ["left", "center", "center"],
 ]) {
   const dump = await runCase(`inherit-${documentPolicy}-${pagePolicy}`, `
-${documentPolicy ? `document\nhflow_doc(HorizontalFlow.${documentPolicy})\nend` : ""}
+${documentPolicy ? `document\nhflow(HorizontalFlow.${documentPolicy})\nend` : ""}
 page example
 ${pagePolicy ? `hflow(HorizontalFlow.${pagePolicy})` : ""}
 ${pair}
@@ -102,7 +102,7 @@ end`);
 close(node(updated, "B").x + node(updated, "B").width, node(updated, "A").x + 255, "constraint update priority");
 
 const pages = await runCase("page-overrides", `document
-hflow_doc(HorizontalFlow.center, 40)
+hflow(HorizontalFlow.center, 40)
 end
 page inherited
 let a = place!(box("Inherited", 120, 80))

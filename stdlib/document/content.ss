@@ -1,4 +1,3 @@
-import std:theme as { theme_for }
 import std:text/content as { Text, TextContent, text_content }
 import std:text/types as { TextParseMode, SemanticRole, TextSemantics }
 import std:text/style as { TextBlockStyle }
@@ -15,7 +14,7 @@ end
 fn display(self: Placed<PageNumber>) -> Text
   return Text {
     content = TextContent { source = self.value.format(self.page, self.document) parse = TextParseMode.plain }
-    style = self.value.style ?? (theme_for(self.page).text with { size = 13 line_height = 16 })
+    style = self.value.style ?? (self.page.theme.text with { size = 13 line_height = 16 })
   }
 end
 

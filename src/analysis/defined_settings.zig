@@ -86,9 +86,11 @@ pub const Definitions = struct {
     pub fn satisfies(self: Definitions, read: resources.Resource) bool {
         if (self.entries.items.len == 0 or read != .property) return false;
         const name = read.property.key.displayName() orelse return false;
-        if (read.property.unless_defined_on) |page| {
-            if (self.get(.{ .page = page, .name = name })) |definition| if (definition.present) return true;
-        }
+        // A page definition of the setting or of an enclosing path decides
+        // the page's effective value without the document's.
+        if (read.property.unless_defined_on) |page| for (self.entries.items) |definition| {
+            if (definition.key.page == page and definition.present and core.PropertyPath.contains(definition.key.name, name)) return true;
+        };
         const key = Key.from(read.property.owner, name) orelse return false;
         for (self.entries.items) |definition| {
             if (key.page == definition.key.page and core.PropertyPath.contains(definition.key.name, key.name)) return true;

@@ -152,11 +152,11 @@ end
 
   const notes = await dump(`import std:document as document_api
 page first
-  note! "First speaker note"
+  speaker_notes "First speaker note"
   text!("First slide")
 end
 page second
-  document_api::note! <<
+  document_api::speaker_notes <<
 Second speaker note
 Another line
 >>

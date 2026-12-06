@@ -2,7 +2,7 @@ import std:theme/types as { Theme }
 import std:layout/types as { HorizontalFlow, VerticalFlow, FitPolicy }
 
 type PageSettings {
-  theme: Theme? = none
+  theme: Theme = Theme {}
   fit: FitPolicy = FitPolicy.warn
   notes: String = ""
   layout_h: HorizontalFlow = HorizontalFlow.left

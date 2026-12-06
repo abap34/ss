@@ -85,15 +85,6 @@ fn applyEffects(self: *Interpreter, fact: *Fact, effects: registry.Effects) !voi
         },
     }
     if (effects.creates_page) try self.addWrite(access, Resource.makePages(null));
-    if (effects.defines_scope_setting) |field| {
-        const owner: domain.Owner = switch (self.variable_scope) {
-            .document => .document,
-            .page => |page| .{ .page = page },
-            .any => .any,
-        };
-        try self.addWrite(access, Resource.makeProperty(owner, field));
-        if (self.tracksAccess()) try access.defined_settings.define(self.allocator, owner, field, true);
-    }
     if (effects.placesObjects()) access.places_objects = true;
     if (effects.writesLayoutInput()) access.writes_layout_input = true;
 }
@@ -123,6 +114,12 @@ fn value(self: *Interpreter, expr: ast.CallExpr, descriptor: registry.PrimitiveD
             return Value.boolean(allocator, args[0].path.membership().negate());
         },
         .docctx => return documentValue(self),
+        // The enclosing block decides the scope, as it decides variables.
+        .current_scope => return switch (self.variable_scope) {
+            .document => documentValue(self),
+            .page => |page| Value.ownerValue(allocator, .{ .page = page }),
+            .any => Value.ownerValue(allocator, .any),
+        },
         .pagectx => return Value.ownerValue(allocator, .{ .page = self.current_page }),
         .new_page, .pages, .previous_page => {
             // Pages carry no function facts, but their order and members are

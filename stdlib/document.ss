@@ -3,8 +3,9 @@ import std:document/content as { PageNumber, format_page_number, Heading }
 import std:document/settings
 import std:text/style
 
-fn note!(content: String) -> Void
-  pagectx().notes = content
+;; Speaker notes of a page, or of the document for pages without their own.
+fn speaker_notes(text: String, target: Scope = current_scope()) -> Void
+  target.notes = text
 end
 
 fn/! pageno(style: TextBlockStyle? = none, format: (Page, Document) -> String = format_page_number) -> PageNumber

@@ -77,7 +77,7 @@ test "language registry spec: group and placement primitives declare typed resul
 }
 
 test "language registry spec: primitive effects are declared and derive display purity" {
-    for ([_][]const u8{ "place_on!", "group!", "new_page", "define_theme!", "readlines", "report_error", "report_warning" }) |name| {
+    for ([_][]const u8{ "place_on!", "group!", "new_page", "readlines", "report_error", "report_warning" }) |name| {
         try testing.expect(!registry.lookupPrimitiveCall(name).?.effects.usableInDisplay());
     }
     try testing.expect(!registry.lookupSyntaxCall("draw_when!").?.effects.usableInDisplay());
@@ -90,9 +90,11 @@ test "language registry spec: primitive effects are declared and derive display 
     try testing.expectEqual(registry.PageRead.members, registry.lookupPrimitiveCall("pages").?.effects.reads_pages);
     try testing.expectEqual(registry.PageRead.order, registry.lookupPrimitiveCall("previous_page").?.effects.reads_pages);
     try testing.expect(registry.lookupPrimitiveCall("select").?.effects.reads_placements);
-    const theme = registry.lookupPrimitiveCall("define_theme!").?.effects;
-    try testing.expectEqualStrings("theme", theme.defines_scope_setting.?);
-    try testing.expect(theme.writesLayoutInput() and !theme.placesObjects());
+    // Settings are written by assignment through a Scope, not by a primitive.
+    try testing.expect(registry.lookupPrimitiveCall("define_theme!") == null);
+    const scope = registry.lookupPrimitiveCall("current_scope").?;
+    try testing.expect(scope.effects.reads_caller_scope and !scope.effects.requires_current_page and scope.effects.usableInDisplay());
+    try testing.expectEqual(Type.Kind.scope, registry.primitiveResultType(scope).?.kind);
     try testing.expectEqual(registry.Placement.register, registry.lookupPrimitiveCall("place_on!").?.effects.placement);
     try testing.expectEqual(registry.Placement.adopt, registry.lookupPrimitiveCall("group!").?.effects.placement);
     try testing.expect(!registry.lookupPrimitiveCall("group").?.effects.placesObjects());
