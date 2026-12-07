@@ -6,7 +6,7 @@ const steps = @import("../steps.zig");
 const Suite = @import("support.zig").Suite;
 const Step = std.Build.Step;
 
-pub fn register(ctx: project.Context, modules: project.ProjectModules, build_options: *Step.Options, exe: std.Build.LazyPath, parser_check: *Step, tree_sitter_cache: []const u8, checks: dependencies.Checks, bridge: qpdf.Bridge, editor_build: *Step) void {
+pub fn register(ctx: project.Context, modules: project.ProjectModules, build_options: *Step.Options, exe: std.Build.LazyPath, parser_check: *Step, tree_sitter_cache: []const u8, checks: dependencies.Checks, bridge: qpdf.Bridge, editor_build: *Step, license_tree: std.Build.LazyPath) void {
     const b = ctx.b;
     const all = b.step("test", "Run ss test targets");
     all.dependOn(parser_check);
@@ -43,6 +43,11 @@ pub fn register(ctx: project.Context, modules: project.ProjectModules, build_opt
     const layering = steps.node(b, &checks.node.step, "tests/build/layering/spec.mjs", null);
     all.dependOn(&layering.step);
     steps.focused(b, "test-layering", "Check that utils, layout and core import only lower layers", &layering.step);
+
+    const notices = steps.node(b, &checks.node.step, "tests/build/licenses/spec.mjs", null);
+    notices.addDirectoryArg(license_tree);
+    all.dependOn(&notices.step);
+    steps.focused(b, "test-licenses", "Check NOTICE against third_party/ and the license files that install puts beside ss", &notices.step);
 
     const diagnostic_codes = steps.node(b, &checks.node.step, "tests/core/diagnostic_catalog/codes_spec.mjs", null);
     all.dependOn(&diagnostic_codes.step);

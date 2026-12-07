@@ -19,6 +19,7 @@ const tests = @import("build/tests/root.zig");
 const visual = @import("build/tests/visual.zig");
 const benchmarks = @import("build/benchmarks.zig");
 const kernel_source = @import("build/kernel_source.zig");
+const licenses = @import("build/licenses.zig");
 
 pub fn build(b: *std.Build) void {
     const ctx = project.Context{
@@ -64,11 +65,11 @@ pub fn build(b: *std.Build) void {
         .install_subdir = options.installed_stdlib_subdir,
         .include_extensions = &.{".ss"},
     });
+    const license_tree = licenses.tree(b, parsers.languages);
     b.installDirectory(.{
-        .source_dir = b.path("third_party/fontawesome-free"),
+        .source_dir = license_tree,
         .install_dir = .prefix,
-        .install_subdir = "share/licenses/ss/fontawesome-free",
-        .include_extensions = &.{".txt"},
+        .install_subdir = licenses.install_subdir,
     });
     const exe = qpdf.runnable(b, bridge, installed_exe);
     const run = steps.runExecutable(b, exe);
@@ -77,7 +78,7 @@ pub fn build(b: *std.Build) void {
 
     const editor_build = steps.node(b, &checks.node.step, "editor/vscode/scripts/build.js", null);
     editor_build.step.dependOn(&checks.vscode_packages.step);
-    tests.register(ctx, modules, build_options, exe, parser_check, parsers.cache_root, checks, bridge, &editor_build.step);
+    tests.register(ctx, modules, build_options, exe, parser_check, parsers.cache_root, checks, bridge, &editor_build.step, license_tree);
     visual.register(ctx, modules, build_options, exe, checks, bridge, &editor_build.step);
     benchmarks.register(ctx, exe, checks);
     kernel_source.register(ctx, modules);

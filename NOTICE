@@ -1,28 +1,111 @@
 ss
 Copyright 2026 Yuchi Yamaguchi
 
-This product includes MD4C, licensed under the MIT License.
+ss is licensed under the Apache License, Version 2.0; see LICENSE.
 
-MD4C
+ss bundles the third-party components below, each under its own license.
+"License:" names the file in this repository with the full license text. An
+installed ss keeps a copy of each under share/licenses/ss/, at the same path
+without the leading third_party/.
 
-# The MIT License (MIT)
+MD4C 0.5.3
+  https://github.com/mity/md4c
+  Markdown parser, compiled into ss.
+  MIT License. Copyright © 2016-2024 Martin Mitáš
+  License: third_party/md4c/LICENSE.md
 
-Copyright © 2016-2024 Martin Mitáš
+tomlc17, revision 64a063b8636a4b48d142f978270f5e53e605e240
+  https://github.com/cktan/tomlc17
+  TOML parser, compiled into ss with the local changes that
+  third_party/tomlc17/ORIGIN lists.
+  MIT License. Copyright (c) 2024-2026, CK Tan
+  License: third_party/tomlc17/LICENSE
 
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and associated documentation files (the “Software”),
-to deal in the Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, sublicense,
-and/or sell copies of the Software, and to permit persons to whom the
-Software is furnished to do so, subject to the following conditions:
+Font Awesome Free 7.2.0
+  https://fontawesome.com
+  Icon sprites, embedded in ss. The icons are licensed under CC BY 4.0; the
+  license file also covers the fonts (SIL OFL 1.1) and code (MIT License).
+  Copyright (c) 2026 Fonticons, Inc. (https://fontawesome.com)
+  License: third_party/fontawesome-free/LICENSE.txt
 
-The above copyright notice and this permission notice shall be included
-in all copies or substantial portions of the Software.
+pdf.js (pdfjs-dist 4.8.69)
+  https://github.com/mozilla/pdf.js
+  PDF viewer, embedded in ss for HTML output and bundled with the VS Code
+  extension.
+  Apache License, Version 2.0.
+  Copyright 2024 Mozilla Foundation (in third_party/pdfjs/pdf.mjs)
+  License: third_party/pdfjs/LICENSE
 
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
-THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
-IN THE SOFTWARE.
+tree-sitter, commit da6fe9beb4f7f67beb75914ca8e0d48ae48d6406
+  https://github.com/tree-sitter/tree-sitter
+  Parsing runtime, compiled into ss from the pinned commit that
+  third_party/tree-sitter-languages/manifest.json names.
+  MIT License. Copyright (c) Max Brunsfeld
+
+tree-sitter grammars
+  Parsers and highlight queries for code blocks, compiled into ss from the
+  pinned commits that third_party/tree-sitter-languages/manifest.json names.
+  Each is licensed under the MIT License.
+
+  Bash (https://github.com/tree-sitter/tree-sitter-bash)
+    Copyright (c) 2017 Max Brunsfeld
+    License: third_party/tree-sitter-languages/bash/LICENSE
+  C (https://github.com/tree-sitter/tree-sitter-c)
+    Copyright (c) 2014 Max Brunsfeld
+    License: third_party/tree-sitter-languages/c/LICENSE
+  C++ (https://github.com/tree-sitter/tree-sitter-cpp)
+    Copyright (c) 2014 Max Brunsfeld
+    License: third_party/tree-sitter-languages/cpp/LICENSE
+  CSS (https://github.com/tree-sitter/tree-sitter-css)
+    Copyright (c) 2018 Max Brunsfeld
+    License: third_party/tree-sitter-languages/css/LICENSE
+  Diff (https://github.com/tree-sitter-grammars/tree-sitter-diff)
+    Copyright (c) 2021 Michael Davis
+    License: third_party/tree-sitter-languages/diff/LICENSE
+  Go (https://github.com/tree-sitter/tree-sitter-go)
+    Copyright (c) 2014 Max Brunsfeld
+    License: third_party/tree-sitter-languages/go/LICENSE
+  HTML (https://github.com/tree-sitter/tree-sitter-html)
+    Copyright (c) 2014 Max Brunsfeld
+    License: third_party/tree-sitter-languages/html/LICENSE
+  Java (https://github.com/tree-sitter/tree-sitter-java)
+    Copyright (c) 2017 Ayman Nadeem
+    License: third_party/tree-sitter-languages/java/LICENSE
+  JavaScript (https://github.com/tree-sitter/tree-sitter-javascript)
+    Copyright (c) 2014 Max Brunsfeld
+    License: third_party/tree-sitter-languages/javascript/LICENSE
+  JSON (https://github.com/tree-sitter/tree-sitter-json)
+    Copyright (c) 2014 Max Brunsfeld
+    License: third_party/tree-sitter-languages/json/LICENSE
+  Julia (https://github.com/tree-sitter/tree-sitter-julia)
+    Copyright (c) 2018 Max Brunsfeld, GitHub
+    License: third_party/tree-sitter-languages/julia/LICENSE
+  Python (https://github.com/tree-sitter/tree-sitter-python)
+    Copyright (c) 2016 Max Brunsfeld
+    License: third_party/tree-sitter-languages/python/LICENSE
+  Rust (https://github.com/tree-sitter/tree-sitter-rust)
+    Copyright (c) 2017 Maxim Sokolov
+    License: third_party/tree-sitter-languages/rust/LICENSE
+  Scheme (https://github.com/6cdh/tree-sitter-scheme)
+    Copyright (c) 2022 6cdh
+    License: third_party/tree-sitter-languages/scheme/LICENSE
+  TOML (https://github.com/tree-sitter-grammars/tree-sitter-toml)
+    Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang)
+    License: third_party/tree-sitter-languages/toml/LICENSE
+  TypeScript (https://github.com/tree-sitter/tree-sitter-typescript)
+    Copyright (c) 2017 Max Brunsfeld
+    License: third_party/tree-sitter-languages/typescript/LICENSE
+  YAML (https://github.com/tree-sitter-grammars/tree-sitter-yaml)
+    Copyright (c) 2024 tree-sitter-grammars contributors
+    Copyright (c) 2019-2021 Ika
+    License: third_party/tree-sitter-languages/yaml/LICENSE
+  Zig (https://github.com/tree-sitter-grammars/tree-sitter-zig)
+    Copyright (c) 2024 Amaan Qureshi <amaanq12@gmail.com>
+    License: third_party/tree-sitter-languages/zig/LICENSE
+
+Perfetto SDK v58.2
+  https://github.com/google/perfetto
+  Tracing SDK, compiled into ss only when it is built with -Dprofiling=true.
+  third_party/perfetto/tools/fetch.py downloads it; it is not in this
+  repository, and its source files carry its license notice.
+  Apache License, Version 2.0. Copyright (C) 2019 The Android Open Source Project
