@@ -116,7 +116,7 @@ end
     });
     assert(
       referenced.status === "rejected" &&
-        referenced.message?.includes("non-constraint page statement"),
+        referenced.message?.includes("page statement other than a constraint refers to this placement"),
       `component deletion did not report a non-constraint dependency: ${JSON.stringify(referenced)}`,
     );
   });
