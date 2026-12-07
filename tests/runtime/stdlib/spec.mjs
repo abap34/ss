@@ -193,6 +193,17 @@ end
   for (const content of ['20x12/2', '18x7/3']) {
     assert(patterns.nodes.some(n => n.content === content), `Missing pattern description: ${content}`);
   }
+
+  // The flow settings take the flow by its own name.
+  const flows = await dump(`page flows
+hflow(flow = HorizontalFlow.right)
+vflow(flow = VerticalFlow.center)
+text!("Flowed")
+end
+`);
+  const flowedPage = flows.nodes.find(n => n.id === flows.page_order[0]);
+  assert.equal(flowedPage.fields.horizontal_flow, 'right');
+  assert.equal(flowedPage.fields.vertical_flow, 'center');
 } finally {
   await rm(project, { recursive: true, force: true });
 }

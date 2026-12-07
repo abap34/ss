@@ -5,13 +5,13 @@ import std:internal/settings as settings
 
 ;; Layout settings apply to the page or document block that calls them, or
 ;; to an explicit target.
-fn hflow(policy: HorizontalFlow, center_offset: Number = 0, target: Scope = current_scope()) -> Void
-  target.horizontal_flow = policy
+fn hflow(flow: HorizontalFlow, center_offset: Number = 0, target: Scope = current_scope()) -> Void
+  target.horizontal_flow = flow
   target.horizontal_center_offset = center_offset
 end
 
-fn vflow(policy: VerticalFlow, center_offset: Number = 0, target: Scope = current_scope()) -> Void
-  target.vertical_flow = policy
+fn vflow(flow: VerticalFlow, center_offset: Number = 0, target: Scope = current_scope()) -> Void
+  target.vertical_flow = flow
   target.vertical_center_offset = center_offset
 end
 
