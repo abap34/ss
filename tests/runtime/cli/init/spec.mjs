@@ -37,6 +37,14 @@ async function project(name) {
   return directory;
 }
 
+// The first line of a generated ss.toml names the JSON schema of the file at
+// the release the binary comes from; a development build points at main.
+function schemaLine() {
+  const version = run(root, "--version").stdout.trim().replace(/^ss /, "");
+  const ref = version.endsWith("-dev") ? "main" : `v${version}`;
+  return `#:schema https://raw.githubusercontent.com/abap34/ss/${ref}/src/project/ss-toml.schema.json\n`;
+}
+
 async function dump(cwd, name) {
   succeed(cwd, "debug", "dump", "--project", ".", "--output", name);
   const document = JSON.parse(await readFile(path.join(cwd, name), "utf8"));
@@ -70,6 +78,7 @@ async function testGeneratedDeckAndCustomization() {
   assert.deepEqual((await readdir(cwd)).sort(), generated);
   for (const file of generated) assert(initialized.stdout.includes(file));
   assert.equal(initialized.stderr, "", "init printed its result on stderr");
+  assert((await readFile(path.join(cwd, "ss.toml"), "utf8")).startsWith(schemaLine()));
   const next = initialized.stdout.split("\nnext:\n")[1]?.trim();
   assert.equal(next, "ss render --project . --output deck.pdf");
   succeed(cwd, ...next.split(" ").slice(1));
@@ -152,6 +161,7 @@ async function testPackages() {
     const pkg = path.join(cwd, directory);
     assert.deepEqual((await readdir(pkg)).sort(), ["README.md", "examples", entry.split("/")[0], "ss.toml"].sort());
     const manifest = await readFile(path.join(pkg, "ss.toml"), "utf8");
+    assert(manifest.startsWith(schemaLine()));
     assert(manifest.includes(`name = "${directory.replace(/\.ss$/, "")}"`));
     assert(manifest.includes(`entry = "${entry}"`));
     succeed(pkg, "debug", "dump", "--project", ".", "--output", "example.json");

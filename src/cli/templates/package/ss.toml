@@ -1,3 +1,5 @@
+#:schema {s}
+
 [package]
 name = "{s}"
 entry = {s}

@@ -1,4 +1,5 @@
 const std = @import("std");
+const build_options = @import("build_options");
 const utils = @import("utils");
 const project = @import("project");
 const init_git = @import("init_git.zig");
@@ -80,7 +81,7 @@ fn deckFiles(a: std.mem.Allocator, entry: []const u8) ![]File {
     const directory = std.fs.path.dirname(entry) orelse ".";
     const files = try a.alloc(File, 4);
     files[0..4].* = .{
-        .{ .path = "ss.toml", .source = try std.fmt.allocPrint(a, @embedFile("templates/ss.toml"), .{try std.json.Stringify.valueAlloc(a, entry, .{})}) },
+        .{ .path = "ss.toml", .source = try std.fmt.allocPrint(a, @embedFile("templates/ss.toml"), .{ try schemaUrl(a), try std.json.Stringify.valueAlloc(a, entry, .{}) }) },
         .{ .path = entry, .source = @embedFile("templates/slide.ss") },
         .{ .path = try std.fs.path.join(a, &.{ directory, "components.ss" }), .source = @embedFile("templates/components.ss") },
         .{ .path = try std.fs.path.join(a, &.{ directory, "theme.ss" }), .source = @embedFile("templates/theme.ss") },
@@ -100,12 +101,21 @@ fn packageFiles(a: std.mem.Allocator, directory: []const u8, entry: []const u8) 
     const import_path = try std.fmt.allocPrint(a, "../{s}", .{stem});
     const files = try a.alloc(File, 4);
     files[0..4].* = .{
-        .{ .path = "ss.toml", .source = try std.fmt.allocPrint(a, @embedFile("templates/package/ss.toml"), .{ name, try std.json.Stringify.valueAlloc(a, entry, .{}) }) },
+        .{ .path = "ss.toml", .source = try std.fmt.allocPrint(a, @embedFile("templates/package/ss.toml"), .{ try schemaUrl(a), name, try std.json.Stringify.valueAlloc(a, entry, .{}) }) },
         .{ .path = entry, .source = @embedFile("templates/package/lib.ss") },
         .{ .path = "examples/slide.ss", .source = try std.fmt.allocPrint(a, @embedFile("templates/package/example.ss"), .{import_path}) },
         .{ .path = "README.md", .source = try std.fmt.allocPrint(a, @embedFile("templates/package/README.md"), .{ name, name }) },
     };
     return files;
+}
+
+/// The JSON Schema a generated ss.toml names in its `#:schema` line, for
+/// TOML language servers: the schema of this release's tag, or of main for a
+/// development version.
+fn schemaUrl(a: std.mem.Allocator) ![]const u8 {
+    const version = build_options.version;
+    const ref = if (std.mem.endsWith(u8, version, "-dev")) "main" else try std.fmt.allocPrint(a, "v{s}", .{version});
+    return std.fmt.allocPrint(a, "https://raw.githubusercontent.com/abap34/ss/{s}/src/project/ss-toml.schema.json", .{ref});
 }
 
 fn packageName(directory: []const u8) ![]const u8 {
