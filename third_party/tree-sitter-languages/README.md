@@ -31,8 +31,9 @@ All listed parsers are MIT licensed. Each language directory keeps the upstream
 `LICENSE` file.
 
 The tree-sitter runtime is built from https://github.com/tree-sitter/tree-sitter at commit
-da6fe9beb4f7f67beb75914ca8e0d48ae48d6406. Parser source ABI compatibility is checked against
-that runtime during `zig build`.
+da6fe9beb4f7f67beb75914ca8e0d48ae48d6406, and `runtime/LICENSE` keeps its upstream license.
+Parser source ABI compatibility is checked against that runtime during
+`zig build`.
 
 Default highlighting is enabled for these code block language names:
 `ss`, `bash`, `sh`, `shell`, `c`, `cpp`, `c++`, `cc`, `css`, `diff`, `go`, `golang`, `html`, `java`, `javascript`, `js`, `json`, `julia`, `jl`, `python`, `py`, `rust`, `rs`, `scheme`, `scm`, `toml`, `typescript`, `ts`, `tsx`, `yaml`, `yml`, `zig`.

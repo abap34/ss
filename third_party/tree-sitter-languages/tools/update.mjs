@@ -10,6 +10,7 @@ const trackedRoot = path.join(repoRoot, "third_party", "tree-sitter-languages");
 const manifestPath = path.join(trackedRoot, "manifest.json");
 const readmePath = path.join(trackedRoot, "README.md");
 const flakePath = path.join(repoRoot, "flake.nix");
+const runtimeLicensePath = path.join(trackedRoot, "runtime", "LICENSE");
 const workRoot = path.join(repoRoot, ".scratch", "tree-sitter-languages");
 
 const args = new Set(process.argv.slice(2));
@@ -100,6 +101,11 @@ function rejectUnsafePath(value, label) {
 }
 
 async function checkManifestFiles(manifest) {
+  try {
+    await fs.access(runtimeLicensePath);
+  } catch {
+    throw new Error(`missing tree-sitter runtime license: ${path.relative(repoRoot, runtimeLicensePath)}`);
+  }
   for (const language of manifest.languages) {
     const destRoot = path.join(trackedRoot, language.name);
     for (const file of language.files) {
@@ -230,6 +236,11 @@ async function syncLanguages(manifest, options) {
   const syncWorkRoot = options.workRoot;
   await fs.rm(syncWorkRoot, { recursive: true, force: true });
   await fs.mkdir(syncWorkRoot, { recursive: true });
+  log(`sync runtime ${manifest.runtime.commit}`);
+  const runtimeCheckout = path.join(syncWorkRoot, "_runtime");
+  await checkoutCommit(manifest.runtime.repo, manifest.runtime.commit, runtimeCheckout);
+  await fs.mkdir(path.dirname(runtimeLicensePath), { recursive: true });
+  await fs.copyFile(path.join(runtimeCheckout, "LICENSE"), runtimeLicensePath);
   for (const language of manifest.languages) {
     log(`sync ${language.name} ${language.commit}`);
     const checkout = path.join(syncWorkRoot, language.name);
@@ -310,8 +321,9 @@ All listed parsers are MIT licensed. Each language directory keeps the upstream
 \`LICENSE\` file.
 
 The tree-sitter runtime is built from ${manifest.runtime.repo} at commit
-${manifest.runtime.commit}. Parser source ABI compatibility is checked against
-that runtime during \`zig build\`.
+${manifest.runtime.commit}, and \`runtime/LICENSE\` keeps its upstream license.
+Parser source ABI compatibility is checked against that runtime during
+\`zig build\`.
 
 Default highlighting is enabled for these code block language names:
 \`${aliases.join("`, `")}\`.

@@ -14,6 +14,7 @@ const files = [_][]const u8{
     "third_party/md4c/LICENSE.md",
     "third_party/pdfjs/LICENSE",
     "third_party/tomlc17/LICENSE",
+    "third_party/tree-sitter-languages/runtime/LICENSE",
 };
 
 /// The directory to install as `install_subdir`.

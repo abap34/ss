@@ -40,7 +40,8 @@ tree-sitter, commit da6fe9beb4f7f67beb75914ca8e0d48ae48d6406
   https://github.com/tree-sitter/tree-sitter
   Parsing runtime, compiled into ss from the pinned commit that
   third_party/tree-sitter-languages/manifest.json names.
-  MIT License. Copyright (c) Max Brunsfeld
+  MIT License. Copyright (c) 2018-2024 Max Brunsfeld
+  License: third_party/tree-sitter-languages/runtime/LICENSE
 
 tree-sitter grammars
   Parsers and highlight queries for code blocks, compiled into ss from the

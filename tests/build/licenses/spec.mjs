@@ -54,6 +54,7 @@ for (const component of components) {
 }
 const languages = JSON.parse(read("third_party/tree-sitter-languages/manifest.json"));
 assert(notice.includes(`tree-sitter, commit ${languages.runtime.commit}`), "NOTICE does not name the pinned tree-sitter runtime");
+assert(entries.some(({ file }) => file === "third_party/tree-sitter-languages/runtime/LICENSE"), "NOTICE has no license for the tree-sitter runtime");
 for (const language of languages.languages) {
   const file = `third_party/tree-sitter-languages/${language.name}/LICENSE`;
   assert(entries.some((entry) => entry.file === file), `NOTICE has no license for the ${language.display_name} grammar`);
