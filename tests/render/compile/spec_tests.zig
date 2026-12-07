@@ -2262,7 +2262,7 @@ test "font diagnostics identify prior failures by cause code" {
     defer state_layout.deinit();
     try state.addRenderDiagnostic(.@"error", null, null, null, .{
         .render_failed = .{
-            .cause_code = "FontSetupFailed",
+            .cause_code = .FontSetupFailed,
             .reason = try testing.allocator.dupe(u8, "a differently worded explanation"),
         },
     });
@@ -2270,7 +2270,7 @@ test "font diagnostics identify prior failures by cause code" {
     try testing.expectEqual(@as(usize, 1), state.diagnostics.entries.items.len);
     var cloned = try state.diagnostics.entries.items[0].clone(testing.allocator);
     defer cloned.deinit(testing.allocator);
-    try testing.expectEqualStrings("FontSetupFailed", cloned.data.render_failed.cause_code.?);
+    try testing.expectEqual(core.catalog.Code.FontSetupFailed, cloned.data.render_failed.cause_code.?);
 }
 
 test "paragraph measurement and emission retain the same final-width glyph layout" {

@@ -303,7 +303,7 @@ pub fn isImportReadFailure(err: anyerror) bool {
 /// code when a `pkg:` import could not be resolved, `ImportReadFailed`
 /// when the module file could not be read.
 pub fn importReadFailureCode(err: anyerror) []const u8 {
-    return if (core.catalog.packageError(err)) |failure| @tagName(failure.code) else "ImportReadFailed";
+    return if (core.catalog.packageError(err)) |failure| core.catalog.name(failure.code) else core.catalog.name(.ImportReadFailed);
 }
 
 pub fn formatImportReadFailureMessage(
@@ -351,7 +351,7 @@ pub fn formatImportReadFailureMessage(
 pub const UnknownImportReport = struct {
     message: []u8,
     span: ast.Span,
-    code: []const u8 = "UnknownImport",
+    code: []const u8 = core.catalog.name(.UnknownImport),
 
     pub fn deinit(self: *UnknownImportReport, allocator: std.mem.Allocator) void {
         allocator.free(self.message);
@@ -634,13 +634,13 @@ const Builder = struct {
                 if (err == error.UnknownImport) {
                     const message = try formatUnknownImportMessage(self.allocator, base_dir, import_decl.spec);
                     defer self.allocator.free(message);
-                    try self.addDiagnostic(physical.path, physical.source, .@"error", "UnknownImport", message, physical.span);
+                    try self.addDiagnostic(physical.path, physical.source, .@"error", core.catalog.name(.UnknownImport), message, physical.span);
                     if (self.print_diagnostics) {
                         diagnostic_report.print(.{
                             .path = physical.path,
                             .source = physical.source,
                             .severity = .@"error",
-                            .code = "UnknownImport",
+                            .code = core.catalog.name(.UnknownImport),
                             .message = message,
                             .span = physical.span,
                         });
@@ -732,13 +732,13 @@ const Builder = struct {
         const path = physical.path;
         const physical_span = if (span != null) physical.span else null;
         const message = "import graph contains a cycle";
-        try self.addDiagnostic(path, physical.source, .@"error", "ImportCycle", message, physical_span);
+        try self.addDiagnostic(path, physical.source, .@"error", core.catalog.name(.ImportCycle), message, physical_span);
         if (!self.print_diagnostics) return;
         diagnostic_report.print(.{
             .path = path,
             .source = physical.source,
             .severity = .@"error",
-            .code = "ImportCycle",
+            .code = core.catalog.name(.ImportCycle),
             .message = message,
             .span = physical_span,
         });

@@ -79,10 +79,12 @@ fn addTargetedRenderDiagnostic(
         try std.fmt.allocPrint(state.allocator, "{s}: {s}; {s}", .{ label, renderFailureDiagnosticMessage(&detail_buffer, err), detail })
     else
         try std.fmt.allocPrint(state.allocator, "{s}: {s}", .{ label, detail });
+    const cause_code = font_diagnostic orelse if (core.catalog.renderError(err)) |render_error| render_error.code else null;
     try state.addRenderDiagnostic(.@"error", resolved_target.page_id, resolved_target.node_id, origin, .{
         .render_failed = .{
             .reason = reason,
-            .cause_code = if (font_diagnostic) |code| @tagName(code) else if (core.catalog.renderError(err)) |render_error| @tagName(render_error.code) else @errorName(err),
+            .cause_code = cause_code,
+            .cause = if (cause_code == null) @errorName(err) else null,
         },
     });
 }

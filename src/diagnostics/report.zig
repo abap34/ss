@@ -166,7 +166,7 @@ fn printDiagnostics(path: []const u8, text: []const u8, state: anytype, diagnost
                 .path = path,
                 .source = text,
                 .severity = .@"error",
-                .code = "DiagnosticResolutionFailed",
+                .code = model.catalog.name(.DiagnosticResolutionFailed),
                 .message = fallbackContextDiagnosticMessage(&message_buf, diagnostic),
                 .span = null,
             });
@@ -196,14 +196,21 @@ fn printContextDiagnosticDetailsWithSource(default_path: []const u8, default_sou
         .page_overflow => |data| printPageOverflowBox(state, diagnostic, data, layouts),
         .content_overflow => |data| printContentOverflowBox(default_path, default_source, state, diagnostic, data, layouts),
         .constraint_failure => |failure| if (failure.propagation) |propagation| printConstraintPropagationBox(failure, propagation),
-        .render_failed => |data| if (data.cause_code) |cause| printRenderFailureBox(cause),
+        .render_failed => |data| if (renderFailureCause(data)) |cause| printRenderFailureBox(cause),
         else => {},
     }
 }
 
+/// What stopped a placement from being drawn: the catalog code of the
+/// failure, or the name of an internal error without one.
+fn renderFailureCause(data: @FieldType(model.Diagnostic.Data, "render_failed")) ?[]const u8 {
+    if (data.cause_code) |code| return model.catalog.name(code);
+    return data.cause;
+}
+
 /// The label under a diagnostic's source excerpt, when it is not the message.
 pub fn diagnosticLabel(diagnostic: model.Diagnostic) ?[]const u8 {
-    const code = model.catalog.parse(diagnostic.code()) orelse return null;
+    const code = diagnostic.catalogCode() orelse return null;
     return model.catalog.entry(code).label;
 }
 
@@ -222,8 +229,7 @@ pub fn diagnosticRelated(diagnostic: model.Diagnostic) ?RelatedOrigin {
             const origin = existing.origin orelse return null;
             if (origin.location() == null) return null;
             if (diagnostic.origin) |primary| if (primary.eql(origin)) return null;
-            const code = model.catalog.parse(failure.code()) orelse return null;
-            return .{ .label = model.catalog.entry(code).related_label orelse return null, .origin = origin };
+            return .{ .label = model.catalog.entry(failure.code()).related_label orelse return null, .origin = origin };
         },
         else => return null,
     }
@@ -236,7 +242,7 @@ pub fn formatDiagnosticDetails(allocator: std.mem.Allocator, diagnostic: model.D
     const failure = switch (diagnostic.data) {
         .constraint_failure => |failure| failure,
         .render_failed => |data| {
-            const cause = data.cause_code orelse return null;
+            const cause = renderFailureCause(data) orelse return null;
             return try std.fmt.allocPrint(allocator, "cause: {s}", .{cause});
         },
         else => return null,
@@ -270,8 +276,9 @@ pub fn formatDiagnosticDetails(allocator: std.mem.Allocator, diagnostic: model.D
 }
 
 /// Version 2 added `cause_code` to render failures; messages no longer
-/// repeat the code.
-pub const diagnostics_schema_version = 2;
+/// repeat the code. Version 3 keeps `cause_code` to catalog codes and names
+/// an internal error without one in `cause`.
+pub const diagnostics_schema_version = 3;
 
 pub const DiagnosticsJsonOptions = struct {
     phase: ?[]const u8 = null,
@@ -373,7 +380,10 @@ fn writeContextDiagnosticJson(
     try item.optionalIntField("page_id", diagnostic.page_id);
     try item.optionalIntField("node_id", diagnostic.node_id);
     switch (diagnostic.data) {
-        .render_failed => |data| try item.optionalStringField("cause_code", data.cause_code),
+        .render_failed => |data| {
+            try item.optionalStringField("cause_code", if (data.cause_code) |code| model.catalog.name(code) else null);
+            try item.optionalStringField("cause", data.cause);
+        },
         else => {},
     }
     if (resolved.span) |span| {
@@ -437,8 +447,8 @@ pub fn printLayoutFailure(path: []const u8, text: []const u8, err: anyerror) voi
         .path = path,
         .source = text,
         .severity = .@"error",
-        .code = "LayoutFailed",
-        .message = std.fmt.bufPrint(&message_buf, "the layout failed: {s}", .{utils.err.formatErrorReason(&reason_buf, err)}) catch "the layout failed",
+        .code = model.catalog.name(.LayoutFailed),
+        .message = std.fmt.bufPrint(&message_buf, comptime model.catalog.entry(.LayoutFailed).template.?, .{utils.err.formatErrorReason(&reason_buf, err)}) catch "the layout failed",
         .span = null,
     });
 }

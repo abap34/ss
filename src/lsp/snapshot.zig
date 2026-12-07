@@ -748,7 +748,7 @@ const SnapshotInputs = struct {
                         },
                     }
                 } else {
-                    try addBuildDiagnostic(diagnostic_bag, state.projectPath(), state.projectSource(), .@"error", "ScheduleBuildFailed", "evaluation schedule was not available", .{}, null);
+                    try addBuildDiagnostic(diagnostic_bag, state.projectPath(), state.projectSource(), .@"error", core.catalog.name(.ScheduleBuildFailed), "evaluation schedule was not available", .{}, null);
                 }
             }
         }
@@ -836,7 +836,7 @@ fn readSnapshotSource(sources: *const SourceSet, entry_path: []const u8, diagnos
             entry_path,
             "",
             .@"error",
-            "ProjectReadFailed",
+            core.catalog.name(.ProjectReadFailed),
             utils.err.formatPathFailure(&message_buf, "read project entry", entry_path, err),
             null,
             null,
@@ -892,7 +892,7 @@ fn loadSnapshotModules(allocator: std.mem.Allocator, sources: *const SourceSet, 
             if (load_diagnostics.items.items.len != 0) {
                 const span = try module_loader.importFailureSpan(allocator, sources.io, import_base_dir, &program, &sources.overlay, &load_diagnostics, options.project.project_file);
                 const location = ast.SourceFile.locate(program.source_files.items, entry_path, entry_source, span orelse .{ .start = 0, .end = 0 });
-                try diagnostic_bag.add(location.path, location.source, .@"error", "ImportFailed", "the imported module failed to load", if (span != null) location.span else null, null);
+                try diagnostic_bag.add(location.path, location.source, .@"error", core.catalog.name(.ImportFailed), "the imported module failed to load", if (span != null) location.span else null, null);
             } else {
                 try addBuildFailureDiagnostic(diagnostic_bag, entry_path, entry_source, err, null);
             }
@@ -901,7 +901,7 @@ fn loadSnapshotModules(allocator: std.mem.Allocator, sources: *const SourceSet, 
                 var report = found;
                 defer report.deinit(allocator);
                 const location = ast.SourceFile.locate(program.source_files.items, entry_path, entry_source, report.span);
-                try diagnostic_bag.add(location.path, location.source, .@"error", "UnknownImport", report.message, location.span, null);
+                try diagnostic_bag.add(location.path, location.source, .@"error", core.catalog.name(.UnknownImport), report.message, location.span, null);
             }
         } else {
             if (try module_loader.findImportReadFailureReport(allocator, sources.io, import_base_dir, program, &sources.overlay, err, options.project.project_file)) |found| {
@@ -920,7 +920,7 @@ fn loadSnapshotModules(allocator: std.mem.Allocator, sources: *const SourceSet, 
     if (load_diagnostics.hasErrors()) {
         const span = try module_loader.importFailureSpan(allocator, sources.io, import_base_dir, &program, &sources.overlay, &load_diagnostics, options.project.project_file);
         const location = ast.SourceFile.locate(program.source_files.items, entry_path, entry_source, span orelse .{ .start = 0, .end = 0 });
-        try diagnostic_bag.add(location.path, location.source, .@"error", "ImportFailed", "the imported module contains syntax errors", if (span != null) location.span else null, null);
+        try diagnostic_bag.add(location.path, location.source, .@"error", core.catalog.name(.ImportFailed), "the imported module contains syntax errors", if (span != null) location.span else null, null);
     }
     return index;
 }
@@ -994,7 +994,7 @@ fn addBuildFailureDiagnostic(
         path,
         text,
         .@"error",
-        "BuildFailed",
+        core.catalog.name(.BuildFailed),
         utils.err.formatBuildFailure(&message_buf, err),
         span,
         null,

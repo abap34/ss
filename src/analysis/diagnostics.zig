@@ -71,7 +71,7 @@ pub fn addLayoutResult(bag: *DiagnosticBag, state: *core.DocumentState, layouts:
     for (layouts.pages) |page| {
         for (page.diagnostics) |diagnostic| try addDiagnostic(bag, &source_ids, state, diagnostic);
         if (!page.converged and page.diagnostics.len == 0) {
-            try bag.add(state.projectPath(), state.projectSource(), .@"error", "LayoutDidNotConverge", "the page layout did not settle", null, null);
+            try bag.add(state.projectPath(), state.projectSource(), .@"error", core.catalog.name(.LayoutDidNotConverge), "the page layout did not settle", null, null);
         }
     }
 }

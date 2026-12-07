@@ -53,7 +53,7 @@ pub fn addFontEnvironmentDiagnostic(state: *core.DocumentState, err: anyerror) !
     for (state.diagnostics.entries.items) |diagnostic| {
         const existing_code = switch (diagnostic.data) {
             .report => |data| @tagName(data.code),
-            .render_failed => |data| data.cause_code orelse continue,
+            .render_failed => |data| @tagName(data.cause_code orelse continue),
             else => continue,
         };
         if (std.mem.eql(u8, existing_code, @tagName(code))) return true;

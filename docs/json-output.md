@@ -6,7 +6,7 @@ conventions below.
 | Command | `kind` | `schema` |
 | --- | --- | --- |
 | `ss debug dump input.ss --output dump.json` | `ss-dump` | 6 |
-| `ss render input.ss out.pdf --diagnostics-json diagnostics.json` | `ss-diagnostics` | 2 |
+| `ss render input.ss out.pdf --diagnostics-json diagnostics.json` | `ss-diagnostics` | 3 |
 | `ss debug schedule input.ss --output schedule.json` | `ss-schedule-trace` | 1 |
 | `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 3 |
 | `ss debug layout trace input.ss --output trace.json` | `ss-layout-trace` | 2 |
@@ -45,6 +45,14 @@ defines keep the names it gives them, wherever they occur: `textDocument`
 parameters, positions and ranges, diagnostics, and the `workspace_edit` member
 of an `ss-edit-result`, which is a `WorkspaceEdit` whose text edits carry
 `newText`.
+
+## Diagnostic codes
+
+A diagnostic's `code` is a code of the diagnostic catalog in
+`src/core/diagnostic_catalog.zig`, except that a syntax error carries the
+parser's error name. A render failure's `cause_code` is the catalog code of
+the failure that stopped drawing; an internal error without a catalog code is
+named in `cause` instead, for bug reports.
 
 ## Coordinates
 

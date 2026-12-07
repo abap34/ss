@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("ast");
+const core = @import("core");
 const parser = @import("../syntax.zig");
 const module_loader = @import("../modules/loader.zig");
 const utils = @import("utils");
@@ -55,7 +56,7 @@ pub fn printImportFailureDiagnostic(
         .path = location.path,
         .source = location.source,
         .severity = .@"error",
-        .code = "ImportFailed",
+        .code = core.catalog.name(.ImportFailed),
         .message = "the imported module failed to load",
         .span = location.span,
     });

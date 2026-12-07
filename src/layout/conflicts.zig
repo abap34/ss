@@ -333,7 +333,7 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
                 failure_index += 1;
                 var item = try failures.objectItem();
                 try item.intField("index", index);
-                try item.stringField("code", failure.code());
+                try item.stringField("code", model.catalog.name(failure.code()));
                 const message = try failure.formatMessage(allocator, state);
                 defer allocator.free(message);
                 try item.stringField("message", message);

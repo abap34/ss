@@ -40,4 +40,8 @@ pub fn register(ctx: project.Context, modules: project.ProjectModules, build_opt
     const layering = steps.node(b, &checks.node.step, "tests/build/layering/spec.mjs", null);
     all.dependOn(&layering.step);
     steps.focused(b, "test-layering", "Check that utils, layout and core import only lower layers", &layering.step);
+
+    const diagnostic_codes = steps.node(b, &checks.node.step, "tests/core/diagnostic_catalog/codes_spec.mjs", null);
+    all.dependOn(&diagnostic_codes.step);
+    steps.focused(b, "test-diagnostic-codes", "Check that every diagnostic code in the source is a catalog code", &diagnostic_codes.step);
 }

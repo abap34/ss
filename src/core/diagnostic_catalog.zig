@@ -4,7 +4,8 @@
 //! excerpt and, where the wording is fixed, the message template. Codes
 //! without a template are reported by a judgment whose message names what
 //! it checked (the type checker's `TypeMismatch`, for example); their sites
-//! still take the code from here.
+//! still take the code from here. Syntax errors are the one exception: they
+//! carry the parser's error name.
 //!
 //! Messages start in lower case and do not repeat the code: the CLI prints
 //! `Code: message`, and JSON and the language server carry the code beside
@@ -30,6 +31,7 @@ const entries = .{
     .AmbiguousName = Entry{},
     .AmbiguousReferencePage = Entry{},
     .AssetNotFound = Entry{ .template = "asset not found: {s} (resolved to {s})" },
+    .BuildFailed = Entry{},
     .CannotInferTypeArgument = Entry{},
     .ConflictingTypeArguments = Entry{},
     .ConstraintAcrossPages = Entry{},
@@ -38,6 +40,7 @@ const entries = .{
     .CrossPageGroup = Entry{},
     .DegenerateDimensionConstraint = Entry{},
     .DependencyQuery = Entry{ .severity = .warning },
+    .DiagnosticResolutionFailed = Entry{},
     .DivisionByZero = Entry{},
     .DrawingConditionHasEffects = Entry{},
     .DrawingConditionTypeMismatch = Entry{},
@@ -69,6 +72,9 @@ const entries = .{
     .FunctionDidNotReturnValue = Entry{},
     .ImmutablePlacement = Entry{},
     .ImmutableValue = Entry{},
+    .ImportCycle = Entry{},
+    .ImportFailed = Entry{},
+    .ImportReadFailed = Entry{},
     .ImpureDisplayFunction = Entry{},
     .InternalModuleImport = Entry{},
     .InvalidArcRadius = Entry{},
@@ -114,6 +120,7 @@ const entries = .{
     .InvalidVoidType = Entry{},
     .InvalidWidthAllocation = Entry{},
     .LayoutDidNotConverge = Entry{ .template = "the {s} layout did not settle while {s} after {d} iterations (limit {d})" },
+    .LayoutFailed = Entry{ .template = "the layout failed: {s}" },
     .MissingArgument = Entry{},
     .MissingDisplay = Entry{},
     .MissingField = Entry{},
@@ -143,6 +150,7 @@ const entries = .{
     .RenderCacheAccessFailed = Entry{},
     .RenderFailed = Entry{ .template = "{s}" },
     .ReturnOutsideFunction = Entry{},
+    .ScheduleBuildFailed = Entry{},
     .SelfDimensionConstraint = Entry{},
     .TextLayoutUnavailable = Entry{ .template = "Pango could not initialize or produce usable text layout data; verify that Pango and Fontconfig are installed, confirm that 'fc-list' succeeds, and check FONTCONFIG_FILE and FONTCONFIG_PATH" },
     .TooManyArguments = Entry{},
@@ -156,6 +164,7 @@ const entries = .{
     .UnknownFunction = Entry{},
     .UnknownGroupShape = Entry{},
     .UnknownIdentifier = Entry{},
+    .UnknownImport = Entry{},
     .UnknownImportedName = Entry{},
     .UnknownModuleAlias = Entry{},
     .UnknownName = Entry{},
@@ -298,9 +307,14 @@ pub fn format(allocator: std.mem.Allocator, comptime code: Code, args: anytype) 
     return std.fmt.allocPrint(allocator, template, args);
 }
 
+/// The name of a code, as reports carry it as text.
+pub fn name(code: Code) []const u8 {
+    return @tagName(code);
+}
+
 /// The code of a name, for reports that carry a code as text.
-pub fn parse(name: []const u8) ?Code {
-    return std.meta.stringToEnum(Code, name);
+pub fn parse(text: []const u8) ?Code {
+    return std.meta.stringToEnum(Code, text);
 }
 
 pub const Failure = struct { code: Code, message: []const u8 };

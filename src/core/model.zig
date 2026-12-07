@@ -349,10 +349,10 @@ pub const ConstraintFailure = struct {
     expected: ?f32 = null,
     propagation: ?ConstraintPropagation = null,
 
-    pub fn code(self: ConstraintFailure) []const u8 {
+    pub fn code(self: ConstraintFailure) catalog.Code {
         return switch (self.kind) {
-            .conflict => "ConstraintConflict",
-            .negative_frame_size => "NegativeFrameSize",
+            .conflict => .ConstraintConflict,
+            .negative_frame_size => .NegativeFrameSize,
         };
     }
 
@@ -990,7 +990,11 @@ pub const Diagnostic = struct {
         },
         render_failed: struct {
             reason: []const u8,
-            cause_code: ?[]const u8 = null,
+            /// The catalog code of the failure that stopped drawing.
+            cause_code: ?catalog.Code = null,
+            /// The name of an internal error without a catalog code, kept
+            /// for bug reports. Static; never owned.
+            cause: ?[]const u8 = null,
         },
         recursive_function: struct {
             function_name: []const u8,
@@ -1021,18 +1025,28 @@ pub const Diagnostic = struct {
         constraint_failure: ConstraintFailure,
     };
 
+    /// The code a diagnostic carries as text: its catalog code, or the
+    /// parser's error name for a syntax error.
     pub fn code(self: Diagnostic) []const u8 {
         return switch (self.data) {
-            .report => |data| @tagName(data.code),
             .syntax_error => |data| data.code,
-            .user_report => "UserReport",
-            .asset_not_found => "AssetNotFound",
-            .asset_invalid => "InvalidAsset",
-            .render_failed => "RenderFailed",
-            .recursive_function => "RecursiveFunction",
-            .page_overflow => "PageOverflow",
-            .content_overflow => "FrameTooSmall",
-            .layout_nonconvergence => "LayoutDidNotConverge",
+            else => catalog.name(self.catalogCode().?),
+        };
+    }
+
+    /// The catalog code of a diagnostic; null for a syntax error.
+    pub fn catalogCode(self: Diagnostic) ?catalog.Code {
+        return switch (self.data) {
+            .report => |data| data.code,
+            .syntax_error => null,
+            .user_report => .UserReport,
+            .asset_not_found => .AssetNotFound,
+            .asset_invalid => .InvalidAsset,
+            .render_failed => .RenderFailed,
+            .recursive_function => .RecursiveFunction,
+            .page_overflow => .PageOverflow,
+            .content_overflow => .FrameTooSmall,
+            .layout_nonconvergence => .LayoutDidNotConverge,
             .constraint_failure => |failure| failure.code(),
         };
     }
@@ -1100,6 +1114,7 @@ fn cloneDiagnosticData(allocator: Allocator, data: Diagnostic.Data) !Diagnostic.
             .render_failed = .{
                 .reason = try allocator.dupe(u8, value.reason),
                 .cause_code = value.cause_code,
+                .cause = value.cause,
             },
         },
         .recursive_function => |value| .{ .recursive_function = value },

@@ -140,9 +140,26 @@ test "failing preloads report every broken artifact and return the first error" 
         var reported_nodes: [2]bool = @splat(false);
         for (state.diagnostics.entries.items) |diagnostic| {
             try testing.expect(diagnostic.data == .render_failed);
+            try testing.expectEqual(core.catalog.Code.InvalidPdfResource, diagnostic.data.render_failed.cause_code.?);
+            try testing.expectEqual(@as(?[]const u8, null), diagnostic.data.render_failed.cause);
             reported_nodes[diagnostic.node_id.? - 1] = true;
         }
         try testing.expectEqual(@as(usize, 2), state.diagnostics.entries.items.len);
         try testing.expect(reported_nodes[0] and reported_nodes[1]);
     }
+}
+
+test "a preload failure without a catalog code names its error as the cause" {
+    var state = try documentState();
+    defer state.deinit();
+    var missing = [_]core.prepared.AssetDependency{.{ .kind = .vector_pdf, .source = ".test-tmp/preload-missing/absent.pdf" }};
+    var none = [_]core.prepared.AssetDependency{};
+    if (preloadAssetsWithJobs(testing.allocator, testing.io, &state, &missing, &none, 1)) |_| {
+        return error.ExpectedPreloadFailure;
+    } else |_| {}
+    try testing.expectEqual(@as(usize, 1), state.diagnostics.entries.items.len);
+    const failure = state.diagnostics.entries.items[0].data.render_failed;
+    try testing.expectEqual(@as(?core.catalog.Code, null), failure.cause_code);
+    try testing.expectEqualStrings("FileNotFound", failure.cause.?);
+    try testing.expectEqualStrings("RenderFailed", state.diagnostics.entries.items[0].code());
 }

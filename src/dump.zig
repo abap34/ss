@@ -11,7 +11,9 @@ const json = utils.json;
 
 /// The version of the dump format described in docs/json-output.md.
 /// Version 5 replaced `context_version` and `stage` with this header.
-/// Version 6 names the native display of shapes `shape`.
+/// Version 6 names the native display of shapes `shape`, keeps a render
+/// failure's `cause_code` to catalog codes and names an internal error
+/// without one in `cause`.
 pub const schema_version = 6;
 
 pub fn toOwnedString(allocator: std.mem.Allocator, state: *core.DocumentState, layouts: *const core.layout.Document) ![]u8 {
@@ -74,7 +76,8 @@ fn writeDiagnostic(diagnostics: *json.Array, diagnostic: core.Diagnostic) !void 
         .asset_invalid => |data| try item.stringField("reason", data.reason),
         .render_failed => |data| {
             try item.stringField("reason", data.reason);
-            try item.optionalStringField("cause_code", data.cause_code);
+            try item.optionalStringField("cause_code", if (data.cause_code) |code| core.catalog.name(code) else null);
+            try item.optionalStringField("cause", data.cause);
         },
         .recursive_function => |data| {
             try item.stringField("function_name", data.function_name);
