@@ -34,6 +34,7 @@ pub fn expected(err: anyerror) ?[]const u8 {
         error.MixedCompositionDirections => "parentheses around mixed '||', '//', '|=|' and '/=/' compositions",
         error.ExpectedMemberName => "member name",
         error.ReservedIdentifier => "non-keyword identifier",
+        error.LiteralName => "a name other than true, false or none",
         error.InvalidImportSpec => "import path without a file extension",
         error.InvalidImportAlias => "valid import alias; use 'as name' or 'as *'",
         error.DuplicateImportedName => "distinct names in a selected import",

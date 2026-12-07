@@ -271,7 +271,7 @@
   "definitions": {
     "identifier": {
       "type": "string",
-      "description": "An identifier of the language: a letter or underscore, then letters, digits and underscores, other than a reserved keyword.",
+      "description": "An identifier of the language: a letter or underscore, then letters, digits and underscores, other than a reserved keyword or a literal (true, false or none).",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
       "not": {
         "enum": [
@@ -291,7 +291,10 @@
           "or",
           "not",
           "stages",
-          "show"
+          "show",
+          "true",
+          "false",
+          "none"
         ]
       }
     }

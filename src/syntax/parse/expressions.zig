@@ -706,10 +706,19 @@ pub fn parseArgumentName(self: *Parser, comptime layout: ArgumentLayout) !?ast.A
     const span = ast.Span{ .start = self.pos, .end = name_end };
     const text = self.source[span.start..span.end];
     if (source.isReservedIdentifier(text)) return self.failSpan(span, error.ReservedIdentifier);
+    try self.rejectLiteralName(span);
     const name = ast.ArgumentName{ .name = try self.allocator.dupe(u8, text), .span = span };
     self.pos = probe + 1;
     self.skipArgumentTrivia(layout);
     return name;
+}
+
+/// The literal word (`true`, `false` or `none`) at the current position.
+fn literalWord(self: *const Parser) ?[]const u8 {
+    var end = self.pos;
+    if (!scanner.scanIdentifier(self.source, &end)) return null;
+    const word = self.source[self.pos..end];
+    return if (utils.syntax_keywords.isLiteral(word)) word else null;
 }
 
 pub fn parsePrimaryExpr(self: *Parser) anyerror!Expr {
@@ -756,23 +765,23 @@ pub fn parsePrimaryExpr(self: *Parser) anyerror!Expr {
         _ = self.consumeKeywordNoTrivia("with");
         return self.parsePatchLiteral(keyword_start);
     }
+    // `true`, `false` and `none` are literals and never name a value, so a
+    // call, member or qualified name that starts with one is rejected.
+    if (literalWord(self)) |word| {
+        const span = ast.Span{ .start = self.pos, .end = self.pos + word.len };
+        var after = span.end;
+        source.skipInlineSpaces(self.source, &after);
+        const placing = span.end < self.source.len and self.source[span.end] == '!' and !source.startsWithAt(self.source, span.end, "!=");
+        const named = after < self.source.len and (self.source[after] == '(' or self.source[after] == '.' or source.startsWithAt(self.source, after, "::"));
+        if (placing or named) try self.rejectLiteralName(span);
+        self.pos = after;
+        if (std.mem.eql(u8, word, "none")) return .none;
+        return .{ .boolean = std.mem.eql(u8, word, "true") };
+    }
     var name = try self.parseCallableName();
     var name_owned = true;
     errdefer if (name_owned) name.deinit(self.allocator);
     source.skipInlineSpaces(self.source, &self.pos);
-    if (!name.isQualified() and std.mem.eql(u8, name.name, "none")) {
-        if (self.eof() or (self.source[self.pos] != '(' and self.source[self.pos] != '.')) {
-            name.deinit(self.allocator);
-            return .none;
-        }
-    }
-    if (!name.isQualified() and (std.mem.eql(u8, name.name, "true") or std.mem.eql(u8, name.name, "false"))) {
-        if (self.eof() or (self.source[self.pos] != '(' and self.source[self.pos] != '.')) {
-            const value = std.mem.eql(u8, name.name, "true");
-            name.deinit(self.allocator);
-            return .{ .boolean = value };
-        }
-    }
     var type_args = (try self.parseTypeApplication()) orelse std.ArrayList(ast.Type).empty;
     defer {
         for (type_args.items) |*argument| argument.deinit(self.allocator);
@@ -898,7 +907,7 @@ pub fn parseLambdaExpr(self: *Parser) !Expr {
     source.skipTriviaFrom(self.source, &self.pos);
     while (!self.eof() and !self.peekChar(')')) {
         try params.ensureUnusedCapacity(self.allocator, 1);
-        const param_name = try self.parseIdentifierWithSpan();
+        const param_name = try self.parseBindingNameWithSpan();
         errdefer self.allocator.free(param_name.text);
         source.skipInlineSpaces(self.source, &self.pos);
         if (self.eof() or self.source[self.pos] != ':') return self.fail(error.ExpectedTypeAnnotation);

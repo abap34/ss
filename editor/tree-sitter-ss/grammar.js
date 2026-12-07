@@ -232,6 +232,7 @@ module.exports = grammar({
       $.color_string,
       $.number,
       $.boolean,
+      $.none,
       $.block_text,
       $.parenthesized_expression,
     ),
@@ -375,6 +376,9 @@ module.exports = grammar({
     _bang_line_text: _ => token.immediate(/[ \t]+([^ \t"(<\n][^\n]*|<([^<\n][^\n]*)?)/),
     number: _ => /\d+(\.\d+)?/,
     boolean: _ => choice("true", "false"),
+    // `none` is a keyword only where an expression may start, so enum cases
+    // and fields such as `FillKind.none` stay identifiers.
+    none: _ => "none",
     comment: _ => token(/;;[^\n]*/),
     _terminator: _ => /\n+/,
   },

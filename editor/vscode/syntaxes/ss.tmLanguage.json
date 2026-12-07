@@ -84,6 +84,10 @@
         {
           "name": "constant.language.boolean.ss",
           "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.none.ss",
+          "match": "(?<![.:])\\bnone\\b(?!\\s*(?:=(?!=)|:))"
         }
       ]
     },

@@ -1862,6 +1862,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "none"
+        },
+        {
+          "type": "SYMBOL",
           "name": "block_text"
         },
         {
@@ -3668,6 +3672,10 @@
           "value": "false"
         }
       ]
+    },
+    "none": {
+      "type": "STRING",
+      "value": "none"
     },
     "comment": {
       "type": "TOKEN",

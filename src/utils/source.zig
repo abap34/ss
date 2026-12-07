@@ -331,10 +331,12 @@ pub fn isIdentifierContinue(ch: u8) bool {
     return std.ascii.isAlphanumeric(ch) or ch == '_';
 }
 
+/// Whether `ident` can name a value: an identifier that is neither a
+/// reserved keyword nor a literal such as `none`.
 pub fn isValidIdentifier(ident: []const u8) bool {
     if (ident.len == 0 or !isIdentifierStart(ident[0])) return false;
     for (ident[1..]) |ch| if (!isIdentifierContinue(ch)) return false;
-    return !isReservedIdentifier(ident);
+    return !isReservedIdentifier(ident) and !syntax_keywords.isLiteral(ident);
 }
 
 pub fn isReservedIdentifier(ident: []const u8) bool {

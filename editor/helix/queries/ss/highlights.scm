@@ -64,6 +64,7 @@
 (color_string) @string.special
 (number) @constant.numeric
 (boolean) @constant.builtin
+(none) @constant.builtin
 (type) @type
 (type_identifier) @type
 

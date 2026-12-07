@@ -139,7 +139,43 @@ pub fn parseIdentifierWithSpan(self: *Parser) !ParsedName {
 }
 
 pub fn parseCallableDeclNameWithSpan(self: *Parser) !ParsedName {
-    return self.parseNameWithSpan(.callable);
+    return parseValueNameWithSpan(self, .callable);
+}
+
+/// A name that binds a value: a `let`, `const`, parameter or import alias.
+pub fn parseBindingNameWithSpan(self: *Parser) !ParsedName {
+    return parseValueNameWithSpan(self, .identifier);
+}
+
+/// `true`, `false` and `none` spell literal values, so no name that binds or
+/// refers to a value may be one of them. Enum cases and record fields may:
+/// they are always written after `.` or in a field path.
+fn parseValueNameWithSpan(self: *Parser, kind: NameKind) !ParsedName {
+    const parsed = try self.parseNameWithSpan(kind);
+    rejectLiteralName(self, parsed.span) catch |err| {
+        self.allocator.free(parsed.text);
+        return err;
+    };
+    return parsed;
+}
+
+/// Fails with `LiteralName` when `span` spells a literal, ignoring the `!`
+/// of a placing name.
+pub fn rejectLiteralName(self: *Parser, span: ast.Span) !void {
+    var end = span.end;
+    if (end > span.start and self.source[end - 1] == '!') end -= 1;
+    const detail = literalNameDetail(self.source[span.start..end]) orelse return;
+    const err = self.failSpan(span, error.LiteralName);
+    self.error_detail = detail;
+    return err;
+}
+
+fn literalNameDetail(word: []const u8) ?[]const u8 {
+    inline for (utils.syntax_keywords.literals) |literal| {
+        if (std.mem.eql(u8, word, literal.spelling))
+            return "'" ++ literal.spelling ++ "' is a literal value and cannot be used as a name";
+    }
+    return null;
 }
 
 pub fn parseCallableName(self: *Parser) !ast.CallableName {
@@ -148,6 +184,7 @@ pub fn parseCallableName(self: *Parser) !ast.CallableName {
     const first = try self.parseName(.identifier);
     errdefer self.allocator.free(first);
     const first_span: ast.Span = .{ .start = first_start, .end = self.pos };
+    try rejectLiteralName(self, first_span);
     if (source.startsWithAt(self.source, self.pos, "::")) {
         self.pos += 2;
         source.skipTriviaFrom(self.source, &self.pos);

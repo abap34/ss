@@ -22,3 +22,53 @@ enum Mode { light dark }
     (type_identifier)
     (identifier)
     (identifier)))
+
+================================================================================
+None is a literal where an expression starts and a name after a dot or in a field
+================================================================================
+
+enum Fill { none solid }
+
+type Flags { none: Number }
+
+page sample
+  let fill = Fill.none
+  let flags = Flags { none = 1 }
+  let patch = with { none = 2 }
+  let empty: Number? = none
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_declaration
+    name: (type_identifier)
+    case: (identifier)
+    case: (identifier))
+  (type_declaration
+    name: (type_identifier)
+    (type_body
+      (type_field
+        name: (identifier)
+        type: (type (primary_type (type_identifier))))))
+  (page_declaration
+    name: (identifier)
+    (let_statement
+      name: (identifier)
+      value: (member_expression object: (identifier) member: (identifier)))
+    (let_statement
+      name: (identifier)
+      value: (value_construction
+        type: (type_identifier)
+        (value_field name: (identifier) value: (number))))
+    (let_statement
+      name: (identifier)
+      value: (patch_expression
+        (patch_body
+          (value_update_field
+            path: (value_field_path (identifier))
+            value: (number)))))
+    (let_statement
+      name: (identifier)
+      type: (type (optional_type (primary_type (type_identifier))))
+      value: (none))))

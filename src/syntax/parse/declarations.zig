@@ -39,7 +39,7 @@ pub fn parseFunctionAfterKeyword(self: *Parser, start: usize, options: FunctionP
     var seen_default = false;
     source.skipTriviaFrom(self.source, &self.pos);
     while (!self.eof() and !self.peekChar(')')) {
-        const param_name = try self.parseIdentifierWithSpan();
+        const param_name = try self.parseBindingNameWithSpan();
         var param_name_owned = true;
         errdefer if (param_name_owned) self.allocator.free(param_name.text);
         // The placing function of a pair adds this parameter itself.
@@ -133,7 +133,7 @@ pub fn parseInlineFunctionBody(self: *Parser) !std.ArrayList(Statement) {
 }
 
 pub fn parseConstAfterKeyword(self: *Parser, start: usize) !ConstDecl {
-    const parsed_name = try self.parseIdentifierWithSpan();
+    const parsed_name = try self.parseBindingNameWithSpan();
     errdefer self.allocator.free(parsed_name.text);
     source.skipInlineSpaces(self.source, &self.pos);
     if (self.eof() or self.source[self.pos] != ':') return self.fail(error.ExpectedTypeAnnotation);
@@ -465,7 +465,7 @@ pub fn parseImportMode(self: *Parser, spec: []const u8) !ParsedImportMode {
             return .{ .mode = .{ .selected = try self.parseSelectedImportNames() } };
         }
         const alias_start = self.pos;
-        const alias = try self.parseIdentifier();
+        const alias = (try self.parseBindingNameWithSpan()).text;
         return .{
             .mode = .{ .alias = alias },
             .alias_span = .{ .start = alias_start, .end = self.pos },

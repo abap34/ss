@@ -166,7 +166,7 @@ end
         (optional_type
           (primary_type
             (type_identifier))))
-      (identifier))
+      (none))
     (let_statement
       (identifier)
       (property_exists_expression

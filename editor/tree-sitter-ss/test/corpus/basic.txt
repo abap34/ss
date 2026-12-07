@@ -176,7 +176,7 @@ end
         function: (callable_identifier (bare_callable_identifier (identifier)))
         (number)
         (named_argument name: (identifier) value: (number))
-        (named_argument name: (identifier) value: (identifier))))
+        (named_argument name: (identifier) value: (none))))
     (let_statement
       name: (identifier)
       value: (call_expression

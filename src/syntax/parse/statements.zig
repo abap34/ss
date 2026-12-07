@@ -171,7 +171,7 @@ pub fn parseStatement(self: *Parser) anyerror!Statement {
         return .{ .span = .{ .start = start, .end = self.pos }, .kind = .{ .return_expr = expr } };
     }
     if (try self.consumeKeyword("let")) {
-        const name = try self.parseIdentifierWithSpan();
+        const name = try self.parseBindingNameWithSpan();
         errdefer self.allocator.free(name.text);
         var type_annotation: ?ast.Type = null;
         errdefer if (type_annotation) |*annotation| annotation.deinit(self.allocator);

@@ -498,6 +498,61 @@ test "syntax spec: as and with are reserved" {
     );
 }
 
+test "syntax spec: true, false and none never name a value" {
+    const rejected = [_]struct { source: []const u8, word: []const u8 }{
+        .{ .source = "page ok\n  let true = 1\nend\n", .word = "true" },
+        .{ .source = "const false: Number = 1\n", .word = "false" },
+        .{ .source = "fn none() -> Number = 1\n", .word = "none" },
+        .{ .source = "fn none!(value: String)\n  text!(value)\nend\n", .word = "none" },
+        .{ .source = "fn f(false: Number) -> Number = 1\n", .word = "false" },
+        .{ .source = "page ok\n  let f = (none: Number) |-> 1\nend\n", .word = "none" },
+        .{ .source = "import std:text as none\n", .word = "none" },
+        .{ .source = "import std:text as { true }\n", .word = "true" },
+        .{ .source = "import \"./none\"\n", .word = "none" },
+        .{ .source = "page ok\n  text!(\"a\", none = 1)\nend\n", .word = "none" },
+        .{ .source = "page ok\n  let x = true.size\nend\n", .word = "true" },
+        .{ .source = "page ok\n  let x = none(1)\nend\n", .word = "none" },
+        .{ .source = "page ok\n  none!(1)\nend\n", .word = "none" },
+        .{ .source = "page ok\n  let x = false::value\nend\n", .word = "false" },
+    };
+    for (rejected) |case| {
+        errdefer std.debug.print("source: {s}\n", .{case.source});
+        if (std.mem.startsWith(u8, case.source, "import \"")) {
+            try expectParseError(error.InvalidImportAlias, case.source);
+            continue;
+        }
+        const diagnostic = try expectParseErrorDiagnostic(error.LiteralName, case.source);
+        try testing.expectEqualStrings(case.word, case.source[diagnostic.span.start..][0..case.word.len]);
+        const detail = diagnostic.detail orelse return error.MissingParseDetail;
+        try testing.expect(std.mem.startsWith(u8, detail, "'"));
+        try testing.expectEqualStrings(case.word, detail[1..][0..case.word.len]);
+    }
+
+    var parsed = try parse(
+        \\enum Fill { none solid }
+        \\type Flags { none: Number true: Bool }
+        \\page ok
+        \\  let same = true != false
+        \\  let empty: Number? = none
+        \\  let fill = Fill.none
+        \\  let flags = Flags { none = 1 true = false }
+        \\  let patch = with { none = 2 }
+        \\  let value = flags.none
+        \\end
+        \\
+    );
+    defer parsed.deinit();
+    try testing.expectEqualStrings("none", parsed.module.enums.items[0].cases.items[0].name);
+    try testing.expectEqualStrings("none", parsed.module.types.items[0].fields.items[0].name);
+    const statements = parsed.module.pages.items[0].statements.items;
+    const comparison = try expectCall(statements[0].kind.let_binding.expr, "ne", 2);
+    try expectBoolean(comparison.args.items[0], true);
+    try expectBoolean(comparison.args.items[1], false);
+    try expectNone(statements[1].kind.let_binding.expr);
+    _ = try expectMember(statements[2].kind.let_binding.expr, "none");
+    _ = try expectMember(statements[5].kind.let_binding.expr, "none");
+}
+
 test "syntax spec: statement keywords are reserved and declaration keywords are contextual" {
     try expectParseError(error.ReservedIdentifier,
         \\fn show(value: Number) -> Number

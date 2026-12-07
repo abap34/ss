@@ -10,6 +10,10 @@ pub const Kind = enum {
     /// Introduces a top-level item and is an ordinary identifier elsewhere,
     /// for example `page.left` or a parameter named `include`.
     contextual,
+    /// Spells a literal value. It never names a value, so `let true = 1`
+    /// cannot shadow the literal, but it may name an enum case or a record
+    /// field, which are always written after `.` or in a field path.
+    literal,
 };
 
 pub const Keyword = struct {
@@ -45,6 +49,15 @@ pub const all = [_]Keyword{
     .{ .spelling = "show", .kind = .reserved },
 };
 
+/// The words that spell literal values. They are expressions rather than
+/// keywords, so editors highlight them as constants. Enum cases such as
+/// `FillKind.none` and record fields may still be spelled with them.
+pub const literals = [_]Keyword{
+    .{ .spelling = "true", .kind = .literal },
+    .{ .spelling = "false", .kind = .literal },
+    .{ .spelling = "none", .kind = .literal },
+};
+
 const spellings = blk: {
     var result: [all.len][]const u8 = undefined;
     for (all, &result) |keyword, *spelling| spelling.* = keyword.spelling;
@@ -65,6 +78,12 @@ pub fn contains(text: []const u8) bool {
 pub fn isReserved(text: []const u8) bool {
     const keyword = lookup(text) orelse return false;
     return keyword.kind == .reserved;
+}
+
+/// Whether `text` spells a literal value, which no value may be named.
+pub fn isLiteral(text: []const u8) bool {
+    for (literals) |literal| if (std.mem.eql(u8, text, literal.spelling)) return true;
+    return false;
 }
 
 /// Every keyword spelling, in table order.
