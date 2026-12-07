@@ -5,6 +5,7 @@ const core = @import("core");
 const declarations = @import("core").declarations;
 const semantic_env = @import("../language/env.zig");
 const syntax_hole = @import("../syntax/hole.zig");
+const argument_binding = @import("../language/arguments.zig");
 
 const SemanticEnv = semantic_env.SemanticEnv;
 
@@ -101,30 +102,18 @@ fn callArgExpectedTypes(
     if (call.callee.name_hole != null) return;
     if (sema.callCallee(call.callee)) |descriptor| switch (descriptor) {
         .function => |resolved| for (call.args.items, 0..) |arg, index| {
-            const parameter = argumentParameter(call, index, resolved.decl.params.items.len, resolved.decl, null) orelse continue;
+            const parameter = argument_binding.parameterOfArgument(call.arg_names, index, resolved.decl.params.items) orelse continue;
             try expectExpr(allocator, holes, arg, resolved.decl.params.items[parameter].ty);
         },
         .primitive => |primitive| for (call.args.items, 0..) |arg, index| {
-            const parameter = argumentParameter(call, index, primitive.arg_types.len, null, primitive.arg_names) orelse continue;
+            const parameter = argument_binding.parameterOfArgument(call.arg_names, index, primitive.arg_names) orelse continue;
+            if (parameter >= primitive.arg_types.len) continue;
             if (sema.primitiveArgType(primitive, parameter)) |expected| try expectExpr(allocator, holes, arg, expected);
         },
         .operator => |operator| for (call.args.items, 0..) |arg, index| {
             if (ast.types.operators.operandExpectation(operator, index)) |expected| try expectExpr(allocator, holes, arg, expected);
         },
     };
-}
-
-/// The parameter an argument of an unfinished call fills: a named argument
-/// fills the parameter of its name, a positional one its position.
-fn argumentParameter(call: ast.CallExpr, index: usize, count: usize, func: ?ast.FunctionDecl, primitive_names: ?[]const []const u8) ?usize {
-    const name = (call.arg_names.get(index) orelse return if (index < count) index else null).name;
-    if (func) |decl| for (decl.params.items, 0..) |param, position| {
-        if (std.mem.eql(u8, param.name, name)) return position;
-    };
-    if (primitive_names) |names| for (names, 0..) |candidate, position| {
-        if (std.mem.eql(u8, candidate, name)) return position;
-    };
-    return null;
 }
 
 fn recordFieldExpectedTypes(

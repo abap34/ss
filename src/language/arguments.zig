@@ -81,6 +81,24 @@ pub fn bind(allocator: std.mem.Allocator, parameters: []const Parameter, variadi
     return .{ .sources = sources };
 }
 
+/// The parameter that argument `index` of a call fills by the rules above,
+/// without checking the call as a whole: a positional argument fills its
+/// position, a named one the parameter of its name. Null when it fills
+/// none. Queries over calls that the checker has not bound, such as
+/// unfinished calls in the editor, use it. `parameters` is a slice of
+/// parameter names or of values with a `name` field.
+pub fn parameterOfArgument(names: ast.ArgumentNames, index: usize, parameters: anytype) ?usize {
+    const name = (names.get(index) orelse return if (index < parameters.len) index else null).name;
+    for (parameters, 0..) |parameter, position| {
+        if (std.mem.eql(u8, parameterName(parameter), name)) return position;
+    }
+    return null;
+}
+
+fn parameterName(parameter: anytype) []const u8 {
+    return if (@TypeOf(parameter) == []const u8) parameter else parameter.name;
+}
+
 /// The parameter an argument fills.
 pub fn parameterOf(sources: []const ParamSource, argument: usize) ?usize {
     for (sources, 0..) |source, index| switch (source) {

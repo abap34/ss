@@ -5,6 +5,7 @@ const core = @import("core");
 const name_resolution = @import("../../language/name_resolution.zig");
 const type_resolution = @import("../../language/type_resolution.zig");
 const generic_arguments = @import("../../analysis/generic_arguments.zig");
+const argument_binding = @import("../../language/arguments.zig");
 const registry = @import("../../language/registry.zig");
 const utils = @import("utils");
 const QueryBudget = @import("types.zig").QueryBudget;
@@ -297,11 +298,16 @@ fn typeForCall(allocator: std.mem.Allocator, budget: ?QueryBudget, snapshot: any
         }
     } else {
         const signature = function.callable_type orelse return null;
-        const count = @min(call.args.items.len, signature.fn_params.len);
-        for (signature.fn_params[0..count], call.args.items[0..count]) |pattern, argument| {
+        // Arguments fill parameters as the checker binds them: by position,
+        // or by name for a named argument.
+        const named = function.parameters.len == signature.fn_params.len;
+        for (call.args.items, 0..) |argument, index| {
             if (expired(budget)) return null;
+            const parameter = (if (named)
+                argument_binding.parameterOfArgument(call.arg_names, index, function.parameters)
+            else if (call.arg_names.get(index) == null and index < signature.fn_params.len) index else null) orelse continue;
             const actual = (try typeForExpr(allocator, budget, snapshot, module_id, offset, argument)) orelse continue;
-            generic_arguments.infer(pattern, actual, bindings, known) catch return null;
+            generic_arguments.infer(signature.fn_params[parameter], actual, bindings, known) catch return null;
         }
     }
     for (known) |found| if (!found) return null;

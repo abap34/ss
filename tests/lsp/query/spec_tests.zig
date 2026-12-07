@@ -178,6 +178,36 @@ test "analysis query spec: applied fields retain arguments across members constr
     }
 }
 
+test "analysis query spec: named arguments instantiate generic calls by parameter name" {
+    // The checker leaves an unfinished member access untyped, so the query
+    // instantiates `pick` from its arguments, binding them as the checker does.
+    const path = "stdlib/internal/named-generic-query-test.ss";
+    const prefix = "type Box<T> { value: T }\nfn pick<T>(first: Number, chosen: T) -> T = chosen\npage main\n  let number = Box<Number> { value = 7 }\n  let edited = ";
+    for ([_]struct { call: []const u8, field: bool }{
+        .{ .call = "pick(chosen = number, first = 1).", .field = true },
+        .{ .call = "pick(1, chosen = number).", .field = true },
+        .{ .call = "pick(1, number).", .field = true },
+        // Positional arguments in the other order instantiate T as Number.
+        .{ .call = "pick(number, 1).", .field = false },
+    }) |case| {
+        const source = try std.mem.concat(testing.allocator, u8, &.{ prefix, case.call, "\nend\n" });
+        defer testing.allocator.free(source);
+        var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
+        defer sources.deinit();
+        try sources.put(path, source);
+        var snapshot = try lsp_snapshot.build(testing.allocator, &sources, path, ".", .{});
+        defer snapshot.deinit();
+        var completion = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{ .path = path, .source = source, .offset = prefix.len + case.call.len }, .{ .budget_ms = 1000 });
+        defer completion.deinit(testing.allocator);
+        var found = false;
+        for (completion.items) |item| {
+            if (std.mem.eql(u8, item.label, "value")) found = std.mem.eql(u8, item.detail orelse "", "Number");
+        }
+        if (found != case.field) std.debug.print("unexpected completion after {s}\n", .{case.call});
+        try testing.expectEqual(case.field, found);
+    }
+}
+
 test "analysis query spec: incomplete applied members and updates retain concrete completion" {
     const path = "stdlib/internal/partial-applied-query-test.ss";
     const cases = [_]struct { source: []const u8, needle: []const u8 }{
