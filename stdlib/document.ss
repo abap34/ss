@@ -15,8 +15,9 @@ fn background(fill: Fill, target: Scope = current_scope()) -> Void
   target.background = fill
 end
 
-;; A heading. Its style is the theme's text style with the patch the text
-;; style's `headings` give its level, then `style`.
+;; A heading of level 1 to 6. Its style is the theme's text style with the
+;; patch the text style's `headings` give its level, then `style`. Placing a
+;; heading of another level reports `InvalidHeadingLevel`.
 type Heading {
   title: String
   level: Number = 1

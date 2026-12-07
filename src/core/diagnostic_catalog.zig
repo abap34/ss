@@ -92,6 +92,7 @@ const entries = .{
     .InvalidGroupInput = Entry{},
     .InvalidGroupPage = Entry{},
     .InvalidGroupSplit = Entry{},
+    .InvalidHeadingLevel = Entry{ .template = "the heading level must be an integer from 1 to 6, not {d}" },
     .InvalidInstantiation = Entry{},
     .InvalidNativeDisplay = Entry{},
     .InvalidOptionalMember = Entry{},

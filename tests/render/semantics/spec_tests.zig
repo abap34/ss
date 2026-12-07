@@ -391,35 +391,40 @@ test "semantic attribute types are checked statically and invalid levels are dia
         type_failed = true;
     };
     try testing.expect(type_failed);
-    for ([_][]const u8{
-        "role = SemanticRole.heading",
-        "role = SemanticRole.heading, heading_level = 0",
-        "role = SemanticRole.heading, heading_level = 7",
-        "role = SemanticRole.heading, heading_level = 2.5",
-        "role = SemanticRole.caption, heading_level = 2",
-    }) |fields| {
-        const source = try std.fmt.allocPrint(testing.allocator, "import std:text as {{ TextSemantics, SemanticRole }}\npage main\n  place!(text(\"Bad\") with {{ semantics = TextSemantics {{ {s} }} }})\nend\n", .{fields});
+    for ([_]struct { fields: []const u8, code: []const u8 }{
+        .{ .fields = "role = SemanticRole.heading", .code = "InvalidSemanticAttributes" },
+        .{ .fields = "role = SemanticRole.heading, heading_level = 0", .code = "InvalidHeadingLevel" },
+        .{ .fields = "role = SemanticRole.heading, heading_level = 7", .code = "InvalidHeadingLevel" },
+        .{ .fields = "role = SemanticRole.heading, heading_level = 2.5", .code = "InvalidHeadingLevel" },
+        .{ .fields = "role = SemanticRole.caption, heading_level = 2", .code = "InvalidSemanticAttributes" },
+    }) |case| {
+        const source = try std.fmt.allocPrint(testing.allocator, "import std:text as {{ TextSemantics, SemanticRole }}\npage main\n  place!(text(\"Bad\") with {{ semantics = TextSemantics {{ {s} }} }})\nend\n", .{case.fields});
         defer testing.allocator.free(source);
         var state = try document(source);
         defer state.deinit();
         try evaluate(&state);
         try testing.expectError(error.InvalidSemanticAttributes, core.prepared.prepare(testing.allocator, &state));
         const diagnostic = state.diagnostics.entries.items[state.diagnostics.entries.items.len - 1];
-        try testing.expectEqualStrings("InvalidSemanticAttributes", diagnostic.code());
+        try testing.expectEqualStrings(case.code, diagnostic.code());
         try testing.expect(diagnostic.origin != null);
     }
 }
 
-test "standard heading levels are validated through their display output" {
-    for ([_][]const u8{ "0", "7", "1.5" }) |level| {
-        const source = try std.fmt.allocPrint(testing.allocator, "page main\n  heading!(\"Invalid level\", {s})\nend\n", .{level});
+test "heading levels outside 1 to 6 are reported at the call that places the heading" {
+    for ([_][]const u8{ "0", "7", "1.5", "level = 9" }) |level| {
+        const source = try std.fmt.allocPrint(testing.allocator, "page main\n  heading!(\"Fine\", 6)\n  heading!(\"Invalid level\", {s})\nend\n", .{level});
         defer testing.allocator.free(source);
         var state = try document(source);
         defer state.deinit();
         try evaluate(&state);
         try testing.expectError(error.InvalidSemanticAttributes, core.prepared.prepare(testing.allocator, &state));
         const diagnostic = state.diagnostics.entries.items[state.diagnostics.entries.items.len - 1];
-        try testing.expectEqualStrings("InvalidSemanticAttributes", diagnostic.code());
-        try testing.expect(diagnostic.origin != null);
+        try testing.expectEqualStrings("InvalidHeadingLevel", diagnostic.code());
+        const expected = try std.fmt.allocPrint(testing.allocator, "the heading level must be an integer from 1 to 6, not {s}", .{if (std.mem.startsWith(u8, level, "level = ")) level["level = ".len..] else level});
+        defer testing.allocator.free(expected);
+        try testing.expectEqualStrings(expected, diagnostic.data.report.message);
+        // The user's call, not a position in the standard library.
+        const span = (diagnostic.origin orelse return error.MissingOrigin).span orelse return error.MissingOrigin;
+        try testing.expectEqual(std.mem.indexOf(u8, source, "heading!(\"Invalid").?, span.start);
     }
 }

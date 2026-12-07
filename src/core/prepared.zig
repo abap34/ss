@@ -309,7 +309,7 @@ fn resolveSemantics(state: *DocumentState, node: *const model.Node) !ObjectSeman
             else => return invalidSemantics(state, node, "heading semantics require heading_level from 1 to 6"),
         };
         if (!std.math.isFinite(number) or number < 1 or number > 6 or @trunc(number) != number)
-            return invalidSemantics(state, node, "heading_level must be an integer from 1 to 6");
+            return invalidHeadingLevel(state, node, number);
         return .{ .heading = @intFromFloat(number) };
     }
     if (level != .none) return invalidSemantics(state, node, "heading_level is only valid for heading semantics");
@@ -328,6 +328,17 @@ fn invalidSemantics(state: *DocumentState, node: *const model.Node, message: []c
         .report = .{
             .code = .InvalidSemanticAttributes,
             .message = try state.allocator.dupe(u8, message),
+        },
+    });
+    return error.InvalidSemanticAttributes;
+}
+
+/// A heading's level is 1 to 6. The error names the call that placed it.
+fn invalidHeadingLevel(state: *DocumentState, node: *const model.Node, level: f64) !ObjectSemantics {
+    try state.addValidationDiagnostic(.@"error", null, node.id, node.origin, .{
+        .report = .{
+            .code = .InvalidHeadingLevel,
+            .message = try model.catalog.format(state.allocator, .InvalidHeadingLevel, .{level}),
         },
     });
     return error.InvalidSemanticAttributes;

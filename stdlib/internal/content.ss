@@ -84,10 +84,11 @@ fn stroke_path(path: Path, width: Number, height: Number, style: Patch<ShapeStyl
   return Shape { path = path width = width height = height style = unfilled with style start_marker = start_marker end_marker = end_marker }
 end
 
-;; The style of a heading of the given level: the text style with the patch
-;; its `headings` give the level. Levels other than 2 to 6 use h1. A patch
-;; that keeps the line height scales the text's line height with the size,
-;; as the renderer does for Markdown headings.
+;; The style of a heading of the given level, 1 to 6: the text style with
+;; the patch its `headings` give the level. A heading of another level is
+;; reported as `InvalidHeadingLevel` where it is placed. A patch that keeps
+;; the line height scales the text's line height with the size, as the
+;; renderer does for Markdown headings.
 fn heading_style(base: TextStyle, level: Number) -> TextStyle
   let style = base with { line_height = none } with heading_patch(base.headings, level)
   if style.line_height? or not base.line_height?
