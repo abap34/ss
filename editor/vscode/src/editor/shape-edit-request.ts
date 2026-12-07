@@ -32,8 +32,8 @@ export function shapeEditRequest(
 ): ShapeEditRequest {
   const common = {
     textDocument: { uri: documentUri },
-    snapshotId: message.snapshotId,
-    pageId: message.pageId,
+    snapshot_id: message.snapshotId,
+    page_id: message.pageId,
   };
   switch (message.type) {
     case "insertShape":
@@ -45,8 +45,8 @@ export function shapeEditRequest(
             kind: message.kind,
             start: message.start,
             end: message.end,
-            arrowStart: message.arrowStart,
-            arrowEnd: message.arrowEnd,
+            arrow_start: message.arrowStart,
+            arrow_end: message.arrowEnd,
             stroke: message.stroke,
           }
           : {
@@ -63,14 +63,14 @@ export function shapeEditRequest(
         params: message.kind === "line"
           ? {
             ...common,
-            nodeId: message.nodeId,
-            arrowStart: message.arrowStart,
-            arrowEnd: message.arrowEnd,
+            node_id: message.nodeId,
+            arrow_start: message.arrowStart,
+            arrow_end: message.arrowEnd,
             stroke: message.stroke,
           }
           : {
             ...common,
-            nodeId: message.nodeId,
+            node_id: message.nodeId,
             fill: message.fill,
             stroke: message.stroke,
           },
@@ -80,7 +80,7 @@ export function shapeEditRequest(
         method: "ss/editLineGeometry",
         params: {
           ...common,
-          nodeId: message.nodeId,
+          node_id: message.nodeId,
           start: message.start,
           end: message.end,
         },
@@ -90,7 +90,7 @@ export function shapeEditRequest(
         method: "ss/editShapeBounds",
         params: {
           ...common,
-          nodeId: message.nodeId,
+          node_id: message.nodeId,
           bounds: message.bounds,
         },
       };

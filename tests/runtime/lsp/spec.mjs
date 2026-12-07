@@ -620,11 +620,12 @@ async function testLspFeatureSurface() {
       );
 
       const projectInfo = await client.request("ss/projectInfo", { textDocument: { uri } });
-      assert(projectInfo.entryPath === slide, `feature surface projectInfo entry mismatch: ${JSON.stringify(projectInfo)}`);
+      assert(projectInfo.schema === 1 && projectInfo.kind === "ss-project-info", `feature surface projectInfo header mismatch: ${JSON.stringify(projectInfo)}`);
+      assert(projectInfo.entry_path === slide, `feature surface projectInfo entry mismatch: ${JSON.stringify(projectInfo)}`);
       assert(projectInfo.settings?.lsp?.enabled === true, `feature surface projectInfo missing LSP settings: ${JSON.stringify(projectInfo)}`);
       assert(projectInfo.settings?.wysiwyg?.enabled === true, `feature surface projectInfo missing WYSIWYG switch: ${JSON.stringify(projectInfo)}`);
-      assert(projectInfo.settings?.wysiwyg?.refreshAutomatically === true, `feature surface projectInfo missing WYSIWYG automatic refresh: ${JSON.stringify(projectInfo)}`);
-      assert(projectInfo.settings?.pasteImage?.path === "images/{stem}-{datetime}.{ext}", `feature surface projectInfo missing the paste image path: ${JSON.stringify(projectInfo)}`);
+      assert(projectInfo.settings?.wysiwyg?.refresh_automatically === true, `feature surface projectInfo missing WYSIWYG automatic refresh: ${JSON.stringify(projectInfo)}`);
+      assert(projectInfo.settings?.paste_image?.path === "images/{stem}-{datetime}.{ext}", `feature surface projectInfo missing the paste image path: ${JSON.stringify(projectInfo)}`);
 
       const conflicts = await client.request("ss/layoutConflicts", { textDocument: { uri } });
       assert(conflicts.kind === "ss-layout-conflicts", `feature surface layout conflict response kind mismatch: ${JSON.stringify(conflicts)}`);
@@ -748,7 +749,7 @@ end
           assert(Array.isArray(colors), `random document colors did not return an array at step ${step}: ${JSON.stringify(colors)}`);
         } else {
           const projectInfo = await client.request("ss/projectInfo", { textDocument: { uri: slideUri } });
-          assert(projectInfo.entryPath === slide, `random projectInfo entry mismatch at step ${step}: ${JSON.stringify(projectInfo)}`);
+          assert(projectInfo.entry_path === slide, `random projectInfo entry mismatch at step ${step}: ${JSON.stringify(projectInfo)}`);
           const conflicts = await client.request("ss/layoutConflicts", { textDocument: { uri: slideUri } });
           assert(conflicts.kind === "ss-layout-conflicts", `random layout conflicts response mismatch at step ${step}: ${JSON.stringify(conflicts)}`);
         }

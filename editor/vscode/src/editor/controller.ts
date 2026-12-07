@@ -4,6 +4,7 @@ import { LanguageClient } from "vscode-languageclient/node";
 import { onDidChangeProjectSettings, projectEntryUri, projectSettings, WysiwygSettings } from "../projectConfig";
 import {
   ComponentDeleteResult,
+  EditSelection,
   EditorSnapshot,
   HostMessage,
   IconCatalogResult,
@@ -12,6 +13,7 @@ import {
   Rect,
   ShapeEditResult,
   WebviewMessage,
+  WebviewSelection,
 } from "./protocol";
 import { isRetryableSnapshotError, withRequestDeadline } from "./request";
 import {
@@ -426,8 +428,8 @@ export class EditorController implements vscode.Disposable {
       if (!session.disposed) {
         await this.clientProvider()?.sendNotification("ss/editorResources", {
           textDocument: { uri: session.document.uri.toString() },
-          observedSnapshotId: message.observedSnapshotId,
-          retainedSnapshotIds: message.retainedSnapshotIds,
+          observed_snapshot_id: message.observedSnapshotId,
+          retained_snapshot_ids: message.retainedSnapshotIds,
         });
       }
       return;
@@ -564,9 +566,9 @@ export class EditorController implements vscode.Disposable {
         "ss/deleteComponent",
         {
           textDocument: { uri: session.document.uri.toString() },
-          snapshotId: message.snapshotId,
-          nodeId: message.nodeId,
-          pageId: message.pageId,
+          snapshot_id: message.snapshotId,
+          node_id: message.nodeId,
+          page_id: message.pageId,
         },
         token,
       ),
@@ -604,8 +606,8 @@ export class EditorController implements vscode.Disposable {
         "ss/insertIcon",
         {
           textDocument: { uri: session.document.uri.toString() },
-          snapshotId: message.snapshotId,
-          pageId: message.pageId,
+          snapshot_id: message.snapshotId,
+          page_id: message.pageId,
           source: message.source,
           bounds: message.bounds,
           color: message.color,
@@ -626,7 +628,7 @@ export class EditorController implements vscode.Disposable {
         requestId: message.requestId,
         status: "applied",
         documentVersion: outcome.documentVersion,
-        selection: outcome.result.selection,
+        selection: webviewSelection(outcome.result.selection),
       }
       : {
         type: "iconEditResult",
@@ -673,8 +675,8 @@ export class EditorController implements vscode.Disposable {
         "ss/insertImage",
         {
           textDocument: { uri: session.document.uri.toString() },
-          snapshotId: message.snapshotId,
-          pageId: message.pageId,
+          snapshot_id: message.snapshotId,
+          page_id: message.pageId,
           source: message.source,
           bounds: message.bounds,
         },
@@ -694,7 +696,7 @@ export class EditorController implements vscode.Disposable {
         requestId: message.requestId,
         status: "applied",
         documentVersion: outcome.documentVersion,
-        selection: outcome.result.selection,
+        selection: webviewSelection(outcome.result.selection),
       }
       : {
         type: "imageEditResult",
@@ -738,7 +740,7 @@ export class EditorController implements vscode.Disposable {
         operation,
         status: "applied",
         documentVersion: outcome.documentVersion,
-        selection: outcome.result.selection,
+        selection: webviewSelection(outcome.result.selection),
       }
       : {
         type: "shapeEditResult",
@@ -829,12 +831,12 @@ export class EditorController implements vscode.Disposable {
         "ss/layoutEdit",
         {
           textDocument: { uri: session.document.uri.toString() },
-          snapshotId: message.snapshotId,
-          nodeId: message.nodeId,
-          pageId: message.pageId,
+          snapshot_id: message.snapshotId,
+          node_id: message.nodeId,
+          page_id: message.pageId,
           mode,
-          fromBounds: message.fromBounds,
-          toBounds: message.toBounds,
+          from_bounds: message.fromBounds,
+          to_bounds: message.toBounds,
         },
         token,
       ),
@@ -865,7 +867,7 @@ export class EditorController implements vscode.Disposable {
     try {
       const result = await withRequestDeadline(() => request(client, token), cancellation);
       if (session.disposed || epoch !== session.epoch || token.isCancellationRequested) return undefined;
-      if (!workspaceEditTargetsAreCurrent(result.workspaceEdit, versions)) {
+      if (!workspaceEditTargetsAreCurrent(result.workspace_edit, versions)) {
         return {
           status: "stale",
           message: messages.stale,
@@ -885,14 +887,14 @@ export class EditorController implements vscode.Disposable {
           message: result.message ?? messages.failed,
         };
       }
-      if (!result.workspaceEdit) {
+      if (!result.workspace_edit) {
         return {
           status: "rejected",
           message: result.message ?? messages.missingEdit,
         };
       }
       const applied = await vscode.workspace.applyEdit(
-        toWorkspaceEdit(result.workspaceEdit),
+        toWorkspaceEdit(result.workspace_edit),
       );
       if (session.disposed || epoch !== session.epoch || token.isCancellationRequested) return undefined;
       if (!applied) {
@@ -956,7 +958,7 @@ export class EditorController implements vscode.Disposable {
     const settings = session.settings;
     if (!settings) return;
     if (shouldScheduleRefresh(
-      settings.refreshAutomatically,
+      settings.refresh_automatically,
       session.editorReconciliationPending,
     )) {
       this.schedule(session, delayMs, maxWaitMs);
@@ -1064,7 +1066,7 @@ export class EditorController implements vscode.Disposable {
         "ss/editorSnapshot",
         {
           textDocument: { uri: session.document.uri.toString() },
-          baseSnapshotId: session.snapshotId ?? "",
+          base_snapshot_id: session.snapshotId ?? "",
         },
         requestCancellation.token,
       ), requestCancellation);
@@ -1152,4 +1154,9 @@ function snapshotFailureMessage(error: unknown): string {
   return normalized.length > 0
     ? `WYSIWYG build failed: ${normalized}`
     : "WYSIWYG build failed.";
+}
+
+/** The language server's selection as the webview reads it. */
+function webviewSelection(selection: EditSelection | undefined): WebviewSelection | undefined {
+  return selection && { path: selection.path, pageId: selection.page_id, binding: selection.binding };
 }

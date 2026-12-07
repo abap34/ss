@@ -61,7 +61,7 @@ automatic = false
         const to = { ...from, x: version * 30, y: version * 40 };
         const edit = await requestEdit(client, uri, snapshot, target, from, to, "absolute", target.page_id);
         assert(edit.status === "ok", `font environment position edit failed: ${JSON.stringify(edit)}`);
-        source = applyProtocolEdits(source, edit.workspaceEdit?.changes?.[uri] ?? []);
+        source = applyProtocolEdits(source, edit.workspace_edit?.changes?.[uri] ?? []);
         if (version === 3) {
           const original = await stat(config);
           const replacement = `${config}.replacement`;
@@ -70,7 +70,7 @@ automatic = false
           await rename(replacement, config);
         }
         client.changeDocument({ uri, version, text: source });
-        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, baseSnapshotId: snapshot.snapshot_id });
+        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, base_snapshot_id: snapshot.snapshot_id });
         if (version === 3) {
           assert(moved.display?.schema === 2 && moved.display?.kind !== "translation_patch" && typeof moved.display?.html === "string",
             `changed font environment reused the previous display: ${JSON.stringify(moved.display)}`);
@@ -120,10 +120,10 @@ automatic = false
         const to = { ...from, x: version * 30, y: version * 40 };
         const edit = await requestEdit(client, uri, snapshot, target, from, to, "absolute", target.page_id);
         assert(edit.status === "ok", `TeX position edit failed: ${JSON.stringify(edit)}`);
-        source = applyProtocolEdits(source, edit.workspaceEdit?.changes?.[uri] ?? []);
+        source = applyProtocolEdits(source, edit.workspace_edit?.changes?.[uri] ?? []);
         if (version === 3) await writeFile(input, String.raw`\color{blue}\rule{12pt}{10pt}`);
         client.changeDocument({ uri, version, text: source });
-        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, baseSnapshotId: snapshot.snapshot_id });
+        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, base_snapshot_id: snapshot.snapshot_id });
         if (version === 3) {
           assert(moved.display?.schema === 2 && moved.display?.kind !== "translation_patch" && typeof moved.display?.html === "string",
             `changed TeX input reused the previous display: ${JSON.stringify(moved.display)}`);

@@ -251,19 +251,29 @@ export interface WorkspaceEditValue {
 }
 
 export interface LayoutEditResult {
-  schema: 1;
+  schema: 2;
   kind: "ss-edit-result";
   status: "ok" | "stale" | "unsupported" | "rejected";
   message?: string;
-  workspaceEdit?: WorkspaceEditValue;
+  workspace_edit?: WorkspaceEditValue;
+}
+
+/** The object an insertion or a shape edit leaves to select. */
+export interface EditSelection {
+  path: string;
+  page_id: number;
+  binding: string;
 }
 
 export interface ShapeEditResult extends LayoutEditResult {
-  selection?: {
-    path: string;
-    pageId: number;
-    binding: string;
-  };
+  selection?: EditSelection;
+}
+
+/** The selection as the webview names its fields. */
+export interface WebviewSelection {
+  path: string;
+  pageId: number;
+  binding: string;
 }
 
 export type ComponentDeleteResult = LayoutEditResult;
@@ -319,7 +329,7 @@ export type HostMessage =
     operation: "insert" | "style" | "geometry" | "resize";
     status: "applied";
     documentVersion: number;
-    selection?: ShapeEditResult["selection"];
+    selection?: WebviewSelection;
   }
   | {
     type: "shapeEditResult";
@@ -343,7 +353,7 @@ export type HostMessage =
     requestId: number;
     status: "applied";
     documentVersion: number;
-    selection?: ShapeEditResult["selection"];
+    selection?: WebviewSelection;
   }
   | {
     type: "iconEditResult";
@@ -368,7 +378,7 @@ export type HostMessage =
     requestId: number;
     status: "applied";
     documentVersion: number;
-    selection?: ShapeEditResult["selection"];
+    selection?: WebviewSelection;
   }
   | {
     type: "imageEditResult";

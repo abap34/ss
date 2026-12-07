@@ -17,7 +17,8 @@ try {
   await writeFile(entry, initial);
   await withLspClient({ cwd: directory, measureProfile: true }, async client => {
     await client.initialize();
-    assert.deepEqual(await client.request("ss/pageRanges", query), { version: null, pages: [{ startLine: 0, endLine: 2 }] });
+    const header = { schema: 1, kind: "ss-page-ranges" };
+    assert.deepEqual(await client.request("ss/pageRanges", query), { ...header, version: null, pages: [{ start_line: 0, end_line: 2 }] });
     const ready = client.waitForDiagnostics(uri);
     client.openDocument({ uri, text: initial, version: 1 });
     assert.deepEqual((await ready).params.diagnostics, []);
@@ -27,7 +28,8 @@ try {
       client.changeDocument({ uri, text: source, version: revision });
       const result = await client.request("ss/pageRanges", query);
       assert.deepEqual(result, {
-        version: revision, pages: expected?.map(([startLine, endLine]) => ({ startLine, endLine })) ?? null,
+        ...header,
+        version: revision, pages: expected?.map(([start_line, end_line]) => ({ start_line, end_line })) ?? null,
       }, label);
       cases++;
     }

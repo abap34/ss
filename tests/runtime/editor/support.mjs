@@ -62,12 +62,12 @@ export function requestEdit(
 ) {
   return client.request("ss/layoutEdit", {
     textDocument: { uri },
-    snapshotId: snapshot.snapshot_id,
-    nodeId: target.node_id,
-    pageId,
+    snapshot_id: snapshot.snapshot_id,
+    node_id: target.node_id,
+    page_id: pageId,
     mode,
-    fromBounds,
-    toBounds,
+    from_bounds: fromBounds,
+    to_bounds: toBounds,
   });
 }
 

@@ -67,17 +67,17 @@ end
     const frame = previewBounds(initial, target.node_id);
     const edit = await client.request("ss/layoutEdit", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      nodeId: target.node_id,
-      pageId: target.page_id,
+      snapshot_id: initial.snapshot_id,
+      node_id: target.node_id,
+      page_id: target.page_id,
       mode: "absolute",
-      fromBounds: frame,
-      toBounds: { ...frame, x: 180, y: 160 },
+      from_bounds: frame,
+      to_bounds: { ...frame, x: 180, y: 160 },
     });
     assert(edit.status === "ok", `generated binding was rejected: ${JSON.stringify(edit)}`);
     const updated = applyProtocolEdits(
       source,
-      edit.workspaceEdit?.changes?.[uri] ?? [],
+      edit.workspace_edit?.changes?.[uri] ?? [],
     );
     assert(
       updated.includes("let movable_item_7 = movable!()"),

@@ -100,7 +100,7 @@ try {
 function editorSnapshot(client, uri, baseSnapshotId = "") {
   return client.request("ss/editorSnapshot", {
     textDocument: { uri },
-    baseSnapshotId,
+    base_snapshot_id: baseSnapshotId,
   });
 }
 

@@ -40,8 +40,8 @@ end
 
     const ellipse = await client.request("ss/insertShape", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "circle",
       bounds: { x: 10, y: 10, width: 80, height: 70 },
       fill: { enabled: true, color: "#ffffff", opacity: 1 },
@@ -50,7 +50,7 @@ end
     assert(ellipse.status === "ok", `ellipse insertion failed: ${JSON.stringify(ellipse)}`);
     const ellipseSource = applyProtocolEdits(
       source,
-      ellipse.workspaceEdit?.changes?.[uri] ?? [],
+      ellipse.workspace_edit?.changes?.[uri] ?? [],
     );
     assert(
       ellipseSource.includes("let circle_item = circle!(width = 80, height = 70, style = with {"),
@@ -59,8 +59,8 @@ end
 
     const invisible = await client.request("ss/insertShape", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "rectangle",
       bounds: { x: 10, y: 10, width: 80, height: 70 },
       fill: { enabled: false, color: "#ffffff", opacity: 1 },
@@ -73,8 +73,8 @@ end
 
     const speechBubble = await client.request("ss/insertShape", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "speech_bubble",
       bounds: { x: 80, y: 90, width: 180, height: 120 },
       fill: { enabled: true, color: "#e8f1ff", opacity: 1 },
@@ -87,7 +87,7 @@ end
     );
     const speechBubbleSource = applyProtocolEdits(
       source,
-      speechBubble.workspaceEdit?.changes?.[uri] ?? [],
+      speechBubble.workspace_edit?.changes?.[uri] ?? [],
     );
     assert(!speechBubbleSource.includes("import std:graphics"), `the prelude shape constructor gained an import: ${speechBubbleSource}`);
     assert(
@@ -102,8 +102,8 @@ end
 
     const insertion = await client.request("ss/insertShape", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "rectangle",
       bounds: { x: 120, y: 140, width: 180, height: 110 },
       fill: { enabled: true, color: "#e8f1ff", opacity: 0.75 },
@@ -116,7 +116,7 @@ end
     );
     source = applyProtocolEdits(
       source,
-      insertion.workspaceEdit?.changes?.[uri] ?? [],
+      insertion.workspace_edit?.changes?.[uri] ?? [],
     );
     assert(
       source.includes("let rectangle_item = rectangle!(width = 180, height = 110, style = with {") &&
@@ -134,7 +134,7 @@ end
     );
     const afterInsertion = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: initial.snapshot_id,
+      base_snapshot_id: initial.snapshot_id,
     });
     assert(
       afterInsertion.display?.schema === 2,
@@ -165,33 +165,33 @@ end
 
     const staleResize = await client.request("ss/editShapeBounds", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: shape.page_id,
-      nodeId: shape.node_id,
+      snapshot_id: initial.snapshot_id,
+      page_id: shape.page_id,
+      node_id: shape.node_id,
       bounds: { x: 80, y: 70, width: 240, height: 64 },
     });
     assert(staleResize.status === "stale", `stale shape resize was accepted: ${JSON.stringify(staleResize)}`);
 
     const outsideResize = await client.request("ss/editShapeBounds", {
       textDocument: { uri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: shape.page_id,
-      nodeId: shape.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: shape.page_id,
+      node_id: shape.node_id,
       bounds: { x: -1, y: 70, width: 240, height: 64 },
     });
     assert(outsideResize.status === "rejected", `out-of-page shape resize was accepted: ${JSON.stringify(outsideResize)}`);
 
     const resize = await client.request("ss/editShapeBounds", {
       textDocument: { uri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: shape.page_id,
-      nodeId: shape.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: shape.page_id,
+      node_id: shape.node_id,
       bounds: { x: 80, y: 70, width: 240, height: 64 },
     });
     assert(resize.status === "ok", `shape resize failed: ${JSON.stringify(resize)}`);
     const resizedSource = applyProtocolEdits(
       source,
-      resize.workspaceEdit?.changes?.[uri] ?? [],
+      resize.workspace_edit?.changes?.[uri] ?? [],
     );
     assert(
       resizedSource.includes("rectangle!(width = 240, height = 64, style = with {") &&
@@ -202,14 +202,14 @@ end
 
     const style = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: shape.page_id,
-      nodeId: shape.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: shape.page_id,
+      node_id: shape.node_id,
       fill: { enabled: true, color: "#f59e0b", opacity: 0.4 },
       stroke: { enabled: true, color: "#2563eb", width: 2, style: "dotted" },
     });
     assert(style.status === "ok", `shape style edit failed: ${JSON.stringify(style)}`);
-    source = applyProtocolEdits(source, style.workspaceEdit?.changes?.[uri] ?? []);
+    source = applyProtocolEdits(source, style.workspace_edit?.changes?.[uri] ?? []);
     assert(
       source.includes("fill = solid_fill(c\"#f59e0b\", 0.4)") &&
         source.includes("stroke = dotted_stroke(c\"#2563eb\", 2)"),
@@ -224,7 +224,7 @@ end
     );
     const afterStyle = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: afterInsertion.snapshot_id,
+      base_snapshot_id: afterInsertion.snapshot_id,
     });
     assert(
       afterStyle.display?.schema === 2,
@@ -243,8 +243,8 @@ end
 
     const stale = await client.request("ss/insertShape", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "circle",
       bounds: { x: 40, y: 40, width: 80, height: 80 },
       fill: { enabled: true, color: "#ffffff", opacity: 1 },
@@ -315,8 +315,8 @@ end
 
     const samePoint = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "line",
       start: { x: 40, y: 50 },
       end: { x: 40, y: 50 },
@@ -326,8 +326,8 @@ end
 
     const outside = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "line",
       start: { x: -1, y: 50 },
       end: { x: 80, y: 50 },
@@ -337,8 +337,8 @@ end
 
     const invisible = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "line",
       start: { x: 40, y: 50 },
       end: { x: 200, y: 50 },
@@ -348,8 +348,8 @@ end
 
     const diagonal = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "line",
       start: { x: 200, y: 150 },
       end: { x: 40, y: 50 },
@@ -358,7 +358,7 @@ end
     assert(diagonal.status === "ok", `diagonal line insertion failed: ${JSON.stringify(diagonal)}`);
     const diagonalSource = applyProtocolEdits(
       lineSource,
-      diagonal.workspaceEdit?.changes?.[lineUri] ?? [],
+      diagonal.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       diagonalSource.includes(
@@ -369,8 +369,8 @@ end
 
     const vertical = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "line",
       start: { x: 60, y: 40 },
       end: { x: 60, y: 200 },
@@ -379,7 +379,7 @@ end
     assert(vertical.status === "ok", `vertical line insertion failed: ${JSON.stringify(vertical)}`);
     const verticalSource = applyProtocolEdits(
       lineSource,
-      vertical.workspaceEdit?.changes?.[lineUri] ?? [],
+      vertical.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       verticalSource.includes(
@@ -390,19 +390,19 @@ end
 
     const elbow = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "elbow_line",
       start: { x: 40, y: 50 },
       end: { x: 200, y: 150 },
-      arrowStart: true,
-      arrowEnd: true,
+      arrow_start: true,
+      arrow_end: true,
       stroke: { enabled: true, color: "#4b5563", width: 2, style: "solid" },
     });
     assert(elbow.status === "ok", `elbow line insertion failed: ${JSON.stringify(elbow)}`);
     const elbowSource = applyProtocolEdits(
       lineSource,
-      elbow.workspaceEdit?.changes?.[lineUri] ?? [],
+      elbow.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       elbowSource.includes(
@@ -413,8 +413,8 @@ end
 
     const insertion = await client.request("ss/insertShape", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       kind: "line",
       start: { x: 40, y: 50 },
       end: { x: 200, y: 50 },
@@ -427,7 +427,7 @@ end
     );
     lineSource = applyProtocolEdits(
       lineSource,
-      insertion.workspaceEdit?.changes?.[lineUri] ?? [],
+      insertion.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       lineSource.includes(
@@ -447,7 +447,7 @@ end
     );
     const afterInsertion = await client.request("ss/editorSnapshot", {
       textDocument: { uri: lineUri },
-      baseSnapshotId: initial.snapshot_id,
+      base_snapshot_id: initial.snapshot_id,
     });
     assert(
       afterInsertion.display?.schema === 2 &&
@@ -480,9 +480,9 @@ end
 
     const staleGeometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: initial.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: initial.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: 250, y: 80 },
       end: { x: 70, y: 80 },
     });
@@ -493,9 +493,9 @@ end
 
     const sameGeometryPoint = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: 80, y: 90 },
       end: { x: 80, y: 90 },
     });
@@ -506,9 +506,9 @@ end
 
     const outsideGeometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: -1, y: 90 },
       end: { x: 80, y: 90 },
     });
@@ -519,9 +519,9 @@ end
 
     const wrongPageGeometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id + 1,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id + 1,
+      node_id: line.node_id,
       start: { x: 250, y: 80 },
       end: { x: 70, y: 80 },
     });
@@ -532,9 +532,9 @@ end
 
     const horizontalGeometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: 250, y: 80 },
       end: { x: 70, y: 80 },
     });
@@ -544,7 +544,7 @@ end
     );
     const horizontalSource = applyProtocolEdits(
       lineSource,
-      horizontalGeometry.workspaceEdit?.changes?.[lineUri] ?? [],
+      horizontalGeometry.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       horizontalSource.includes(
@@ -557,9 +557,9 @@ end
 
     const verticalGeometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: 60, y: 220 },
       end: { x: 60, y: 40 },
     });
@@ -569,7 +569,7 @@ end
     );
     const editedVerticalSource = applyProtocolEdits(
       lineSource,
-      verticalGeometry.workspaceEdit?.changes?.[lineUri] ?? [],
+      verticalGeometry.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       editedVerticalSource.includes(
@@ -582,9 +582,9 @@ end
 
     const boundaryGeometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: page.width, y: page.height },
       end: { x: 0, y: 0 },
     });
@@ -594,7 +594,7 @@ end
     );
     const boundarySource = applyProtocolEdits(
       lineSource,
-      boundaryGeometry.workspaceEdit?.changes?.[lineUri] ?? [],
+      boundaryGeometry.workspace_edit?.changes?.[lineUri] ?? [],
     );
     assert(
       boundarySource.includes(
@@ -607,9 +607,9 @@ end
 
     const invisibleStyle = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       stroke: { enabled: false, color: "#2563eb", width: 2, style: "solid" },
     });
     assert(
@@ -619,15 +619,15 @@ end
 
     const style = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri: lineUri },
-      snapshotId: afterInsertion.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
-      arrowStart: true,
-      arrowEnd: false,
+      snapshot_id: afterInsertion.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
+      arrow_start: true,
+      arrow_end: false,
       stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
     });
     assert(style.status === "ok", `line style edit failed: ${JSON.stringify(style)}`);
-    const styleEdits = style.workspaceEdit?.changes?.[lineUri] ?? [];
+    const styleEdits = style.workspace_edit?.changes?.[lineUri] ?? [];
     assert(styleEdits.length === 2, `line style edit omitted its stroke or start marker: ${JSON.stringify(styleEdits)}`);
     lineSource = applyProtocolEdits(lineSource, styleEdits);
     assert(
@@ -646,30 +646,30 @@ end
     assert(styledLine, "generated imports lost line editing support");
     const repeatedStyle = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri: lineUri },
-      snapshotId: styled.snapshot_id,
-      pageId: styledLine.page_id,
-      nodeId: styledLine.node_id,
-      arrowStart: true,
-      arrowEnd: false,
+      snapshot_id: styled.snapshot_id,
+      page_id: styledLine.page_id,
+      node_id: styledLine.node_id,
+      arrow_start: true,
+      arrow_end: false,
       stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
     });
     assert(repeatedStyle.status === "ok", "repeated line style edit failed");
-    const repeatedEdits = repeatedStyle.workspaceEdit.changes[lineUri];
+    const repeatedEdits = repeatedStyle.workspace_edit.changes[lineUri];
     assert(repeatedEdits.length === 0,
       `repeating a line's style rewrote its source: ${JSON.stringify(repeatedEdits)}`);
     const unmarked = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri: lineUri },
-      snapshotId: styled.snapshot_id,
-      pageId: styledLine.page_id,
-      nodeId: styledLine.node_id,
-      arrowStart: false,
-      arrowEnd: false,
+      snapshot_id: styled.snapshot_id,
+      page_id: styledLine.page_id,
+      node_id: styledLine.node_id,
+      arrow_start: false,
+      arrow_end: false,
       stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
     });
     assert(unmarked.status === "ok", `line marker removal failed: ${JSON.stringify(unmarked)}`);
-    assert(unmarked.workspaceEdit.changes[lineUri].length === 1,
-      `removing a marker rewrote more than the marker: ${JSON.stringify(unmarked.workspaceEdit)}`);
-    const unmarkedSource = applyProtocolEdits(lineSource, unmarked.workspaceEdit.changes[lineUri]);
+    assert(unmarked.workspace_edit.changes[lineUri].length === 1,
+      `removing a marker rewrote more than the marker: ${JSON.stringify(unmarked.workspace_edit)}`);
+    const unmarkedSource = applyProtocolEdits(lineSource, unmarked.workspace_edit.changes[lineUri]);
     assert(unmarkedSource.includes(", start_marker = none)") && !unmarkedSource.includes("open_arrow_marker"),
       `line marker removal left an arrow: ${unmarkedSource}`);
   });
@@ -712,8 +712,8 @@ end
 
     const insertion = await client.request("ss/insertShape", {
       textDocument: { uri: importedUri },
-      snapshotId: snapshot.snapshot_id,
-      pageId: page.id,
+      snapshot_id: snapshot.snapshot_id,
+      page_id: page.id,
       kind: "arrow",
       bounds: { x: 30, y: 50, width: 170, height: 90 },
       fill: { enabled: true, color: "#fef3c7", opacity: 1 },
@@ -724,7 +724,7 @@ end
       insertion.selection?.binding === "block_arrow_item_2",
       `imported page insertion did not avoid a binding collision: ${JSON.stringify(insertion.selection)}`,
     );
-    const edits = insertion.workspaceEdit?.changes ?? {};
+    const edits = insertion.workspace_edit?.changes ?? {};
     assert(
       !Object.hasOwn(edits, importedUri) && Object.hasOwn(edits, importedPageUri),
       `imported page edit targeted the wrong source: ${JSON.stringify(edits)}`,
@@ -748,8 +748,8 @@ end
     await writeFile(importedPage, `${pageSource};; changed after snapshot\n`, "utf8");
     const changedDependency = await client.request("ss/insertShape", {
       textDocument: { uri: importedUri },
-      snapshotId: snapshot.snapshot_id,
-      pageId: page.id,
+      snapshot_id: snapshot.snapshot_id,
+      page_id: page.id,
       kind: "circle",
       bounds: { x: 220, y: 50, width: 80, height: 80 },
       fill: { enabled: true, color: "#ffffff", opacity: 1 },
@@ -848,13 +848,13 @@ end
 
     const resize = await client.request("ss/editShapeBounds", {
       textDocument: { uri: defaultsUri },
-      snapshotId: snapshot.snapshot_id,
-      pageId: round.page_id,
-      nodeId: round.node_id,
+      snapshot_id: snapshot.snapshot_id,
+      page_id: round.page_id,
+      node_id: round.node_id,
       bounds: { x: 40, y: 30, width: 90, height: 70 },
     });
     assert(resize.status === "ok", `resizing a circle with a default height failed: ${JSON.stringify(resize)}`);
-    const resized = applyProtocolEdits(defaultsSource, resize.workspaceEdit?.changes?.[defaultsUri] ?? []);
+    const resized = applyProtocolEdits(defaultsSource, resize.workspace_edit?.changes?.[defaultsUri] ?? []);
     assert(
       resized.includes("let round_item = g::circle!(90, height = 70)"),
       `resizing did not add the omitted height: ${resized}`,
@@ -862,14 +862,14 @@ end
 
     const roundStyle = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri: defaultsUri },
-      snapshotId: snapshot.snapshot_id,
-      pageId: round.page_id,
-      nodeId: round.node_id,
+      snapshot_id: snapshot.snapshot_id,
+      page_id: round.page_id,
+      node_id: round.node_id,
       fill: { enabled: true, color: "#f59e0b", opacity: 1 },
       stroke: { enabled: true, color: "#4b5563", width: 2, style: "solid" },
     });
     assert(roundStyle.status === "ok", `styling a circle without a style failed: ${JSON.stringify(roundStyle)}`);
-    const styled = applyProtocolEdits(defaultsSource, roundStyle.workspaceEdit?.changes?.[defaultsUri] ?? []);
+    const styled = applyProtocolEdits(defaultsSource, roundStyle.workspace_edit?.changes?.[defaultsUri] ?? []);
     assert(
       styled.includes('g::circle!(80, style = with { fill = solid_fill(c"#f59e0b", 1) stroke = solid_stroke(c"#4b5563", 2) })'),
       `styling did not add the omitted style: ${styled}`,
@@ -877,14 +877,14 @@ end
 
     const geometry = await client.request("ss/editLineGeometry", {
       textDocument: { uri: defaultsUri },
-      snapshotId: snapshot.snapshot_id,
-      pageId: line.page_id,
-      nodeId: line.node_id,
+      snapshot_id: snapshot.snapshot_id,
+      page_id: line.page_id,
+      node_id: line.node_id,
       start: { x: 200, y: 100 },
       end: { x: 320, y: 140 },
     });
     assert(geometry.status === "ok", `editing a line with default geometry failed: ${JSON.stringify(geometry)}`);
-    const moved = applyProtocolEdits(defaultsSource, geometry.workspaceEdit?.changes?.[defaultsUri] ?? []);
+    const moved = applyProtocolEdits(defaultsSource, geometry.workspace_edit?.changes?.[defaultsUri] ?? []);
     assert(
       moved.includes("line!(style = with { stroke = solid_stroke() }, width = 120, height = 40, start_x = 0, start_y = 0, end_x = 1, end_y = 1)"),
       `line geometry did not add the omitted arguments: ${moved}`,
@@ -934,11 +934,11 @@ end
     const edit = async (request) => {
       const result = await client.request(request.method, {
         textDocument: { uri: themedUri },
-        snapshotId: snapshot.snapshot_id,
+        snapshot_id: snapshot.snapshot_id,
         ...request.params,
       });
       assert(result.status === "ok", `${request.method} failed: ${JSON.stringify(result)}`);
-      return result.workspaceEdit?.changes?.[themedUri] ?? [];
+      return result.workspace_edit?.changes?.[themedUri] ?? [];
     };
     const lineOf = (text, binding) => text.split("\n").find((line) => line.includes(`let ${binding} =`));
 
@@ -951,8 +951,8 @@ end
     const plainFill = await edit({
       method: "ss/shapeStyleEdit",
       params: {
-        pageId: plain.page_id,
-        nodeId: plain.node_id,
+        page_id: plain.page_id,
+        node_id: plain.node_id,
         fill: { ...themeFill, color: "#f59e0b" },
         stroke: themeStroke,
       },
@@ -964,7 +964,7 @@ end
     );
     const plainResize = await edit({
       method: "ss/editShapeBounds",
-      params: { pageId: plain.page_id, nodeId: plain.node_id, bounds: { x: 40, y: 30, width: 90, height: 70 } },
+      params: { page_id: plain.page_id, node_id: plain.node_id, bounds: { x: 40, y: 30, width: 90, height: 70 } },
     });
     assert(
       lineOf(applyProtocolEdits(themedSource, plainResize), "plain") === "  let plain = rectangle!(width = 90, height = 70)",
@@ -979,8 +979,8 @@ end
     const recolored = await edit({
       method: "ss/shapeStyleEdit",
       params: {
-        pageId: stroked.page_id,
-        nodeId: stroked.node_id,
+        page_id: stroked.page_id,
+        node_id: stroked.node_id,
         fill: stroked.fill,
         stroke: { ...stroked.stroke, color: "#16a34a" },
       },
@@ -994,8 +994,8 @@ end
     const filled = await edit({
       method: "ss/shapeStyleEdit",
       params: {
-        pageId: stroked.page_id,
-        nodeId: stroked.node_id,
+        page_id: stroked.page_id,
+        node_id: stroked.node_id,
         fill: { enabled: false, color: stroked.fill.color, opacity: 1 },
         stroke: stroked.stroke,
       },
@@ -1015,10 +1015,10 @@ end
     const arrowed = await edit({
       method: "ss/shapeStyleEdit",
       params: {
-        pageId: named.page_id,
-        nodeId: named.node_id,
-        arrowStart: false,
-        arrowEnd: true,
+        page_id: named.page_id,
+        node_id: named.node_id,
+        arrow_start: false,
+        arrow_end: true,
         stroke: themeStroke,
       },
     });
@@ -1029,7 +1029,7 @@ end
     );
     const moved = await edit({
       method: "ss/editLineGeometry",
-      params: { pageId: named.page_id, nodeId: named.node_id, start: { x: 400, y: 100 }, end: { x: 520, y: 40 } },
+      params: { page_id: named.page_id, node_id: named.node_id, start: { x: 400, y: 100 }, end: { x: 520, y: 40 } },
     });
     assert(
       lineOf(applyProtocolEdits(themedSource, moved), "named") ===
@@ -1041,12 +1041,12 @@ end
     const insert = async (params) => {
       const result = await client.request("ss/insertShape", {
         textDocument: { uri: themedUri },
-        snapshotId: snapshot.snapshot_id,
-        pageId: page.id,
+        snapshot_id: snapshot.snapshot_id,
+        page_id: page.id,
         ...params,
       });
       assert(result.status === "ok", `themed insertion failed: ${JSON.stringify(result)}`);
-      return applyProtocolEdits(themedSource, result.workspaceEdit?.changes?.[themedUri] ?? []);
+      return applyProtocolEdits(themedSource, result.workspace_edit?.changes?.[themedUri] ?? []);
     };
     const bounds = { x: 600, y: 300, width: 120, height: 80 };
     const themedRectangle = await insert({ kind: "rectangle", bounds, fill: themeFill, stroke: themeStroke });

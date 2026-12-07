@@ -1,12 +1,13 @@
 import * as vscode from "vscode";
 import { LoadedProject, ProjectSettingsCache } from "./projectConfig/cache";
 
+/** The editor settings of `ss.toml`, as `ss/projectSettings` reports them. */
 export interface ProjectSettings {
   readonly lsp: Readonly<LspSettings>;
   readonly wysiwyg: Readonly<WysiwygSettings>;
-  readonly pageGuide: Readonly<PageGuideSettings>;
+  readonly page_guide: Readonly<PageGuideSettings>;
   /** Absent when the language server predates `[editor.paste_image]`. */
-  readonly pasteImage?: Readonly<PasteImageSettings>;
+  readonly paste_image?: Readonly<PasteImageSettings>;
 }
 
 export interface LspSettings {
@@ -15,7 +16,7 @@ export interface LspSettings {
 
 export interface WysiwygSettings {
   enabled: boolean;
-  refreshAutomatically: boolean;
+  refresh_automatically: boolean;
 }
 
 export interface PageGuideSettings {
@@ -28,9 +29,9 @@ export interface PasteImageSettings {
 }
 
 export interface ProjectSettingsResponse {
-  readonly schema: 1;
+  readonly schema: 2;
   readonly kind: "ss-project-settings";
-  readonly entryPath: string | null;
+  readonly entry_path: string | null;
   readonly settings: ProjectSettings;
   readonly error?: { readonly code: string; readonly message: string };
 }
@@ -58,11 +59,11 @@ export function setProjectSettingsProvider(
   reportError = log;
   cache = provider ? new ProjectSettingsCache(async (projectFile) => {
     const response = await provider(projectFile);
-    if (response.schema !== 1) throw new Error("Unsupported project settings response");
+    if (response.schema !== 2) throw new Error("Unsupported project settings response");
     if (response.error) log(`${projectFile ?? "ss.toml"}: ${response.error.code}: ${response.error.message}`);
     return {
       settings: freezeSettings(response.settings),
-      entry: response.entryPath ? vscode.Uri.file(response.entryPath) : undefined,
+      entry: response.entry_path ? vscode.Uri.file(response.entry_path) : undefined,
     };
   }).start() : undefined;
   changeSubscription = cache?.onDidChange(notify);
@@ -105,7 +106,7 @@ function notify(files: readonly string[] = []): void {
 function freezeSettings(settings: ProjectSettings): ProjectSettings {
   Object.freeze(settings.lsp);
   Object.freeze(settings.wysiwyg);
-  Object.freeze(settings.pageGuide);
-  if (settings.pasteImage) Object.freeze(settings.pasteImage);
+  Object.freeze(settings.page_guide);
+  if (settings.paste_image) Object.freeze(settings.paste_image);
   return Object.freeze(settings);
 }

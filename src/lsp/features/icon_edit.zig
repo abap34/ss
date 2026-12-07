@@ -48,7 +48,7 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try edit_response.statusJson(ctx.allocator, .unsupported, "No compiler snapshot is available.");
     const layout = if (snapshot.layout_output) |*value| value else return try edit_response.statusJson(ctx.allocator, .stale, edit_response.build_diagnostics_message);
     const editor = if (layout.editor) |*value| value else return try edit_response.statusJson(ctx.allocator, .unsupported, "The WYSIWYG editor is not active.");
-    const requested_id = protocol.stringField(request_object, "snapshotId") orelse "";
+    const requested_id = protocol.stringField(request_object, "snapshot_id") orelse "";
     if (requested_id.len == 0 or
         !std.mem.eql(u8, editor.model.snapshot_id, requested_id) or
         snapshot.generation != ctx.documents.generation)
@@ -56,7 +56,7 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try edit_response.statusJson(ctx.allocator, .stale, "The document changed before the icon was inserted.");
     }
 
-    const requested_page_id = protocol.intField(request_object, "pageId") orelse -1;
+    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id < 0 or requested_page_id > std.math.maxInt(core.NodeId)) {
         return try edit_response.statusJson(ctx.allocator, .unsupported, "Missing target page.");
     }

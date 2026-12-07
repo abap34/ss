@@ -61,7 +61,7 @@ async function testInheritedRelativeEditAddsCallerUpdates() {
       );
       const updated = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("~ result.left == guide.right + left_offset") &&
@@ -134,7 +134,7 @@ async function testSymbolicRelativeEditKeepsExpressions() {
       );
       let updated = applyProtocolEdits(
         source,
-        firstEdit.workspaceEdit?.changes?.[uri] ?? [],
+        firstEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("~ item.center_x == guide.right + (horizontal_gap) + 35") &&
@@ -174,7 +174,7 @@ async function testSymbolicRelativeEditKeepsExpressions() {
       );
       updated = applyProtocolEdits(
         updated,
-        secondEdit.workspaceEdit?.changes?.[uri] ?? [],
+        secondEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("~ item.center_x == guide.right + (horizontal_gap) + 40") &&
@@ -234,7 +234,7 @@ async function testSymbolicRelativeEditPreservesComments() {
         target.page_id,
       );
       assert(result.status === "ok", `commented relative edit was rejected: ${JSON.stringify(result)}`);
-      const updated = applyProtocolEdits(source, result.workspaceEdit?.changes?.[uri] ?? []);
+      const updated = applyProtocolEdits(source, result.workspace_edit?.changes?.[uri] ?? []);
       assert(
         updated.includes("~ item.left == guide.right + (horizontal_gap) + 15 ;; Keep horizontal context.") &&
           updated.includes("~ item.bottom == guide.top + (-(vertical_gap)) - 10 ;; Keep vertical context."),
@@ -337,7 +337,7 @@ end
           const to = { ...from, x: from.x + (scenario.dx ?? 25), y: from.y + (scenario.dy ?? 20) };
           const edit = await requestEdit(client, uri, snapshot, target, from, to, "relative", target.page_id);
           assert(edit.status === "ok", `${scenario.name}: ${JSON.stringify(edit)}`);
-          updated = applyProtocolEdits(updated, edit.workspaceEdit?.changes?.[uri] ?? []);
+          updated = applyProtocolEdits(updated, edit.workspace_edit?.changes?.[uri] ?? []);
           if (step === 0) scenario.verify?.(updated);
           diagnostics = client.waitForDiagnostics(uri);
           client.changeDocument({ uri, version: step + 2, text: updated });

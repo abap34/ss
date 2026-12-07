@@ -103,7 +103,7 @@ config.setProjectSettingsProvider(async (file) => {
   reads.set(file, (reads.get(file) ?? 0) + 1);
   const value = files.get(file);
   if (!value || value instanceof Error) return source(null, 140);
-  return { ...value, entryPath: value.entryPath ? path.resolve(path.dirname(file), value.entryPath) : null };
+  return { ...value, entry_path: value.entry_path ? path.resolve(path.dirname(file), value.entry_path) : null };
 });
 try {
   files.set("/one/ss.toml", source("first.ss", 150));
@@ -120,7 +120,7 @@ try {
   assert.equal((await config.projectSettings(Uri.file("/one/other/slide.ss"))), first);
   assert.equal(reads.get("/one/ss.toml"), 1, "folders sharing a project parsed separate copies");
   assert.throws(() => { first.lsp.enabled = false; }, TypeError);
-  assert.throws(() => { first.wysiwyg.refreshAutomatically = false; }, TypeError);
+  assert.throws(() => { first.wysiwyg.refresh_automatically = false; }, TypeError);
 
   let observed;
   let changedFiles;
@@ -242,7 +242,7 @@ try {
   window.visibleTextEditors = [editor];
   let releaseGuide;
   config.setProjectSettingsProvider(() => new Promise((resolve) => { releaseGuide = resolve; }));
-  const pageRanges = async () => ({ version: 1, pages: [{ startLine: 0, endLine: 1 }] });
+  const pageRanges = async () => ({ version: 1, pages: [{ start_line: 0, end_line: 1 }] });
   const disposedGuide = new config.PageGuideDecorations(pageRanges);
   const delayedPaint = disposedGuide.refreshEditor(editor);
   disposedGuide.dispose();
@@ -258,7 +258,7 @@ try {
   paints.length = 0;
   config.setProjectSettingsProvider(async () => {
     const disabled = source("/guide/slide.ss", 140);
-    disabled.settings.pageGuide.enabled = false;
+    disabled.settings.page_guide.enabled = false;
     return disabled;
   });
   await guide.refreshEditor(editor);
@@ -315,12 +315,13 @@ console.log("Project settings cache tests passed: 2,000 repeated settings/entry 
 
 function source(entry, revision) {
   const response = {
-    schema: 1,
-    entryPath: entry,
+    schema: 2,
+    kind: "ss-project-settings",
+    entry_path: entry,
     settings: {
       lsp: { enabled: true },
-      wysiwyg: { enabled: true, refreshAutomatically: true },
-      pageGuide: { enabled: true },
+      wysiwyg: { enabled: true, refresh_automatically: true },
+      page_guide: { enabled: true },
     },
   };
   revisions.set(response.settings, revision);

@@ -13,9 +13,19 @@ conventions below.
 
 The `debug` commands write their JSON to stdout when `--output` is omitted.
 
-The editor payloads that the language server sends to the VS Code extension
-(`ss-editor-snapshot`, `ss-icon-catalog`, `ss-edit-result`,
-`ss-project-settings`) use the same header.
+The results of the language server's own `ss/…` requests follow the same
+conventions:
+
+| Request | `kind` | `schema` |
+| --- | --- | --- |
+| `ss/editorSnapshot` | `ss-editor-snapshot` | 1 |
+| `ss/iconCatalog` | `ss-icon-catalog` | 1 |
+| `ss/layoutEdit`, `ss/deleteComponent`, `ss/insertShape`, `ss/insertIcon`, `ss/insertImage`, `ss/editLineGeometry`, `ss/editShapeBounds`, `ss/shapeStyleEdit` | `ss-edit-result` | 2 |
+| `ss/layoutConflicts` | `ss-layout-conflicts` | 2 |
+| `ss/pageRanges` | `ss-page-ranges` | 1 |
+| `ss/projectSettings` | `ss-project-settings` | 2 |
+| `ss/projectInfo` | `ss-project-info` | 1 |
+| `ss/profile` | `ss-profile` | 1 |
 
 ## Header
 
@@ -29,8 +39,12 @@ Keys are `snake_case`. Members that hold node ids end in `_id` or are named
 after the node they refer to (`parent`, `page`, `target_node`). Objects whose
 keys are data, such as a node's `fields`, use the names from the program.
 
-The parameters of the language server's `ss/…` requests follow the Language
-Server Protocol and are not covered here.
+The parameters of the `ss/…` requests and notifications are `snake_case` too,
+such as `snapshot_id` and `page_id`. Objects that the Language Server Protocol
+defines keep the names it gives them, wherever they occur: `textDocument`
+parameters, positions and ranges, diagnostics, and the `workspace_edit` member
+of an `ss-edit-result`, which is a `WorkspaceEdit` whose text edits carry
+`newText`.
 
 ## Coordinates
 

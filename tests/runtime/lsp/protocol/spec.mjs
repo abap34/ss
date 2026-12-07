@@ -82,7 +82,7 @@ end
 
     const unchangedSnapshot = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: "",
+      base_snapshot_id: "",
     });
     assert(
       unchangedSnapshot.layout?.pages?.[0]?.name === "original",
@@ -91,9 +91,9 @@ end
 
     const invalidNode = await client.request("ss/layoutEdit", {
       textDocument: { uri },
-      snapshotId: unchangedSnapshot.snapshot_id,
-      pageId: unchangedSnapshot.layout.pages[0].id,
-      nodeId: 4294967296,
+      snapshot_id: unchangedSnapshot.snapshot_id,
+      page_id: unchangedSnapshot.layout.pages[0].id,
+      node_id: 4294967296,
     }).then(
       () => null,
       (error) => error,
@@ -141,7 +141,7 @@ end
     await recoveredDiagnostics;
     const recoveredSnapshot = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: unchangedSnapshot.snapshot_id,
+      base_snapshot_id: unchangedSnapshot.snapshot_id,
     });
     assert(
       recoveredSnapshot.layout?.pages?.[0]?.name === "recovered",

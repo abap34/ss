@@ -31,7 +31,7 @@ export type ImagePathTemplateProvider = (document: vscode.TextDocument) => Promi
 export const defaultImagePathTemplate = "images/{stem}-{datetime}.{ext}";
 
 const projectImagePathTemplate: ImagePathTemplateProvider = async (document) =>
-  (await projectSettings(document.uri))?.pasteImage?.path;
+  (await projectSettings(document.uri))?.paste_image?.path;
 
 export function isPastedImageMimeType(mimeType: string): boolean {
   return Object.prototype.hasOwnProperty.call(pastedImageExtensions, mimeType);

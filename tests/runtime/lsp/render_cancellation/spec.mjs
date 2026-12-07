@@ -132,7 +132,7 @@ async function interruptRenderSnapshot(client, uri, marker, pidFile, label, {
   await rm(pidFile, { force: true });
   const snapshot = client.startRequest("ss/editorSnapshot", {
     textDocument: { uri },
-    baseSnapshotId: "",
+    base_snapshot_id: "",
   });
   const outcome = snapshot.promise.then(() => null, (error) => error);
   const pid = await waitForRenderStart(marker, pidFile);

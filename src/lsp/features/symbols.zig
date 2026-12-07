@@ -69,6 +69,9 @@ pub fn codeLenses(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     return try out.toOwnedSlice(ctx.allocator);
 }
 
+/// The schema of `ss-page-ranges`, the result of `ss/pageRanges`.
+pub const page_ranges_schema_version = 1;
+
 /// Physical page boundaries come from the compiler's surface AST, before
 /// includes and stages expand. Null pages mean syntax is still being edited;
 /// clients should retain their existing decorations until a complete parse.
@@ -84,14 +87,16 @@ pub fn pageRanges(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(ctx.allocator);
     var result_object = try json.Object.beginBuffer(ctx.allocator, &out);
+    try result_object.intField("schema", page_ranges_schema_version);
+    try result_object.stringField("kind", "ss-page-ranges");
     try result_object.optionalIntField("version", ctx.documents.versionForPath(doc.path));
     if (parsed) |module| {
         var pages = try result_object.arrayField("pages");
         for (module.pages.items) |page| {
             const range = protocol.rangeFromIndex(doc.line_index, .{ .start = page.span.start, .end = page.span.end - 1 });
             var item = try pages.objectItem();
-            try item.intField("startLine", range.start_line);
-            try item.intField("endLine", range.end_line);
+            try item.intField("start_line", range.start_line);
+            try item.intField("end_line", range.end_line);
             try item.end();
         }
         try pages.end();

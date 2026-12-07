@@ -54,7 +54,7 @@ end
     const bounds = previewBounds(snapshot, target.node_id);
     const edit = await requestEdit(client, uri, snapshot, target, bounds, { ...bounds, x: 140, y: 160 }, "absolute", target.page_id);
     assert(edit.status === "ok", `staged layout edit failed: ${JSON.stringify(edit)}`);
-    source = applyProtocolEdits(source, edit.workspaceEdit.changes[uri]);
+    source = applyProtocolEdits(source, edit.workspace_edit.changes[uri]);
     diagnostics = client.waitForDiagnostics(uri);
     client.changeDocument({ uri, version: 2, text: source });
     assert((await diagnostics).params.diagnostics.length === 0, "shared source edit produced diagnostics");
@@ -94,7 +94,7 @@ end
     const numericEdit = await requestEdit(client, uri, snapshot, numericTarget, numericBounds,
       { ...numericBounds, x: 180, y: 190 }, "absolute", numericTarget.page_id);
     assert(numericEdit.status === "ok", "integer stage source edit failed");
-    source = applyProtocolEdits(source, numericEdit.workspaceEdit.changes[uri]);
+    source = applyProtocolEdits(source, numericEdit.workspace_edit.changes[uri]);
     diagnostics = client.waitForDiagnostics(uri);
     client.changeDocument({ uri, version: 6, text: source });
     assert((await diagnostics).params.diagnostics.length === 0, "integer stage shared edit produced diagnostics");

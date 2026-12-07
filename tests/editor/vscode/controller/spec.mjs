@@ -433,7 +433,7 @@ async function testDocumentMetadataDoesNotRebuildPreview() {
     for (const automatic of [false, true]) {
       session.settings = {
         ...session.settings,
-        refreshAutomatically: automatic,
+        refresh_automatically: automatic,
       };
       const serial = session.serial;
       const messageCount = messages.length;
@@ -452,7 +452,7 @@ async function testDocumentMetadataDoesNotRebuildPreview() {
 async function testDependencyChangesFollowAutomaticRefresh() {
   for (const automatic of [false, true]) {
     await withManualSession(async ({ session, requests, messages }) => {
-      session.settings = { ...session.settings, refreshAutomatically: automatic };
+      session.settings = { ...session.settings, refresh_automatically: automatic };
       const dependency = {
         uri: mock.Uri.file(path.join(path.dirname(session.document.uri.fsPath), "part.ss")),
         languageId: "ss-slide",
@@ -662,7 +662,7 @@ async function testSourceEditQueueContinuesAfterRejection() {
     session.sourceEditResponse = (method) => {
       if (method === "ss/layoutEdit") {
         return {
-          schema: 1,
+          schema: 2,
           status: "rejected",
           message: "The first edit was rejected.",
         };
@@ -720,9 +720,9 @@ async function testLineGeometryEditForwardsOrderedPagePoints() {
     );
     assert.deepEqual(request?.params, {
       textDocument: { uri: session.document.uri.toString() },
-      snapshotId: "initial",
-      pageId: 1,
-      nodeId: 7,
+      snapshot_id: "initial",
+      page_id: 1,
+      node_id: 7,
       start: { x: 410, y: 120 },
       end: { x: 90, y: 360 },
     });
@@ -786,8 +786,8 @@ async function testShapeInsertionAndStyleRequests() {
     assert.deepEqual(shapeRequests.map((candidate) => candidate.params), [
       {
         textDocument: { uri: session.document.uri.toString() },
-        snapshotId: "initial",
-        pageId: 1,
+        snapshot_id: "initial",
+        page_id: 1,
         kind: "rectangle",
         bounds: { x: 40, y: 50, width: 180, height: 90 },
         fill: { enabled: true, color: "#334455", opacity: 0.8 },
@@ -795,13 +795,13 @@ async function testShapeInsertionAndStyleRequests() {
       },
       {
         textDocument: { uri: session.document.uri.toString() },
-        snapshotId: "initial",
-        pageId: 1,
+        snapshot_id: "initial",
+        page_id: 1,
         kind: "elbow_line",
         start: { x: 80, y: 90 },
         end: { x: 260, y: 210 },
-        arrowStart: false,
-        arrowEnd: true,
+        arrow_start: false,
+        arrow_end: true,
         stroke: { enabled: true, color: "#556677", width: 3, style: "dashed" },
       },
     ]);
@@ -811,19 +811,19 @@ async function testShapeInsertionAndStyleRequests() {
     assert.deepEqual(styleRequests.map((candidate) => candidate.params), [
       {
         textDocument: { uri: session.document.uri.toString() },
-        snapshotId: "initial",
-        pageId: 1,
-        nodeId: 5,
+        snapshot_id: "initial",
+        page_id: 1,
+        node_id: 5,
         fill: { enabled: false, color: "#778899", opacity: 1 },
         stroke: { enabled: true, color: "#223344", width: 1, style: "dotted" },
       },
       {
         textDocument: { uri: session.document.uri.toString() },
-        snapshotId: "initial",
-        pageId: 1,
-        nodeId: 6,
-        arrowStart: true,
-        arrowEnd: false,
+        snapshot_id: "initial",
+        page_id: 1,
+        node_id: 6,
+        arrow_start: true,
+        arrow_end: false,
         stroke: { enabled: true, color: "#445566", width: 4, style: "solid" },
       },
     ]);
@@ -833,7 +833,7 @@ async function testShapeInsertionAndStyleRequests() {
 async function testSourceEditFailuresPreserveServerMessages() {
   await withManualSession(async ({ controller, session, messages }) => {
     session.sourceEditResponse = (method) => ({
-      schema: 1,
+      schema: 2,
       status: "rejected",
       message: `precise failure from ${method}`,
     });
@@ -903,9 +903,9 @@ async function testShapeBoundsEditForwardsPageBounds() {
     );
     assert.deepEqual(request?.params, {
       textDocument: { uri: session.document.uri.toString() },
-      snapshotId: "initial",
-      pageId: 1,
-      nodeId: 8,
+      snapshot_id: "initial",
+      page_id: 1,
+      node_id: 8,
       bounds: { x: 60, y: 80, width: 220, height: 140 },
     });
     assert(messages.some((message) =>
@@ -930,9 +930,9 @@ async function testComponentDeletionReachesTheWebview() {
     );
     assert.deepEqual(request?.params, {
       textDocument: { uri: session.document.uri.toString() },
-      snapshotId: "initial",
-      nodeId: 9,
-      pageId: 1,
+      snapshot_id: "initial",
+      node_id: 9,
+      page_id: 1,
     });
     assert(messages.some((message) =>
       message.type === "componentDeleteResult" &&
@@ -970,12 +970,12 @@ async function testComponentWidthEditReachesTheWebview() {
     );
     assert.deepEqual(request?.params, {
       textDocument: { uri: session.document.uri.toString() },
-      snapshotId: "initial",
-      nodeId: 9,
-      pageId: 1,
+      snapshot_id: "initial",
+      node_id: 9,
+      page_id: 1,
       mode: "width",
-      fromBounds: { x: 80, y: 90, width: 180, height: 60 },
-      toBounds: { x: 80, y: 90, width: 260, height: 60 },
+      from_bounds: { x: 80, y: 90, width: 180, height: 60 },
+      to_bounds: { x: 80, y: 90, width: 260, height: 60 },
     });
     assert(messages.some((message) =>
       message.type === "componentWidthEditResult" &&
@@ -1039,8 +1039,8 @@ async function testIconCatalogAndInsertionReachTheWebview() {
     );
     assert.deepEqual(insertion?.params, {
       textDocument: { uri: session.document.uri.toString() },
-      snapshotId: "initial",
-      pageId: 1,
+      snapshot_id: "initial",
+      page_id: 1,
       source: "fa-solid:star",
       bounds: { x: 120, y: 140, width: 72, height: 72 },
       color: "#2563eb",
@@ -1105,8 +1105,8 @@ async function testImagePasteSavesAndInsertsImage() {
     const insertion = requests.find((candidate) => candidate.method === "ss/insertImage");
     assert.deepEqual(insertion?.params, {
       textDocument: { uri: session.document.uri.toString() },
-      snapshotId: "initial",
-      pageId: 1,
+      snapshot_id: "initial",
+      page_id: 1,
       source: "images/pasted.png",
       bounds: { x: 256, y: 144, width: 768, height: 432 },
     });
@@ -1121,7 +1121,7 @@ async function testImagePasteSavesAndInsertsImage() {
     const slide = session.document.uri.fsPath;
     setProjectSettingsProvider(async () => {
       const response = settingsResponse(slide, true);
-      return { ...response, settings: { ...response.settings, pasteImage: { path: "assets/{datetime}/{stem}.{ext}" } } };
+      return { ...response, settings: { ...response.settings, paste_image: { path: "assets/{datetime}/{stem}.{ext}" } } };
     });
     mock.inputBoxAnswer = undefined;
     await paste(44, "image/jpeg");
@@ -1162,7 +1162,7 @@ async function testRestartDiscardsUnacknowledgedRequestsAndQueuedEdits() {
     controller.serverRestarted();
     await waitFor(() => session.snapshotId === "fresh");
     const freshRequest = requests.filter((request) => request.method === "ss/editorSnapshot").at(-1);
-    assert.equal(freshRequest.params.baseSnapshotId, "", "restart reused an old server snapshot");
+    assert.equal(freshRequest.params.base_snapshot_id, "", "restart reused an old server snapshot");
     releaseSnapshot(editorSnapshot("obsolete"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(session.snapshotId, "fresh");
@@ -1239,9 +1239,9 @@ automatic = false
             method === "ss/editLineGeometry" ||
             method === "ss/editShapeBounds" || method === "ss/deleteComponent") {
           return {
-            schema: 1,
+            schema: 2,
             status: "ok",
-            workspaceEdit: {
+            workspace_edit: {
               changes: {
                 [uri.toString()]: [{
                   range: {
@@ -1277,9 +1277,9 @@ automatic = false
         }
         if (method === "ss/insertIcon" || method === "ss/insertImage") {
           return {
-            schema: 1,
+            schema: 2,
             status: "ok",
-            workspaceEdit: {
+            workspace_edit: {
               changes: {
                 [uri.toString()]: [{
                   range: {
@@ -1292,7 +1292,7 @@ automatic = false
             },
             selection: {
               path: slide,
-              pageId: params.pageId,
+              page_id: params.page_id,
               binding: method === "ss/insertImage" ? "image_item" : "icon_item",
             },
           };
@@ -1346,8 +1346,8 @@ async function testResourceAcknowledgementsReachTheServer() {
       method: "ss/editorResources",
       params: {
         textDocument: { uri: session.document.uri.toString() },
-        observedSnapshotId: "deferred",
-        retainedSnapshotIds: ["initial", "deferred"],
+        observed_snapshot_id: "deferred",
+        retained_snapshot_ids: ["initial", "deferred"],
       },
     }]);
     assert.equal(requests.length, 0);
@@ -1372,9 +1372,9 @@ function translationMessage(requestId) {
 
 function sourceEditResult(uri, newText) {
   return {
-    schema: 1,
+    schema: 2,
     status: "ok",
-    workspaceEdit: {
+    workspace_edit: {
       changes: {
         [uri.toString()]: [{
           range: {
@@ -1598,12 +1598,13 @@ function configureSettings(entryPath, manual = false) {
 
 function settingsResponse(entryPath, manual = false) {
   return {
-    schema: 1,
-    entryPath,
+    schema: 2,
+    kind: "ss-project-settings",
+    entry_path: entryPath,
     settings: {
       lsp: { enabled: true },
-      wysiwyg: { enabled: true, refreshAutomatically: !manual },
-      pageGuide: { enabled: true },
+      wysiwyg: { enabled: true, refresh_automatically: !manual },
+      page_guide: { enabled: true },
     },
   };
 }

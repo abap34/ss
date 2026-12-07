@@ -1205,7 +1205,7 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
 
     if (std.mem.eql(u8, method, "ss/profile")) {
         if (!try utils.profile.checkpoint()) return error.InvalidParams;
-        try respond(server.allocator, id, "{\"written\":true}");
+        try respond(server.allocator, id, "{\"schema\":1,\"kind\":\"ss-profile\",\"written\":true}");
         return;
     }
     if (std.mem.eql(u8, method, "initialize")) {
@@ -1509,7 +1509,7 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
     }
     if (std.mem.eql(u8, method, "ss/editorSnapshot")) {
         const base_snapshot_id = if (params) |p| switch (p) {
-            .object => |*object| stringField(object, "baseSnapshotId") orelse "",
+            .object => |*object| stringField(object, "base_snapshot_id") orelse "",
             else => "",
         } else "";
         const doc_path = try protocol.docPathFromParams(server.allocator, params);

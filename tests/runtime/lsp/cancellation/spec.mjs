@@ -69,12 +69,12 @@ end
 
     const baselineSnapshot = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: "",
+      base_snapshot_id: "",
     });
     client.changeDocument({ uri, version: 6, text: largeSource });
     const canceledSnapshot = client.startRequest("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: "",
+      base_snapshot_id: "",
     });
     const canceledSnapshotOutcome = outcome(canceledSnapshot);
     client.cancelRequest(canceledSnapshot.id);
@@ -82,7 +82,7 @@ end
 
     const recoveredSnapshot = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: baselineSnapshot.snapshot_id,
+      base_snapshot_id: baselineSnapshot.snapshot_id,
     });
     assert(
       recoveredSnapshot.kind === "ss-editor-snapshot" &&
@@ -100,7 +100,7 @@ end
     client.changeDocument({ uri, version: 7, text: invalidLargeSource });
     const canceledInvalidSnapshot = client.startRequest("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: recoveredSnapshot.snapshot_id,
+      base_snapshot_id: recoveredSnapshot.snapshot_id,
     });
     const canceledInvalidOutcome = outcome(canceledInvalidSnapshot);
     client.cancelRequest(canceledInvalidSnapshot.id);
@@ -116,7 +116,7 @@ end
     await finalDiagnostics;
     const snapshot = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: recoveredSnapshot.snapshot_id,
+      base_snapshot_id: recoveredSnapshot.snapshot_id,
     });
     assert(
       snapshot.kind === "ss-editor-snapshot" && snapshot.layout?.pages?.length === 1,

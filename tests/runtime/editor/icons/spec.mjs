@@ -89,8 +89,8 @@ end
 
     const unknown = await client.request("ss/insertIcon", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       source: "fa-solid:not-an-icon",
       bounds: { x: 10, y: 10, width: 72, height: 72 },
       color: "#2563eb",
@@ -99,8 +99,8 @@ end
 
     const invalidColor = await client.request("ss/insertIcon", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       source: "fa-solid:star",
       bounds: { x: 10, y: 10, width: 72, height: 72 },
       color: "blue",
@@ -109,8 +109,8 @@ end
 
     const outsidePage = await client.request("ss/insertIcon", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       source: "fa-solid:star",
       bounds: { x: 1240, y: 680, width: 72, height: 72 },
       color: "#2563eb",
@@ -119,8 +119,8 @@ end
 
     const insertion = await client.request("ss/insertIcon", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       source: "fas:star",
       bounds: { x: 120, y: 140, width: 72, height: 80 },
       color: "#f59e0b",
@@ -130,7 +130,7 @@ end
       insertion.selection?.binding === "icon_item",
       `icon insertion omitted its selection key: ${JSON.stringify(insertion)}`,
     );
-    source = applyProtocolEdits(source, insertion.workspaceEdit?.changes?.[uri] ?? []);
+    source = applyProtocolEdits(source, insertion.workspace_edit?.changes?.[uri] ?? []);
     assert(
       source.includes('let icon_item = icon!("fa-solid:star", with { tint = c"#f59e0b" })') &&
         source.includes("~!~ icon_item.width == 72") &&
@@ -148,7 +148,7 @@ end
     );
     const after = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: initial.snapshot_id,
+      base_snapshot_id: initial.snapshot_id,
     });
     const editing = after.editing?.find((target) => target.binding === "icon_item");
     assert(editing, `inserted icon was not editable: ${JSON.stringify(after)}`);
@@ -167,8 +167,8 @@ end
 
     const stale = await client.request("ss/insertIcon", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      pageId: page.id,
+      snapshot_id: initial.snapshot_id,
+      page_id: page.id,
       source: "fa-regular:circle",
       bounds: { x: 220, y: 140, width: 72, height: 72 },
       color: "#2563eb",
@@ -178,13 +178,13 @@ end
     const resizedBounds = { ...bounds, x: 200, y: 100 };
     const resize = await requestEdit(client, uri, after, editing, bounds, resizedBounds, "absolute", page.id);
     assert(resize.status === "ok", `typed icon resize failed: ${JSON.stringify(resize)}`);
-    source = applyProtocolEdits(source, resize.workspaceEdit?.changes?.[uri] ?? []);
+    source = applyProtocolEdits(source, resize.workspace_edit?.changes?.[uri] ?? []);
     assert(source.includes('tint = c"#f59e0b"'), "resizing changed the immutable icon style");
     diagnosticsPromise = client.waitForDiagnostics(uri);
     client.changeDocument({ uri, version: 3, text: source });
     assert((await diagnosticsPromise).params.diagnostics.length === 0, "resized icon produced diagnostics");
     const resized = await client.request("ss/editorSnapshot", {
-      textDocument: { uri }, baseSnapshotId: after.snapshot_id,
+      textDocument: { uri }, base_snapshot_id: after.snapshot_id,
     });
     const target = resized.editing.find(item => item.binding === "icon_item");
     assert(target, "resized icon lost its editing target");
@@ -195,13 +195,13 @@ end
     const wider = { ...actual, width: 108 };
     const widthEdit = await requestEdit(client, uri, resized, target, actual, wider, "width", page.id);
     assert(widthEdit.status === "ok", `typed icon width edit failed: ${JSON.stringify(widthEdit)}`);
-    source = applyProtocolEdits(source, widthEdit.workspaceEdit?.changes?.[uri] ?? []);
+    source = applyProtocolEdits(source, widthEdit.workspace_edit?.changes?.[uri] ?? []);
     assert(source.includes("~!~ icon_item.width == 108"), `icon width constraint was not updated: ${source}`);
     diagnosticsPromise = client.waitForDiagnostics(uri);
     client.changeDocument({ uri, version: 4, text: source });
     assert((await diagnosticsPromise).params.diagnostics.length === 0, "width-edited icon produced diagnostics");
     const final = await client.request("ss/editorSnapshot", {
-      textDocument: { uri }, baseSnapshotId: resized.snapshot_id,
+      textDocument: { uri }, base_snapshot_id: resized.snapshot_id,
     });
     const finalTarget = final.editing.find(item => item.binding === "icon_item");
     assert(finalTarget, "width-edited icon lost its editing target");

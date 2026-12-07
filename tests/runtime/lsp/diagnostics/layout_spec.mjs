@@ -81,7 +81,7 @@ async function testDraggingPublishesAndClearsFollowerOverflow() {
       const to = { ...from, y: top };
       const edit = await requestEdit(client, uri, snapshot, target, from, to, "absolute", target.page_id);
       assert(edit.status === "ok", `drag rejected: ${JSON.stringify(edit)}`);
-      currentSource = applyProtocolEdits(currentSource, edit.workspaceEdit.changes[uri]);
+      currentSource = applyProtocolEdits(currentSource, edit.workspace_edit.changes[uri]);
       version += 1;
       // Opening the snapshot flushes the rebuild. Capture its final diagnostics,
       // rather than the empty notification sent while analysis is pending.

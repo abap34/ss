@@ -41,9 +41,9 @@ end
     const removed = editingTarget(initial, "removed");
     const deletion = await client.request("ss/deleteComponent", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      nodeId: removed.node_id,
-      pageId: removed.page_id,
+      snapshot_id: initial.snapshot_id,
+      node_id: removed.node_id,
+      page_id: removed.page_id,
     });
     assert(
       deletion.status === "ok",
@@ -51,7 +51,7 @@ end
     );
     source = applyProtocolEdits(
       source,
-      deletion.workspaceEdit?.changes?.[uri] ?? [],
+      deletion.workspace_edit?.changes?.[uri] ?? [],
     );
     assert(
       !source.includes("let removed =") &&
@@ -74,7 +74,7 @@ end
     );
     const rebuilt = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: initial.snapshot_id,
+      base_snapshot_id: initial.snapshot_id,
     });
     assert(
       !rebuilt.editing.some((target) => target.binding === "removed"),
@@ -87,9 +87,9 @@ end
 
     const stale = await client.request("ss/deleteComponent", {
       textDocument: { uri },
-      snapshotId: initial.snapshot_id,
-      nodeId: removed.node_id,
-      pageId: removed.page_id,
+      snapshot_id: initial.snapshot_id,
+      node_id: removed.node_id,
+      page_id: removed.page_id,
     });
     assert(
       stale.status === "stale",
@@ -105,14 +105,14 @@ end
     );
     const referencedSnapshot = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: rebuilt.snapshot_id,
+      base_snapshot_id: rebuilt.snapshot_id,
     });
     const keep = editingTarget(referencedSnapshot, "keep");
     const referenced = await client.request("ss/deleteComponent", {
       textDocument: { uri },
-      snapshotId: referencedSnapshot.snapshot_id,
-      nodeId: keep.node_id,
-      pageId: keep.page_id,
+      snapshot_id: referencedSnapshot.snapshot_id,
+      node_id: keep.node_id,
+      page_id: keep.page_id,
     });
     assert(
       referenced.status === "rejected" &&

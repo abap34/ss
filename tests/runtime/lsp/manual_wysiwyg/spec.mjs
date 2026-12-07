@@ -54,7 +54,7 @@ automatic = false
     client.changeDocument({ uri, version: 2, text: initialSource });
     const unchanged = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: initial.snapshot_id,
+      base_snapshot_id: initial.snapshot_id,
     });
     assert(
       unchanged.snapshot_id === initial.snapshot_id &&
@@ -70,7 +70,7 @@ automatic = false
     });
     const afterSave = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: unchanged.snapshot_id,
+      base_snapshot_id: unchanged.snapshot_id,
     });
     assert(
       afterSave.snapshot_id === unchanged.snapshot_id &&
@@ -82,7 +82,7 @@ automatic = false
     client.changeDocument({ uri, version: 3, text: `${initialSource}\n` });
     const visuallyUnchanged = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: afterSave.snapshot_id,
+      base_snapshot_id: afterSave.snapshot_id,
     });
     assert(
       visuallyUnchanged.snapshot_id !== afterSave.snapshot_id &&
@@ -95,7 +95,7 @@ automatic = false
     client.changeDocument({ uri, version: 4, text: pendingSource });
     const pending = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: visuallyUnchanged.snapshot_id,
+      base_snapshot_id: visuallyUnchanged.snapshot_id,
     });
     assert(
       pending.kind === "ss-editor-snapshot" &&
@@ -120,12 +120,12 @@ automatic = false
 
     const editBeforeBuild = await client.request("ss/layoutEdit", {
       textDocument: { uri },
-      snapshotId: pending.snapshot_id,
-      nodeId: 1,
-      pageId: 1,
+      snapshot_id: pending.snapshot_id,
+      node_id: 1,
+      page_id: 1,
       mode: "absolute",
-      fromBounds: { x: 0, y: 0, width: 10, height: 10 },
-      toBounds: { x: 10, y: 10, width: 10, height: 10 },
+      from_bounds: { x: 0, y: 0, width: 10, height: 10 },
+      to_bounds: { x: 10, y: 10, width: 10, height: 10 },
     });
     assert(
       editBeforeBuild.status === "stale" &&
@@ -135,7 +135,7 @@ automatic = false
 
     const rebuilt = await client.request("ss/editorSnapshot", {
       textDocument: { uri },
-      baseSnapshotId: pending.snapshot_id,
+      base_snapshot_id: pending.snapshot_id,
     });
     assert(
       rebuilt.kind === "ss-editor-snapshot" &&
@@ -212,13 +212,13 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        firstEdit.workspaceEdit?.changes?.[uri] ?? [],
+        firstEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       client.changeDocument({ uri, version: 2, text: source });
 
       const afterFirst = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       assert(
         afterFirst.display?.kind === "translation_patch" &&
@@ -246,7 +246,7 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        secondEdit.workspaceEdit?.changes?.[uri] ?? [],
+        secondEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       client.changeDocument({ uri, version: 3, text: source });
       if (responseDelayLibrary) {
@@ -255,7 +255,7 @@ automatic = false
 
       const afterSecond = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: afterFirst.snapshot_id,
+        base_snapshot_id: afterFirst.snapshot_id,
       });
       assert(
         afterSecond.display?.kind === "translation_patch" &&
@@ -288,13 +288,13 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        thirdEdit.workspaceEdit?.changes?.[uri] ?? [],
+        thirdEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       client.changeDocument({ uri, version: 4, text: source });
 
       const afterThird = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: afterSecond.snapshot_id,
+        base_snapshot_id: afterSecond.snapshot_id,
       });
       assert(
         afterThird.display?.kind === "translation_patch" &&
@@ -372,7 +372,7 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         source.includes("~!~ item.left == page.left + 5") &&
@@ -392,7 +392,7 @@ automatic = false
       );
       const moved = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       assert(
         moved.display?.kind === "translation_patch" &&
@@ -415,7 +415,7 @@ automatic = false
       await invalidDiagnostics;
       const invalid = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: moved.snapshot_id,
+        base_snapshot_id: moved.snapshot_id,
       });
       assert(
         invalid.stale === true &&
@@ -483,14 +483,14 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
       await writeFile(snippet, "UPDATED_EXTERNAL_INPUT\n", "utf8");
       client.changeDocument({ uri, version: 2, text: source });
 
       const moved = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       assert(
         moved.display?.schema === 2 &&
@@ -578,13 +578,13 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
       client.changeDocument({ uri, version: 2, text: source });
 
       const moved = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       assert(
         moved.display?.schema === 2 &&
@@ -674,7 +674,7 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
 
       await writeFile(module, updatedModuleSource, "utf8");
@@ -685,7 +685,7 @@ automatic = false
 
       const moved = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       assert(
         moved.display?.schema === 2 &&
@@ -775,14 +775,14 @@ automatic = false
       );
       source = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
       await writeFile(asset, updatedSvg, "utf8");
       client.changeDocument({ uri, version: 2, text: source });
 
       const moved = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       const movedAsset = moved.display?.assets?.find(
         (entry) => entry.kind === "svg",

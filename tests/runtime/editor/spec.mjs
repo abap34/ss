@@ -169,12 +169,12 @@ end
       );
       const invalidBounds = await client.request("ss/layoutEdit", {
         textDocument: { uri },
-        snapshotId: dependencyUpdate.snapshot_id,
-        nodeId: target.node_id,
-        pageId: target.page_id,
+        snapshot_id: dependencyUpdate.snapshot_id,
+        node_id: target.node_id,
+        page_id: target.page_id,
         mode: "absolute",
-        fromBounds,
-        toBounds: { x: 120, y: 140 },
+        from_bounds: fromBounds,
+        to_bounds: { x: 120, y: 140 },
       });
       assert(
         invalidBounds.status === "unsupported",
@@ -197,7 +197,7 @@ end
       );
       let updated = applyProtocolEdits(
         source,
-        absolute.workspaceEdit?.changes?.[uri] ?? [],
+        absolute.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("~!~ item.left == page.left + 120"),
@@ -225,7 +225,7 @@ end
       );
       const afterAbsolute = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: dependencyUpdate.snapshot_id,
+        base_snapshot_id: dependencyUpdate.snapshot_id,
       });
       assert(
         afterAbsolute.display?.schema === 3 &&
@@ -275,7 +275,7 @@ end
       );
       updated = applyProtocolEdits(
         updated,
-        relative.workspaceEdit?.changes?.[uri] ?? [],
+        relative.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("~!~ item.left == page.left + 150"),
@@ -326,7 +326,7 @@ end
       );
       updated = applyProtocolEdits(
         updated,
-        rebound.workspaceEdit?.changes?.[uri] ?? [],
+        rebound.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("let movable_item = movable!()"),
@@ -402,7 +402,7 @@ end
       assert(first.status === "ok", `component width edit failed: ${JSON.stringify(first)}`);
       source = applyProtocolEdits(
         source,
-        first.workspaceEdit?.changes?.[uri] ?? [],
+        first.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         source.includes("~!~ item.width == 260"),
@@ -444,7 +444,7 @@ end
       );
       source = applyProtocolEdits(
         source,
-        anchoredEdit.workspaceEdit?.changes?.[uri] ?? [],
+        anchoredEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         source.includes("~!~ anchored.right == anchored.left + 220") &&
@@ -474,7 +474,7 @@ end
       assert(second.status === "ok", `second component width edit failed: ${JSON.stringify(second)}`);
       source = applyProtocolEdits(
         source,
-        second.workspaceEdit?.changes?.[uri] ?? [],
+        second.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         source.includes("~!~ item.width == 300") &&
@@ -577,7 +577,7 @@ end
       );
       let updated = applyProtocolEdits(
         source,
-        textEdit.workspaceEdit?.changes?.[uri] ?? [],
+        textEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       let diagnostics = client.waitForDiagnostics(uri);
       client.changeDocument({ uri, version: 2, text: updated });
@@ -588,7 +588,7 @@ end
       const beforeReflowSnapshotId = snapshot.snapshot_id;
       snapshot = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: beforeReflowSnapshotId,
+        base_snapshot_id: beforeReflowSnapshotId,
       });
       assert(
         snapshot.display?.schema === 2 &&
@@ -628,7 +628,7 @@ end
       );
       updated = applyProtocolEdits(
         updated,
-        groupEdit.workspaceEdit?.changes?.[uri] ?? [],
+        groupEdit.workspace_edit?.changes?.[uri] ?? [],
       );
       assert(
         updated.includes("let grouped_item = grouped!()") &&
@@ -967,7 +967,7 @@ async function testStaleSnapshotAfterTranslationPatchUsesFullDisplay() {
       assert(edit.status === "ok", `translation patch edit failed: ${JSON.stringify(edit)}`);
       const updated = applyProtocolEdits(
         source,
-        edit.workspaceEdit?.changes?.[uri] ?? [],
+        edit.workspace_edit?.changes?.[uri] ?? [],
       );
       diagnosticsPromise = client.waitForDiagnostics(uri);
       client.changeDocument({ uri, version: 2, text: updated });
@@ -977,7 +977,7 @@ async function testStaleSnapshotAfterTranslationPatchUsesFullDisplay() {
       );
       const patch = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: initial.snapshot_id,
+        base_snapshot_id: initial.snapshot_id,
       });
       assert(
         patch.display?.schema === 3 && patch.display.kind === "translation_patch",
@@ -996,7 +996,7 @@ async function testStaleSnapshotAfterTranslationPatchUsesFullDisplay() {
       await diagnosticsPromise;
       const stale = await client.request("ss/editorSnapshot", {
         textDocument: { uri },
-        baseSnapshotId: patch.snapshot_id,
+        base_snapshot_id: patch.snapshot_id,
       });
       assert(
         stale.stale === true && stale.display?.schema === 2 &&
@@ -1056,7 +1056,7 @@ async function testAnonymousCompositionMoves() {
           const to = { ...from, x: 80 + move * 15, y: 90 + move * 10 };
           const result = await requestEdit(client, uri, snapshot, target, from, to, "absolute", target.page_id);
           assert(result.status === "ok", `anonymous move failed: ${JSON.stringify(result)}`);
-          source = applyProtocolEdits(source, result.workspaceEdit.changes[uri]);
+          source = applyProtocolEdits(source, result.workspace_edit.changes[uri]);
           diagnostics = client.waitForDiagnostics(uri);
           client.changeDocument({ uri, version: move + 2, text: source });
           assert((await diagnostics).params.diagnostics.length === 0, `edit produced diagnostics: ${source}`);

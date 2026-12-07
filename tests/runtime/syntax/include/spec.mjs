@@ -76,9 +76,9 @@ try {
     const bounds = previewBounds(snapshot, target.node_id);
     const edit = await requestEdit(client, uri, snapshot, target, bounds, { ...bounds, x: 140, y: 160 }, "absolute", target.page_id);
     assert.equal(edit.status, "ok", JSON.stringify(edit));
-    assert(edit.workspaceEdit.changes[childUri]);
-    assert(!edit.workspaceEdit.changes[uri]);
-    body = applyProtocolEdits(body, edit.workspaceEdit.changes[childUri]);
+    assert(edit.workspace_edit.changes[childUri]);
+    assert(!edit.workspace_edit.changes[uri]);
+    body = applyProtocolEdits(body, edit.workspace_edit.changes[childUri]);
     const changed = client.waitForDiagnostics(childUri);
     client.openDocument({ uri: childUri, version: 1, text: body });
     assert.equal((await changed).params.diagnostics.length, 0);

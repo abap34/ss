@@ -31,7 +31,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try status(ctx, .unsupported, "No compiler snapshot is available.");
     const layout = if (snapshot.layout_output) |*value| value else return try status(ctx, .stale, edit_response.build_diagnostics_message);
     const editor = if (layout.editor) |*value| value else return try status(ctx, .unsupported, "The WYSIWYG editor is not active.");
-    const requested_snapshot = protocol.stringField(request_object, "snapshotId") orelse "";
+    const requested_snapshot = protocol.stringField(request_object, "snapshot_id") orelse "";
     if (requested_snapshot.len == 0 or
         !std.mem.eql(u8, requested_snapshot, editor.model.snapshot_id) or
         snapshot.generation != ctx.documents.generation)
@@ -39,13 +39,13 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try status(ctx, .stale, "The document changed before the component was deleted.");
     }
 
-    const requested_node_id = protocol.intField(request_object, "nodeId") orelse -1;
+    const requested_node_id = protocol.intField(request_object, "node_id") orelse -1;
     if (requested_node_id < 0 or requested_node_id > std.math.maxInt(u32)) {
         return try status(ctx, .unsupported, "Missing target component.");
     }
     const target = editor.model.editingTarget(@intCast(requested_node_id)) orelse
         return try status(ctx, .unsupported, "This component has no editable page-level source statement.");
-    const requested_page_id = protocol.intField(request_object, "pageId") orelse -1;
+    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id != target.page_id) {
         return try status(ctx, .stale, "The selected component no longer belongs to this page.");
     }

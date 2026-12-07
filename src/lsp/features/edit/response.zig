@@ -4,7 +4,7 @@ const utils = @import("utils");
 
 pub const build_diagnostics_message = "The current source cannot be built. See the WYSIWYG build diagnostics.";
 
-pub const schema_version = 1;
+pub const schema_version = 2;
 
 pub const Status = enum { ok, stale, unsupported, rejected };
 
@@ -41,7 +41,7 @@ pub fn workspaceEditJson(
     try appendWorkspaceEdit(allocator, &out, uri, source, edits);
     try out.appendSlice(allocator, ",\"selection\":{\"path\":");
     try protocol.appendJsonString(allocator, &out, path);
-    try out.appendSlice(allocator, ",\"pageId\":");
+    try out.appendSlice(allocator, ",\"page_id\":");
     try protocol.appendInt(allocator, &out, page_id);
     try out.appendSlice(allocator, ",\"binding\":");
     try protocol.appendJsonString(allocator, &out, binding);
@@ -72,7 +72,7 @@ fn appendWorkspaceEdit(
     const source_index = try utils.source.LineIndex.init(allocator, source);
     defer source_index.deinit(allocator);
     try appendHeader(allocator, out, .ok);
-    try out.appendSlice(allocator, ",\"workspaceEdit\":{\"changes\":{");
+    try out.appendSlice(allocator, ",\"workspace_edit\":{\"changes\":{");
     try protocol.appendJsonString(allocator, out, uri);
     try out.appendSlice(allocator, ":[");
     for (edits, 0..) |edit, index| {

@@ -57,8 +57,8 @@ pub fn observeResources(allocator: std.mem.Allocator, cache: *editor_snapshot.Ca
         .object => |*item| item,
         else => return,
     };
-    const observed = protocol.stringField(object, "observedSnapshotId") orelse return;
-    const retained = object.get("retainedSnapshotIds") orelse return;
+    const observed = protocol.stringField(object, "observed_snapshot_id") orelse return;
+    const retained = object.get("retained_snapshot_ids") orelse return;
     if (retained != .array or retained.array.items.len > 32) return;
     var ids: [32][]const u8 = undefined;
     for (retained.array.items, 0..) |item, index| {
@@ -76,7 +76,7 @@ fn baseSnapshotId(params: ?protocol.JsonValue) []const u8 {
         .object => |*item| item,
         else => return "",
     };
-    return protocol.stringField(object, "baseSnapshotId") orelse "";
+    return protocol.stringField(object, "base_snapshot_id") orelse "";
 }
 
 fn displayMatches(cache: *const editor_snapshot.Cache, model: *const editor_snapshot.Model, base_snapshot_id: []const u8) bool {

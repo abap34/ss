@@ -85,10 +85,10 @@ const assetBaseDir: AssetBaseDirProvider = async (document) => {
   if (!active?.isRunning()) return undefined;
   const requestCancellation = new vscode.CancellationTokenSource();
   try {
-    const info = await withRequestDeadline(() => active.sendRequest<{ assetBaseDir?: string } | null>(
+    const info = await withRequestDeadline(() => active.sendRequest<{ asset_base_dir?: string } | null>(
       "ss/projectInfo", { textDocument: { uri: document.uri.toString() } }, requestCancellation.token,
     ), requestCancellation);
-    const dir = info?.assetBaseDir;
+    const dir = info?.asset_base_dir;
     if (!dir) return undefined;
     return path.isAbsolute(dir) ? dir : path.resolve(path.dirname(document.uri.fsPath), dir);
   } finally {
@@ -122,7 +122,7 @@ async function restartLanguageClientOnce(): Promise<void> {
     const requestCancellation = new vscode.CancellationTokenSource();
     try {
       return await withRequestDeadline(() => active.sendRequest<ProjectSettingsResponse>(
-        "ss/projectSettings", { projectFile }, requestCancellation.token,
+        "ss/projectSettings", { project_file: projectFile }, requestCancellation.token,
       ), requestCancellation);
     } finally {
       requestCancellation.dispose();

@@ -159,7 +159,7 @@ async function testLsp() {
     client.changeDocument({ uri, version: 3, text: source.replace("Alpha", "Omega") });
     await restored;
     await client.request("ss/editorSnapshot", { textDocument: { uri } });
-    assert.deepEqual(await client.request("ss/profile", {}), { written: true });
+    assert.deepEqual(await client.request("ss/profile", {}), { schema: 1, kind: "ss-profile", written: true });
     const checkpoint = await readRecording(directory);
     assert(checkpoint.summary.operations.some((op) => op.name === "ss/editorSnapshot"));
     assert(checkpoint.summary.operations.some((op) => op.outcome === "canceled"));

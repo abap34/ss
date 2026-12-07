@@ -112,12 +112,12 @@ try {
     const target = editingTarget(initial, "item");
     const from = previewBounds(initial, target.node_id);
     const edit = await requestEdit(client, uri, initial, target, from, { ...from, x: 120 }, "absolute", target.page_id);
-    const nextSource = applyProtocolEdits(source, edit.workspaceEdit.changes[uri]);
+    const nextSource = applyProtocolEdits(source, edit.workspace_edit.changes[uri]);
     await writeFile(path.join(base, "lib.ss"), 'fn caption() -> String\n  return "Latest"\nend\n');
     commit(base, "Restore string return type");
     ss("package", "update");
     client.changeDocument({ uri, text: nextSource, version: 2 });
-    const moved = await client.request("ss/editorSnapshot", { ...query, baseSnapshotId: initial.snapshot_id });
+    const moved = await client.request("ss/editorSnapshot", { ...query, base_snapshot_id: initial.snapshot_id });
     assertContent(moved, "Latest");
     assert.equal(moved.display.schema, 2);
     const bounds = previewBounds(moved, editingTarget(moved, "item").node_id);

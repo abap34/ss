@@ -38,7 +38,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
 
     const snapshot = try ctx.provider.forDocument(doc_path) orelse
         return try statusJson(ctx.allocator, .unsupported, "No compiler snapshot is available.");
-    const requested_id = protocol.stringField(request_object, "snapshotId") orelse "";
+    const requested_id = protocol.stringField(request_object, "snapshot_id") orelse "";
     const layout = if (snapshot.layout_output) |*value| value else return try statusJson(
         ctx.allocator,
         if (requested_id.len == 0) .unsupported else .stale,
@@ -54,10 +54,10 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try statusJson(ctx.allocator, .stale, "The document changed before the edit was applied.");
     }
 
-    const node_id = try protocol.requiredU32Field(request_object, "nodeId");
+    const node_id = try protocol.requiredU32Field(request_object, "node_id");
     const editing = editor.model.editingTarget(node_id) orelse
         return try statusJson(ctx.allocator, .unsupported, "This object has no editable binding in the page.");
-    const requested_page_id = protocol.intField(request_object, "pageId") orelse -1;
+    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id != editing.page_id) {
         return try statusJson(ctx.allocator, .stale, "The selected object no longer belongs to this page.");
     }
@@ -73,9 +73,9 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         break :blk owned_source.?;
     };
 
-    const from_bounds = protocol.objectFieldObject(request_object, "fromBounds") orelse
+    const from_bounds = protocol.objectFieldObject(request_object, "from_bounds") orelse
         return try statusJson(ctx.allocator, .unsupported, "Missing initial bounds.");
-    const to_bounds = protocol.objectFieldObject(request_object, "toBounds") orelse
+    const to_bounds = protocol.objectFieldObject(request_object, "to_bounds") orelse
         return try statusJson(ctx.allocator, .unsupported, "Missing target bounds.");
     const from_x = protocol.numberField(from_bounds, "x") orelse
         return try statusJson(ctx.allocator, .unsupported, "Invalid initial bounds.");

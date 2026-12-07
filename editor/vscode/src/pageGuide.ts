@@ -3,8 +3,10 @@ import { onDidChangeProjectSettings, projectSettings } from "./projectConfig";
 import { withRequestDeadline } from "./editor/request";
 
 export interface PageRangesResponse {
+  readonly schema: 1;
+  readonly kind: "ss-page-ranges";
   readonly version: number | null;
-  readonly pages: readonly { readonly startLine: number; readonly endLine: number }[] | null;
+  readonly pages: readonly { readonly start_line: number; readonly end_line: number }[] | null;
 }
 
 type PageRangesProvider = (document: vscode.TextDocument, token: vscode.CancellationToken) =>
@@ -194,7 +196,7 @@ export class PageGuideDecorations implements vscode.Disposable {
     }
     const document = editor.document;
     const version = document.version;
-    const settings = (await projectSettings(document.uri))?.pageGuide;
+    const settings = (await projectSettings(document.uri))?.page_guide;
     if (this.disposed || this.refreshes.get(editor) !== revision) return;
     if (!settings) return;
     if (!settings.enabled) {
@@ -250,9 +252,9 @@ function computePageDecorationBuckets(document: vscode.TextDocument, pages: NonN
 
   pages.forEach((page, index) => {
     const bucket = index % colorCount;
-    buckets.starts[bucket].push(document.lineAt(page.startLine).range);
-    for (let line = page.startLine; line <= page.endLine; line++) buckets.bodies[bucket].push(document.lineAt(line).range);
-    buckets.ends[bucket].push(document.lineAt(page.endLine).range);
+    buckets.starts[bucket].push(document.lineAt(page.start_line).range);
+    for (let line = page.start_line; line <= page.end_line; line++) buckets.bodies[bucket].push(document.lineAt(line).range);
+    buckets.ends[bucket].push(document.lineAt(page.end_line).range);
   });
 
   return buckets;

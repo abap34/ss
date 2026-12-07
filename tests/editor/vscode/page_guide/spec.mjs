@@ -54,7 +54,7 @@ globalThis.__ssPageGuideTest = {
   DecorationRangeBehavior: { ClosedClosed: 1 },
   OverviewRulerLane: { Left: 1 },
   onDidChangeProjectSettings: subscribe,
-  projectSettings: async () => settingsAvailable ? ({ pageGuide: {
+  projectSettings: async () => settingsAvailable ? ({ page_guide: {
     enabled,
   } }) : undefined,
 };
@@ -148,7 +148,7 @@ try {
   const latest = guide.refreshEditor(editor);
   await new Promise(setImmediate);
   assert(pending[0].token.isCancellationRequested, "a new edit did not cancel the previous page request");
-  pending[1].resolve({ version: 2, pages: [{ startLine: 3, endLine: 6 }] });
+  pending[1].resolve({ version: 2, pages: [{ start_line: 3, end_line: 6 }] });
   await latest;
   expectPages([[3, 6]]);
   const currentPaints = [...paints];
@@ -199,7 +199,7 @@ function document(lineCount) {
   };
 }
 async function paint(ranges) {
-  provide = async document => ({ version: document.version, pages: ranges.map(([startLine, endLine]) => ({ startLine, endLine })) });
+  provide = async document => ({ version: document.version, pages: ranges.map(([start_line, end_line]) => ({ start_line, end_line })) });
   paints.clear();
   await guide.refreshEditor(editor);
 }

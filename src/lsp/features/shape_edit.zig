@@ -36,12 +36,12 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try statusJson(ctx.allocator, .unsupported, "No compiler snapshot is available.");
     const layout = if (snapshot.layout_output) |*value| value else return try statusJson(ctx.allocator, .stale, edit_response.build_diagnostics_message);
     const editor = if (layout.editor) |*value| value else return try statusJson(ctx.allocator, .unsupported, "The WYSIWYG editor is not active.");
-    const requested_id = protocol.stringField(request_object, "snapshotId") orelse "";
+    const requested_id = protocol.stringField(request_object, "snapshot_id") orelse "";
     if (requested_id.len == 0 or !std.mem.eql(u8, editor.model.snapshot_id, requested_id) or snapshot.generation != ctx.documents.generation) {
         return try statusJson(ctx.allocator, .stale, "The document changed before the shape was inserted.");
     }
 
-    const requested_page_id = protocol.intField(request_object, "pageId") orelse -1;
+    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id < 0 or requested_page_id > std.math.maxInt(u32)) {
         return try statusJson(ctx.allocator, .unsupported, "Missing target page.");
     }
@@ -73,8 +73,8 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
                 .end = geometry.end,
                 .stroke = stroke,
                 .theme_stroke = if (target.shape_theme.stroke) |theme| shape_edit.sameStroke(stroke, editorStroke(theme)) else false,
-                .arrow_start = protocol.boolField(request_object, "arrowStart") orelse false,
-                .arrow_end = protocol.boolField(request_object, "arrowEnd") orelse false,
+                .arrow_start = protocol.boolField(request_object, "arrow_start") orelse false,
+                .arrow_end = protocol.boolField(request_object, "arrow_end") orelse false,
             };
             break :blk switch (kind) {
                 .line => .{ .line = line },
@@ -382,18 +382,18 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try statusJson(ctx.allocator, .unsupported, "No compiler snapshot is available.");
     const layout = if (snapshot.layout_output) |*value| value else return try statusJson(ctx.allocator, .stale, edit_response.build_diagnostics_message);
     const editor = if (layout.editor) |*value| value else return try statusJson(ctx.allocator, .unsupported, "The WYSIWYG editor is not active.");
-    const requested_id = protocol.stringField(request_object, "snapshotId") orelse "";
+    const requested_id = protocol.stringField(request_object, "snapshot_id") orelse "";
     if (requested_id.len == 0 or !std.mem.eql(u8, editor.model.snapshot_id, requested_id) or snapshot.generation != ctx.documents.generation) {
         return try statusJson(ctx.allocator, .stale, "The document changed before the shape style was edited.");
     }
 
-    const requested_node_id = protocol.intField(request_object, "nodeId") orelse -1;
+    const requested_node_id = protocol.intField(request_object, "node_id") orelse -1;
     if (requested_node_id < 0 or requested_node_id > std.math.maxInt(u32)) {
         return try statusJson(ctx.allocator, .unsupported, "Missing target shape.");
     }
     const target = editor.model.shapeEditingTarget(@intCast(requested_node_id)) orelse
         return try statusJson(ctx.allocator, .unsupported, "This shape does not have an editable standard style.");
-    const requested_page_id = protocol.intField(request_object, "pageId") orelse -1;
+    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id != target.page_id) {
         return try statusJson(ctx.allocator, .stale, "The selected shape no longer belongs to this page.");
     }
@@ -424,11 +424,11 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     else
         target.fill_expression;
     const arrow_start = if (target.kind == .line)
-        protocol.boolField(request_object, "arrowStart") orelse target.arrow_start
+        protocol.boolField(request_object, "arrow_start") orelse target.arrow_start
     else
         false;
     const arrow_end = if (target.kind == .line)
-        protocol.boolField(request_object, "arrowEnd") orelse target.arrow_end
+        protocol.boolField(request_object, "arrow_end") orelse target.arrow_end
     else
         false;
 
@@ -557,12 +557,12 @@ fn parsePoint(request: *const protocol.JsonObject, name: []const u8) ?shape_edit
 }
 
 fn parseLineGeometryRequest(request: *const protocol.JsonObject) ?LineGeometryRequest {
-    const page_id = protocol.intField(request, "pageId") orelse return null;
-    const node_id = protocol.intField(request, "nodeId") orelse return null;
+    const page_id = protocol.intField(request, "page_id") orelse return null;
+    const node_id = protocol.intField(request, "node_id") orelse return null;
     if (page_id < 0 or page_id > std.math.maxInt(core.NodeId) or
         node_id < 0 or node_id > std.math.maxInt(core.NodeId)) return null;
     return .{
-        .snapshot_id = protocol.stringField(request, "snapshotId") orelse return null,
+        .snapshot_id = protocol.stringField(request, "snapshot_id") orelse return null,
         .page_id = @intCast(page_id),
         .node_id = @intCast(node_id),
         .start = parsePoint(request, "start") orelse return null,
@@ -571,13 +571,13 @@ fn parseLineGeometryRequest(request: *const protocol.JsonObject) ?LineGeometryRe
 }
 
 fn parseClosedGeometryRequest(request: *const protocol.JsonObject) ?ClosedGeometryRequest {
-    const page_id = protocol.intField(request, "pageId") orelse return null;
-    const node_id = protocol.intField(request, "nodeId") orelse return null;
+    const page_id = protocol.intField(request, "page_id") orelse return null;
+    const node_id = protocol.intField(request, "node_id") orelse return null;
     if (page_id < 0 or page_id > std.math.maxInt(core.NodeId) or
         node_id < 0 or node_id > std.math.maxInt(core.NodeId)) return null;
     const bounds = protocol.objectFieldObject(request, "bounds") orelse return null;
     return .{
-        .snapshot_id = protocol.stringField(request, "snapshotId") orelse return null,
+        .snapshot_id = protocol.stringField(request, "snapshot_id") orelse return null,
         .page_id = @intCast(page_id),
         .node_id = @intCast(node_id),
         .bounds = parseBounds(bounds) orelse return null,

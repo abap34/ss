@@ -66,9 +66,9 @@ end
         const from = previewBounds(snapshot, target.node_id);
         const edit = await requestEdit(client, uri, snapshot, target, from, { ...from, x, y }, "absolute", target.page_id);
         assert(edit.status === "ok", `${kind}: ${binding} edit failed ${JSON.stringify(edit)}`);
-        source = applyProtocolEdits(source, edit.workspaceEdit.changes[uri]);
+        source = applyProtocolEdits(source, edit.workspace_edit.changes[uri]);
         client.changeDocument({ uri, version: ++version, text: source });
-        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, baseSnapshotId: snapshot.snapshot_id });
+        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, base_snapshot_id: snapshot.snapshot_id });
         assert(moved.display?.kind === "translation_patch", `${kind}: unexpected full display at ${x},${y}: ${JSON.stringify(moved.build_diagnostics)}\n${client.stderr}`);
         const bounds = previewBounds(moved, editingTarget(moved, binding).node_id);
         assert(Math.abs(bounds.x - x) < 0.01 && Math.abs(bounds.y - y) < 0.01, `${kind}: wrong position`);
@@ -98,9 +98,9 @@ end
         await writeFile(replacement, kind === "svg" ? svg.replace("#ff0000", "#0000ff") : moduleSource.replace("Module input", "Module other"));
         await utimes(replacement, previous.atime, previous.mtime);
         await rename(replacement, asset);
-        source = applyProtocolEdits(source, edit.workspaceEdit.changes[uri]);
+        source = applyProtocolEdits(source, edit.workspace_edit.changes[uri]);
         client.changeDocument({ uri, version: ++version, text: source });
-        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, baseSnapshotId: snapshot.snapshot_id });
+        const moved = await client.request("ss/editorSnapshot", { textDocument: { uri }, base_snapshot_id: snapshot.snapshot_id });
         assert(moved.display?.schema === 2, `${kind}: changed input must rebuild its display`);
       }
       await client.close();

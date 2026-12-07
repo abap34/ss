@@ -209,19 +209,19 @@ async function measureGeneratedPositionEdits() {
       const started = performance.now();
       const edit = await client.request("ss/layoutEdit", {
         textDocument: { uri },
-        snapshotId: previousSnapshot.snapshot_id,
-        nodeId: target.node_id,
-        pageId: target.page_id,
+        snapshot_id: previousSnapshot.snapshot_id,
+        node_id: target.node_id,
+        page_id: target.page_id,
         mode: "absolute",
-        fromBounds: from,
-        toBounds: to,
+        from_bounds: from,
+        to_bounds: to,
       });
       assert.equal(
         edit.status,
         "ok",
         `generated position edit failed: ${JSON.stringify(edit)}`,
       );
-      const edits = edit.workspaceEdit?.changes?.[uri] ?? [];
+      const edits = edit.workspace_edit?.changes?.[uri] ?? [];
       assert(edits.length > 0, "generated position edit returned no source edits");
       const nextSource = applyProtocolEdits(source, edits);
       assert.notEqual(
@@ -255,7 +255,7 @@ async function measureGeneratedPositionEdits() {
 
 function requestSnapshot(client, uri, baseSnapshotId) {
   const params = { textDocument: { uri } };
-  if (baseSnapshotId) params.baseSnapshotId = baseSnapshotId;
+  if (baseSnapshotId) params.base_snapshot_id = baseSnapshotId;
   return client.request("ss/editorSnapshot", params);
 }
 

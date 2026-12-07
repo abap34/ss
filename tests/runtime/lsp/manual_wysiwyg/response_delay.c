@@ -13,7 +13,7 @@ ssize_t write(int fd, const void *buffer, size_t length) {
     int saved_errno = errno;
     const char *barrier = getenv("SS_TEST_EDIT_RESPONSE_BARRIER");
     if (barrier == NULL || fd != STDOUT_FILENO || written != (ssize_t)length ||
-        memmem(buffer, length, "\"workspaceEdit\"", sizeof("\"workspaceEdit\"") - 1) == NULL ||
+        memmem(buffer, length, "\"workspace_edit\"", sizeof("\"workspace_edit\"") - 1) == NULL ||
         ++edit_responses != 2) {
         errno = saved_errno;
         return written;

@@ -218,8 +218,8 @@ async function testPublishedEditorResources() {
       const observe = async (observed, retained) => {
         client.notify("ss/editorResources", {
           textDocument: { uri },
-          observedSnapshotId: observed.snapshot_id,
-          retainedSnapshotIds: retained.map((snapshot) => snapshot.snapshot_id),
+          observed_snapshot_id: observed.snapshot_id,
+          retained_snapshot_ids: retained.map((snapshot) => snapshot.snapshot_id),
         });
         await client.request("ss/projectInfo", { textDocument: { uri } });
       };
