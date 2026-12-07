@@ -119,7 +119,11 @@ pub const Ambiguity = struct {
 /// as `m`. An unqualified name is looked up, by name and regardless of
 /// declaration kind, in this order; the first that provides it decides:
 ///
-/// 1. the module's own declarations and the names its imports select;
+/// 1. the module's own declarations, then the names its imports select
+///    (`import m as { x }`). When several selected imports select the same
+///    name, the last of them in the source wins, and no diagnostic is
+///    reported: `import a as { x }` followed by `import b as { x }` binds
+///    `x` to `b::x`;
 /// 2. the exports of its open imports (`import m` and `import m as *`),
 ///    which must agree on one declaration;
 /// 3. the exports of the implicit prelude.
@@ -217,7 +221,11 @@ fn resolveInModule(
     defer stack.pop();
     if (resolver.findInModule(module_id, name)) |resolved| return .{ .found = resolved };
 
-    // Selected imports create local bindings; the last selection wins.
+    // Selected imports bind their names in the module, after its own
+    // declarations. Two selected imports of the same name do not conflict:
+    // the imports are searched from the last one back, so the selection
+    // that comes last in the source wins. This is the language's rule, not
+    // an omission; `tests/modules/exports` pins it.
     var index = resolver.explicitImportCount(module_id);
     while (index > 0) {
         if (!shouldContinue(resolver)) return .unknown;

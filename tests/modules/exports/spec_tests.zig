@@ -138,6 +138,17 @@ test "selected bindings precede open imports and local declarations precede both
     }
 }
 
+test "the last selected import of a name wins without a diagnostic" {
+    const first = "const value: String = \"first\"\n";
+    const second = "const value: Number = 2\n";
+    // The later selection decides the binding, whichever module it names.
+    try exercise("import a as { value }\nimport b as { value }\npage main\n  let n: Number = value\nend\n", first, second, .{});
+    try exercise("import b as { value }\nimport a as { value }\npage main\n  let s: String = value\nend\n", first, second, .{});
+    try exercise("import a as { value }\nimport b as { value }\npage main\n  let s: String = value\nend\n", first, second, .{ .diagnostic = "TypeMismatch:" });
+    // The module's own declaration precedes every selection.
+    try exercise("import a as { value }\nimport b as { value }\nconst value: Bool = true\npage main\n  let b: Bool = value\nend\n", first, second, .{});
+}
+
 test "prelude exports use the canonical parameters without forwarding functions" {
     try exercise(
         \\import std:prelude as prelude

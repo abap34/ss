@@ -99,6 +99,9 @@ pub const ImportDecl = struct {
     pub const Mode = struct {
         alias: ?[]const u8 = null,
         unqualified: bool = false,
+        /// The names of `import m as { x, y }`. They bind in the importing
+        /// module after its own declarations; when two selected imports
+        /// select the same name, the later one wins without a diagnostic.
         selected: []const SelectedName = &.{},
 
         pub fn deinit(self: *Mode, allocator: Allocator) void {
