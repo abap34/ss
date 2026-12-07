@@ -72,6 +72,7 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
                 .start = geometry.start,
                 .end = geometry.end,
                 .stroke = stroke,
+                .theme_stroke = if (target.shape_theme.stroke) |theme| shape_edit.sameStroke(stroke, editorStroke(theme)) else false,
                 .arrow_start = protocol.boolField(request_object, "arrowStart") orelse false,
                 .arrow_end = protocol.boolField(request_object, "arrowEnd") orelse false,
             };
@@ -94,7 +95,12 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             if (!fill.enabled and !stroke.enabled) {
                 return try statusJson(ctx.allocator, .rejected, "A shape must have a fill or a stroke.");
             }
-            const closed = shape_edit.ClosedShape{ .bounds = bounds, .fill = fill, .stroke = stroke };
+            // A paint the page theme gives already stays out of the style.
+            const closed = shape_edit.ClosedShape{
+                .bounds = bounds,
+                .fill = if (target.shape_theme.fill) |theme| if (shape_edit.sameFill(fill, editorFill(theme))) null else fill else fill,
+                .stroke = if (target.shape_theme.stroke) |theme| if (shape_edit.sameStroke(stroke, editorStroke(theme))) null else stroke else stroke,
+            };
             break :blk switch (kind) {
                 .rectangle => .{ .rectangle = closed },
                 .circle => .{ .circle = closed },
@@ -405,11 +411,18 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     } else if (!fill.?.enabled and !stroke.enabled) {
         return try statusJson(ctx.allocator, .rejected, "A shape must have a fill or a stroke.");
     }
-    const fill_span = if (fill != null)
+    // The edit writes only the paints that differ from what the shape
+    // draws now, so a paint the style leaves to the theme stays so.
+    const changed_fill: ?shape_edit.Fill = if (fill) |value|
+        if (shape_edit.sameFill(value, editorFill(target.fill.?))) null else value
+    else
+        null;
+    const stroke_changed = !shape_edit.sameStroke(stroke, editorStroke(target.stroke));
+    const fill_span = if (changed_fill != null)
         target.fill_expression orelse
             return try statusJson(ctx.allocator, .unsupported, "This shape fill is not editable.")
     else
-        null;
+        target.fill_expression;
     const arrow_start = if (target.kind == .line)
         protocol.boolField(request_object, "arrowStart") orelse target.arrow_start
     else
@@ -440,7 +453,15 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             .start_marker = markers.start_expression,
             .end_marker = markers.end_expression,
             .insertion = markers.insertion,
-        }, stroke, arrow_start, arrow_end);
+            .empty_arguments = markers.empty_arguments,
+        }, .{
+            .stroke = stroke,
+            .stroke_changed = stroke_changed,
+            .arrow_start = arrow_start,
+            .arrow_end = arrow_end,
+            .had_arrow_start = target.arrow_start,
+            .had_arrow_end = target.arrow_end,
+        });
         defer result.deinit(ctx.allocator);
         try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
         const uri = try protocol.uriFromPath(ctx.allocator, target.path);
@@ -451,7 +472,7 @@ pub fn styleResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     var result = try shape_edit.closedStyleEdits(ctx.allocator, .{
         .fill = fill_span.?,
         .stroke = target.stroke_expression,
-    }, fill.?, stroke);
+    }, changed_fill, if (stroke_changed) stroke else null);
     defer result.deinit(ctx.allocator);
     try ensureShapeImports(ctx.allocator, snapshot, target.path, &result);
     const uri = try protocol.uriFromPath(ctx.allocator, target.path);
@@ -593,6 +614,15 @@ fn parseStroke(request: *const protocol.JsonObject) ?shape_edit.Stroke {
 }
 
 const validBounds = edit_validation.validBounds;
+
+/// A paint of the editor snapshot as an edit writes it.
+fn editorFill(fill: anytype) shape_edit.Fill {
+    return .{ .enabled = fill.enabled, .color = fill.color, .opacity = fill.opacity };
+}
+
+fn editorStroke(stroke: anytype) shape_edit.Stroke {
+    return .{ .enabled = stroke.enabled, .color = stroke.color, .width = stroke.width, .style = stroke.style };
+}
 
 fn combineEditResults(
     allocator: std.mem.Allocator,

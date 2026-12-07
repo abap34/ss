@@ -541,7 +541,14 @@ test "line style edits rewrite the stroke and toggle marker arguments" {
         .start_marker = .{ .start = marker_start, .end = call_end },
         .end_marker = null,
         .insertion = .{ .start = call_end, .end = call_end },
-    }, stroke, false, true);
+    }, .{
+        .stroke = stroke,
+        .stroke_changed = true,
+        .arrow_start = false,
+        .arrow_end = true,
+        .had_arrow_start = true,
+        .had_arrow_end = false,
+    });
     defer result.deinit(allocator);
     const updated = try edit.applyEdits(allocator, source, result.edits);
     defer allocator.free(updated);
@@ -584,7 +591,14 @@ test "line edits add the arguments a call leaves to their defaults" {
         .start_marker = null,
         .end_marker = null,
         .insertion = bare_end,
-    }, .{ .enabled = true, .color = "#ff0000", .width = 2, .style = .solid }, false, true);
+    }, .{
+        .stroke = .{ .enabled = true, .color = "#ff0000", .width = 2, .style = .solid },
+        .stroke_changed = true,
+        .arrow_start = false,
+        .arrow_end = true,
+        .had_arrow_start = false,
+        .had_arrow_end = false,
+    });
     defer styled.deinit(allocator);
     const updated = try edit.applyEdits(allocator, bare, styled.edits);
     defer allocator.free(updated);
@@ -610,6 +624,176 @@ test "closed shape style edits add the entries a patch leaves out" {
         "rectangle!(160, 100, with { fill = no_fill() stroke = dotted_stroke(c\"#123456\", 1.6) })",
         updated,
     );
+}
+
+test "closed shape style edits write only the paints that changed" {
+    const red: shape.Fill = .{ .enabled = true, .color = "#ff0000", .opacity = 1 };
+    const dotted: shape.Stroke = .{ .enabled = true, .color = "#123456", .width = 2, .style = .dotted };
+
+    // An empty patch: each entry stands alone inside the braces.
+    const empty_patch = "rectangle!(160, 100, with {})";
+    const brace = std.mem.lastIndexOfScalar(u8, empty_patch, '}').?;
+    const in_braces: edit.ByteSpan = .{ .start = brace, .end = brace };
+    const braces: shape.Slot.Group = .{ .opening = "", .closing = " " };
+    const patch_slots: shape.ClosedStyleExpressions = .{
+        .fill = .{ .insertion = .{ .at = in_braces, .prefix = " fill = ", .group = braces } },
+        .stroke = .{ .insertion = .{ .at = in_braces, .prefix = " stroke = ", .group = braces } },
+    };
+    try expectClosedStyle(empty_patch, patch_slots, null, dotted, "rectangle!(160, 100, with { stroke = dotted_stroke(c\"#123456\", 2) })");
+    try expectClosedStyle(empty_patch, patch_slots, red, null, "rectangle!(160, 100, with { fill = solid_fill(c\"#ff0000\", 1) })");
+    try expectClosedStyle(empty_patch, patch_slots, red, dotted, "rectangle!(160, 100, with { fill = solid_fill(c\"#ff0000\", 1) stroke = dotted_stroke(c\"#123456\", 2) })");
+    try expectClosedStyle(empty_patch, patch_slots, null, null, empty_patch);
+
+    // No style argument: the entries share one new style argument.
+    const unstyled = "rectangle!(160, 100)";
+    const call_end: edit.ByteSpan = .{ .start = unstyled.len - 1, .end = unstyled.len - 1 };
+    const style_argument: shape.Slot.Group = .{ .opening = ", style = with {", .closing = " }" };
+    const argument_slots: shape.ClosedStyleExpressions = .{
+        .fill = .{ .insertion = .{ .at = call_end, .prefix = " fill = ", .group = style_argument } },
+        .stroke = .{ .insertion = .{ .at = call_end, .prefix = " stroke = ", .group = style_argument } },
+    };
+    try expectClosedStyle(unstyled, argument_slots, null, dotted, "rectangle!(160, 100, style = with { stroke = dotted_stroke(c\"#123456\", 2) })");
+    try expectClosedStyle(unstyled, argument_slots, red, dotted, "rectangle!(160, 100, style = with { fill = solid_fill(c\"#ff0000\", 1) stroke = dotted_stroke(c\"#123456\", 2) })");
+
+    // No arguments at all: the new style argument is the first one.
+    const bare = "rectangle!()";
+    const bare_end: edit.ByteSpan = .{ .start = bare.len - 1, .end = bare.len - 1 };
+    const bare_slots: shape.ClosedStyleExpressions = .{
+        .fill = .{ .insertion = .{ .at = bare_end, .prefix = " fill = ", .group = style_argument, .empty_list = true } },
+        .stroke = .{ .insertion = .{ .at = bare_end, .prefix = " stroke = ", .group = style_argument, .empty_list = true } },
+    };
+    try expectClosedStyle(bare, bare_slots, red, null, "rectangle!(style = with { fill = solid_fill(c\"#ff0000\", 1) })");
+}
+
+fn expectClosedStyle(
+    source: []const u8,
+    slots: shape.ClosedStyleExpressions,
+    fill: ?shape.Fill,
+    stroke: ?shape.Stroke,
+    expected: []const u8,
+) !void {
+    const allocator = std.testing.allocator;
+    var result = try shape.closedStyleEdits(allocator, slots, fill, stroke);
+    defer result.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(expected, updated);
+}
+
+test "geometry edits of a call without arguments start its argument list" {
+    const allocator = std.testing.allocator;
+    const source = "rectangle!()";
+    const at: edit.ByteSpan = .{ .start = source.len - 1, .end = source.len - 1 };
+    var result = try shape.closedGeometryEdits(allocator, .{
+        .width = .{ .insertion = .{ .at = at, .prefix = ", width = ", .empty_list = true } },
+        .height = .{ .insertion = .{ .at = at, .prefix = ", height = ", .empty_list = true } },
+    }, .{ .x = 0, .y = 0, .width = 90, .height = 70 });
+    defer result.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings("rectangle!(width = 90, height = 70)", updated);
+}
+
+test "line style edits leave what the edit does not change" {
+    const allocator = std.testing.allocator;
+    const source = "line!(160, 1, start_marker = open_arrow_marker(10, c\"#2563eb\", 2))";
+    const marker_start = std.mem.indexOf(u8, source, "open_arrow_marker").?;
+    const call_end = source.len - 1;
+    const end_span: edit.ByteSpan = .{ .start = call_end, .end = call_end };
+    const expressions: shape.LineStyleExpressions = .{
+        .stroke = .{ .insertion = .{ .at = end_span, .prefix = ", style = with { stroke = ", .suffix = " }" } },
+        .start_marker = .{ .start = marker_start, .end = call_end },
+        .end_marker = null,
+        .insertion = end_span,
+    };
+    const theme_stroke: shape.Stroke = .{ .enabled = true, .color = "#2563eb", .width = 2, .style = .solid };
+
+    // Adding an arrow keeps the theme's stroke out of the style.
+    var arrow = try shape.lineStyleEdits(allocator, expressions, .{
+        .stroke = theme_stroke,
+        .stroke_changed = false,
+        .arrow_start = true,
+        .arrow_end = true,
+        .had_arrow_start = true,
+        .had_arrow_end = false,
+    });
+    defer arrow.deinit(allocator);
+    const arrowed = try edit.applyEdits(allocator, source, arrow.edits);
+    defer allocator.free(arrowed);
+    try std.testing.expectEqualStrings(
+        "line!(160, 1, start_marker = open_arrow_marker(10, c\"#2563eb\", 2), end_marker = open_arrow_marker(10, c\"#2563eb\", 2))",
+        arrowed,
+    );
+
+    // The same style again changes nothing.
+    var same = try shape.lineStyleEdits(allocator, expressions, .{
+        .stroke = theme_stroke,
+        .stroke_changed = false,
+        .arrow_start = true,
+        .arrow_end = false,
+        .had_arrow_start = true,
+        .had_arrow_end = false,
+    });
+    defer same.deinit(allocator);
+    try std.testing.expectEqual(@as(usize, 0), same.edits.len);
+
+    // A changed stroke rewrites the arrow the line keeps.
+    var recolored = try shape.lineStyleEdits(allocator, expressions, .{
+        .stroke = .{ .enabled = true, .color = "#ff0000", .width = 2, .style = .solid },
+        .stroke_changed = true,
+        .arrow_start = true,
+        .arrow_end = false,
+        .had_arrow_start = true,
+        .had_arrow_end = false,
+    });
+    defer recolored.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, source, recolored.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        "line!(160, 1, start_marker = open_arrow_marker(10, c\"#ff0000\", 2), style = with { stroke = solid_stroke(c\"#ff0000\", 2) })",
+        updated,
+    );
+}
+
+test "shape insertion leaves the page theme's paints out of the style" {
+    const allocator = std.testing.allocator;
+    const source =
+        \\page Themed
+        \\end
+        \\
+    ;
+    const cases = [_]struct { shape: shape.Shape, expected: []const u8 }{
+        .{
+            .shape = .{ .rectangle = .{ .bounds = .{ .x = 0, .y = 0, .width = 160, .height = 100 }, .fill = null, .stroke = null } },
+            .expected = "let item = rectangle!(width = 160, height = 100)\n",
+        },
+        .{
+            .shape = .{ .circle = .{
+                .bounds = .{ .x = 0, .y = 0, .width = 80, .height = 80 },
+                .fill = .{ .enabled = true, .color = "#e8f1ff", .opacity = 1 },
+                .stroke = null,
+            } },
+            .expected = "let item = circle!(width = 80, height = 80, style = with { fill = solid_fill(c\"#e8f1ff\", 1) })\n",
+        },
+        .{
+            .shape = .{ .line = .{
+                .bounds = .{ .x = 0, .y = 0, .width = 160, .height = 1 },
+                .start = .{ .x = 0, .y = 0.5 },
+                .end = .{ .x = 1, .y = 0.5 },
+                .stroke = .{ .enabled = true, .color = "#4b5563", .width = 1.6, .style = .solid },
+                .theme_stroke = true,
+                .arrow_end = true,
+            } },
+            .expected = "let item = line!(width = 160, height = 1, start_x = 0, start_y = 0.5, end_x = 1, end_y = 0.5, end_marker = open_arrow_marker(10, c\"#4b5563\", 1.6))\n",
+        },
+    };
+    for (cases) |case| {
+        var result = (try shape.insert(allocator, source, .{ .start = 0, .end = source.len }, null, "item", case.shape)).?;
+        defer result.deinit(allocator);
+        const updated = try edit.applyEdits(allocator, source, result.edits);
+        defer allocator.free(updated);
+        try std.testing.expect(std.mem.indexOf(u8, updated, case.expected) != null);
+    }
 }
 
 test "shape style expressions replace only canonical paint values" {

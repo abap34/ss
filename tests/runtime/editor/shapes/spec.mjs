@@ -655,8 +655,8 @@ end
     });
     assert(repeatedStyle.status === "ok", "repeated line style edit failed");
     const repeatedEdits = repeatedStyle.workspaceEdit.changes[lineUri];
-    assert(repeatedEdits.length === 2 && applyProtocolEdits(lineSource, repeatedEdits) === lineSource,
-      `repeated line style edit did not rewrite the stroke and marker in place: ${JSON.stringify(repeatedEdits)}`);
+    assert(repeatedEdits.length === 0,
+      `repeating a line's style rewrote its source: ${JSON.stringify(repeatedEdits)}`);
     const unmarked = await client.request("ss/shapeStyleEdit", {
       textDocument: { uri: lineUri },
       snapshotId: styled.snapshot_id,
@@ -667,6 +667,8 @@ end
       stroke: { enabled: true, color: "#dc2626", width: 3, style: "dotted" },
     });
     assert(unmarked.status === "ok", `line marker removal failed: ${JSON.stringify(unmarked)}`);
+    assert(unmarked.workspaceEdit.changes[lineUri].length === 1,
+      `removing a marker rewrote more than the marker: ${JSON.stringify(unmarked.workspaceEdit)}`);
     const unmarkedSource = applyProtocolEdits(lineSource, unmarked.workspaceEdit.changes[lineUri]);
     assert(unmarkedSource.includes(", start_marker = none)") && !unmarkedSource.includes("open_arrow_marker"),
       `line marker removal left an arrow: ${unmarkedSource}`);
@@ -797,7 +799,8 @@ end
 
   // A call may leave arguments to their declared defaults and its style to
   // the theme. The snapshot reports the values the standard library gives,
-  // `Theme {}` for the style, and edits add the arguments they change.
+  // the page theme's shape style for the style, and edits add the arguments
+  // they change.
   const defaultsSlide = path.join(project, "defaults-slide.ss");
   const defaultsUri = pathToFileURL(defaultsSlide).toString();
   let defaultsSource = `import std:graphics as g
@@ -897,6 +900,169 @@ end
     assert(
       movedLine?.start?.y === 0 && movedLine.end?.y === 1,
       `added line arguments were not read back: ${JSON.stringify(movedLine)}`,
+    );
+  });
+
+  // The page theme gives what a style leaves out: the snapshot shows it, an
+  // edit writes only the paint the user changed, and a new shape leaves out
+  // the paints the theme already gives. Calls without arguments are
+  // editable, and named arguments bind by name in any order.
+  const themedSlide = path.join(project, "themed-slide.ss");
+  const themedUri = pathToFileURL(themedSlide).toString();
+  let themedSource = `page themed
+  theme(with { shape.fill = solid_fill(c"#dbeafe") shape.stroke = solid_stroke(c"#1e3a8a", 3) })
+  let plain = rectangle!()
+  ~ plain.left == page.left + 40
+  let stroked = circle!(80, 80, with { stroke = dashed_stroke(c"#dc2626", 2) })
+  ~ stroked.left == page.left + 240
+  let named = line!(end_y = 1, start_y = 0, height = 40)
+  ~ named.left == page.left + 400
+end
+`;
+  await writeFile(themedSlide, themedSource, "utf8");
+  await withLspClient({ cwd: project }, async (client) => {
+    await client.initialize();
+    const diagnosticsPromise = client.waitForDiagnostics(themedUri);
+    client.openDocument({ uri: themedUri, text: themedSource });
+    const diagnostics = (await diagnosticsPromise).params.diagnostics;
+    assert(diagnostics.length === 0, `themed shape fixture produced diagnostics: ${JSON.stringify(diagnostics)}`);
+    const snapshot = await client.request("ss/editorSnapshot", { textDocument: { uri: themedUri } });
+    const find = (binding) => snapshot.shape_editing?.find((target) => target.binding === binding);
+    const themeFill = { enabled: true, color: "#dbeafe", opacity: 1 };
+    const themeStroke = { enabled: true, color: "#1e3a8a", width: 3, style: "solid" };
+    const same = (actual, expected) => actual && Object.keys(expected).every((key) => actual[key] === expected[key]);
+    const edit = async (request) => {
+      const result = await client.request(request.method, {
+        textDocument: { uri: themedUri },
+        snapshotId: snapshot.snapshot_id,
+        ...request.params,
+      });
+      assert(result.status === "ok", `${request.method} failed: ${JSON.stringify(result)}`);
+      return result.workspaceEdit?.changes?.[themedUri] ?? [];
+    };
+    const lineOf = (text, binding) => text.split("\n").find((line) => line.includes(`let ${binding} =`));
+
+    const plain = find("plain");
+    assert(
+      plain?.kind === "rectangle" && plain.resize === true &&
+        same(plain.fill, themeFill) && same(plain.stroke, themeStroke),
+      `a rectangle without arguments did not show the page theme's shape style: ${JSON.stringify(snapshot.shape_editing)}`,
+    );
+    const plainFill = await edit({
+      method: "ss/shapeStyleEdit",
+      params: {
+        pageId: plain.page_id,
+        nodeId: plain.node_id,
+        fill: { ...themeFill, color: "#f59e0b" },
+        stroke: themeStroke,
+      },
+    });
+    assert(
+      lineOf(applyProtocolEdits(themedSource, plainFill), "plain") ===
+        '  let plain = rectangle!(style = with { fill = solid_fill(c"#f59e0b", 1) })',
+      `changing a fill wrote more than the fill: ${applyProtocolEdits(themedSource, plainFill)}`,
+    );
+    const plainResize = await edit({
+      method: "ss/editShapeBounds",
+      params: { pageId: plain.page_id, nodeId: plain.node_id, bounds: { x: 40, y: 30, width: 90, height: 70 } },
+    });
+    assert(
+      lineOf(applyProtocolEdits(themedSource, plainResize), "plain") === "  let plain = rectangle!(width = 90, height = 70)",
+      `resizing a rectangle without arguments wrote unexpected source: ${applyProtocolEdits(themedSource, plainResize)}`,
+    );
+
+    const stroked = find("stroked");
+    assert(
+      same(stroked?.fill, themeFill) && same(stroked.stroke, { enabled: true, color: "#dc2626", width: 2, style: "dashed" }),
+      `a style without a fill did not show the page theme's fill: ${JSON.stringify(stroked)}`,
+    );
+    const recolored = await edit({
+      method: "ss/shapeStyleEdit",
+      params: {
+        pageId: stroked.page_id,
+        nodeId: stroked.node_id,
+        fill: stroked.fill,
+        stroke: { ...stroked.stroke, color: "#16a34a" },
+      },
+    });
+    assert(
+      recolored.length === 1 &&
+        lineOf(applyProtocolEdits(themedSource, recolored), "stroked") ===
+          '  let stroked = circle!(80, 80, with { stroke = dashed_stroke(c"#16a34a", 2) })',
+      `changing a stroke wrote the theme's fill: ${JSON.stringify(recolored)}`,
+    );
+    const filled = await edit({
+      method: "ss/shapeStyleEdit",
+      params: {
+        pageId: stroked.page_id,
+        nodeId: stroked.node_id,
+        fill: { enabled: false, color: stroked.fill.color, opacity: 1 },
+        stroke: stroked.stroke,
+      },
+    });
+    assert(
+      lineOf(applyProtocolEdits(themedSource, filled), "stroked") ===
+        '  let stroked = circle!(80, 80, with { stroke = dashed_stroke(c"#dc2626", 2) fill = no_fill() })',
+      `changing a fill rewrote the stroke: ${applyProtocolEdits(themedSource, filled)}`,
+    );
+
+    const named = find("named");
+    assert(
+      named?.kind === "line" && named.start?.x === 0 && named.start?.y === 0 &&
+        named.end?.x === 1 && named.end?.y === 1 && same(named.stroke, themeStroke),
+      `named line arguments were not read by name: ${JSON.stringify(named)}`,
+    );
+    const arrowed = await edit({
+      method: "ss/shapeStyleEdit",
+      params: {
+        pageId: named.page_id,
+        nodeId: named.node_id,
+        arrowStart: false,
+        arrowEnd: true,
+        stroke: themeStroke,
+      },
+    });
+    assert(
+      lineOf(applyProtocolEdits(themedSource, arrowed), "named") ===
+        '  let named = line!(end_y = 1, start_y = 0, height = 40, end_marker = open_arrow_marker(10, c"#1e3a8a", 3))',
+      `adding an arrow wrote the theme's stroke: ${applyProtocolEdits(themedSource, arrowed)}`,
+    );
+    const moved = await edit({
+      method: "ss/editLineGeometry",
+      params: { pageId: named.page_id, nodeId: named.node_id, start: { x: 400, y: 100 }, end: { x: 520, y: 40 } },
+    });
+    assert(
+      lineOf(applyProtocolEdits(themedSource, moved), "named") ===
+        "  let named = line!(end_y = 0, start_y = 1, height = 60, width = 120, start_x = 0, end_x = 1)",
+      `named line geometry was not written by name: ${applyProtocolEdits(themedSource, moved)}`,
+    );
+
+    const page = snapshot.layout.pages.find((candidate) => candidate.name === "themed");
+    const insert = async (params) => {
+      const result = await client.request("ss/insertShape", {
+        textDocument: { uri: themedUri },
+        snapshotId: snapshot.snapshot_id,
+        pageId: page.id,
+        ...params,
+      });
+      assert(result.status === "ok", `themed insertion failed: ${JSON.stringify(result)}`);
+      return applyProtocolEdits(themedSource, result.workspaceEdit?.changes?.[themedUri] ?? []);
+    };
+    const bounds = { x: 600, y: 300, width: 120, height: 80 };
+    const themedRectangle = await insert({ kind: "rectangle", bounds, fill: themeFill, stroke: themeStroke });
+    assert(
+      themedRectangle.includes("let rectangle_item = rectangle!(width = 120, height = 80)\n"),
+      `a new shape restated the page theme's paints: ${themedRectangle}`,
+    );
+    const filledRectangle = await insert({ kind: "rectangle", bounds, fill: { ...themeFill, color: "#fef3c7" }, stroke: themeStroke });
+    assert(
+      filledRectangle.includes('let rectangle_item = rectangle!(width = 120, height = 80, style = with { fill = solid_fill(c"#fef3c7", 1) })\n'),
+      `a new shape restated the page theme's stroke: ${filledRectangle}`,
+    );
+    const themedLine = await insert({ kind: "line", start: { x: 600, y: 500 }, end: { x: 760, y: 500 }, stroke: themeStroke });
+    assert(
+      themedLine.includes("let line_item = line!(width = 160, height = 1, start_x = 0, start_y = 0.5, end_x = 1, end_y = 0.5)\n"),
+      `a new line restated the page theme's stroke: ${themedLine}`,
     );
   });
 } finally {
