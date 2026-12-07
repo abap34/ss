@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { root, ssBin } from "../harness.mjs";
 import { inputField } from "../../support/display.mjs";
@@ -71,7 +71,17 @@ try {
   run(["render", "--quiet", fixture, "--output", "scopes.pdf"]);
   assert.equal((await readFile(path.join(cwd, "scopes.pdf"))).subarray(0, 5).toString(), "%PDF-");
 
-  await copyFile(path.join(root, "src/cli/templates/components.ss"), path.join(cwd, "components.ss"));
+  // The footnote reads the page theme when its statement runs, so the
+  // statement itself depends on the theme writers that reach it.
+  await writeFile(path.join(cwd, "components.ss"), `import "./theme" as deck
+
+fn footnote!(content: String) -> Placed<Text>
+  let note = text!(content, deck::footnote_style(current_page().theme))
+  ~ note.left == page.left + 80
+  ~ note.bottom == page.bottom + 32
+  return note
+end
+`);
   await writeFile(path.join(cwd, "theme.ss"), "fn footnote_style(t: Theme) -> TextStyle = t.text\n");
   const components = 'import "./components" as { footnote! }\n';
   const nested = await source(components + `fn setup!(t: Theme) -> Void
