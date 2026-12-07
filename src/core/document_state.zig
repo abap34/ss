@@ -1403,28 +1403,10 @@ pub const DocumentState = struct {
         return selection;
     }
 
-    fn selectChildren(self: *DocumentState, allocator: Allocator, parent_id: NodeId, provenance: []const u8) !Selection {
-        var selection = Selection.init(.object, provenance);
-        errdefer selection.deinit(allocator);
-        for (self.childrenOf(parent_id) orelse &.{}) |child_id| {
-            const child = self.getNode(child_id) orelse return error.UnknownNode;
-            if (child.placement == null) return error.InvalidSelectionScope;
-            try selection.ids.append(allocator, child_id);
-        }
-        return selection;
-    }
-
-    fn selectDescendants(self: *DocumentState, allocator: Allocator, parent_id: NodeId, provenance: []const u8) !Selection {
-        var selection = Selection.init(.object, provenance);
-        errdefer selection.deinit(allocator);
-        try self.appendMatchingPlacements(allocator, self.childrenOf(parent_id) orelse &.{}, null, null, false, &selection.ids);
-        return selection;
-    }
-
     pub fn select(self: *DocumentState, allocator: Allocator, base: Value, query: Query) !Value {
         try self.ensureValueTag(base, query.input, query.name);
         switch (query.op) {
-            .self_placement, .children, .descendants => {
+            .self_placement => {
                 const node = self.getNode(base.object) orelse return error.UnknownNode;
                 if (node.placement == null) return error.InvalidSelectionScope;
             },
@@ -1436,12 +1418,6 @@ pub const DocumentState = struct {
                 .selection = try self.singletonSelection(allocator, .object, query.name, base.object),
             },
             .previous_page => if (self.previousPageOf(base.page)) |page_id| .{ .page = page_id } else .none,
-            .children => .{
-                .selection = try self.selectChildren(allocator, base.object, query.name),
-            },
-            .descendants => .{
-                .selection = try self.selectDescendants(allocator, base.object, query.name),
-            },
             .document_pages => .{
                 .selection = try self.selectDocumentPages(allocator, query.name),
             },

@@ -236,7 +236,7 @@ test "typed queries: a preceding table of contents waits for generated headings 
     var excluding_self = try state.selectTypedPlacements(testing.allocator, .{ .object = subtree.ids.items[0] }, input);
     defer excluding_self.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 0), excluding_self.ids.items.len);
-    try allocation_testing.checkAllAllocationFailures(testing.allocator, childQueriesWithAllocator, .{ &state, wrapper });
+    try allocation_testing.checkAllAllocationFailures(testing.allocator, selfPlacementWithAllocator, .{ &state, wrapper });
     var other_module = try state.selectTypedPlacements(testing.allocator, .{ .document = state.graph.document_id }, Type.recordType("Heading").inModule(1));
     defer other_module.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 0), other_module.ids.items.len);
@@ -398,21 +398,10 @@ test "typed queries: selection operators reject scalar operands before evaluatio
     }
 }
 
-fn childQueriesWithAllocator(allocator: std.mem.Allocator, state: *core.DocumentState, root: core.NodeId) !void {
-    var direct = try state.select(allocator, .{ .object = root }, core.Query.children());
-    defer direct.deinit(allocator);
-    try testing.expectEqual(@as(usize, 1), direct.selection.ids.items.len);
-    var all = try state.select(allocator, .{ .object = root }, core.Query.descendants());
-    defer all.deinit(allocator);
-    try testing.expectEqual(@as(usize, 2), all.selection.ids.items.len);
-    try testing.expectEqual(direct.selection.ids.items[0], all.selection.ids.items[0]);
-    try testing.expectEqual(state.childrenOf(direct.selection.ids.items[0]).?[0], all.selection.ids.items[1]);
+fn selfPlacementWithAllocator(allocator: std.mem.Allocator, state: *core.DocumentState, root: core.NodeId) !void {
     var singleton = try state.select(allocator, .{ .object = root }, core.Query.selfPlacement());
     defer singleton.deinit(allocator);
     try testing.expectEqualSlices(core.NodeId, &.{root}, singleton.selection.ids.items);
-    var leaf = try state.select(allocator, .{ .object = all.selection.ids.items[1] }, core.Query.children());
-    defer leaf.deinit(allocator);
-    try testing.expectEqual(@as(usize, 0), leaf.selection.ids.items.len);
 }
 
 test "typed queries: previous pages are optional and page filtering keeps construction order" {

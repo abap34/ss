@@ -1212,8 +1212,6 @@ pub const Query = struct {
     pub const Op = union(enum) {
         self_placement: void,
         previous_page: void,
-        children: void,
-        descendants: void,
         document_pages: void,
     };
 
@@ -1230,22 +1228,6 @@ pub const Query = struct {
             .input = .page,
             .name = "previous-page",
             .op = .{ .previous_page = {} },
-        };
-    }
-
-    pub fn children() Query {
-        return .{
-            .input = .object,
-            .name = "children",
-            .op = .{ .children = {} },
-        };
-    }
-
-    pub fn descendants() Query {
-        return .{
-            .input = .object,
-            .name = "descendants",
-            .op = .{ .descendants = {} },
         };
     }
 
