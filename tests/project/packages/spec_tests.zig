@@ -43,6 +43,15 @@ test "package manifest: rejects ambiguous sources and escaping entries" {
         .{ .source = "[package]\nname = 'parts'\nentry = '../lib.ss'", .err = error.InvalidPackageEntry },
         .{ .source = "[package]\nname = 'parts'\nentry = '/lib.ss'", .err = error.InvalidPackageEntry },
         .{ .source = "[package]\nname = 'parts'\nentry = 'lib'", .err = error.InvalidPackageEntry },
+        // The cases tests/project/schema/spec.cjs checks against ss-toml.schema.json.
+        .{ .source = "[package]\nname = 'show'", .err = error.InvalidPackageName },
+        .{ .source = "[package]\nname = 'and'", .err = error.InvalidPackageName },
+        .{ .source = "[dependencies]\nstages = { git = 'url' }", .err = error.InvalidDependencyName },
+        .{ .source = "[package]\nname = 'parts'\nentry = './lib.ss'", .err = error.InvalidPackageEntry },
+        .{ .source = "[package]\nname = 'parts'\nentry = 'a/../lib.ss'", .err = error.InvalidPackageEntry },
+        .{ .source = "[package]\nname = 'parts'\nentry = 'a//lib.ss'", .err = error.InvalidPackageEntry },
+        .{ .source = "[package]\nname = 'parts'\nentry = 'C:\\lib.ss'", .err = error.InvalidPackageEntry },
+        .{ .source = "[package]\nname = 'parts'\nentry = 'lib.ss/'", .err = error.InvalidPackageEntry },
     };
     for (cases) |case| try testing.expectError(case.err, packages.manifest.Manifest.parse(testing.allocator, case.source));
 }

@@ -39,11 +39,36 @@ assert.strictEqual(wysiwyg.refresh.properties.automatic.default, true);
 assert.deepStrictEqual(schema.anyOf, [{ required: ["project"] }, { required: ["package"] }]);
 assert.strictEqual(properties.package.properties.entry.default, "lib.ss");
 assert.deepStrictEqual(properties.package.required, ["name"]);
-const namePattern = new RegExp(properties.package.properties.name.pattern);
-assert(namePattern.test("seminar_2"));
-assert(!namePattern.test("seminar-tools"));
-assert(!namePattern.test("2seminar"));
+
+// Package and dependency names are identifiers of the language, so the names
+// the schema reserves are the reserved keywords of src/syntax/keywords.zig.
+const identifierRef = { $ref: "#/definitions/identifier" };
+assert.deepStrictEqual(properties.package.properties.name.allOf, [identifierRef]);
+assert.deepStrictEqual(properties.dependencies.propertyNames, identifierRef);
+const identifier = schema.definitions.identifier;
+const keywords = fs.readFileSync(path.join(root, "src", "syntax", "keywords.zig"), "utf8");
+const reserved = [...keywords.matchAll(/\.spelling = "([^"]+)", \.kind = \.reserved/g)]
+  .map((match) => match[1])
+  .filter((spelling) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(spelling));
+assert(reserved.length > 10, `read only ${reserved.length} reserved keywords`);
+assert.deepStrictEqual([...identifier.not.enum].sort(), [...reserved].sort());
+const identifierPattern = new RegExp(identifier.pattern);
+const validIdentifier = (name) => identifierPattern.test(name) && !identifier.not.enum.includes(name);
+for (const name of ["seminar_2", "_parts", "showcase", "notes"]) assert(validIdentifier(name), name);
+for (const name of ["seminar-tools", "2seminar", "", "with", "show", "and", "stages"]) assert(!validIdentifier(name), name);
+
 const dependency = properties.dependencies.patternProperties["^[A-Za-z_][A-Za-z0-9_]*$"];
 assert.deepStrictEqual(dependency.required, ["git"]);
 assert.strictEqual(dependency.additionalProperties, false);
 assert.strictEqual(dependency.not.anyOf.length, 3);
+assert.match(dependency.properties.git.description, /local repository path/);
+
+// package.entry is a relative path to a .ss file without . or .. segments,
+// as tests/project/packages/spec_tests.zig checks for the manifest parser.
+const entryPattern = new RegExp(properties.package.properties.entry.pattern);
+for (const entry of ["lib.ss", "src/lib.ss", "a/b/c.ss", "a\\lib.ss", ".hidden/lib.ss", "v1.2/lib.ss"]) {
+  assert(entryPattern.test(entry), `package.entry rejects ${entry}`);
+}
+for (const entry of ["../lib.ss", "./lib.ss", "a/../lib.ss", "a/./lib.ss", "a//lib.ss", "/lib.ss", "C:\\lib.ss", "lib", "lib.ss/", "a\\..\\lib.ss", "tab\tname.ss"]) {
+  assert(!entryPattern.test(entry), `package.entry accepts ${entry}`);
+}

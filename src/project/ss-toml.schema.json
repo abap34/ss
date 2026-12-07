@@ -176,29 +176,18 @@
           "type": "string",
           "minLength": 1,
           "description": "Canonical library name used as its dependency key and in pkg: imports.",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-          "not": {
-            "enum": [
-              "import",
-              "fn",
-              "const",
-              "type",
-              "enum",
-              "if",
-              "else",
-              "end",
-              "return",
-              "let",
-              "as",
-              "with"
-            ]
-          }
+          "allOf": [
+            {
+              "$ref": "#/definitions/identifier"
+            }
+          ]
         },
         "entry": {
           "type": "string",
           "minLength": 1,
           "default": "lib.ss",
-          "description": "Library entry module, relative to the repository root."
+          "description": "Library entry module: a relative path to a .ss file inside the repository, without . or .. segments.",
+          "pattern": "^(?:(?:[^/\\\\:\\x00-\\x1f\\x7f]{3,}|[^./\\\\:\\x00-\\x1f\\x7f][^/\\\\:\\x00-\\x1f\\x7f]?|\\.[^./\\\\:\\x00-\\x1f\\x7f])[/\\\\])*[^/\\\\:\\x00-\\x1f\\x7f]*\\.ss$"
         }
       },
       "required": [
@@ -208,6 +197,9 @@
     "dependencies": {
       "type": "object",
       "description": "Git libraries keyed by their package.name. Exact commits are recorded in ss.lock.",
+      "propertyNames": {
+        "$ref": "#/definitions/identifier"
+      },
       "patternProperties": {
         "^[A-Za-z_][A-Za-z0-9_]*$": {
           "type": "object",
@@ -219,7 +211,7 @@
             "git": {
               "type": "string",
               "minLength": 1,
-              "description": "Git repository URL. With no revision selector, use the remote default branch."
+              "description": "Git repository URL or local repository path. ss runs Git in the project directory, so a relative path starts there. With no revision selector, use the remote default branch."
             },
             "tag": {
               "type": "string",
@@ -275,5 +267,33 @@
         "package"
       ]
     }
-  ]
+  ],
+  "definitions": {
+    "identifier": {
+      "type": "string",
+      "description": "An identifier of the language: a letter or underscore, then letters, digits and underscores, other than a reserved keyword.",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "not": {
+        "enum": [
+          "import",
+          "as",
+          "with",
+          "const",
+          "fn",
+          "let",
+          "return",
+          "end",
+          "type",
+          "enum",
+          "if",
+          "else",
+          "and",
+          "or",
+          "not",
+          "stages",
+          "show"
+        ]
+      }
+    }
+  }
 }
