@@ -2,6 +2,7 @@ const std = @import("std");
 const edit = @import("editor_edit");
 const shape = edit.shape;
 const icon = edit.icon;
+const image = edit.image;
 const component = edit.component;
 
 fn relationSource(source: []const u8, target: []const u8, source_endpoint: []const u8, offset: ?[]const u8) edit.RelationSource {
@@ -289,6 +290,58 @@ test "icon insertion emits a typed constructor with size and position constraint
         \\end
         \\
     , updated);
+}
+
+test "image insertion emits an asset constructor with size and position constraints" {
+    const allocator = std.testing.allocator;
+    const source =
+        \\page Example
+        \\  text! "Body"
+        \\  ~ other.left == page.left + 10
+        \\end
+        \\
+    ;
+    var result = (try image.insert(
+        allocator,
+        source,
+        .{ .start = 0, .end = source.len },
+        std.mem.indexOf(u8, source, "~ other").?,
+        "image",
+        "images/paste 1.png",
+        .{ .x = 100, .y = 120, .width = 640, .height = 360 },
+    )).?;
+    defer result.deinit(allocator);
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        \\page Example
+        \\  text! "Body"
+        \\  let image = image!("images/paste 1.png")
+        \\  ~!~ image.width == 640
+        \\  ~!~ image.height == 360
+        \\  ~!~ image.left == page.left + 100
+        \\  ~!~ image.top == page.top - 120
+        \\  ~ other.left == page.left + 10
+        \\end
+        \\
+    , updated);
+}
+
+test "image insertion rejects paths that would need escaping" {
+    const source = "page Example\nend\n";
+    for ([_][]const u8{ "", "/abs/a.png", "a\"b.png", "a\\b.png", "a\nb.png" }) |path| {
+        try std.testing.expect(!image.validPathLiteral(path));
+        try std.testing.expectError(error.InvalidImagePath, image.insert(
+            std.testing.allocator,
+            source,
+            .{ .start = 0, .end = source.len },
+            null,
+            "image",
+            path,
+            .{ .x = 0, .y = 0, .width = 10, .height = 10 },
+        ));
+    }
+    try std.testing.expect(image.validPathLiteral("../shared/日本語.png"));
 }
 
 test "shape insertion preserves circle dimensions and disabled paint" {

@@ -167,6 +167,7 @@ export interface PageEditingCapability {
   page_id: number;
   insert_shapes: boolean;
   insert_icons: boolean;
+  insert_images?: boolean;
 }
 
 export type IconStyle = "all" | "solid" | "regular" | "brands";
@@ -348,6 +349,31 @@ export type HostMessage =
     message?: string;
   }
   | {
+    type: "imagePasteResult";
+    requestId: number;
+    status: "saved";
+    source: string;
+  }
+  | {
+    type: "imagePasteResult";
+    requestId: number;
+    status: "cancelled" | "failed";
+    message?: string;
+  }
+  | {
+    type: "imageEditResult";
+    requestId: number;
+    status: "applied";
+    documentVersion: number;
+    selection?: ShapeEditResult["selection"];
+  }
+  | {
+    type: "imageEditResult";
+    requestId: number;
+    status: Exclude<ShapeEditResult["status"], "ok">;
+    message?: string;
+  }
+  | {
     type: "componentDeleteResult";
     requestId: number;
     status: "applied";
@@ -435,6 +461,25 @@ type IconCatalogMessage = {
   offset: number;
 };
 
+/** Clipboard image bytes pasted into the preview; the host asks where to save them. */
+type ImagePasteMessage = {
+  type: "pasteImage";
+  requestId: number;
+  mimeType: string;
+  /** Base64-encoded image bytes. */
+  data: string;
+};
+
+type ImageInsertionMessage = {
+  type: "insertImage";
+  requestId: number;
+  snapshotId: string;
+  pageId: number;
+  /** Path relative to the project's asset base directory. */
+  source: string;
+  bounds: Rect;
+};
+
 type IconInsertionMessage = {
   type: "insertIcon";
   requestId: number;
@@ -491,4 +536,6 @@ export type WebviewMessage =
   | ComponentDeleteMessage
   | ComponentWidthEditMessage
   | IconCatalogMessage
-  | IconInsertionMessage;
+  | IconInsertionMessage
+  | ImagePasteMessage
+  | ImageInsertionMessage;

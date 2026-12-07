@@ -11,8 +11,9 @@ export type ShapeRequest = Extract<WebviewMessage, {
   type: "insertShape" | "editShapeStyle" | "editLineGeometry" | "editShapeBounds";
 }>;
 export type IconRequest = Extract<WebviewMessage, { type: "insertIcon" }>;
-export type EditRequest = ShapeRequest | IconRequest;
-export type EditResult = Extract<HostMessage, { type: "shapeEditResult" | "iconEditResult" }>;
+export type ImageRequest = Extract<WebviewMessage, { type: "insertImage" }>;
+export type EditRequest = ShapeRequest | IconRequest | ImageRequest;
+export type EditResult = Extract<HostMessage, { type: "shapeEditResult" | "iconEditResult" | "imageEditResult" }>;
 export interface EditIntent {
   message: EditRequest;
   selection: Selection | null;
@@ -54,6 +55,18 @@ export type IconIntent = EditIntent & {
   message: IconRequest;
   preview: { pageId: number; kind: "icon"; bounds: Rect; svg: string | null; color: string };
 };
+
+export type ImageIntent = EditIntent & {
+  message: ImageRequest;
+  preview: { pageId: number; kind: "image"; bounds: Rect; url: string };
+};
+/** A pasted image waiting for the host to save it. */
+export interface PendingImagePaste {
+  pageId: number;
+  url: string;
+  width: number;
+  height: number;
+}
 
 export type ShapeKind = ShapeEditingCapability["kind"];
 export type ShapeTool = ShapeKind | "elbow_line" | "select" | "icon";

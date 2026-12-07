@@ -31,11 +31,17 @@ import {
   shouldStartPendingRefresh,
 } from "./timing";
 import { ViewResources } from "./view";
+import {
+  AssetBaseDirProvider,
+  isPastedImageMimeType,
+  promptImageDestination,
+  writeImage,
+} from "../imagePaste";
 
 type ClientProvider = () => LanguageClient | undefined;
 type SourceEditMessage = Exclude<
   WebviewMessage,
-  { type: "ready" | "restart" | "refreshFull" | "snapshotResources" | "revealSource" | "queryIcons" | "pdfPreviewError" }
+  { type: "ready" | "restart" | "refreshFull" | "snapshotResources" | "revealSource" | "queryIcons" | "pdfPreviewError" | "pasteImage" }
 >;
 
 const immediateRefreshDelayMs = 0;
@@ -114,6 +120,7 @@ export class EditorController implements vscode.Disposable {
     private readonly output: vscode.OutputChannel,
     private readonly clientProvider: ClientProvider,
     private readonly restartServer: () => Promise<void>,
+    private readonly assetBaseDir: AssetBaseDirProvider = async () => undefined,
   ) {
     this.view = new ViewResources(context.extensionUri);
     this.disposables.push(vscode.workspace.onDidChangeTextDocument((event) => {
@@ -433,6 +440,12 @@ export class EditorController implements vscode.Disposable {
       await this.queryIcons(session, message);
       return;
     }
+    if (message.type === "pasteImage") {
+      // Not a source edit: it only asks where to save the image and writes it.
+      // The webview then requests the insertion as an ordinary source edit.
+      await this.savePastedImage(session, message);
+      return;
+    }
     await this.enqueueSourceEdit(session, () =>
       this.handleSourceEditMessage(session, message)
     );
@@ -456,6 +469,10 @@ export class EditorController implements vscode.Disposable {
     }
     if (message.type === "insertIcon") {
       await this.applyIconInsert(session, message);
+      return;
+    }
+    if (message.type === "insertImage") {
+      await this.applyImageInsert(session, message);
       return;
     }
     if (message.type === "insertShape" || message.type === "editShapeStyle" ||
@@ -613,6 +630,74 @@ export class EditorController implements vscode.Disposable {
       }
       : {
         type: "iconEditResult",
+        requestId: message.requestId,
+        status: outcome.status,
+        message: outcome.message,
+      });
+    if (outcome.refresh) {
+      this.scheduleAutomatic(session, immediateRefreshDelayMs);
+    }
+  }
+
+  private async savePastedImage(
+    session: Session,
+    message: Extract<WebviewMessage, { type: "pasteImage" }>,
+  ): Promise<void> {
+    const reply = (result: { status: "saved"; source: string } | { status: "cancelled" | "failed"; message?: string }) =>
+      this.post(session, { type: "imagePasteResult", requestId: message.requestId, ...result });
+    if (!isPastedImageMimeType(message.mimeType)) {
+      await reply({ status: "failed", message: `Unsupported image type: ${message.mimeType}` });
+      return;
+    }
+    try {
+      const destination = await promptImageDestination(session.document, message.mimeType, this.assetBaseDir);
+      if (!destination) {
+        await reply({ status: "cancelled" });
+        return;
+      }
+      await writeImage(destination, new Uint8Array(Buffer.from(message.data, "base64")));
+      await reply({ status: "saved", source: destination.source });
+    } catch (error) {
+      this.output.appendLine(`[editor] image paste failed: ${String(error)}`);
+      await reply({ status: "failed", message: `The image could not be saved: ${String(error)}` });
+    }
+  }
+
+  private async applyImageInsert(
+    session: Session,
+    message: Extract<WebviewMessage, { type: "insertImage" }>,
+  ): Promise<void> {
+    const outcome = await this.applySourceEdit<ShapeEditResult>(
+      session,
+      (client, token) => client.sendRequest<ShapeEditResult>(
+        "ss/insertImage",
+        {
+          textDocument: { uri: session.document.uri.toString() },
+          snapshotId: message.snapshotId,
+          pageId: message.pageId,
+          source: message.source,
+          bounds: message.bounds,
+        },
+        token,
+      ),
+      {
+        ...commonSourceEditMessages,
+        failed: "The image could not be inserted.",
+        missingEdit: "The language server returned no image insertion edit.",
+        logLabel: "image insertion",
+      },
+    );
+    if (!outcome) return;
+    await this.post(session, outcome.status === "applied"
+      ? {
+        type: "imageEditResult",
+        requestId: message.requestId,
+        status: "applied",
+        documentVersion: outcome.documentVersion,
+        selection: outcome.result.selection,
+      }
+      : {
+        type: "imageEditResult",
         requestId: message.requestId,
         status: outcome.status,
         message: outcome.message,

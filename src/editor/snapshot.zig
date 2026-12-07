@@ -115,6 +115,7 @@ pub const PageEditingTarget = struct {
     arrow_binding: []u8,
     line_binding: []u8,
     icon_binding: []u8,
+    image_binding: []u8,
     speech_bubble_binding: []u8,
 };
 
@@ -702,6 +703,7 @@ fn pageEditingJson(allocator: std.mem.Allocator, targets: []const PageEditingTar
         try item.intField("page_id", target.page_id);
         try item.boolField("insert_shapes", true);
         try item.boolField("insert_icons", true);
+        try item.boolField("insert_images", true);
         try item.end();
     }
     try items.end();
@@ -1111,6 +1113,7 @@ fn collectPageEditingTargets(allocator: std.mem.Allocator, state: *const core.Do
             .arrow_binding = try names.forStatement(2, "arrow_shape"),
             .line_binding = try names.forStatement(3, "line"),
             .icon_binding = try names.forStatement(4, "icon"),
+            .image_binding = try names.forStatement(6, "image"),
             .speech_bubble_binding = try names.forStatement(5, "speech_bubble"),
         });
     }
@@ -1198,6 +1201,7 @@ const PageEditingTargetView = struct {
     arrow_binding: []const u8,
     line_binding: []const u8,
     icon_binding: []const u8,
+    image_binding: []const u8,
     speech_bubble_binding: []const u8,
 };
 
@@ -1214,6 +1218,8 @@ fn appendPageEditingTarget(allocator: std.mem.Allocator, targets: *std.ArrayList
     errdefer allocator.free(line_binding);
     const icon_binding = try allocator.dupe(u8, view.icon_binding);
     errdefer allocator.free(icon_binding);
+    const image_binding = try allocator.dupe(u8, view.image_binding);
+    errdefer allocator.free(image_binding);
     const speech_bubble_binding = try allocator.dupe(u8, view.speech_bubble_binding);
     errdefer allocator.free(speech_bubble_binding);
     try targets.append(allocator, .{
@@ -1227,6 +1233,7 @@ fn appendPageEditingTarget(allocator: std.mem.Allocator, targets: *std.ArrayList
         .arrow_binding = arrow_binding,
         .line_binding = line_binding,
         .icon_binding = icon_binding,
+        .image_binding = image_binding,
         .speech_bubble_binding = speech_bubble_binding,
     });
 }
@@ -1283,6 +1290,7 @@ fn deinitPageEditingTargets(allocator: std.mem.Allocator, targets: []const PageE
         allocator.free(target.arrow_binding);
         allocator.free(target.line_binding);
         allocator.free(target.icon_binding);
+        allocator.free(target.image_binding);
         allocator.free(target.speech_bubble_binding);
     }
 }

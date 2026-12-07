@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -81,6 +81,7 @@ await testShapeBoundsEditForwardsPageBounds();
 await testComponentWidthEditReachesTheWebview();
 await testComponentDeletionReachesTheWebview();
 await testIconCatalogAndInsertionReachTheWebview();
+await testImagePasteSavesAndInsertsImage();
 await testResourceAcknowledgementsReachTheServer();
 await testPresentationDefersUntilFirstSnapshot();
 await testPageCodeLensOpensEntryAndRevealsFirstExpansion();
@@ -1051,6 +1052,73 @@ async function testIconCatalogAndInsertionReachTheWebview() {
   });
 }
 
+async function testImagePasteSavesAndInsertsImage() {
+  await withManualSession(async ({ fixture, controller, session, requests, messages }) => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const paste = (requestId, mimeType = "image/png") => controller.savePastedImage(session, {
+      type: "pasteImage",
+      requestId,
+      mimeType,
+      data: bytes.toString("base64"),
+    });
+    const result = (requestId) => messages.find((message) =>
+      message.type === "imagePasteResult" && message.requestId === requestId
+    );
+
+    await paste(40, "application/pdf");
+    assert.equal(result(40)?.status, "failed");
+    assert.equal(mock.inputBoxes.length, 0, "an unsupported type opened the path prompt");
+
+    mock.inputBoxAnswer = undefined;
+    await paste(41);
+    assert.equal(result(41)?.status, "cancelled");
+    const prompt = mock.inputBoxes.at(-1);
+    assert.match(prompt.value, /^images\/slide-\d{8}-\d{6}\.png$/);
+    assert.match(prompt.prompt, new RegExp(fixture.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.equal(await prompt.validateInput(""), "Enter a file path.");
+    assert.match(await prompt.validateInput("/tmp/a.png"), /relative/);
+    assert.match(await prompt.validateInput('a"b.png'), /quotes/);
+    assert.match(await prompt.validateInput("images/"), /file name/);
+    assert.equal(await prompt.validateInput("images/new"), undefined);
+
+    mock.inputBoxAnswer = " images/pasted ";
+    await paste(42);
+    assert.deepEqual(result(42), {
+      type: "imagePasteResult",
+      requestId: 42,
+      status: "saved",
+      source: "images/pasted.png",
+    });
+    const saved = path.join(fixture, "images", "pasted.png");
+    assert.deepEqual(await readFile(saved), bytes);
+    assert.match(await mock.inputBoxes.at(-1).validateInput("images/pasted.png"), /already exists/);
+    assert.match(await mock.inputBoxes.at(-1).validateInput("images/pasted"), /already exists/);
+
+    await controller.applyImageInsert(session, {
+      type: "insertImage",
+      requestId: 43,
+      snapshotId: "initial",
+      pageId: 1,
+      source: "images/pasted.png",
+      bounds: { x: 256, y: 144, width: 768, height: 432 },
+    });
+    const insertion = requests.find((candidate) => candidate.method === "ss/insertImage");
+    assert.deepEqual(insertion?.params, {
+      textDocument: { uri: session.document.uri.toString() },
+      snapshotId: "initial",
+      pageId: 1,
+      source: "images/pasted.png",
+      bounds: { x: 256, y: 144, width: 768, height: 432 },
+    });
+    const applied = messages.find((message) =>
+      message.type === "imageEditResult" && message.requestId === 43
+    );
+    assert.equal(applied?.status, "applied");
+    assert.equal(applied?.selection?.binding, "image_item");
+    await stat(saved);
+  });
+}
+
 async function testRestartDiscardsUnacknowledgedRequestsAndQueuedEdits() {
   await withManualSession(async ({ controller, session, requests, messages }) => {
     let releaseSnapshot;
@@ -1193,7 +1261,7 @@ automatic = false
             }],
           };
         }
-        if (method === "ss/insertIcon") {
+        if (method === "ss/insertIcon" || method === "ss/insertImage") {
           return {
             schema: 1,
             status: "ok",
@@ -1208,7 +1276,11 @@ automatic = false
                 }],
               },
             },
-            selection: { path: slide, pageId: params.pageId, binding: "icon_item" },
+            selection: {
+              path: slide,
+              pageId: params.pageId,
+              binding: method === "ss/insertImage" ? "image_item" : "icon_item",
+            },
           };
         }
         if (method === "ss/editorSnapshot") return session.snapshotResponse();
@@ -1230,6 +1302,7 @@ automatic = false
     };
 
     await run({
+      fixture,
       controller,
       session,
       requests,
@@ -1415,7 +1488,19 @@ function vscodeMock() {
     createFileSystemWatcher: watcher,
     getWorkspaceFolder: () => undefined,
   };
+  const inputBoxes = [];
+  const fsApi = {
+    async stat(uri) { return stat(uri.fsPath); },
+    async createDirectory(uri) { await mkdir(uri.fsPath, { recursive: true }); },
+    async writeFile(uri, data) { await writeFile(uri.fsPath, data); },
+  };
+  workspace.fs = fsApi;
   const window = {
+    async showInputBox(options) {
+      inputBoxes.push(options);
+      const answer = mockApi.inputBoxAnswer;
+      return typeof answer === "function" ? answer(options) : answer;
+    },
     async showWarningMessage(message) {
       warnings.push(message);
       return undefined;
@@ -1453,7 +1538,9 @@ function vscodeMock() {
       return panel;
     },
   };
-  return {
+  const mockApi = {
+    inputBoxes,
+    inputBoxAnswer: undefined,
     workspace,
     window,
     Uri,
@@ -1483,9 +1570,12 @@ function vscodeMock() {
       openedDocuments.length = 0;
       panels.length = 0;
       warnings.length = 0;
+      inputBoxes.length = 0;
+      mockApi.inputBoxAnswer = undefined;
       for (const listener of [...workspaceListeners]) listener({ added: [], removed: [] });
     },
   };
+  return mockApi;
 }
 
 function configureSettings(entryPath, manual = false) {

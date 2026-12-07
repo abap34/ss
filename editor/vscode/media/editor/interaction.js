@@ -87,6 +87,7 @@ export class InteractionController {
     const pendingShapes = [
       ...this.actions.shape.pendingInsertions(page.id),
       ...this.actions.icon.pendingInsertions(page.id),
+      ...(this.actions.image?.pendingInsertions(page.id) || []),
     ];
     if (this.state.pointerMode === "pan") {
       for (const object of this.state.snapshot.layout.objects) {
@@ -344,6 +345,7 @@ export class InteractionController {
 
   placementGhost(kind) {
     if (kind === "icon") return svgElement("image", "icon-placement-ghost");
+    if (kind === "image") return svgElement("image", "image-placement-ghost");
     if (isLineKind(kind)) return svgElement("path", "shape-placement-ghost");
     if (kind === "circle") return svgElement("ellipse", "shape-placement-ghost");
     if (kind === "arrow") return svgElement("polygon", "shape-placement-ghost");
@@ -357,6 +359,9 @@ export class InteractionController {
     setShapeGeometry(shape, preview.kind, preview);
     if (preview.kind === "icon") {
       applyIconPreview(shape, preview.svg, preview.color);
+    } else if (preview.kind === "image") {
+      shape.setAttribute("href", preview.url);
+      shape.setAttribute("preserveAspectRatio", "none");
     } else {
       applyShapeStyle(shape, preview.kind, preview);
     }
@@ -1007,8 +1012,8 @@ export class InteractionController {
   }
 
   cancelInsertion() {
-    for (const controller of [this.actions.shape, this.actions.icon]) {
-      if (controller.isBusy() && controller.cancel()) return true;
+    for (const controller of [this.actions.shape, this.actions.icon, this.actions.image]) {
+      if (controller?.isBusy() && controller.cancel()) return true;
     }
     return this.activeInsertionController().cancel();
   }
@@ -1196,7 +1201,7 @@ function setShapeGeometry(shape, kind, geometry) {
     return;
   }
   const bounds = geometry.bounds;
-  if (kind === "icon") {
+  if (kind === "icon" || kind === "image") {
     setRect(shape, bounds);
   } else if (kind === "circle") {
     shape.setAttribute("cx", String(bounds.x + bounds.width / 2));
