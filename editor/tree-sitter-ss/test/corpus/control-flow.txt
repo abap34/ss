@@ -7,11 +7,11 @@ document
 end
 
 page "Control"
-  let title = text("Control")
+  let target = current_page()
   if true
-    title.style.text.size = 24
+    target.margin.left = 24
   else
-    record_event(title, "fallback", c"#fff")
+    record_event(target, "fallback", c"#fff")
   end
 end
 
@@ -31,16 +31,13 @@ end
       value: (call_expression
         function: (callable_identifier
           (bare_callable_identifier
-            (identifier)))
-        (string)))
+            (identifier)))))
     (if_statement
       condition: (boolean)
       (member_assignment_statement
         target: (member_expression
           object: (member_expression
-            object: (member_expression
-              object: (identifier)
-              member: (identifier))
+            object: (identifier)
             member: (identifier))
           member: (identifier))
         value: (number))

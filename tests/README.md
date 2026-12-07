@@ -18,8 +18,9 @@ They intentionally assert:
   `tests/render/pdf/`, and `tests/render/html/`;
 - compiler, project, render, LSP, watch, and utility contracts under their
   matching subsystem and topic directories;
-- smoke-check acceptance for stdlib, themes, and demo decks through
-  `zig build test`.
+- the standard library: `zig build test-stdlib-modules` dumps every embedded
+  module, and `tests/runtime/stdlib/` checks its public constructors and
+  placement contracts;
 - focused CLI, render, and LSP regressions through spec files under
   `tests/runtime/` subsystem directories, also wired into `zig build test`.
 

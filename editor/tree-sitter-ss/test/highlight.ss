@@ -14,9 +14,9 @@ let optional_width: Number? = none
 let width = optional_width ?? 0
 let placed = place!(nested)
 if true
-  place!(title with { style.text.color = c"#334455" })
+  place!(title with { style = with { color = c"#334455" } })
 else
-  place!(title with { style.text.color = c"#111111" })
+  place!(title with { style = with { color = c"#111111" } })
 end
 ~ placed.left == page.left + 24
 ~!~placed.center_x

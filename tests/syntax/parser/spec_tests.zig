@@ -306,7 +306,7 @@ test "syntax spec: imports and pages preserve source order" {
     const source_text =
         \\;; Leading trivia is not part of the AST.
         \\import core
-        \\import "themes/default"; ;; comments may follow terminators
+        \\import "./theme"; ;; comments may follow terminators
         \\
         \\document
         \\  let deck_title = "Intro"
@@ -327,9 +327,9 @@ test "syntax spec: imports and pages preserve source order" {
 
     try testing.expectEqual(@as(usize, 2), program.imports.items.len);
     try testing.expectEqualStrings("core", program.imports.items[0].spec);
-    try testing.expectEqualStrings("themes/default", program.imports.items[1].spec);
+    try testing.expectEqualStrings("./theme", program.imports.items[1].spec);
     try expectSpanText(source_text, program.imports.items[0].spec_span, "core");
-    try expectSpanText(source_text, program.imports.items[1].spec_span, "themes/default");
+    try expectSpanText(source_text, program.imports.items[1].spec_span, "./theme");
     try testing.expectEqual(@as(usize, 1), program.document_blocks.items.len);
     try testing.expectEqual(@as(usize, 1), program.document_statements.items.len);
     try testing.expectEqual(@as(usize, 0), program.document_blocks.items[0].statement_start);
@@ -348,9 +348,9 @@ test "syntax spec: imports and pages preserve source order" {
 
 test "syntax spec: import modes are explicit in the AST" {
     const source_text =
-        \\import std:themes/default
-        \\import std:themes/default as base
-        \\import std:themes/default as *
+        \\import std:theme
+        \\import std:theme as base
+        \\import std:theme as *
         \\import seminar-theme as *
         \\import seminar-theme as seminar_theme
         \\
@@ -362,13 +362,13 @@ test "syntax spec: import modes are explicit in the AST" {
     defer parsed.deinit();
 
     try testing.expectEqual(@as(usize, 5), parsed.module.imports.items.len);
-    try expectImportMode(parsed.module.imports.items[0], "default", true);
+    try expectImportMode(parsed.module.imports.items[0], "theme", true);
     try expectImportMode(parsed.module.imports.items[1], "base", false);
     try expectImportMode(parsed.module.imports.items[2], null, true);
     try expectImportMode(parsed.module.imports.items[3], null, true);
     try expectImportMode(parsed.module.imports.items[4], "seminar_theme", false);
-    try expectSpanText(source_text, parsed.module.imports.items[0].spec_span, "std:themes/default");
-    try expectSpanText(source_text, parsed.module.imports.items[1].spec_span, "std:themes/default");
+    try expectSpanText(source_text, parsed.module.imports.items[0].spec_span, "std:theme");
+    try expectSpanText(source_text, parsed.module.imports.items[1].spec_span, "std:theme");
     try expectSpanText(source_text, parsed.module.imports.items[1].alias_span.?, "base");
     try testing.expect(parsed.module.imports.items[0].alias_span == null);
     try testing.expect(parsed.module.imports.items[2].alias_span == null);
@@ -450,7 +450,7 @@ test "syntax spec: imports must precede other top-level items" {
         \\page ok
         \\end
         \\
-        \\import std:themes/default as *
+        \\import std:theme as *
         \\
     );
 }
@@ -1314,10 +1314,11 @@ test "syntax spec: incomplete optional members preserve a member name hole" {
 
 test "syntax spec: record update keeps target and nested field paths" {
     var parsed = try parse(
+        \\const base: Theme = Theme {}
         \\page Update
-        \\  let theme = default_theme() with {
-        \\    body.text.size = 22,
-        \\    h1.text.color = c"#123456"
+        \\  let theme = base with {
+        \\    text.size = 22,
+        \\    text.markdown.link.color = c"#123456"
         \\  }
         \\end
         \\
@@ -1326,10 +1327,10 @@ test "syntax spec: record update keeps target and nested field paths" {
 
     const expr = parsed.module.pages.items[0].statements.items[0].kind.let_binding.expr;
     const update = try expectRecordUpdate(expr, 2);
-    _ = try expectCall(update.target.*, "default_theme", 0);
-    try expectPath(update.fields.items[0].path.items, &.{ "body", "text", "size" });
+    try expectIdent(update.target.*, "base");
+    try expectPath(update.fields.items[0].path.items, &.{ "text", "size" });
     try expectNumber(update.fields.items[0].value, 22);
-    try expectPath(update.fields.items[1].path.items, &.{ "h1", "text", "color" });
+    try expectPath(update.fields.items[1].path.items, &.{ "text", "markdown", "link", "color" });
     try expectColor(update.fields.items[1].value, "0.07058824,0.20392157,0.3372549");
 }
 
@@ -1845,7 +1846,7 @@ test "syntax spec: quoted strings keep backslashes literally" {
 }
 
 test "syntax spec: quoted line feed constants retain their exact contents and source spans" {
-    const source_text = "const NEWLINE: String = \"\n\"\npage Text\n let body = \"A\" ++ NEWLINE ++ \"B\"\nend\n";
+    const source_text = "const newline: String = \"\n\"\npage Text\n let body = \"A\" ++ newline ++ \"B\"\nend\n";
     var parsed = try parse(source_text);
     defer parsed.deinit();
     const literal = parsed.module.constants.items[0].value.string;

@@ -17,7 +17,7 @@ end
 
 page Lambda
   let title = text("Lambda syntax")
-  let colored = title with { style.text.color = c"#334455" }
+  let colored = title with { style = with { color = c"#334455" } }
   let marker: Text? = none
   let has_marker = marker?
   let missing_marker = not has_marker
@@ -153,10 +153,13 @@ end
         (patch_body
           (value_update_field
             (value_field_path
-              (identifier)
-              (identifier)
               (identifier))
-            (color_string)))))
+            (patch_expression
+              (patch_body
+                (value_update_field
+                  (value_field_path
+                    (identifier))
+                  (color_string))))))))
     (let_statement
       (identifier)
       (type
