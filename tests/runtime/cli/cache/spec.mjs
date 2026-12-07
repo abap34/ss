@@ -53,10 +53,32 @@ try {
   // current directory is the project.
   elsewhere = await mkdtemp(path.join(os.tmpdir(), "ss-cli-cache-elsewhere-"));
   assert.equal(partition(run(["stats", "--project", directory], 0, {}, elsewhere)), projectCacheDir(directory));
+  assert.equal(partition(run(["stats", "--project", path.join(directory, "ss.toml")], 0, {}, elsewhere)), projectCacheDir(directory));
   assert.equal(partition(run(["stats"], 0, {}, elsewhere)), projectCacheDir(elsewhere));
   assert.notEqual(projectCacheDir(elsewhere), projectCacheDir(directory));
   assert.match(run(["stats", "--project", path.join(directory, "missing")], 1), /ProjectConfigNotFound/);
+  assert.match(run(["stats", "--project", path.join(directory, "missing.toml")], 1), /ProjectConfigNotFound/);
   run(["stats", "--project", directory, "--scope=global"], 2);
+
+  // A deck without ss.toml above it is the project of its directory, for
+  // ss cache as for ss render; the directory or the deck selects it.
+  const loose = path.join(elsewhere, "loose");
+  await mkdir(loose);
+  await writeFile(path.join(loose, "deck.ss"), "page main\nend\n");
+  const rendered = spawnSync(ssBin, ["render", "--quiet", "loose/deck.ss", "--output", "loose/deck.pdf"], {
+    cwd: elsewhere, env: { ...process.env, HOME: home }, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL",
+  });
+  assert.equal(rendered.status, 0, rendered.stderr);
+  await access(renderCacheDir(loose));
+  assert.equal(partition(run(["stats", "--project", loose], 0, {}, elsewhere)), projectCacheDir(loose));
+  assert.equal(partition(run(["stats", "--project", "loose/deck.ss"], 0, {}, elsewhere)), projectCacheDir(loose));
+  assert.notEqual(projectCacheDir(loose), projectCacheDir(elsewhere));
+  run(["clear", "--project", loose], 0, {}, elsewhere);
+  await missing(renderCacheDir(loose));
+  // A directory below a project belongs to that project.
+  const nested = path.join(directory, "nested");
+  await mkdir(nested);
+  assert.equal(partition(run(["stats", "--project", nested], 0, {}, elsewhere)), projectCacheDir(directory));
 
   const globalStats = run(["stats", "--scope=global"]);
   const globalCache = globalStats.match(/^global cache: (.+)$/m)?.[1];
@@ -106,5 +128,6 @@ try {
   if (elsewhere) {
     await rm(elsewhere, { recursive: true, force: true });
     await rm(projectCacheDir(elsewhere), { recursive: true, force: true });
+    await rm(projectCacheDir(path.join(elsewhere, "loose")), { recursive: true, force: true });
   }
 }

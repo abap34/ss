@@ -697,9 +697,12 @@ fn validateOutputs(io: std.Io, allocator: std.mem.Allocator, resolved: *const pr
     try app.validateOutputTargets(io, allocator, .{ .input_path = resolved.entry_path, .project_file = resolved.project_file }, targets);
 }
 
-/// The caches of the project `ss cache` manages: the one `--project`
-/// selects, else the nearest ss.toml above the current directory, else the
-/// current directory itself.
+/// The caches of the project `ss cache` manages, chosen as `ss render`,
+/// `ss present` and watch choose a deck's: an `ss.toml` given to
+/// `--project` selects its project; otherwise the nearest ss.toml at or
+/// above the directory `--project` names (the directory itself, or the
+/// directory of a deck file), or above the current directory, selects its
+/// project, and without one that directory is its own project.
 const CacheProject = struct {
     config_path: ?[]const u8,
     partition: []const u8,
@@ -709,12 +712,9 @@ const CacheProject = struct {
 };
 
 fn cacheProject(io: std.Io, allocator: std.mem.Allocator, project_arg: ?[]const u8) !CacheProject {
-    const config_path = if (project_arg) |arg| try project.projectArgumentPath(allocator, arg) else try project.discoverPathWithInputs(allocator, ".", null);
-    if (project_arg != null and !try utils.fs.fileExists(allocator, config_path.?)) {
-        diagnostic_report.printFileFormat(config_path.?, .ProjectConfigNotFound, .{config_path.?});
-        return error.DiagnosticsFailed;
-    }
-    const partition = try utils.user_cache.projectDir(allocator, io, if (config_path) |path| std.fs.path.dirname(path).? else ".");
+    const start = if (project_arg) |arg| try cacheProjectStart(io, allocator, arg) else CacheProjectStart{ .directory = "." };
+    const config_path = start.config_path orelse try project.discoverPathWithInputs(allocator, start.directory, null);
+    const partition = try utils.user_cache.projectDir(allocator, io, if (config_path) |path| std.fs.path.dirname(path).? else start.directory);
     return .{
         .config_path = config_path,
         .partition = partition,
@@ -722,6 +722,34 @@ fn cacheProject(io: std.Io, allocator: std.mem.Allocator, project_arg: ?[]const 
         .present = try std.fs.path.join(allocator, &.{ partition, cli_present.directory }),
         .packages = try std.fs.path.join(allocator, &.{ partition, project.packages.cache_directory }),
     };
+}
+
+const CacheProjectStart = struct {
+    /// An explicit configuration file.
+    config_path: ?[]const u8 = null,
+    /// Where the search for ss.toml starts otherwise.
+    directory: []const u8,
+};
+
+fn cacheProjectStart(io: std.Io, allocator: std.mem.Allocator, arg: []const u8) !CacheProjectStart {
+    const absolute = try project.absolutePath(allocator, arg);
+    if (std.mem.endsWith(u8, absolute, ".toml")) {
+        if (!try utils.fs.fileExists(allocator, absolute)) {
+            diagnostic_report.printFileFormat(absolute, .ProjectConfigNotFound, .{absolute});
+            return error.DiagnosticsFailed;
+        }
+        return .{ .config_path = absolute, .directory = std.fs.path.dirname(absolute).? };
+    }
+    const stat = utils.fs.statFile(io, absolute) catch |err| switch (err) {
+        error.FileNotFound, error.NotDir => {
+            const config_path = try std.fs.path.join(allocator, &.{ absolute, "ss.toml" });
+            diagnostic_report.printFileFormat(config_path, .ProjectConfigNotFound, .{config_path});
+            return error.DiagnosticsFailed;
+        },
+        else => return err,
+    };
+    // A deck file selects the project of its directory, as rendering it does.
+    return .{ .directory = if (stat.kind == .directory) absolute else std.fs.path.dirname(absolute).? };
 }
 
 fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_arguments.Parsed) !void {

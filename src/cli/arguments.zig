@@ -192,7 +192,7 @@ pub fn optionDescription(id: Command, opt: Option) []const u8 {
             else => option(opt).description,
         },
         .project => switch (id) {
-            .cache_clear, .cache_prune, .cache_stats => "Select the project by its ss.toml or directory (default: discover from the current directory)",
+            .cache_clear, .cache_prune, .cache_stats => "Select the project of an ss.toml, a directory or a deck file, as rendering a deck there does (default: the current directory)",
             else => option(opt).description,
         },
         else => option(opt).description,
