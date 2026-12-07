@@ -117,7 +117,36 @@ finally:
     os.close(reader)
     os.close(writer)
 `, ssBin], { cwd: directory, timeout: 8000 });
-  console.log("CLI interruption cancels external children, interactive input, LSP input and blocked output");
+  // Cleanup that cannot finish, here a progress line blocked on a full
+  // stderr pipe, keeps the first signal waiting; a second one ends ss at once.
+  await writeFile(path.join(directory, "slide.ss"), 'page one\ntext!("hello")\nend\n');
+  await promisify(execFile)("python3", ["-c", `
+import os, signal, subprocess, sys, time
+reader, writer = os.pipe()
+os.set_blocking(writer, False)
+try:
+    while True:
+        os.write(writer, b"x" * 4096)
+except BlockingIOError:
+    pass
+os.set_blocking(writer, True)
+child = subprocess.Popen([sys.argv[1], "render", "slide.ss", "--output", "out.pdf"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=writer)
+try:
+    time.sleep(0.3)
+    assert child.poll() is None, "full stderr pipe did not block"
+    child.send_signal(signal.SIGINT)
+    time.sleep(0.3)
+    child.send_signal(signal.SIGTERM)
+    child.wait(timeout=5)
+    assert child.returncode in (130, 143), child.returncode
+finally:
+    if child.poll() is None:
+        child.kill()
+        child.wait(timeout=2)
+    os.close(reader)
+    os.close(writer)
+`, ssBin], { cwd: directory, timeout: 8000, env: { ...process.env, HOME: directory } });
+  console.log("CLI interruption cancels external children, interactive input, LSP input and blocked output; a second signal ends a blocked cleanup");
 } finally {
   for (const child of active) terminateProcessTree(child.pid);
   for (const pid of pids) if (await alive(pid)) {

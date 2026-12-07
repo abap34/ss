@@ -3,8 +3,13 @@ const builtin = @import("builtin");
 
 var requested = std.atomic.Value(u8).init(0);
 
+/// The first SIGINT or SIGTERM cancels the command, whose deferred cleanup
+/// stops child processes and removes temporary files. Another one while that
+/// cleanup runs ends the process at once, as interactive tools do when the
+/// user insists.
 fn handle(signal: std.posix.SIG) callconv(.c) void {
-    requested.store(@intCast(@backingInt(signal)), .release);
+    const number: u8 = @intCast(@backingInt(signal));
+    if (requested.swap(number, .acq_rel) != 0) std.c._exit(128 + @as(c_int, number));
 }
 
 fn wait(io: std.Io) !u8 {

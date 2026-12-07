@@ -137,12 +137,30 @@ async function testWatchPublishesHtmlGenerations() {
     const changes = [...log.matchAll(/change detected/g)].length;
     assert(changes === 1, `watch should publish one generation for one source edit, got ${changes}:\n${log}`);
   } finally {
-    if (child && child.exitCode === null) {
-      child.kill("SIGTERM");
-      await new Promise((resolve) => child.once("exit", resolve));
+    try {
+      if (child) await stopWatch(child);
+    } finally {
+      await rm(project, { recursive: true, force: true });
     }
-    await rm(project, { recursive: true, force: true });
   }
+}
+
+// Stops a watch with SIGTERM, waiting a bounded time before SIGKILL so a
+// watch that ignores the signal fails the test instead of hanging it.
+async function stopWatch(child, timeoutMs = 10_000) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
+  child.kill("SIGTERM");
+  let timer;
+  const result = await Promise.race([
+    exited,
+    new Promise((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); }),
+  ]);
+  clearTimeout(timer);
+  if (result) return;
+  child.kill("SIGKILL");
+  await exited;
+  throw new Error(`ss render --watch did not exit within ${timeoutMs} ms of SIGTERM and was killed with SIGKILL`);
 }
 
 async function writeSlide(project, body) {
