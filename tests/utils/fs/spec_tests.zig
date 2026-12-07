@@ -148,6 +148,38 @@ test "utils fs spec: path operations distinguish missing paths from non-director
     try testing.expectError(error.FileNotFound, utils.fs.readFileAlloc(testing.io, allocator, missing_path));
 }
 
+test "utils fs spec: directory creation follows a symbolic link to a directory" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const allocator = testing.allocator;
+    const root = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path[0..]});
+    defer allocator.free(root);
+    const link = try std.fs.path.join(allocator, &.{ root, "link" });
+    defer allocator.free(link);
+    const nested = try std.fs.path.join(allocator, &.{ link, "a", "b" });
+    defer allocator.free(nested);
+    const created = try std.fs.path.join(allocator, &.{ root, "real", "a", "b" });
+    defer allocator.free(created);
+    try tmp.dir.createDir(testing.io, "real", .default_dir);
+    try tmp.dir.symLink(testing.io, "real", "link", .{ .is_directory = true });
+
+    // An existing link to a directory is that directory.
+    try utils.fs.createDirPath(testing.io, link);
+    // Missing directories are created inside the link's target.
+    try utils.fs.createDirPath(testing.io, nested);
+    try utils.fs.createDirPath(testing.io, nested);
+    try testing.expect((try std.Io.Dir.cwd().statFile(testing.io, created, .{})).kind == .directory);
+
+    const blocker = try writeTmpFile(allocator, tmp, "blocker", "not a directory");
+    defer allocator.free(blocker);
+    try testing.expectError(error.NotDir, utils.fs.createDirPath(testing.io, blocker));
+    const below_blocker = try std.fs.path.join(allocator, &.{ blocker, "child" });
+    defer allocator.free(below_blocker);
+    try testing.expectError(error.NotDir, utils.fs.createDirPath(testing.io, below_blocker));
+}
+
 test "utils fs spec: file writes atomically replace existing contents" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();

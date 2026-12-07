@@ -1067,7 +1067,7 @@ fn publishOutput(
     const cwd = std.Io.Dir.cwd();
     if (std.fs.path.dirname(output)) |parent| {
         failure.* = .{ .operation = "create PDF output directory", .path = parent };
-        cwd.createDirPath(io, parent) catch |err| {
+        utils.fs.createDirPath(io, parent) catch |err| {
             if (!utils.err.isFileSystemError(err)) failure.kind = .preparation;
             return err;
         };

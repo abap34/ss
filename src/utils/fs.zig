@@ -144,6 +144,32 @@ pub fn writeFileWithPermissions(io: std.Io, path: []const u8, bytes: []const u8,
     try atomic.replace(io);
 }
 
+/// Creates the directory `path` and its missing ancestors. Unlike
+/// `std.Io.Dir.createDirPath`, which inspects an existing component without
+/// following it, a symbolic link to a directory counts as that directory, as
+/// it does for every other operation on the path.
+pub fn createDirPath(io: std.Io, path: []const u8) !void {
+    const cwd = std.Io.Dir.cwd();
+    const stat = cwd.statFile(io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => {
+            if (std.fs.path.dirname(path)) |parent| try createDirPath(io, parent);
+            cwd.createDir(io, path, .default_dir) catch |create_err| switch (create_err) {
+                // Another process created it first.
+                error.PathAlreadyExists => return expectDirectory(io, path),
+                else => return create_err,
+            };
+            return;
+        },
+        else => return err,
+    };
+    if (stat.kind != .directory) return error.NotDir;
+}
+
+fn expectDirectory(io: std.Io, path: []const u8) !void {
+    const stat = try std.Io.Dir.cwd().statFile(io, path, .{});
+    if (stat.kind != .directory) return error.NotDir;
+}
+
 pub fn validateOutputParent(io: std.Io, path: []const u8) !void {
     const parent = std.fs.path.dirname(path) orelse return;
     if (parent.len == 0) return;

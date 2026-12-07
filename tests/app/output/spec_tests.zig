@@ -105,6 +105,56 @@ test "app output spec: one validation rejects every output that cannot be writte
     try expectSentinel(input);
 }
 
+test "app output spec: PDF and HTML outputs accept a parent that is a symbolic link to a directory" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const allocator = testing.allocator;
+    const root = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path[0..]});
+    defer allocator.free(root);
+    const input = try std.fs.path.join(allocator, &.{ root, "slide.ss" });
+    defer allocator.free(input);
+    const cache = try std.fs.path.join(allocator, &.{ root, "render-cache" });
+    defer allocator.free(cache);
+    const real = try std.fs.path.join(allocator, &.{ root, "real" });
+    defer allocator.free(real);
+    const link = try std.fs.path.join(allocator, &.{ root, "link" });
+    defer allocator.free(link);
+    const pdf_output = try std.fs.path.join(allocator, &.{ link, "out.pdf" });
+    defer allocator.free(pdf_output);
+    const html_output = try std.fs.path.join(allocator, &.{ link, "out.html" });
+    defer allocator.free(html_output);
+    try std.Io.Dir.cwd().writeFile(testing.io, .{
+        .sub_path = input,
+        .data = "page main\ntext!(\"linked\")\nend\n",
+        .flags = .{ .truncate = true },
+    });
+    try std.Io.Dir.cwd().createDir(testing.io, real, .default_dir);
+    try std.Io.Dir.cwd().symLink(testing.io, "real", link, .{ .is_directory = true });
+
+    const previous_level = utils.err.diagnosticLevel();
+    defer utils.err.setDiagnosticLevel(previous_level);
+    utils.err.setDiagnosticLevel(.off);
+    const source = app.SourceRequest{
+        .input_path = input,
+        .asset_base_dir = root,
+        .render_cache_dir = cache,
+    };
+
+    var pdf_progress = utils.progress.Progress.disabled(app.render_progress_steps);
+    try app.writePdf(testing.io, allocator, .{ .source = source, .output_path = pdf_output }, &pdf_progress);
+    var html_progress = utils.progress.Progress.disabled(app.render_progress_steps);
+    try app.writeHtml(testing.io, allocator, .{ .source = source, .output_path = html_output }, &html_progress);
+
+    for ([_][]const u8{ "out.pdf", "out.html" }) |name| {
+        const written = try std.fs.path.join(allocator, &.{ real, name });
+        defer allocator.free(written);
+        const stat = try std.Io.Dir.cwd().statFile(testing.io, written, .{});
+        try testing.expect(stat.size > 0);
+    }
+}
+
 fn writeSentinel(path: []const u8) !void {
     try std.Io.Dir.cwd().writeFile(testing.io, .{
         .sub_path = path,
