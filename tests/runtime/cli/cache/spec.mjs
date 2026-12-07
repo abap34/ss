@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { projectCacheDir, renderCacheDir, ssBin } from "../../harness.mjs";
@@ -80,10 +80,17 @@ try {
   await mkdir(nested);
   assert.equal(partition(run(["stats", "--project", nested], 0, {}, elsewhere)), projectCacheDir(directory));
 
+  // The global cache, of tree-sitter sources, is tree-sitter/ in the same
+  // user cache directory.
   const globalStats = run(["stats", "--scope=global"]);
   const globalCache = globalStats.match(/^global cache: (.+)$/m)?.[1];
   const currentBundle = globalStats.match(/^current bundle: (.+)$/m)?.[1];
-  assert(globalCache?.startsWith(home + path.sep), globalStats);
+  assert.equal(globalCache, path.join(process.env.XDG_CACHE_HOME, "ss", "tree-sitter"), globalStats);
+  for (const xdg of [undefined, "relative/cache"]) {
+    const fallback = run(["stats", "--scope=global"], 0, { XDG_CACHE_HOME: xdg }).match(/^global cache: (.+)$/m)?.[1];
+    assert.equal(fallback, path.join(home, ".cache", "ss", "tree-sitter"));
+  }
+  assert.match(run(["stats", "--scope=global"], 1, { XDG_CACHE_HOME: undefined, HOME: undefined }), /UserCacheUnavailable/);
   assert(currentBundle?.startsWith(globalCache + path.sep), globalStats);
   const staleBundle = path.join(globalCache, "bundles/stale");
   const temporaryBundle = path.join(globalCache, "bundles/.building-test");
@@ -107,7 +114,9 @@ try {
   await mkdir(path.dirname(marker), { recursive: true });
   await writeFile(marker, "retained until clear");
   run(["clear", "--scope=global"]);
-  await missing(globalCache);
+  // Clearing keeps only the lease lock, inside the cache directory.
+  assert.deepEqual(await readdir(globalCache), ["lease.lock"]);
+  await missing(`${globalCache}.lock`);
   await access(marker);
 
   // Clearing removes the render cache and the pages of `ss present`, and

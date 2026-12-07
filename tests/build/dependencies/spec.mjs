@@ -15,8 +15,14 @@ const dependencyChecker = process.argv[2] ? path.resolve(root, process.argv[2]) 
 
 assert.ok(dependencyChecker, "dependency checker executable argument is missing");
 
+// Under `zig build`, this spec has its own XDG_CACHE_HOME; the build names
+// the shared tree-sitter cache so the builds below do not fetch sources.
+const treeSitterCache = process.env.SS_TEST_TREE_SITTER_CACHE
+  ? [`-Dtree-sitter-cache=${process.env.SS_TEST_TREE_SITTER_CACHE}`]
+  : [];
+
 function runBuild(args, environment = {}) {
-  const result = spawnSync(zig, ["build", "--summary", "none", ...args], {
+  const result = spawnSync(zig, ["build", "--summary", "none", ...treeSitterCache, ...args], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, ...environment },

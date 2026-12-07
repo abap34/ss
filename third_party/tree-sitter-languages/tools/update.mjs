@@ -284,8 +284,9 @@ without per-project parser libraries.
 
 The repository keeps lightweight highlight queries, upstream licenses, and the
 manifest below. Parser C sources committed by the upstream grammar repositories
-are materialized under the shared \`~/.ss/cache/tree-sitter\` build cache so they
-do not inflate git history or repeat across project checkouts.
+are materialized under the shared \`$XDG_CACHE_HOME/ss/tree-sitter\` build cache
+(\`~/.cache/ss/tree-sitter\` without XDG_CACHE_HOME) so they do not inflate git
+history or repeat across project checkouts.
 
 Run this command to refresh tracked queries and licenses from the pinned
 commits:

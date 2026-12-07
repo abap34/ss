@@ -5,10 +5,12 @@ const TreeSitterManifest = metadata.TreeSitterManifest;
 const Step = std.Build.Step;
 const Module = std.Build.Module;
 
-pub const cache_subdir = ".ss/cache/tree-sitter";
-
 pub const Bundle = struct {
     manifest_hash: []const u8,
+    /// The shared source cache the bundle is prepared in. Builds that a
+    /// test starts with its own XDG_CACHE_HOME pass it as
+    /// `-Dtree-sitter-cache`, so they reuse it instead of fetching again.
+    cache_root: []const u8,
     root: std.Build.LazyPath,
     step: *Step,
     c_sources: []const []const u8,
@@ -53,6 +55,7 @@ pub fn create(b: *std.Build) Bundle {
     }
     return .{
         .manifest_hash = manifest_hash,
+        .cache_root = cache_root,
         .root = output,
         .step = &prepare.step,
         .c_sources = c_sources.toOwnedSlice(b.allocator) catch @panic("OOM"),
@@ -66,10 +69,19 @@ fn nixTreeSitterSourcesRoot(b: *std.Build) ?[]const u8 {
     return path;
 }
 
+/// `tree-sitter/` in the user cache directory, as `ss doctor` and
+/// `ss cache --scope global` find it (src/utils/tree_sitter_cache.zig):
+/// `$XDG_CACHE_HOME/ss` when XDG_CACHE_HOME is an absolute path, otherwise
+/// `$HOME/.cache/ss`.
 fn treeSitterCacheRoot(b: *std.Build) []const u8 {
-    const home = nonEmptyEnv(b, "HOME") orelse nonEmptyEnv(b, "USERPROFILE") orelse
-        @panic("HOME is required to prepare the tree-sitter cache.");
-    return b.pathJoin(&.{ home, cache_subdir });
+    if (nonEmptyEnv(b, "XDG_CACHE_HOME")) |xdg| if (std.fs.path.isAbsolute(xdg)) {
+        return std.fs.path.resolve(b.allocator, &.{ xdg, "ss", "tree-sitter" }) catch @panic("OOM");
+    };
+    const home = nonEmptyEnv(b, "HOME") orelse
+        @panic("XDG_CACHE_HOME or HOME must be an absolute directory to prepare the tree-sitter cache, or pass -Dtree-sitter-cache.");
+    if (!std.fs.path.isAbsolute(home))
+        @panic("XDG_CACHE_HOME or HOME must be an absolute directory to prepare the tree-sitter cache, or pass -Dtree-sitter-cache.");
+    return std.fs.path.resolve(b.allocator, &.{ home, ".cache", "ss", "tree-sitter" }) catch @panic("OOM");
 }
 
 fn nonEmptyEnv(b: *std.Build, name: []const u8) ?[]const u8 {
@@ -145,7 +157,6 @@ pub const CompileOptions = struct {
 };
 
 pub fn addOptions(b: *std.Build, options: *Step.Options, bundle: Bundle) void {
-    options.addOption([]const u8, "tree_sitter_cache_subdir", cache_subdir);
     options.addOption([]const u8, "tree_sitter_manifest_hash", bundle.manifest_hash);
     const ss_query = inputs.readFile(b, "editor/tree-sitter-ss/queries/highlights.scm", .limited(64 * 1024)) catch
         @panic("editor/tree-sitter-ss/queries/highlights.scm is missing.");

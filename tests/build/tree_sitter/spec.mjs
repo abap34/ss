@@ -163,7 +163,7 @@ try {
     return bundles[0];
   });
   await success(worker, ["clear", shared]);
-  assert(!existsSync(shared));
+  assert.deepEqual(readdirSync(shared), ["lease.lock"], "clearing keeps only the lease lock");
   for (const privateBundle of privateBundles) {
     assert.equal(readFileSync(path.join(privateBundle, "runtime/source/lib/src/lib.c"), "utf8"), "/* runtime */\n");
     for (const language of manifest.languages) {

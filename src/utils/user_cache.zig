@@ -3,7 +3,8 @@
 //! otherwise `$HOME/.cache/ss`, on every platform. A project's caches (render
 //! artifacts, `ss present` pages and fetched packages) live in its own
 //! partition, `projects/<directory name>-<hash>/`, so projects never share
-//! or prune each other's entries.
+//! or prune each other's entries. Builds prepare the shared tree-sitter
+//! sources in `tree-sitter/` (`tree_sitter_cache.zig`).
 const std = @import("std");
 const fs = @import("fs.zig");
 

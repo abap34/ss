@@ -320,7 +320,7 @@ fn doctorTreeSitter(
     configured_languages: ?[]const utils.highlight.Language,
 ) !usize {
     try utils.io.print(io, .stdout, "\ntree-sitter:\n", .{});
-    if (utils.tree_sitter_cache.defaultRoot(allocator, build_options.tree_sitter_cache_subdir)) |cache_root| {
+    if (utils.tree_sitter_cache.defaultRoot(allocator)) |cache_root| {
         defer allocator.free(cache_root);
         if (utils.tree_sitter_cache.pathExists(allocator, cache_root)) {
             try utils.io.print(io, .stdout, "  ok cache: {s}\n", .{cache_root});
@@ -339,7 +339,7 @@ fn doctorTreeSitter(
             try utils.io.print(io, .stdout, "  info bundle: {s} not found\n", .{bundle_root});
         }
     } else |err| switch (err) {
-        error.HomeNotFound => try utils.io.print(io, .stdout, "  info cache: HOME is not set\n", .{}),
+        error.UserCacheUnavailable => try utils.io.print(io, .stdout, "  info cache: {s}\n", .{catalog.entry(.UserCacheUnavailable).template.?}),
         else => |other| return other,
     }
     try utils.io.print(io, .stdout, "  ok manifest hash: {s}\n", .{build_options.tree_sitter_manifest_hash});
@@ -808,10 +808,7 @@ fn runCacheCommand(io: std.Io, allocator: std.mem.Allocator, parsed: cli_argumen
 }
 
 fn treeSitterCacheRoot(allocator: std.mem.Allocator) ![]u8 {
-    return utils.tree_sitter_cache.defaultRoot(allocator, build_options.tree_sitter_cache_subdir) catch |err| switch (err) {
-        error.HomeNotFound => return failCli("HOME is required to locate the tree-sitter cache", .{}),
-        else => |other| return other,
-    };
+    return utils.tree_sitter_cache.defaultRoot(allocator);
 }
 
 fn printTreeSitterCacheStats(io: std.Io, allocator: std.mem.Allocator, cache_root: []const u8) !void {

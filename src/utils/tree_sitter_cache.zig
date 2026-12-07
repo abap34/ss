@@ -1,12 +1,25 @@
+//! The tree-sitter source cache, where builds prepare the pinned runtime and
+//! parser sources: `tree-sitter/` in the user cache directory, so
+//! `$XDG_CACHE_HOME/ss/tree-sitter` when XDG_CACHE_HOME is an absolute path
+//! and `$HOME/.cache/ss/tree-sitter` otherwise (see `user_cache.zig`).
+//! `build/tree_sitter.zig` resolves the same directory for builds.
 const std = @import("std");
 const fs = @import("fs.zig");
+const user_cache = @import("user_cache.zig");
 
-pub fn defaultRoot(
-    allocator: std.mem.Allocator,
-    cache_subdir: []const u8,
-) (error{HomeNotFound} || std.mem.Allocator.Error)![]u8 {
-    const home = homeDir("HOME") orelse homeDir("USERPROFILE") orelse return error.HomeNotFound;
-    return std.fs.path.join(allocator, &.{ home, cache_subdir });
+/// The cache's directory name in the user cache directory.
+pub const subdir = "tree-sitter";
+
+/// The file builders lease the cache through and that clearing and pruning
+/// lock exclusively. It stays in the cache directory when the cache is
+/// cleared, so every process locks the same file.
+pub const lease_file = "lease.lock";
+
+/// The tree-sitter cache of this process's environment.
+pub fn defaultRoot(allocator: std.mem.Allocator) ![]u8 {
+    const cache_root = try user_cache.root(allocator);
+    defer allocator.free(cache_root);
+    return std.fs.path.join(allocator, &.{ cache_root, subdir });
 }
 
 pub fn bundlePath(
@@ -15,11 +28,6 @@ pub fn bundlePath(
     manifest_hash: []const u8,
 ) std.mem.Allocator.Error![]u8 {
     return std.fs.path.join(allocator, &.{ root_path, "bundles", manifest_hash });
-}
-
-fn homeDir(name: [*:0]const u8) ?[]const u8 {
-    const value = std.mem.span(std.c.getenv(name) orelse return null);
-    return if (value.len == 0) null else value;
 }
 
 pub const Stats = fs.DirectoryStats;
@@ -52,11 +60,10 @@ fn openGuard(
 ) !std.Io.File {
     const normalized_root = try std.fs.path.resolve(allocator, &.{root_path});
     defer allocator.free(normalized_root);
-    // Keep the lock outside the removable tree so every process locks the same file.
-    const guard_path = try std.fmt.allocPrint(allocator, "{s}.lock", .{normalized_root});
+    const guard_path = try std.fs.path.join(allocator, &.{ normalized_root, lease_file });
     defer allocator.free(guard_path);
     const cwd = std.Io.Dir.cwd();
-    if (std.fs.path.dirname(guard_path)) |parent| try cwd.createDirPath(io, parent);
+    try cwd.createDirPath(io, normalized_root);
     return cwd.createFile(io, guard_path, .{
         .read = true,
         .truncate = false,
@@ -102,13 +109,24 @@ pub fn pathExists(allocator: std.mem.Allocator, path: []const u8) bool {
     return std.c.access(zpath.ptr, std.c.F_OK) == 0;
 }
 
+/// Removes everything in the cache but its lease file.
 pub fn clear(io: std.Io, allocator: std.mem.Allocator, root_path: []const u8) !void {
     const guard = try deletionGuard(io, allocator, root_path);
     defer guard.close(io);
-    std.Io.Dir.cwd().deleteTree(io, root_path) catch |err| {
-        if (err == error.FileNotFound) return;
-        return err;
-    };
+    // Collect the entries first: deleting while iterating may skip some.
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var entries: std.ArrayList([]const u8) = .empty;
+    {
+        var dir = try fs.openDir(io, root_path, .{ .iterate = true });
+        defer dir.close(io);
+        var iterator = dir.iterate();
+        while (try iterator.next(io)) |entry| {
+            if (std.mem.eql(u8, entry.name, lease_file)) continue;
+            try entries.append(arena.allocator(), try std.fs.path.join(arena.allocator(), &.{ root_path, entry.name }));
+        }
+    }
+    for (entries.items) |entry_path| try deleteTreeIfExists(io, entry_path);
 }
 
 pub fn prune(

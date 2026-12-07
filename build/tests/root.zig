@@ -6,7 +6,7 @@ const steps = @import("../steps.zig");
 const Suite = @import("support.zig").Suite;
 const Step = std.Build.Step;
 
-pub fn register(ctx: project.Context, modules: project.ProjectModules, build_options: *Step.Options, exe: std.Build.LazyPath, parser_check: *Step, checks: dependencies.Checks, bridge: qpdf.Bridge, editor_build: *Step) void {
+pub fn register(ctx: project.Context, modules: project.ProjectModules, build_options: *Step.Options, exe: std.Build.LazyPath, parser_check: *Step, tree_sitter_cache: []const u8, checks: dependencies.Checks, bridge: qpdf.Bridge, editor_build: *Step) void {
     const b = ctx.b;
     const all = b.step("test", "Run ss test targets");
     all.dependOn(parser_check);
@@ -35,6 +35,9 @@ pub fn register(ctx: project.Context, modules: project.ProjectModules, build_opt
 
     const diagnostics = steps.node(b, &checks.node.step, "tests/build/dependencies/spec.mjs", checks.executable.getEmittedBin());
     diagnostics.addFileArg(.zig_exe);
+    // The spec's builds see the run's own XDG_CACHE_HOME; name the shared
+    // tree-sitter cache so they do not prepare sources again.
+    diagnostics.setEnvironmentVariable("SS_TEST_TREE_SITTER_CACHE", tree_sitter_cache);
     steps.focused(b, "test-build-dependencies", "Check friendly build dependency diagnostics", &diagnostics.step);
 
     const layering = steps.node(b, &checks.node.step, "tests/build/layering/spec.mjs", null);
