@@ -67,10 +67,10 @@ try {
   ]) {
     const text = placed.find(n => n.content === content);
     assert(text, content);
-    assert.equal(text.render.text.font_size, size, content);
+    assert.equal(text.render.text.size, size, content);
     assert.equal(text.placement.page, deck.page_order[page], content);
   }
-  assert.deepEqual(placed.filter(n => n.content === "Repeated").map(n => n.render.text.font_size), [17, 29]);
+  assert.deepEqual(placed.filter(n => n.content === "Repeated").map(n => n.render.text.size), [17, 29]);
   assert(placed.some(n => n.content === "Method, Result, First 1, Second 1, First 2, Second 2, First 3, Second 3"));
   run(["render", "--quiet", slide, "--output", "deck.pdf"]);
   assert.equal((await readFile(path.join(cwd, "deck.pdf"))).subarray(0, 5).toString(), "%PDF-");
@@ -131,7 +131,7 @@ end`);
   const reusedText = texts(reusedDump).filter(n => n.content === "Captured target");
   assert.equal(reusedText.length, 4);
   for (const [page, sizes] of [[0, [13, 13]], [1, [31]]]) {
-    assert.deepEqual(reusedText.filter(n => n.placement.page === reusedDump.page_order[page]).map(n => n.render.text.font_size), sizes);
+    assert.deepEqual(reusedText.filter(n => n.placement.page === reusedDump.page_order[page]).map(n => n.render.text.size), sizes);
   }
 
   // Included page declarations share the module's reference namespace.

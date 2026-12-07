@@ -26,14 +26,14 @@ try {
   assert.equal(bodies.length, 3);
   const styled = bodies.find(node => node.content.startsWith("# Heading"));
   assert(styled);
-  assert.deepEqual(styled.render.text.markdown_inline_code_color, color("b5485d"));
-  assert.deepEqual(styled.render.text.markdown_inline_code_fill.color, color("f3f4f6"));
+  assert.deepEqual(styled.render.text.markdown.inline_code.color, color("b5485d"));
+  assert.deepEqual(styled.render.text.markdown.inline_code.fill.color, color("f3f4f6"));
   for (const body of bodies.filter(node => node !== styled)) {
-    assert.equal(body.render.text.markdown_inline_code_color, null);
-    assert.equal(body.render.text.markdown_inline_code_fill, null);
+    assert.equal(body.render.text.markdown.inline_code.color, null);
+    assert.equal(body.render.text.markdown.inline_code.fill, null);
     assert.deepEqual(body.render.text.color, color("102a43"));
-    assert.deepEqual(body.render.text.markdown_code_fill, styled.render.text.markdown_code_fill);
-    assert.deepEqual(body.render.text.markdown_code_plain_color, styled.render.text.markdown_code_plain_color);
+    assert.deepEqual(body.render.text.code.box.fill, styled.render.text.code.box.fill);
+    assert.deepEqual(body.render.text.code.colors.plain, styled.render.text.code.colors.plain);
   }
   run("render", "--quiet", "slide.ss", "rendered.pdf");
   assert.equal((await readFile(path.join(project, "rendered.pdf"))).subarray(0, 5).toString(), "%PDF-");

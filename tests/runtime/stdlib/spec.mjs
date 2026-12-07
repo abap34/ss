@@ -52,7 +52,12 @@ end
 place!(text("**Styled**", TextStyle {} with {
   markdown.table.cell_padding_x = 13
   markdown.quote.box.padding_y = 11
+  markdown.quote.indent = 9
+  markdown.table.alternate_row_fill = solid_fill(c"#ff0000")
+  markdown.highlight = Fill {}
   math.scale = 1.4
+  box.padding_x = 5
+  box.bottom_rule.offset = -3
 }) with { code = with {
   size = 17
   box.padding_x = 21
@@ -62,13 +67,20 @@ text!("Default")
 end
 `);
   const customPaint = nested.nodes.find(n => n.content === '**Styled**').render.text;
-  assert.equal(customPaint.markdown_code_font_size, 17);
-  assert.equal(customPaint.markdown_code_pad_x, 21);
-  assert.deepEqual(customPaint.markdown_code_keyword_color, [18 / 255, 52 / 255, 86 / 255].map(v => Math.round(v * 10000) / 10000));
-  assert.equal(customPaint.markdown_table_cell_pad_x, 13);
-  assert.equal(customPaint.markdown_quote.pad_y, 11);
-  assert.equal(customPaint.math_scale, 1.4);
-  assert.equal(nested.nodes.find(n => n.content === 'Default').render.text.markdown_code_pad_x, 12);
+  assert.equal(customPaint.code.size, 17);
+  assert.equal(customPaint.code.box.padding_x, 21);
+  assert.deepEqual(customPaint.code.colors.keyword, [18 / 255, 52 / 255, 86 / 255].map(v => Math.round(v * 10000) / 10000));
+  assert.equal(customPaint.markdown.table.cell_padding_x, 13);
+  assert.equal(customPaint.markdown.quote.box.padding_y, 11);
+  assert.equal(customPaint.math.scale, 1.4);
+  assert.equal(customPaint.markdown.quote.indent, 9);
+  assert.deepEqual(customPaint.markdown.table.alternate_row_fill.color, [1, 0, 0]);
+  assert.equal(customPaint.markdown.highlight, null);
+  // The box behind the text is `render.box`, as `TextStyle.box` is.
+  const customBox = nested.nodes.find(n => n.content === '**Styled**').render.box;
+  assert.equal(customBox.padding_x, 5);
+  assert.equal(customBox.bottom_rule.offset, -3);
+  assert.equal(nested.nodes.find(n => n.content === 'Default').render.text.code.box.padding_x, 12);
 
   const parts = await dump(`import std:text as text_api
 type Illustration { body: Shape caption: String }
@@ -122,7 +134,7 @@ end
   ]) {
     const node = sharedStyles.nodes.find(n => n.content === content);
     assert(node, `Missing styled text: ${content}`);
-    assert.equal(node.render.text.font_size, size, content);
+    assert.equal(node.render.text.size, size, content);
   }
 
   const localPageNumbers = await dump(`page first
@@ -176,8 +188,8 @@ page theme
  text!("Local style", theme.text with { size = 19 })
 end
 `);
-  assert.equal(themed.nodes.find(n => n.content === 'Default style').render.text.font_size, 27);
-  assert.equal(themed.nodes.find(n => n.content === 'Local style').render.text.font_size, 19);
+  assert.equal(themed.nodes.find(n => n.content === 'Default style').render.text.size, 27);
+  assert.equal(themed.nodes.find(n => n.content === 'Local style').render.text.size, 19);
 
   // In std:graphics `width` is a line thickness, as in Stroke; patterns
   // name the size of their cell `cell_width` and `cell_height`.

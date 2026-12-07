@@ -18,7 +18,7 @@ async function testEveryHeadingPatchReachesRenderIr() {
   const node = await dumpTextNode(path.join(fixtures, "markdown-headings"), "HeadingOne");
   const paint = node.render?.text;
   assert(paint, `text paint was not emitted: ${JSON.stringify(node.render)}`);
-  assertNear(paint.font_size, 18, "body font size");
+  assertNear(paint.size, 18, "body font size");
   assertNear(paint.line_height, 24, "body line height");
   assertColor(paint.color, [0.1, 0.1, 0.1], "body color");
 
@@ -31,7 +31,7 @@ async function testEveryHeadingPatchReachesRenderIr() {
     h6: { fontSize: 18, lineHeight: 23, color: [0.8, 0.4, 0.1] },
   };
   for (const [level, style] of Object.entries(expected)) {
-    assertHeadingPaint(paint.markdown_headings?.[level], style, level);
+    assertHeadingPaint(paint.headings?.[level], style, level);
   }
 }
 
@@ -39,9 +39,9 @@ async function testProjectThemeWrapperPreservesHeadingPatch() {
   const node = await dumpTextNode(path.join(fixtures, "project-wrapper"), "WrappedHeading");
   const paint = node.render?.text;
   assert(paint, `wrapped text paint was not emitted: ${JSON.stringify(node.render)}`);
-  assertNear(paint.font_size, 23, "wrapped body font size");
+  assertNear(paint.size, 23, "wrapped body font size");
   assertHeadingPaint(
-    paint.markdown_headings?.h2,
+    paint.headings?.h2,
     {
       fontSize: 36,
       lineHeight: 36 * 1.3,
@@ -64,11 +64,11 @@ async function testDeckThemePatch() {
 
   assert(body.render?.text, `body text paint was not emitted: ${JSON.stringify(body.render)}`);
   assert(body.render.text.font.family === "Fixture Sans", `body font: ${body.render.text.font.family}`);
-  assert(body.render.text.code_font.family === "Fixture Mono", `body code font: ${body.render.text.code_font.family}`);
+  assert(body.render.text.code.font.family === "Fixture Mono", `body code font: ${body.render.text.code.font.family}`);
   assertColor(body.render.text.color, [16 / 255, 32 / 255, 48 / 255], "body color");
-  assertColor(body.render.text.link_color, [36 / 255, 104 / 255, 172 / 255], "body link color");
-  assertColor(body.render.text.markdown_bold_color, [36 / 255, 104 / 255, 172 / 255], "body bold color");
-  assertColor(body.render.text.markdown_headings?.h2?.color, [16 / 255, 32 / 255, 48 / 255], "markdown h2 color");
+  assertColor(body.render.text.markdown.link.color, [36 / 255, 104 / 255, 172 / 255], "body link color");
+  assertColor(body.render.text.markdown.bold.color, [36 / 255, 104 / 255, 172 / 255], "body bold color");
+  assertColor(body.render.text.headings?.h2?.color, [16 / 255, 32 / 255, 48 / 255], "markdown h2 color");
 
   assert(heading.render?.text?.font.family === "Fixture Sans", `head font: ${heading.render?.text?.font.family}`);
   assertColor(heading.render?.text?.color, [36 / 255, 104 / 255, 172 / 255], "heading color");
@@ -92,34 +92,34 @@ async function testDefaultTheme() {
   const text = body.render?.text;
   assert(text, `body text paint was not emitted: ${JSON.stringify(body.render)}`);
   assert(text.font.family === "Helvetica", `body font: ${text.font.family}`);
-  assertNear(text.font_size, 24, "body font size");
+  assertNear(text.size, 24, "body font size");
   assertNear(text.line_height, 31.2, "body line height");
   assertColor(text.color, [18 / 255, 20 / 255, 23 / 255], "body color");
-  assertColor(text.link_color, [26 / 255, 64 / 255, 191 / 255], "link color");
-  assertColor(text.markdown_bold_color, [13 / 255, 77 / 255, 148 / 255], "bold color");
+  assertColor(text.markdown.link.color, [26 / 255, 64 / 255, 191 / 255], "link color");
+  assertColor(text.markdown.bold.color, [13 / 255, 77 / 255, 148 / 255], "bold color");
 
   const sizes = { h1: 44, h2: 36, h3: 30, h4: 28, h5: 26, h6: 24 };
   for (const [level, size] of Object.entries(sizes)) {
-    const heading = text.markdown_headings?.[level];
+    const heading = text.headings?.[level];
     assert(heading, `${level} paint was not emitted`);
-    assertNear(heading.font_size, size, `${level} font size`);
-    assert(heading.font_size >= text.font_size, `${level} is smaller than the body text`);
+    assertNear(heading.size, size, `${level} font size`);
+    assert(heading.size >= text.size, `${level} is smaller than the body text`);
     assertNear(heading.line_height, 31.2 * size / 24, `${level} line height`);
   }
 
   const heading = findTextNode(nodes, "DefaultHeading");
-  assertNear(heading.render?.text?.font_size, 44, "heading font size");
+  assertNear(heading.render?.text?.size, 44, "heading font size");
   assertNear(heading.x, 80, "heading left edge");
   assertNear(body.x, 80, "body left edge");
 
   const code = nodes.find((node) => node.content === "let x = 1" && node.render?.code);
   assert(code, "code paint was not emitted");
-  assertNear(code.render.code.font_size, 18, "code font size");
+  assertNear(code.render.code.size, 18, "code font size");
   assertNear(code.render.code.line_height, 18 * 1.45, "code line height");
 
   const number = nodes.find((node) => node.placement?.input.type.name === "PageNumber");
   const pageNumber = nodes.find((node) => node.id === number.placement.children[0]);
-  assertNear(pageNumber?.render?.text?.font_size, 14, "page number font size");
+  assertNear(pageNumber?.render?.text?.size, 14, "page number font size");
   assertNear(pageNumber?.render?.text?.line_height, 18, "page number line height");
 }
 
@@ -150,7 +150,7 @@ function findTextNode(nodes, contentFragment) {
 
 function assertHeadingPaint(actual, expected, label) {
   assert(actual, `${label} paint was not emitted`);
-  assertNear(actual.font_size, expected.fontSize, `${label} font size`);
+  assertNear(actual.size, expected.fontSize, `${label} font size`);
   assertNear(actual.line_height, expected.lineHeight, `${label} line height`);
   assertColor(actual.color, expected.color, `${label} color`);
 }

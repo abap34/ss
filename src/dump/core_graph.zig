@@ -222,14 +222,18 @@ fn writeMarkdownBlock(blocks: *json.Array, block: *const core.markdown.Block) an
     try item.end();
 }
 
+/// The resolved paint of a placement. Its members mirror the language's
+/// style records: `text` the `TextStyle` (with `code` the `CodeStyle` of
+/// fenced code), `code` the `CodeStyle` of a code block, and `box` the
+/// `BoxStyle` behind the content.
 fn writeRender(object: *json.Object, render: core.render_paint.ResolvedRender) !void {
     var render_object = try object.objectField("render");
-    try render_object.enumTagField("kind", render.kind());
+    const kind = render.kind();
+    try render_object.stringField("kind", if (kind == .chrome_only) "box" else @tagName(kind));
     try writeOptionalTextPaint(&render_object, if (render.content == .text) &render.content.text else null);
     try writeOptionalLatexPaint(&render_object, if (render.content == .latex) render.content.latex else null);
     try writeOptionalCodePaint(&render_object, if (render.content == .code) &render.content.code else null);
-    try writeChromePaint(&render_object, render.chrome);
-    try writeRulePaint(&render_object, "underline", render.chrome.bottom_rule);
+    try writeBoxPaint(&render_object, "box", render.chrome, true);
     try render_object.end();
 }
 
@@ -240,105 +244,117 @@ fn writeOptionalTextPaint(object: *json.Object, maybe_text: ?*const core.render_
     };
 
     var text = try object.objectField("text");
-    try writeInlineTextPaint(&text, text_spec.*);
-    try writeMarkdownQuotePaint(&text, text_spec.markdown.quote);
-    var headings = try text.objectField("markdown_headings");
+    try writeTypography(&text, text_spec.typography);
+    try text.boolField("wrap", text_spec.wrap);
+    var headings = try text.objectField("headings");
     const names = [_][]const u8{ "h1", "h2", "h3", "h4", "h5", "h6" };
     for (names, text_spec.headings) |name, heading| {
-        try writeOptionalMarkdownHeadingPaint(&headings, name, text_spec.*, heading);
+        if (heading) |typography| {
+            var level = try headings.objectField(name);
+            try writeTypography(&level, typography);
+            try level.end();
+        } else {
+            try headings.nullField(name);
+        }
     }
     try headings.end();
-    try text.floatField("markdown_block_gap", text_spec.markdown.block_gap);
-    try text.floatField("markdown_list_inset", text_spec.markdown.list.inset);
-    try text.floatField("markdown_list_indent", text_spec.markdown.list.indent);
-    try text.floatField("markdown_code_font_size", text_spec.code.style.font_size);
-    try text.floatField("markdown_code_line_height", text_spec.code.style.line_height);
-    try text.floatField("markdown_code_pad_x", text_spec.code.chrome.pad_x);
-    try text.floatField("markdown_code_pad_y", text_spec.code.chrome.pad_y);
-    try writeRulePaint(&text, "markdown_code_bottom_rule", text_spec.code.chrome.bottom_rule);
-    try writeFillPaint(&text, "markdown_code_highlight_fill", text_spec.code.style.line_highlight_fill);
-    try writeFillPaint(&text, "markdown_code_fill", text_spec.code.chrome.fill);
-    try writeStrokePaint(&text, "markdown_code_stroke", text_spec.code.chrome.stroke);
-    try text.floatField("markdown_code_radius", text_spec.code.chrome.radius);
-    inline for (comptime std.meta.tags(core.render_paint.CodeRole)) |role| try writeColor(&text, "markdown_code_" ++ @tagName(role) ++ "_color", text_spec.code.style.colors.get(role));
-    inline for (.{ .addition, .deletion, .change }) |role| try writeOptionalColor(&text, "markdown_code_" ++ @tagName(role) ++ "_fill", text_spec.code.style.backgrounds.get(role));
-    try text.floatField("markdown_table_cell_pad_x", text_spec.markdown.table.cell_pad_x);
-    try text.floatField("markdown_table_cell_pad_y", text_spec.markdown.table.cell_pad_y);
-    try writeStrokePaint(&text, "markdown_table_grid", text_spec.markdown.table.grid);
-    try writeFillPaint(&text, "markdown_table_header_fill", text_spec.markdown.table.header_fill);
-    try writeFillPaint(&text, "markdown_table_alt_row_fill", text_spec.markdown.table.alt_row_fill);
-    try text.boolField("wrap", text_spec.wrap);
+    try writeMarkdownPaint(&text, text_spec.markdown);
+    try writeMathPaint(&text, text_spec.math);
+    var code = try text.objectField("code");
+    try writeCodeStyle(&code, text_spec.code.style);
+    try writeFillPaint(&code, "line_highlight", text_spec.code.style.line_highlight_fill);
+    try writeBoxPaint(&code, "box", text_spec.code.chrome, true);
+    try code.end();
     try text.end();
 }
 
+/// The members of a `TextStyle` that a heading level may change.
+fn writeTypography(object: *json.Object, typography: core.render_paint.Typography) !void {
+    try writeFontFace(object, "font", typography.font);
+    try object.floatField("size", typography.font_size);
+    try object.floatField("line_height", typography.line_height);
+    try writeColor(object, "color", typography.color);
+    try object.enumTagField("align", typography.horizontal_align);
+    try object.floatField("emoji_spacing", typography.emoji_spacing);
+}
+
+fn writeMarkdownPaint(object: *json.Object, markdown: core.render_paint.MarkdownPaint) !void {
+    var value = try object.objectField("markdown");
+    const emphasis = markdown.emphasis;
+    var bold = try value.objectField("bold");
+    try bold.intField("weight", emphasis.bold_weight);
+    try writeOptionalColor(&bold, "color", emphasis.bold_color);
+    try bold.end();
+    var italic = try value.objectField("italic");
+    try italic.stringField("style", core.font.styleName(emphasis.italic_style));
+    try italic.end();
+    var link = try value.objectField("link");
+    try writeColor(&link, "color", emphasis.link_color);
+    try link.end();
+    var inline_code = try value.objectField("inline_code");
+    try writeOptionalColor(&inline_code, "color", emphasis.code_color);
+    try writeFillPaint(&inline_code, "fill", emphasis.code_fill);
+    try inline_code.end();
+    try writeFillPaint(&value, "highlight", emphasis.highlight_fill);
+    try writeMarkdownUnderlinePaint(&value, emphasis.underline);
+    try value.floatField("block_gap", markdown.block_gap);
+    try writeMarkdownQuotePaint(&value, markdown.quote);
+    var list = try value.objectField("list");
+    try list.floatField("inset", markdown.list.inset);
+    try list.floatField("indent", markdown.list.indent);
+    try list.end();
+    var table = try value.objectField("table");
+    try table.floatField("cell_padding_x", markdown.table.cell_pad_x);
+    try table.floatField("cell_padding_y", markdown.table.cell_pad_y);
+    try writeStrokePaint(&table, "grid", markdown.table.grid);
+    try writeFillPaint(&table, "header_fill", markdown.table.header_fill);
+    try writeFillPaint(&table, "alternate_row_fill", markdown.table.alt_row_fill);
+    try table.end();
+    try value.end();
+}
+
 fn writeMarkdownQuotePaint(object: *json.Object, quote: core.render_paint.MarkdownQuotePaint) !void {
-    var value = try object.objectField("markdown_quote");
+    var value = try object.objectField("quote");
     try writeOptionalColor(&value, "color", quote.color);
-    try value.floatField("inset", quote.inset);
-    try value.floatField("pad_x", quote.pad_x);
-    try value.floatField("pad_y", quote.pad_y);
-    try writeFillPaint(&value, "fill", quote.fill);
-    try writeStrokePaint(&value, "stroke", quote.stroke);
-    try value.floatField("radius", quote.radius);
+    try value.floatField("indent", quote.inset);
+    try writeBoxPaint(&value, "box", .{
+        .fill = quote.fill,
+        .stroke = quote.stroke,
+        .radius = quote.radius,
+        .pad_x = quote.pad_x,
+        .pad_y = quote.pad_y,
+    }, false);
     try writeStrokePaint(&value, "bar", quote.bar);
     try value.end();
 }
 
-fn writeInlineTextPaint(object: *json.Object, spec: core.render_paint.TextPaint) !void {
-    try writeFontFace(object, "font", spec.typography.font);
-    try writeFontFace(object, "bold_font", spec.boldFont());
-    try writeFontFace(object, "italic_font", spec.italicFont());
-    try writeFontFace(object, "code_font", spec.code.style.font);
-    try object.floatField("font_size", spec.typography.font_size);
-    try object.floatField("line_height", spec.typography.line_height);
-    try object.enumTagField("align", spec.typography.horizontal_align);
-    try writeColor(object, "color", spec.typography.color);
-    try writeColor(object, "link_color", spec.markdown.emphasis.link_color);
-    try writeOptionalColor(object, "markdown_bold_color", spec.markdown.emphasis.bold_color);
-    try writeOptionalColor(object, "markdown_inline_code_color", spec.markdown.emphasis.code_color);
-    try writeFillPaint(object, "markdown_inline_code_fill", spec.markdown.emphasis.code_fill);
-    try writeFillPaint(object, "markdown_highlight_fill", spec.markdown.emphasis.highlight_fill);
-    try writeMarkdownUnderlinePaint(object, spec.markdown.emphasis.underline);
-    try object.floatField("math_scale", spec.math.scale);
-    try object.floatField("inline_math_spacing", spec.math.inline_spacing);
-    try object.floatField("display_math_gap", spec.math.display_gap);
-    try object.enumTagField("display_math_fit", spec.math.display_fit);
-    try object.enumTagField("math_align", spec.math.horizontal_align);
-    try object.floatField("emoji_spacing", spec.typography.emoji_spacing);
-}
-
+/// A `Rule` whose stroke may leave its color and width to the text.
 fn writeMarkdownUnderlinePaint(object: *json.Object, spec: core.render_paint.MarkdownUnderlinePaint) !void {
-    var underline = try object.objectField("markdown_underline");
-    try writeOptionalColor(&underline, "color", spec.color);
-    try underline.floatField("opacity", spec.opacity);
-    try underline.optionalFloatField("width", spec.width);
-    try underline.floatField("offset", spec.offset);
+    var underline = try object.objectField("underline");
+    var stroke = try underline.objectField("stroke");
+    try writeOptionalColor(&stroke, "color", spec.color);
+    try stroke.optionalFloatField("width", spec.width);
+    try stroke.floatField("opacity", spec.opacity);
     if (spec.dash.count > 0) {
-        var dash_array = try underline.arrayField("dash");
+        var dash_array = try stroke.arrayField("dash");
         for (spec.dash.slice()) |length| try dash_array.floatItem(length);
         try dash_array.end();
     } else {
-        try underline.nullField("dash");
+        try stroke.nullField("dash");
     }
+    try stroke.end();
+    try underline.floatField("offset", spec.offset);
     try underline.end();
 }
 
-fn writeOptionalMarkdownHeadingPaint(
-    object: *json.Object,
-    key: []const u8,
-    base: core.render_paint.TextPaint,
-    maybe_heading: ?core.render_paint.Typography,
-) !void {
-    const heading_spec = maybe_heading orelse {
-        try object.nullField(key);
-        return;
-    };
-
-    var heading = try object.objectField(key);
-    var effective = base;
-    effective.typography = heading_spec;
-    try writeInlineTextPaint(&heading, effective);
-    try heading.end();
+fn writeMathPaint(object: *json.Object, math: core.render_paint.MathPaint) !void {
+    var value = try object.objectField("math");
+    try value.floatField("scale", math.scale);
+    try value.floatField("inline_spacing", math.inline_spacing);
+    try value.floatField("display_gap", math.display_gap);
+    try value.enumTagField("display_fit", math.display_fit);
+    try value.enumTagField("align", math.horizontal_align);
+    try value.end();
 }
 
 fn writeFontFace(object: *json.Object, key: []const u8, face: core.font.Face) !void {
@@ -368,23 +384,37 @@ fn writeOptionalCodePaint(object: *json.Object, maybe_code: ?*const core.render_
     var code = try object.objectField("code");
     try code.optionalStringField("language", spec.language);
     try code.stringField("highlight_lines", spec.highlight_lines);
-    try writeFontFace(&code, "font", spec.style.font);
-    try code.floatField("font_size", spec.style.font_size);
-    try code.floatField("line_height", spec.style.line_height);
+    try writeCodeStyle(&code, spec.style);
+    try writeFillPaint(&code, "line_highlight", spec.style.line_highlight_fill);
     try code.boolField("wrap", spec.wrap);
-    inline for (comptime std.meta.tags(core.render_paint.CodeRole)) |role| try writeColor(&code, @tagName(role) ++ "_color", spec.style.colors.get(role));
-    inline for (.{ .addition, .deletion, .change }) |role| try writeOptionalColor(&code, @tagName(role) ++ "_fill", spec.style.backgrounds.get(role));
     try code.end();
 }
 
-fn writeChromePaint(object: *json.Object, chrome_spec: core.render_paint.ChromePaint) !void {
-    var chrome = try object.objectField("chrome");
-    try writeFillPaint(&chrome, "fill", chrome_spec.fill);
-    try writeStrokePaint(&chrome, "stroke", chrome_spec.stroke);
-    try chrome.floatField("radius", chrome_spec.radius);
-    try chrome.floatField("pad_x", chrome_spec.pad_x);
-    try chrome.floatField("pad_y", chrome_spec.pad_y);
-    try chrome.end();
+/// The font, size and `SyntaxColors` of a `CodeStyle`.
+fn writeCodeStyle(object: *json.Object, style: core.render_paint.CodeStyle) !void {
+    try writeFontFace(object, "font", style.font);
+    try object.floatField("size", style.font_size);
+    try object.floatField("line_height", style.line_height);
+    var colors = try object.objectField("colors");
+    inline for (comptime std.meta.tags(core.render_paint.CodeRole)) |role| try writeColor(&colors, syntaxColorName(role), style.colors.get(role));
+    inline for (.{ .addition, .deletion, .change }) |role| try writeOptionalColor(&colors, @tagName(role) ++ "_fill", style.backgrounds.get(role));
+    try colors.end();
+}
+
+/// The `SyntaxColors` member of a highlight role.
+fn syntaxColorName(comptime role: core.render_paint.CodeRole) []const u8 {
+    return if (role == .type) "type_name" else @tagName(role);
+}
+
+fn writeBoxPaint(object: *json.Object, key: []const u8, box_spec: core.render_paint.ChromePaint, bottom_rule: bool) !void {
+    var box = try object.objectField(key);
+    try writeFillPaint(&box, "fill", box_spec.fill);
+    try writeStrokePaint(&box, "stroke", box_spec.stroke);
+    try box.floatField("radius", box_spec.radius);
+    try box.floatField("padding_x", box_spec.pad_x);
+    try box.floatField("padding_y", box_spec.pad_y);
+    if (bottom_rule) try writeRulePaint(&box, "bottom_rule", box_spec.bottom_rule);
+    try box.end();
 }
 
 fn writeRulePaint(object: *json.Object, name: []const u8, rule_spec: core.render_paint.RulePaint) !void {

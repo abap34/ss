@@ -231,7 +231,7 @@ try {
   for (let phase = 1; phase <= 3; phase += 1) {
     const text = staged.nodes.find(n => n.content === `Stage ${phase} alias`);
     assert(text);
-    assert.equal(text.render.text.font_size, 14 + phase);
+    assert.equal(text.render.text.size, 14 + phase);
     assert.equal(text.placement.page, staged.page_order[phase - 1]);
   }
   assert.deepEqual(texts(await dump("stage-shadow", page(`
@@ -304,7 +304,7 @@ try {
   for (const content of ["Read Method", "Claim 1: Setup", "Claim 2: Result", "Setup, Result", "1/6", "6/6"])
     assert(texts(deck).includes(content), content);
   for (const [content, size] of [["Read Method", 18], ["Claim 2: Result", 26], ["Method note", 11], ["Stage 3 alias", 21]])
-    assert.equal(deck.nodes.find(n => n.content === content).render.text.font_size, size, content);
+    assert.equal(deck.nodes.find(n => n.content === content).render.text.size, size, content);
   run(["render", "--quiet", slide, "--output", "deck.pdf"]);
   assert.equal((await readFile(path.join(cwd, "deck.pdf"))).subarray(0, 5).toString(), "%PDF-");
 

@@ -79,7 +79,7 @@ end`);
   const rows = JSON.parse(await readFile(path.join(output, "contents.json"), "utf8")).nodes
     .filter(n => n.placement?.display.kind === "text" && n.content === "Design ... 3/4\nDecision ... 4/4");
   assert.equal(rows.length, 2);
-  for (const row of rows) assert(row.height >= 2 * row.render.text.font_size, "TOC entries must occupy two rows");
+  for (const row of rows) assert(row.height >= 2 * row.render.text.size, "TOC entries must occupy two rows");
   run("render", "--quiet", "contents.ss", "--output", "contents.pdf");
   if (hasPdfText) for (const page of ["1", "2"]) {
     const r = spawnSync("pdftotext", ["-f", page, "-l", page, "-layout", "contents.pdf", "-"],

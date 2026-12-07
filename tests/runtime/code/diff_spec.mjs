@@ -33,20 +33,20 @@ try {
     ["deletion", "cf222e", "bb2233"],
     ["change", "9a6700", "aa7700"],
   ]) {
-    assert.deepEqual(codes[0].render.code[`${role}_color`], color(hex));
-    assert.deepEqual(markdown.render.text[`markdown_code_${role}_color`], color(hex));
-    assert.deepEqual(codes[1].render.code[`${role}_color`], color(custom));
+    assert.deepEqual(codes[0].render.code.colors[role], color(hex));
+    assert.deepEqual(markdown.render.text.code.colors[role], color(hex));
+    assert.deepEqual(codes[1].render.code.colors[role], color(custom));
   }
   for (const [role, hex, custom, dark] of [
     ["addition", "dafbe1", "d5f5e3", "0f2d1a"],
     ["deletion", "ffebe9", "fadbd8", "3d1c1e"],
     ["change", "fff8c5", "fcf3cf", "392e12"],
   ]) {
-    assert.deepEqual(codes[0].render.code[`${role}_fill`], color(hex));
-    assert.deepEqual(markdown.render.text[`markdown_code_${role}_fill`], color(hex));
-    assert.deepEqual(codes[1].render.code[`${role}_fill`], color(custom));
-    assert.deepEqual(codes[2].render.code[`${role}_fill`], color(dark));
-    assert.equal(codes[3].render.code[`${role}_fill`], null);
+    assert.deepEqual(codes[0].render.code.colors[`${role}_fill`], color(hex));
+    assert.deepEqual(markdown.render.text.code.colors[`${role}_fill`], color(hex));
+    assert.deepEqual(codes[1].render.code.colors[`${role}_fill`], color(custom));
+    assert.deepEqual(codes[2].render.code.colors[`${role}_fill`], color(dark));
+    assert.equal(codes[3].render.code.colors[`${role}_fill`], null);
   }
   run("render", "--quiet", "slide.ss", "rendered.pdf");
   assert.equal((await readFile(path.join(project, "rendered.pdf"))).subarray(0, 5).toString(), "%PDF-");

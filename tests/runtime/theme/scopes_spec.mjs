@@ -39,7 +39,7 @@ try {
   assert.deepEqual(dump.diagnostics, []);
   const sizes = label => text(dump).filter(n => n.content === label)
     .sort((a, b) => dump.page_order.indexOf(a.placement.page) - dump.page_order.indexOf(b.placement.page))
-    .map(n => n.render[n.render.kind].font_size);
+    .map(n => n.render[n.render.kind].size);
   assert.deepEqual(sizes("Shared"), [21, 35, 21]);
   assert.deepEqual(sizes("Badge"), [13, 19]);
   assert.deepEqual(sizes("Subsection"), [27, 39]);
@@ -91,7 +91,7 @@ end`);
   assert(!edge(nestedGraph, chain[1], chain[1]));
   assert.deepEqual(nestedGraph.execution_order.filter(id => chain.includes(id)), chain);
   const notes = text(await json(["debug", "dump", "--quiet", nested]));
-  assert.deepEqual(notes.map(n => [n.content, n.render.text.font_size]).sort(),
+  assert.deepEqual(notes.map(n => [n.content, n.render.text.size]).sort(),
     [["Earlier in source", 13], ["Inside", 13]]);
 
   // Only paths reaching the footnote need the definition. Callers must
@@ -127,10 +127,10 @@ end`);
       assert.equal(edge(graph, writer, outside), fallback);
     }
     const placed = text(await json(["debug", "dump", "--quiet", input]));
-    assert.deepEqual(placed.filter(n => n.content === "Inside").map(n => n.render.text.font_size).sort(),
+    assert.deepEqual(placed.filter(n => n.content === "Inside").map(n => n.render.text.size).sort(),
       fallback ? [13] : [13, 17]);
-    assert.equal(placed.find(n => n.content === "Outside first").render.text.font_size, 13);
-    assert.equal(placed.find(n => n.content === "Outside second").render.text.font_size, fallback ? 9 : 17);
+    assert.equal(placed.find(n => n.content === "Outside first").render.text.size, 13);
+    assert.equal(placed.find(n => n.content === "Outside second").render.text.size, fallback ? 9 : 17);
   }
 
   // Cached constant closures retain captures, but resolve page settings when called.
@@ -168,7 +168,7 @@ end`);
   const constantOutput = await json(["debug", "dump", "--quiet", constantClosures]);
   for (const [index, size] of [18, 29].entries()) {
     const pageText = text(constantOutput).filter(n => n.placement.page === constantOutput.page_order[index]);
-    assert.deepEqual(pageText.map(n => [n.content, n.render.text.font_size]),
+    assert.deepEqual(pageText.map(n => [n.content, n.render.text.size]),
       [["Alpha enabled", size], ["Beta disabled", size]]);
   }
   const constantGraph = await json(["debug", "schedule", constantClosures]);
@@ -206,14 +206,14 @@ page first
   label!(define())
 end`;
   const [called] = text(await json(["debug", "dump", "--quiet", await source(callOrder)]));
-  assert.deepEqual([called.content, called.render.text.font_size], ["27", 27]);
+  assert.deepEqual([called.content, called.render.text.size], ["27", 27]);
   const shown = callOrder.replace("text!(to_string(size)", "text!(to_string(n) ++ \" \" ++ to_string(size)");
   const [after] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(define(), current_page().theme.text.size)"))]));
-  assert.deepEqual([after.content, after.render.text.font_size], ["0 27", 27]);
+  assert.deepEqual([after.content, after.render.text.size], ["0 27", 27]);
   const [before] = text(await json(["debug", "dump", "--quiet", await source(shown.replace("label!(define())", "label!(current_page().theme.text.size, define())"))]));
   const [initial, defined] = before.content.split(" ");
   assert.notEqual(initial, "27");
-  assert.deepEqual([defined, before.render.text.font_size], ["0", 27]);
+  assert.deepEqual([defined, before.render.text.size], ["0", 27]);
 
   // The original cross-page reproducer had opposite directions for two
   // settings. These are separate graphs even if all the reads precede writes.
@@ -264,7 +264,7 @@ end`);
     const output = await json(["debug", "dump", "--quiet", local]);
     for (const [i, expected] of [12, 17].entries()) {
       const note = text(output).find(n => n.content === "Reference" && n.placement.page === output.page_order[i]);
-      assert.equal(note.render.text.font_size, expected);
+      assert.equal(note.render.text.size, expected);
     }
   }
 
@@ -288,7 +288,7 @@ end`);
   const branches = await json(["debug", "dump", "--quiet", exclusive]);
   for (const [i, expected] of [12, 17].entries()) {
     const only = text(branches).filter(n => n.placement.page === branches.page_order[i]);
-    assert.deepEqual(only.map(n => n.render.text.font_size), [expected]);
+    assert.deepEqual(only.map(n => n.render.text.size), [expected]);
   }
 
   const ordinary = await source(`fn position!(compact: Bool) -> Void
@@ -340,7 +340,7 @@ end`;
     const name = body.includes("!(") ? "setup!" : "setup";
     const input = await source(components + `fn ${name}() -> Void\n  ${body}\nend\npage first\n  ${name}()\n  text!(to_string(current_page().theme.text.size))\nend\ndocument\n  theme(Theme {} with { text.size = 12 })\nend`);
     const placed = text(await json(["debug", "dump", "--quiet", input]));
-    assert.deepEqual(placed.map(n => [n.content, n.render.text.font_size]), expected, body);
+    assert.deepEqual(placed.map(n => [n.content, n.render.text.size]), expected, body);
   }
 
   // An unknown condition may leave the page theme unset. Keep the parent
@@ -363,7 +363,7 @@ end`);
     const target = display(graph, parent(graph, 'text!("Conditional")'));
     assert(edge(graph, parent(graph, "maybe("), target));
     assert(edge(graph, parent(graph, "theme("), target));
-    assert.equal(text(await json(["debug", "dump", "--quiet", input]))[0].render.text.font_size, size);
+    assert.equal(text(await json(["debug", "dump", "--quiet", input]))[0].render.text.size, size);
   }
 
   // An ordinary page query has a dynamic destination. A resolved placement
@@ -383,7 +383,7 @@ page destination
   theme(Theme {} with { text.size = 37 })
 end`);
     const moved = text(await json(["debug", "dump", "--quiet", cross])).find(n => n.content === "Moved");
-    assert.equal(moved.render.text.font_size, 37);
+    assert.equal(moved.render.text.size, 37);
 
     const routes = await json(["debug", "schedule", cross]);
     const target = display(routes, parent(routes, "place!("));
@@ -448,7 +448,7 @@ end`);
     const result = await json(["debug", "dump", "--quiet", input]);
     assert.deepEqual(result.diagnostics, []);
     const sized = text(result).find(n => n.content === "Sized");
-    assert.equal(sized.render[sized.render.kind].font_size, size);
+    assert.equal(sized.render[sized.render.kind].size, size);
   }
   const ordered = await source(`page a
   text!("Ordered")
@@ -462,7 +462,7 @@ end`);
   const orderedDump = await json(["debug", "dump", "--quiet", ordered]);
   assert.deepEqual(orderedDump.diagnostics, []);
   const orderedText = text(orderedDump).find(n => n.content === "Ordered");
-  assert.equal(orderedText.render[orderedText.render.kind].font_size, 35);
+  assert.equal(orderedText.render[orderedText.render.kind].size, 35);
   assert.equal(orderedText.render[orderedText.render.kind].line_height, 50);
 
   for (const src of [

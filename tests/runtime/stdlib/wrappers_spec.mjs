@@ -59,7 +59,7 @@ end
     for (const [content, size] of [["Custom", 31], ["Local", 19], ["Unchanged", 31], ["Default", 24]]) {
       const node = dump.nodes.find(candidate => candidate.content === content);
       assert(node?.placement?.input.type.name === "Text", `missing typed text: ${content}`);
-      assert(node.render.text.font_size === size, `incorrect explicit style for ${content}: ${JSON.stringify(node.render.text)}`);
+      assert(node.render.text.size === size, `incorrect explicit style for ${content}: ${JSON.stringify(node.render.text)}`);
     }
   } finally {
     await rm(project, { recursive: true, force: true });

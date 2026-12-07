@@ -83,6 +83,37 @@ gives its first statement `source_order` 1, and the numbers of the statements
 skip the numbers of the pages. Units that come from one statement, such as a
 statement and the display it starts, share its number.
 
+## Render paint in a dump
+
+A node's `render` is the paint the renderer draws it with, after the page
+theme and the node's style patches are applied. Its members use the names of
+the language's style records in `std:internal/style`, nested the same way:
+
+- `kind`: `text`, `code`, `latex`, `vector_asset`, `raster_asset`,
+  `vector_path`, or `box` for a placement that draws only its box.
+- `text`, or null: the `TextStyle` of text. `font`, `size`, `line_height`,
+  `color`, `align`, `emoji_spacing` and `wrap`; `headings.h1` to
+  `headings.h6`, each with the `font`, `size`, `line_height`, `color`, `align`
+  and `emoji_spacing` of that level; `markdown` (`bold`, `italic`, `link`,
+  `inline_code`, `highlight`, `underline`, `block_gap`, `quote`, `list`,
+  `table`); `math` (`scale`, `inline_spacing`, `display_gap`, `display_fit`,
+  `align`); and `code`, the `CodeStyle` of fenced code blocks (`font`,
+  `size`, `line_height`, `colors`, `line_highlight` and `box`).
+- `code`, or null: the `CodeStyle` of a code block, with its `language` and
+  `highlight_lines`: `font`, `size`, `line_height`, `colors`,
+  `line_highlight` and `wrap`.
+- `latex`, or null: `min_height`, `scale` and `align` of standalone LaTeX.
+- `box`: the `BoxStyle` behind the content: `fill`, `stroke`, `radius`,
+  `padding_x`, `padding_y` and `bottom_rule` (`stroke` and `offset`).
+
+`colors` has a member for every member of `SyntaxColors`; a role without a
+color of its own holds the color it falls back to. Sizes are resolved: a
+`line_height` is never null. A fill or stroke that paints nothing is null;
+otherwise a fill has `kind`, `color`, `end_color`, `opacity` and `pattern`,
+and a stroke `color`, `width`, `opacity`, `cap`, `join` and `dash`. The
+stroke of a Markdown underline has a null `color` or `width` when it takes
+them from the text.
+
 ## Numbers
 
 Numbers are rounded to four decimal places, finer than the layout tolerance of

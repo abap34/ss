@@ -78,9 +78,9 @@ async function testGeneratedDeckAndCustomization() {
   assert(original.nodes.some(node => node.content === "My presentation"));
   assert(original.nodes.some(node => node.content === "Source: add a reference here."));
   assert.equal(original.nodes.find(node => node.id === original.page_order[1]).fields.speaker_notes, "Add speaker notes here.");
-  assert.equal(original.nodes.find(node => node.content === "Left column").render.text.font_size, 26);
+  assert.equal(original.nodes.find(node => node.content === "Left column").render.text.size, 26);
   const command = original.nodes.find(node => node.content === next && node.render?.code);
-  assert.equal(command?.render.code.font_size, 22);
+  assert.equal(command?.render.code.size, 22);
 
   const entry = path.join(cwd, "slide.ss");
   await writeFile(entry, (await readFile(entry, "utf8"))
@@ -96,8 +96,8 @@ async function testGeneratedDeckAndCustomization() {
   const customized = await dump(cwd, "customized.json");
   assert(customized.nodes.some(node => node.content === "Our project update"));
   assert(customized.nodes.some(node => node.content === "By Your name"));
-  assert.equal(customized.nodes.find(node => node.content === "Left column").render.text.font_size, 18);
-  assert.equal(customized.nodes.find(node => node.content === "Right column").render.text.font_size, 29);
+  assert.equal(customized.nodes.find(node => node.content === "Left column").render.text.size, 18);
+  assert.equal(customized.nodes.find(node => node.content === "Right column").render.text.size, 29);
   const heading = customized.nodes.find(node => node.content === "Text and code" && node.render?.text);
   const color = heading?.render?.text?.color;
   assert(Array.isArray(color));

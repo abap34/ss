@@ -28,12 +28,12 @@ try {
   const codes = dump.nodes.filter(node => node.placement?.display.kind === "text" && node.render.kind === "code");
   assert.equal(codes.length, 3);
   assert.deepEqual(codes.map(node => node.render.code.language), ["python", "plain", "python"]);
-  assert.deepEqual(codes.map(node => node.render.code.font_size), [18, 22, 18]);
+  assert.deepEqual(codes.map(node => node.render.code.size), [18, 22, 18]);
   assert.deepEqual(codes.map(node => node.placement.page), [dump.page_order[0], dump.page_order[0], dump.page_order[1]]);
-  assert.deepEqual(codes[0].render.code.keyword_color, color("cf222e"));
-  assert.deepEqual(codes[2].render.code.keyword_color, color("ff7b72"));
-  assert.deepEqual(codes[0].render.chrome.fill.color, color("f6f8fa"));
-  assert.deepEqual(codes[2].render.chrome.fill.color, color("0d1117"));
+  assert.deepEqual(codes[0].render.code.colors.keyword, color("cf222e"));
+  assert.deepEqual(codes[2].render.code.colors.keyword, color("ff7b72"));
+  assert.deepEqual(codes[0].render.box.fill.color, color("f6f8fa"));
+  assert.deepEqual(codes[2].render.box.fill.color, color("0d1117"));
   for (const node of codes) {
     const source = inputField(inputField(node.placement.input, "content"), "source").value;
     assert.equal(node.content, source);
@@ -79,13 +79,13 @@ end
   assert.equal(placed.length, 3);
   assert(!constructed.nodes.some(node => node.content === "UNPLACED"));
   assert.deepEqual(placed.map(node => node.content), Array(3).fill("return 17\n"));
-  assert.deepEqual(placed.map(node => node.render.code.font_size), [18, 18, 22]);
+  assert.deepEqual(placed.map(node => node.render.code.size), [18, 18, 22]);
   assert.deepEqual(placed[0].placement.input, placed[1].placement.input);
   assert.equal(new Set(placed.map(node => node.id)).size, 3);
   for (const node of placed) {
     assert.deepEqual(node.fields, {});
     assert.equal(node.render.code.font.family, "monospace");
-    assert.deepEqual(node.render.code.keyword_color, color("cf222e"));
+    assert.deepEqual(node.render.code.colors.keyword, color("cf222e"));
   }
   await writeFile(path.join(project, "snippet.py"), "return 29\n");
   run("debug", "dump", "--quiet", "constructors.ss", "--output", "updated.json");
