@@ -186,9 +186,9 @@ comptime {
             @compileError("a variadic primitive names its one repeated parameter: " ++ descriptor.name);
         if (descriptor.effects.requires_current_page and !descriptor.effects.reads_caller_scope)
             @compileError("a current-page requirement depends on the caller scope: " ++ descriptor.name);
-        // A name ends in '!' exactly when the operation places objects.
+        // A name ends in '!' exactly when the operation places values.
         if (descriptor.effects.placesObjects() != std.mem.endsWith(u8, descriptor.name, "!"))
-            @compileError("a primitive name ends in '!' if and only if it places objects: " ++ descriptor.name);
+            @compileError("a primitive name ends in '!' if and only if it places values: " ++ descriptor.name);
     }
 }
 

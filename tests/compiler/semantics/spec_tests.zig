@@ -4887,7 +4887,7 @@ test "compiler semantics: placing calls require bang-marked functions" {
         \\page main
         \\  place!(caller())
         \\end
-    , "case.ss:bytes:", "UnusedPlacementMarker: function 'value!' never places objects itself");
+    , "case.ss:bytes:", "UnusedPlacementMarker: function 'value!' never places values itself");
 }
 
 test "compiler semantics: paired placement functions desugar through existing checks" {
@@ -7827,7 +7827,7 @@ test "compiler semantics: placement effects follow invoked function values and d
         \\page main
         \\  bad(current_page())
         \\end
-    , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'bad' places objects");
+    , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'bad' places values");
 }
 
 test "compiler semantics: higher order functions forward placement effects from their arguments" {
@@ -7845,7 +7845,7 @@ test "compiler semantics: higher order functions forward placement effects from 
         \\page main
         \\  execute!((target: Page) |-> place!(native::text("Visible"), target = target), current_page())
         \\end
-    , "case.ss:bytes:", "UnusedPlacementMarker: function 'execute!' never places objects itself");
+    , "case.ss:bytes:", "UnusedPlacementMarker: function 'execute!' never places values itself");
 }
 
 test "compiler semantics: display may construct an unused placing callback" {
@@ -7944,7 +7944,7 @@ test "compiler semantics: function defaults cannot place and recursive defaults 
         \\page main
         \\  value!(current_page())
         \\end
-    , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'value!' places objects");
+    , "case.ss:bytes:", "PlacementInDefault: the default of parameter 'value' of 'value!' places values");
     try buildSource(
         \\fn value(value: Number = value(0)) -> Number = value
         \\page main

@@ -6,7 +6,7 @@ const syntax = @import("../../../syntax.zig");
 const Endpoint = ast.ConstraintDecl.Syntax;
 
 pub const invalid_width_message = std.fmt.comptimePrint(
-    "Component width must be at least {d} points and remain inside the page.",
+    "The width of a placement must be at least {d} points and stay inside the page.",
     .{editor_edit.minimum_component_width},
 );
 

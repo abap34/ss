@@ -100,7 +100,7 @@ test "language registry spec: primitive effects are declared and derive display 
     try testing.expect(!registry.lookupPrimitiveCall("group").?.effects.placesObjects());
 }
 
-test "language registry spec: a primitive name ends in '!' exactly when it places objects" {
+test "language registry spec: a primitive name ends in '!' exactly when it places values" {
     for (registry.primitiveDescriptors()) |descriptor| {
         try testing.expectEqual(descriptor.effects.placesObjects(), std.mem.endsWith(u8, descriptor.name, "!"));
     }

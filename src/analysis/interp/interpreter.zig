@@ -2,7 +2,7 @@
 //! value domain (`domain.zig`), one transfer function per construct
 //! (`transfer.zig`, `primitives.zig`) and one memo of activations. An
 //! activation's summary is its returned value, the resources it accesses
-//! (`access.zig`) and its effects on the dynamic context: placing objects,
+//! (`access.zig`) and its effects on the dynamic context: placing values,
 //! itself or through callbacks it received, and requiring the current page.
 const std = @import("std");
 const ast = @import("ast");
@@ -73,13 +73,13 @@ const RootCall = struct {
 /// The effects observed while one function or constant is active.
 pub const EffectFrame = struct {
     function: ?core.FunctionKey = null,
-    /// The activation places objects itself, including through functions it
+    /// The activation places values itself, including through functions it
     /// calls, but not through function values it received as parameters.
     places_own: bool = false,
-    /// It places objects only by applying function values it received.
+    /// It places values only by applying function values it received.
     places_forwarded: bool = false,
     /// It applies a function value whose candidates are unknown and which
-    /// is not one of its parameters, so it may place objects itself.
+    /// is not one of its parameters, so it may place values itself.
     may_place: bool = false,
     /// The activation evaluates an operation that requires the current page.
     needs_page: bool = false,
@@ -137,7 +137,7 @@ pub const Interpreter = struct {
     scope_frames: usize = 0,
     /// The outermost call of the current root outside named functions.
     root_call: ?RootCall = null,
-    /// Function declarations whose open activation places objects itself.
+    /// Function declarations whose open activation places values itself.
     own_placements: std.HashMap(core.FunctionKey, void, core.FunctionKeyContext, std.hash_map.default_max_load_percentage),
     /// Function declarations whose open activation applies unknown functions.
     unknown_placements: std.HashMap(core.FunctionKey, void, core.FunctionKeyContext, std.hash_map.default_max_load_percentage),
@@ -311,7 +311,7 @@ pub const Interpreter = struct {
     }
 
     /// Record that an activation applies a function value with unknown
-    /// candidates. Its caller cannot tell whether it places objects, so the
+    /// candidates. Its caller cannot tell whether it places values, so the
     /// placement marker of every enclosing function is not checked as unused.
     pub fn recordUnknownCall(self: *Interpreter) !void {
         if (self.mode != .declarations) return;
@@ -678,7 +678,7 @@ pub const Interpreter = struct {
         // A constant has no name ending in '!': its initializer may not place.
         if (self.effect_frames.items[frame_index].places()) {
             try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(resolved.module_id, resolved.decl.name_span orelse resolved.decl.span), .{
-                .report = .{ .code = .PlacementInConstant, .message = try std.fmt.allocPrint(self.state.allocator, "the initializer of constant '{s}' places objects; place the value from a function whose name ends with '!' or from a page block", .{resolved.decl.name}) },
+                .report = .{ .code = .PlacementInConstant, .message = try std.fmt.allocPrint(self.state.allocator, "the initializer of constant '{s}' places values; place the value from a function whose name ends with '!' or from a page block", .{resolved.decl.name}) },
             });
             return error.DiagnosticsFailed;
         }

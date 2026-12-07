@@ -831,6 +831,16 @@ fn printTreeSitterCacheStats(io: std.Io, allocator: std.mem.Allocator, cache_roo
     try printCacheTotals(io, current.files, current.directories, current.bytes);
 }
 
+/// Why `ss present` could not open the browser, in words.
+fn browserOpenReason(buf: []u8, err: anyerror) []const u8 {
+    return switch (err) {
+        error.BrowserOpenUnsupported => "ss cannot open a browser on this system",
+        error.BrowserOpenFailed => "the browser opener exited with an error",
+        error.FileNotFound => "the browser opener (open or xdg-open) was not found",
+        else => error_report.formatErrorReason(buf, err),
+    };
+}
+
 fn run(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
@@ -856,7 +866,10 @@ fn run(init: std.process.Init) !void {
         .commit = build_options.commit,
         .dirty = build_options.uncommitted_changes,
         .command = name,
-    }) catch |err| return failCli("cannot create profile directory '{s}': {s}", .{ directory, @errorName(err) });
+    }) catch |err| {
+        var reason_buf: [256]u8 = undefined;
+        return failCli("cannot create profile directory '{s}': {s}", .{ directory, error_report.formatErrorReason(&reason_buf, err) });
+    };
     defer session.deinit();
     utils.profile.activate(&session);
     defer utils.profile.deactivate();
@@ -864,7 +877,10 @@ fn run(init: std.process.Init) !void {
     runCommand(init.io, allocator, init.minimal.environ, parsed) catch |err| {
         operation.outcome = .failed;
         operation.finish();
-        session.write(true) catch |write_err| error_report.printWarning("could not export the profile: {s}", .{@errorName(write_err)});
+        session.write(true) catch |write_err| {
+            var reason_buf: [256]u8 = undefined;
+            error_report.printWarning("could not export the profile: {s}", .{error_report.formatErrorReason(&reason_buf, write_err)});
+        };
         return err;
     };
     operation.finish();
@@ -1007,7 +1023,8 @@ fn runRenderCommand(io: std.Io, allocator: std.mem.Allocator, render_options: Re
         try utils.io.writeStdoutAll(io, url);
         try utils.io.writeStdoutAll(io, "\n");
         if (!render_options.no_open) cli_present.openBrowser(io, url) catch |err| {
-            return failCli("could not open the browser ({s}); open the URL above, or use --no-open", .{@errorName(err)});
+            var reason_buf: [256]u8 = undefined;
+            return failCli("could not open the browser ({s}); open the URL above, or use --no-open", .{browserOpenReason(&reason_buf, err)});
         };
     }
     return;

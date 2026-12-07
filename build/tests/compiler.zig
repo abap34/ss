@@ -90,7 +90,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, compiler_mod: *Mo
     const marker_spec_mod = createModule(ctx, "tests/analysis/placement_marker/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);
-    _ = suite.add(marker_spec_mod, .{ .name = "test-placement-marker", .description = "Check that function names end in '!' exactly when they place objects" });
+    _ = suite.add(marker_spec_mod, .{ .name = "test-placement-marker", .description = "Check that function names end in '!' exactly when they place values" });
     const settings_spec_mod = createModule(ctx, "tests/analysis/settings/spec_tests.zig", &.{
         import("compiler", compiler_mod),
     }, true);

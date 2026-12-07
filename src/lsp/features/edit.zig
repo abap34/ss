@@ -56,10 +56,10 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
 
     const node_id = try protocol.requiredU32Field(request_object, "node_id");
     const editing = editor.model.editingTarget(node_id) orelse
-        return try statusJson(ctx.allocator, .unsupported, "This object has no editable binding in the page.");
+        return try statusJson(ctx.allocator, .unsupported, "This placement has no binding on the page that the editor can edit.");
     const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id != editing.page_id) {
-        return try statusJson(ctx.allocator, .stale, "The selected object no longer belongs to this page.");
+        return try statusJson(ctx.allocator, .stale, "The selected placement is no longer on this page.");
     }
     const path = editing.path;
     const binding = editing.binding;
@@ -116,9 +116,9 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         const page = layout.report.pageById(editing.page_id) orelse
             return try statusJson(ctx.allocator, .stale, "The target page no longer exists.");
         const object = layout.report.objectById(node_id) orelse
-            return try statusJson(ctx.allocator, .stale, "The target component no longer exists.");
+            return try statusJson(ctx.allocator, .stale, "The placement no longer exists.");
         if (object.page_id != page.id) {
-            return try statusJson(ctx.allocator, .stale, "The target component no longer belongs to this page.");
+            return try statusJson(ctx.allocator, .stale, "The placement is no longer on this page.");
         }
         if (!std.math.isFinite(to_width) or to_width < editing.minimum_width or
             object.x < 0 or @as(f64, object.x) + to_width > page.width)
@@ -148,7 +148,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
     } else if (std.mem.eql(u8, mode, "relative")) blk: {
         if (binding_required) {
-            return try statusJson(ctx.allocator, .unsupported, "Set an absolute position before keeping this object's relations.");
+            return try statusJson(ctx.allocator, .unsupported, "Set an absolute position before keeping this placement's relations.");
         }
         const adjustments = try edit_relations.collect(ctx.allocator, &layout.report, &editor.model, path, node_id, binding, page_span, to_x - from_x, to_y - from_y);
         defer ctx.allocator.free(adjustments);

@@ -17,8 +17,8 @@ pub const Context = struct {
 };
 
 pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    const request = params orelse return try status(ctx, .rejected, "Missing component deletion request.");
-    if (request != .object) return try status(ctx, .rejected, "Invalid component deletion request.");
+    const request = params orelse return try status(ctx, .rejected, "Missing placement deletion request.");
+    if (request != .object) return try status(ctx, .rejected, "Invalid placement deletion request.");
     const request_object = &request.object;
     const doc_path = try protocol.docPathFromParams(ctx.allocator, params) orelse
         return try status(ctx, .unsupported, "Missing source document.");
@@ -36,21 +36,21 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         !std.mem.eql(u8, requested_snapshot, editor.model.snapshot_id) or
         snapshot.generation != ctx.documents.generation)
     {
-        return try status(ctx, .stale, "The document changed before the component was deleted.");
+        return try status(ctx, .stale, "The document changed before the placement was deleted.");
     }
 
     const requested_node_id = protocol.intField(request_object, "node_id") orelse -1;
     if (requested_node_id < 0 or requested_node_id > std.math.maxInt(u32)) {
-        return try status(ctx, .unsupported, "Missing target component.");
+        return try status(ctx, .unsupported, "Missing target placement.");
     }
     const target = editor.model.editingTarget(@intCast(requested_node_id)) orelse
-        return try status(ctx, .unsupported, "This component has no editable page-level source statement.");
+        return try status(ctx, .unsupported, "This placement has no page statement that the editor can delete.");
     const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
     if (requested_page_id != target.page_id) {
-        return try status(ctx, .stale, "The selected component no longer belongs to this page.");
+        return try status(ctx, .stale, "The selected placement is no longer on this page.");
     }
     if (std.mem.indexOfScalar(u8, target.binding, '.') != null) {
-        return try status(ctx, .unsupported, "A component stored inside another value cannot be deleted independently.");
+        return try status(ctx, .unsupported, "A placement stored inside another value cannot be deleted on its own.");
     }
 
     var owned_source: ?[]u8 = null;
@@ -70,11 +70,11 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         return try status(ctx, .stale, "The target source document can no longer be parsed.");
     defer module.deinit(ctx.allocator);
     const page = sourcePage(&module, target.page) orelse
-        return try status(ctx, .stale, "The source page changed before the component was deleted.");
+        return try status(ctx, .stale, "The page changed before the placement was deleted.");
     const target_statement = sourceStatement(page, target.statement) orelse
-        return try status(ctx, .stale, "The component source statement changed before it was deleted.");
+        return try status(ctx, .stale, "The statement of the placement changed before it was deleted.");
     if (!isDeletableBinding(target_statement, target.binding, target.binding_required)) {
-        return try status(ctx, .unsupported, "This component is not represented by an independently deletable page statement.");
+        return try status(ctx, .unsupported, "This placement does not come from a page statement that can be deleted on its own.");
     }
 
     var removed = std.ArrayList(editor_edit.ByteSpan).empty;
@@ -95,7 +95,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
                 return try status(
                     ctx,
                     .rejected,
-                    "This component is referenced by a non-constraint page statement. Remove that reference before deleting it.",
+                    "A page statement other than a constraint refers to this placement. Remove that reference before deleting it.",
                 );
             },
         }
@@ -106,7 +106,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
         source,
         target.page,
         removed.items,
-    ) catch return try status(ctx, .rejected, "The component source statements could not be removed safely.");
+    ) catch return try status(ctx, .rejected, "The statements of the placement could not be removed safely.");
     defer deletion.deinit(ctx.allocator);
     const uri = try protocol.uriFromPath(ctx.allocator, target.path);
     defer ctx.allocator.free(uri);

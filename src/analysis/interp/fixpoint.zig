@@ -74,7 +74,7 @@ fn declarations(self: *Interpreter) !void {
 }
 
 /// Default arguments are computations without a name, so they cannot be
-/// marked with '!' and may not place objects.
+/// marked with '!' and may not place values.
 fn parameterDefaults(self: *Interpreter, key: core.FunctionKey, func: ast.FunctionDecl) !void {
     const previous = self.withModule(key.module_id);
     defer self.sema = previous;
@@ -95,12 +95,12 @@ fn placementFreeDefault(self: *Interpreter, module_id: core.SourceModuleId, func
     _ = try self.expr(default, env);
     if (!self.effect_frames.items[frame_index].places()) return;
     try self.state.addValidationDiagnostic(.@"error", null, null, origin, .{
-        .report = .{ .code = .PlacementInDefault, .message = try std.fmt.allocPrint(self.state.allocator, "the default of parameter '{s}' of '{s}' places objects; pass the placement as an argument instead", .{ param.name, func.name }) },
+        .report = .{ .code = .PlacementInDefault, .message = try std.fmt.allocPrint(self.state.allocator, "the default of parameter '{s}' of '{s}' places values; pass the placement as an argument instead", .{ param.name, func.name }) },
     });
     return error.DiagnosticsFailed;
 }
 
-/// A name ends in '!' only if the function places objects itself. Applying
+/// A name ends in '!' only if the function places values itself. Applying
 /// a function value with unknown candidates may place, so it satisfies the
 /// marker; applying a callback parameter does not.
 fn placementMarkers(self: *Interpreter) !void {
@@ -116,7 +116,7 @@ fn placementMarkers(self: *Interpreter) !void {
         const slot = try reported.getOrPut(.{ key.module_id, func.span.start });
         if (slot.found_existing) continue;
         try self.state.addValidationDiagnostic(.@"error", null, null, self.state.sourceOrigin(key.module_id, func.name_span orelse func.span), .{
-            .report = .{ .code = .UnusedPlacementMarker, .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' never places objects itself; remove '!' from its name (applying a callback it receives is its caller's placement)", .{func.name}) },
+            .report = .{ .code = .UnusedPlacementMarker, .message = try std.fmt.allocPrint(self.state.allocator, "function '{s}' never places values itself; remove '!' from its name (applying a callback it receives is its caller's placement)", .{func.name}) },
         });
         invalid = true;
     }
@@ -156,7 +156,7 @@ fn settingsDefaults(self: *Interpreter) !void {
         _ = try self.expr(default.*, &env);
         if (self.effect_frames.items[frame_index].places()) {
             try self.state.addValidationDiagnostic(.@"error", null, null, origin, .{
-                .report = .{ .code = .InvalidSettingDefault, .message = try std.fmt.allocPrint(self.state.allocator, "the default of setting '{s}' must not place objects; it is evaluated once before the document runs", .{field.name}) },
+                .report = .{ .code = .InvalidSettingDefault, .message = try std.fmt.allocPrint(self.state.allocator, "the default of setting '{s}' must not place values; it is evaluated once before the document runs", .{field.name}) },
             });
             return error.DiagnosticsFailed;
         }

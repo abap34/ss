@@ -99,6 +99,18 @@ try {
   assert.equal(JSON.parse(dump.stdout).page_order.length, 1);
   assert.equal(dump.stderr, "");
 
+  // A browser that does not open is reported in words, not by an error name.
+  const opener = path.join(directory, "bin");
+  await mkdir(opener);
+  await writeFile(path.join(opener, process.platform === "darwin" ? "open" : "xdg-open"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const unopened = spawnSync(ssBin, ["present", "slide.ss", "--quiet"], {
+    cwd: directory, env: { ...environment, PATH: `${opener}:${process.env.PATH}` },
+    encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL",
+  });
+  assert.ifError(unopened.error);
+  assert.equal(unopened.status, 1, unopened.stderr);
+  assert.match(unopened.stderr, /^ERROR: could not open the browser \(the browser opener exited with an error\); open the URL above/m);
+
   const deck = path.join(directory, "deck");
   const created = run(["init", deck], 0);
   assert.match(created.stdout, /^created ss project: /);

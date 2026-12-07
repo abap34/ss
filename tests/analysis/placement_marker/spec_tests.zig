@@ -1,5 +1,5 @@
 //! The placement marker: a function name ends in '!' exactly when the
-//! function places objects itself, not only through callbacks it receives.
+//! function places values itself, not only through callbacks it receives.
 const std = @import("std");
 const compiler = @import("compiler");
 const core = compiler.core;
@@ -54,7 +54,7 @@ fn expectReported(text: []const u8, code: []const u8, located: []const u8) !void
     return error.ExpectedDiagnosticMissing;
 }
 
-test "placement marker: a name with '!' must place objects itself" {
+test "placement marker: a name with '!' must place values itself" {
     try expectReported("fn label!() -> String = \"x\"\n", "UnusedPlacementMarker", "label!");
     try expectReported("fn configure!() -> Void\n  speaker_notes(\"x\")\nend\n", "UnusedPlacementMarker", "configure!");
     // Applying a callback received as a parameter is the caller's effect.

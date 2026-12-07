@@ -223,7 +223,7 @@ test "cycle diagnostics identify the cycle instead of an earlier downstream stat
 }
 
 // A setting read before the same unit writes it reads the earlier value, so
-// a unit that places objects while counting them is the self dependency.
+// a unit that places values while counting them is the self dependency.
 test "cycle diagnostics include the resource of a self dependency" {
     try expectCycleResources(
         \\page main

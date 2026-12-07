@@ -187,12 +187,12 @@ pub fn lineGeometryResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u
     }
 
     const target = editor.model.shapeEditingTarget(parsed.node_id) orelse
-        return try statusJson(ctx.allocator, .unsupported, "This object is not an editable canonical line.");
+        return try statusJson(ctx.allocator, .unsupported, "This placement is not a line that the editor can edit.");
     if (parsed.page_id != target.page_id) {
         return try statusJson(ctx.allocator, .stale, "The selected line no longer belongs to this page.");
     }
     if (target.kind != .line) {
-        return try statusJson(ctx.allocator, .rejected, "The selected object is not a line.");
+        return try statusJson(ctx.allocator, .rejected, "The selected placement is not a line.");
     }
     const expressions = target.line_source orelse
         return try statusJson(ctx.allocator, .unsupported, "This line does not have editable canonical geometry.");
@@ -291,12 +291,12 @@ pub fn closedGeometryResult(ctx: *Context, params: ?protocol.JsonValue) ![]const
     }
 
     const target = editor.model.shapeEditingTarget(parsed.node_id) orelse
-        return try statusJson(ctx.allocator, .unsupported, "This object is not an editable canonical shape.");
+        return try statusJson(ctx.allocator, .unsupported, "This placement is not a shape that the editor can edit.");
     if (parsed.page_id != target.page_id) {
         return try statusJson(ctx.allocator, .stale, "The selected shape no longer belongs to this page.");
     }
     if (target.kind == .line) {
-        return try statusJson(ctx.allocator, .rejected, "The selected object is a line.");
+        return try statusJson(ctx.allocator, .rejected, "The selected placement is a line.");
     }
     const expressions = target.closed_source orelse
         return try statusJson(ctx.allocator, .unsupported, "This shape does not have editable canonical dimensions.");

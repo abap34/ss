@@ -187,10 +187,10 @@ fn objectCommandDiagnosticTarget(command: *const ObjectCommand) RenderDiagnostic
 
 fn objectCommandLabel(command: *const ObjectCommand) []const u8 {
     return switch (command.render.kind()) {
-        .text => "text object",
+        .text => "text",
         .code => "code block",
-        .chrome_only => "object chrome",
-        .vector_path => "vector path object",
+        .chrome_only => "placement box",
+        .vector_path => "shape",
         .latex => "LaTeX fragment",
         .vector_asset => "vector asset",
         .raster_asset => "raster asset",
