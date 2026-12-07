@@ -21,6 +21,12 @@ test "user cache root: an absolute XDG_CACHE_HOME wins, otherwise ~/.cache" {
     try testing.expectError(error.UserCacheUnavailable, user_cache.rootFrom(testing.allocator, .{ .home = "relative/home" }));
 }
 
+test "user cache root: the root is normalized" {
+    try expectRoot("/cache/xdg/ss", .{ .xdg_cache_home = "/cache/sub/../xdg/" });
+    try expectRoot("/cache/xdg/ss", .{ .xdg_cache_home = "/cache/./xdg//" });
+    try expectRoot("/home/user/.cache/ss", .{ .home = "/home/other/../user" });
+}
+
 test "user cache partitions: a readable directory name and a hash of the full path" {
     var buffer: [user_cache.max_partition_name_bytes]u8 = undefined;
     const name = user_cache.partitionName(&buffer, "/work/My Deck");

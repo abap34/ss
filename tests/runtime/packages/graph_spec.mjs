@@ -180,6 +180,23 @@ try {
   await failure(invalid, /DependencyAlreadyExists/, "package", "add", "--git", duplicate);
   await writeFile(path.join(invalid, "ss.toml"), `[project]\nentry = "slide.ss"\n${declarations({ wrong: { git: base } })}`);
   await failure(invalid, /Dependency 'wrong' declares package.name = 'base'[\s\S]*PackageNameMismatch/, "package", "fetch");
+
+  // A cache root spelled with `..` still finds the dependencies of a module
+  // that a package imports relatively.
+  const inner = await repo("inner", { "lib.ss": 'fn inner_value() -> String\n  return "Inner"\nend\n' });
+  const outer = await repo("outer", {
+    "lib.ss": 'import ./parts/text as parts\nfn outer_value() -> String\n  return parts::value()\nend\n',
+    "parts/text.ss": 'import pkg:inner\nfn value() -> String\n  return inner::inner_value()\nend\n',
+  }, { inner: { git: inner } });
+  const dotted = await deck("dotted-cache", { outer: { git: outer } });
+  const cacheBase = path.join(work, "dotted-cache-home");
+  await mkdir(path.join(cacheBase, "sub"), { recursive: true });
+  // Concatenated: path.join would remove the `..` segment.
+  const dottedEnv = { ...process.env, XDG_CACHE_HOME: `${path.join(cacheBase, "sub")}/../xdg` };
+  command(ssBin, ["package", "fetch"], dotted, 0, dottedEnv);
+  await writeFile(path.join(dotted, "slide.ss"), "import pkg:outer\npage main\n  text!(outer::outer_value())\nend\n");
+  command(ssBin, ["debug", "dump", "--quiet", "--output", "out.json"], dotted, 0, dottedEnv);
+  assert.match(await bytes(dotted, "out.json"), /"Inner"/);
   console.log("Package graph: order independence, global selections, locked restoration, scoped names and nominal identity passed");
 } finally {
   await rm(work, { recursive: true, force: true });

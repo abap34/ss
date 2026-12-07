@@ -22,14 +22,17 @@ fn variable(name: [*:0]const u8) ?[]const u8 {
 }
 
 /// The cache root for `env`. XDG_CACHE_HOME counts only when it is an
-/// absolute path, as the XDG base directory specification requires.
+/// absolute path, as the XDG base directory specification requires. The
+/// root is normalized (`.` and `..` segments and repeated separators
+/// removed), so paths built from it compare equal to normalized paths of
+/// the same files.
 pub fn rootFrom(allocator: std.mem.Allocator, env: Environment) ![]u8 {
     if (env.xdg_cache_home) |value| {
-        if (value.len != 0 and std.fs.path.isAbsolute(value)) return std.fs.path.join(allocator, &.{ value, "ss" });
+        if (value.len != 0 and std.fs.path.isAbsolute(value)) return std.fs.path.resolve(allocator, &.{ value, "ss" });
     }
     const home = env.home orelse return error.UserCacheUnavailable;
     if (home.len == 0 or !std.fs.path.isAbsolute(home)) return error.UserCacheUnavailable;
-    return std.fs.path.join(allocator, &.{ home, ".cache", "ss" });
+    return std.fs.path.resolve(allocator, &.{ home, ".cache", "ss" });
 }
 
 /// The cache root of this process.
