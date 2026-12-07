@@ -9,11 +9,12 @@ pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     documents: *lsp_state.DocumentStore,
-    current_snapshot: ?*const lsp_state.AnalysisSnapshot,
+    /// `[editor.lsp] enabled` of the requested document's project.
+    enabled: bool,
 };
 
 pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    if (!lsp_state.featureEnabledForCurrent(ctx.current_snapshot)) return try ctx.allocator.dupe(u8, "{\"data\":[]}");
+    if (!ctx.enabled) return try ctx.allocator.dupe(u8, "{\"data\":[]}");
     var doc = try lsp_state.documentTextFromParams(ctx.io, ctx.allocator, ctx.documents, params) orelse return try ctx.allocator.dupe(u8, "{\"data\":[]}");
     defer doc.deinit(ctx.allocator);
     return jsonWithIndex(ctx.allocator, doc.line_index);

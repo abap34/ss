@@ -280,10 +280,6 @@ pub fn featureEnabledForAnalysis(snapshot: *const AnalysisSnapshot) bool {
     return snapshot.project.lsp.enabled;
 }
 
-pub fn featureEnabledForCurrent(snapshot: ?*const AnalysisSnapshot) bool {
-    return if (snapshot) |value| value.project.lsp.enabled else true;
-}
-
 pub const AnalysisProvider = struct {
     context: *anyopaque,
     current: ?*AnalysisSnapshot,

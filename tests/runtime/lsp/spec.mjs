@@ -29,6 +29,7 @@ await testStdlibDefinitionOutsideWorkspace();
 await testDefinitionAfterOpeningUnrelatedFile();
 await testLargeDocumentDefinitionUsesSnapshotFallback();
 await testLspConfiguration();
+await testLspGatesTextFeaturesByTheDocumentsProject();
 await testLspDebouncesDocumentChanges();
 await testConstraintConflictDiagnosticMatchesCli();
 await testDependencyQueryDiagnostic();
@@ -279,6 +280,53 @@ asset_base_dir = "."
     assert(on.tokens.data.length > 0, "enabled semantic tokens did not answer");
   } finally {
     await rm(project, { recursive: true, force: true });
+  }
+}
+
+async function testLspGatesTextFeaturesByTheDocumentsProject() {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-gate-projects-"));
+  try {
+    const source = `const accent: Color = c"#336699"
+
+page one
+  text!("x")
+end
+`;
+    const documents = {};
+    for (const [name, enabled] of [["off", false], ["on", true]]) {
+      const directory = path.join(workspace, name);
+      await mkdir(directory);
+      await writeFile(path.join(directory, "ss.toml"), `[project]\nentry = "slide.ss"\n\n[editor.lsp]\nenabled = ${enabled}\n`, "utf8");
+      await writeFile(path.join(directory, "slide.ss"), source, "utf8");
+      documents[name] = pathToFileURL(path.join(directory, "slide.ss")).toString();
+    }
+    // Whichever project was analysed last, each document follows its own.
+    for (const order of [["off", "on"], ["on", "off"]]) {
+      await withLspClient({ cwd: workspace }, async (client) => {
+        await client.initialize();
+        for (const name of order) {
+          const diagnostics = client.waitForDiagnostics(documents[name]);
+          client.openDocument({ uri: documents[name], text: source });
+          await diagnostics;
+        }
+        for (const name of order) {
+          const textDocument = { uri: documents[name] };
+          const tokens = await client.request("textDocument/semanticTokens/full", { textDocument });
+          const colors = await client.request("textDocument/documentColor", { textDocument });
+          const presentations = await client.request("textDocument/colorPresentation", {
+            textDocument,
+            color: { red: 1, green: 0, blue: 0, alpha: 1 },
+            range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } },
+          });
+          const expected = name === "on";
+          assert((tokens.data.length > 0) === expected, `${name} project (opened ${order}) semantic tokens: ${JSON.stringify(tokens)}`);
+          assert((colors.length > 0) === expected, `${name} project (opened ${order}) colors: ${JSON.stringify(colors)}`);
+          assert((presentations.length > 0) === expected, `${name} project (opened ${order}) color presentations: ${JSON.stringify(presentations)}`);
+        }
+      });
+    }
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
   }
 }
 

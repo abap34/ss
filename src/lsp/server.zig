@@ -826,6 +826,33 @@ const Server = struct {
     }
 };
 
+/// Whether `[editor.lsp] enabled` holds for the project of the document in
+/// `params`, so that features answered from the text alone are gated
+/// without building an analysis: the analysis covering the document, else
+/// the ss.toml `ss render` would use from the document's directory, else
+/// the default.
+fn lspEnabledForParams(server: *Server, params: ?protocol.JsonValue) !bool {
+    const doc_path = try protocol.docPathFromParams(server.allocator, params) orelse return true;
+    defer server.allocator.free(doc_path);
+    if (!std.fs.path.isAbsolute(doc_path)) return true;
+    if (server.analysis) |*snapshot| {
+        if (snapshot.coversPath(doc_path)) return lsp_state.featureEnabledForAnalysis(snapshot);
+    }
+    for (server.other_analyses.entries.items) |*entry| {
+        if (entry.snapshot.coversPath(doc_path)) return lsp_state.featureEnabledForAnalysis(&entry.snapshot);
+    }
+    var resolved = project.resolve(server.allocator, server.io, .{
+        .search_dir = std.fs.path.dirname(doc_path) orelse return true,
+    }, null) catch |err| switch (err) {
+        error.OutOfMemory, error.Canceled => return err,
+        // No project, or one whose configuration fails to load: the
+        // analysis reports the failure and the defaults apply meanwhile.
+        else => return true,
+    };
+    defer resolved.deinit(server.allocator);
+    return resolved.lsp.enabled;
+}
+
 fn analysisProvider(server: *Server) lsp_state.AnalysisProvider {
     return .{
         .context = server,
@@ -1418,7 +1445,7 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
             .allocator = server.allocator,
             .io = server.io,
             .documents = &server.documents,
-            .current_snapshot = if (server.analysis) |*snapshot| snapshot else null,
+            .enabled = try lspEnabledForParams(server, params),
         };
         const result = try feature_tokens.result(&ctx, params);
         defer server.allocator.free(result);
@@ -1430,7 +1457,7 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
             .allocator = server.allocator,
             .io = server.io,
             .documents = &server.documents,
-            .current_snapshot = if (server.analysis) |*snapshot| snapshot else null,
+            .enabled = try lspEnabledForParams(server, params),
         };
         const result = try feature_colors.documentColorsResult(&ctx, params);
         defer server.allocator.free(result);
@@ -1442,7 +1469,7 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
             .allocator = server.allocator,
             .io = server.io,
             .documents = &server.documents,
-            .current_snapshot = if (server.analysis) |*snapshot| snapshot else null,
+            .enabled = try lspEnabledForParams(server, params),
         };
         const result = try feature_colors.colorPresentationResult(&ctx, params);
         defer server.allocator.free(result);
