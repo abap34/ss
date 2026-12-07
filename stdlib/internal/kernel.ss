@@ -91,7 +91,7 @@
 ;;   Public in std:query.
 
 ;; fn first<T>(items: Selection<T>) -> T
-;;   Return the first item of a Selection.
+;;   Return the first item of a Selection; on an empty Selection the call fails with EmptySelection.
 ;;   Public in std:query.
 
 ;; fn page_index(page: Page) -> Number

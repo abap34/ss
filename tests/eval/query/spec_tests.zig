@@ -589,6 +589,42 @@ test "typed queries: predicate failure releases its temporary selection" {
     try testing.expectError(error.EmptySelection, compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io }));
 }
 
+test "first of an empty selection reports EmptySelection at its call" {
+    // Directly in a page, and inside a user function, whose call reaches it.
+    for ([_][]const u8{
+        "  text!(\"Before\")\n  let item = first(select<Missing>(current_page()))\n",
+        "  let item = pick(current_page())\n",
+    }) |body| {
+        const source = try std.fmt.allocPrint(testing.allocator,
+            \\type Missing {{}}
+            \\fn display(self: Placed<Missing>) -> Text = text("Missing")
+            \\fn pick(page_value: Page) -> Placed<Missing>
+            \\  return first(select<Missing>(page_value))
+            \\end
+            \\page main
+            \\{s}end
+            \\
+        , .{body});
+        defer testing.allocator.free(source);
+        var state = try document(source);
+        defer state.deinit();
+        var graph = try checkedGraph(&state);
+        defer graph.deinit();
+        try testing.expectError(error.EmptySelection, compiler.lowering.evaluateDocument(&state, &graph, .{ .io = testing.io }));
+        var reported: usize = 0;
+        for (state.diagnostics.entries.items) |diagnostic| {
+            if (!std.mem.eql(u8, diagnostic.code(), "EmptySelection")) continue;
+            reported += 1;
+            try testing.expectEqualStrings("first takes the first item of a selection, but this selection is empty; check it with is_empty first", diagnostic.data.report.message);
+            const span = (diagnostic.origin orelse return error.MissingOrigin).span orelse return error.MissingOrigin;
+            // The call that took the empty selection: the last `first(` of the source.
+            try testing.expectEqual(std.mem.lastIndexOf(u8, source, "first(").?, span.start);
+            try testing.expectEqualStrings("first", source[span.start..span.end]);
+        }
+        try testing.expectEqual(@as(usize, 1), reported);
+    }
+}
+
 test "typed queries: child helpers wait for displays and preserve each captured subtree" {
     var state = try document(
         \\import std:text as native

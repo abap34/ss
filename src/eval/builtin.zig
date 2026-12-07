@@ -174,12 +174,18 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
         .first => blk: {
             var selection = try ctx.argument(call, 0);
             defer selection.deinit(ctx.state.allocator);
-            break :blk switch (selection) {
-                .selection => |sel| switch (sel.item_tag) {
-                    .object => .{ .object = sel.first() orelse return error.EmptySelection },
-                    .page => .{ .page = sel.first() orelse return error.EmptySelection },
-                },
+            const sel = switch (selection) {
+                .selection => |sel| sel,
                 else => return error.ExpectedSelection,
+            };
+            // An empty selection has no first item: report it at this call.
+            const id = sel.first() orelse {
+                try ctx.reportAtOperator(call, .EmptySelection, comptime core.catalog.entry(.EmptySelection).template.?);
+                return error.EmptySelection;
+            };
+            break :blk switch (sel.item_tag) {
+                .object => .{ .object = id },
+                .page => .{ .page = id },
             };
         },
         .page_index => blk: {
