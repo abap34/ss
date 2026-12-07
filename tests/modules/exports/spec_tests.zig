@@ -158,7 +158,7 @@ test "prelude exports use the canonical parameters without forwarding functions"
             try testing.expect(direct.decl.params.items.ptr == function.decl.params.items.ptr);
             try testing.expect(direct.decl.statements.items.ptr == function.decl.statements.items.ptr);
             try testing.expectEqual(@as(usize, 5), function.decl.params.items.len);
-            for (function.decl.params.items, [_][]const u8{ "content", "style", "markup", "latex", "target" }) |parameter, name| {
+            for (function.decl.params.items, [_][]const u8{ "content", "style", "markup", "latex_config", "target" }) |parameter, name| {
                 try testing.expectEqualStrings(name, parameter.name);
             }
             var found_custom = false;
