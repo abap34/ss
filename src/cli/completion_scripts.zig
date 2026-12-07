@@ -85,7 +85,7 @@ pub fn generate(allocator: std.mem.Allocator, shell: Shell, profiling: bool) ![]
         .zsh => @embedFile("completion/zsh.sh"),
         .fish => @embedFile("completion/fish.sh"),
     });
-    if (shell == .fish) try fishRules(writer);
+    if (shell == .fish) try fishRules(writer, profiling);
     return output.toOwnedSlice();
 }
 
@@ -109,7 +109,7 @@ fn end(writer: *std.Io.Writer, shell: Shell) !void {
     try writer.writeAll(if (shell == .fish) "    end\nend\n" else "  esac\n}\n");
 }
 
-fn fishRules(writer: *std.Io.Writer) !void {
+fn fishRules(writer: *std.Io.Writer, profiling: bool) !void {
     for (arguments.commands) |command| {
         for (arguments.commands) |child| if (child.parent == command.id) {
             try writer.print("complete -c ss -n '__ss_at \"{s}\"' -f -a '{s}' -d ", .{ command.path, child.name });
@@ -118,7 +118,7 @@ fn fishRules(writer: *std.Io.Writer) !void {
         };
         if (command.id == .completion) try writer.writeAll("complete -c ss -n '__ss_at \"completion\"' -f -a 'bash zsh fish'\n");
         for (arguments.options) |option| {
-            if (!arguments.accepts(command.id, option.id)) continue;
+            if (!arguments.accepts(command.id, option.id) or (option.profiling and !profiling)) continue;
             try writer.print("complete -c ss -n '__ss_offer \"{s}\" \"{s}\"' -l {s}", .{ command.path, option.name, option.name[2..] });
             if (option.short) |short| try writer.print(" -s {c}", .{short});
             if (option.kind != .flag) try writer.writeAll(" -r");

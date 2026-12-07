@@ -60,6 +60,13 @@ try {
     assert(help.includes("--measure-profile"), "help omitted --measure-profile, which every build supports");
     const offered = run(["completion", "bash", "--print"], 0).stdout.split("\n").find((line) => line.includes("'debug dump') printf") && line.includes("--output"));
     assert(offered && !offered.includes("--profile"), `completion offered a recording option:\n${offered}`);
+    for (const shell of ["zsh", "fish"]) {
+      const script = run(["completion", shell, "--print"], 0).stdout;
+      // Option lists start with --help; fish also writes one rule per option.
+      const recording = script.split("\n").filter((line) =>
+        (line.includes("--help") && /\s--profile(?:-buffer-kb)?\s/.test(line)) || /-l profile(?:-buffer-kb)?\s/.test(line));
+      assert.deepEqual(recording, [], `${shell} completion offered a recording option`);
+    }
   }
 
   // Output paths the command must not write.
