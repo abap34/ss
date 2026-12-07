@@ -35,11 +35,12 @@ const Constraint = model.Constraint;
 const ConstraintTolerance = graph.ConstraintTolerance;
 
 pub const SolveOptions = graph.SolveOptions;
+pub const TraceOutput = layout_trace.Output;
 
-pub fn solveDocument(state: *DocumentState, trace_path: ?[]const u8, options: SolveOptions) !document.Document {
+pub fn solveDocument(state: *DocumentState, trace: ?TraceOutput, options: SolveOptions) !document.Document {
     try graph.checkCancellation(options);
     var trace_session = layout_trace.Session{};
-    try trace_session.begin(state.allocator, trace_path, options.trace_failure);
+    try trace_session.begin(state.allocator, trace, options.trace_failure);
     var trace_active = true;
     defer if (trace_active) trace_session.abort(state.allocator);
 
@@ -71,7 +72,7 @@ pub fn solveDocument(state: *DocumentState, trace_path: ?[]const u8, options: So
         for (page_results.items) |*result| result.deinit(state.allocator);
         page_results.deinit(state.allocator);
     }
-    try runPageJobs(state, page_jobs, options, trace_path == null and !options.record_propagation, &trace_session, &page_results);
+    try runPageJobs(state, page_jobs, options, trace == null and !options.record_propagation, &trace_session, &page_results);
     try graph.checkCancellation(options);
     const pages = try page_results.toOwnedSlice(state.allocator);
     errdefer {
@@ -126,12 +127,12 @@ const PageJob = struct {
     }
 };
 
-pub fn solvePage(state: *DocumentState, inputs: partition.Page, page_index: usize, trace_path: ?[]const u8, options: SolveOptions) !document.Page {
+pub fn solvePage(state: *DocumentState, inputs: partition.Page, page_index: usize, trace: ?TraceOutput, options: SolveOptions) !document.Page {
     if (page_index >= state.graph.page_order.items.len or state.graph.page_order.items[page_index] != inputs.page_id) {
         return error.InvalidPageLayoutInputs;
     }
     var trace_session = layout_trace.Session{};
-    try trace_session.begin(state.allocator, trace_path, options.trace_failure);
+    try trace_session.begin(state.allocator, trace, options.trace_failure);
     var trace_active = true;
     defer if (trace_active) trace_session.abort(state.allocator);
     var result = try (PageJob{ .page = inputs, .page_index = page_index }).run(state, &trace_session, options);
@@ -253,14 +254,16 @@ fn clonePage(allocator: std.mem.Allocator, result: *const document.Page) !docume
 }
 
 /// Retain both successful and failed pages, retrying conflicts with propagation details.
-pub fn finalizeDocument(state: *DocumentState, trace_path: ?[]const u8, options: SolveOptions) !document.Document {
-    var results = try solveDocument(state, trace_path, options);
+/// The retry's trace session replaces the first one's, so the trace holds
+/// one document.
+pub fn finalizeDocument(state: *DocumentState, trace: ?TraceOutput, options: SolveOptions) !document.Document {
+    var results = try solveDocument(state, trace, options);
     errdefer results.deinit(state.allocator);
     try graph.checkCancellation(options);
     if (results.failureCount() == 0 or options.record_propagation) return results;
     var detailed_options = options;
     detailed_options.record_propagation = true;
-    const detailed = try solveDocument(state, trace_path, detailed_options);
+    const detailed = try solveDocument(state, trace, detailed_options);
     results.deinit(state.allocator);
     return detailed;
 }

@@ -64,12 +64,12 @@ pub const Fixture = struct {
         return &self.result;
     }
 
-    pub fn solve(self: *Fixture, trace_path: ?[]const u8, options: core.layout.graph.SolveOptions, detailed: bool) !void {
+    pub fn solve(self: *Fixture, trace: ?core.layout.solver.TraceOutput, options: core.layout.graph.SolveOptions, detailed: bool) !void {
         self.result.deinit(self.source.allocator);
         self.result = if (detailed)
-            try core.layout.solver.finalizeDocument(self.source, trace_path, options)
+            try core.layout.solver.finalizeDocument(self.source, trace, options)
         else
-            try core.layout.solver.solveDocument(self.source, trace_path, options);
+            try core.layout.solver.solveDocument(self.source, trace, options);
         // Warnings and fit-policy errors are asserted separately by these tests.
         for (self.result.pages) |page| {
             if (page.failure) |err| return err;

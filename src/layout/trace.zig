@@ -9,8 +9,21 @@ const Constraint = model.Constraint;
 const Defaults = @import("document.zig").Defaults;
 const json = utils.json;
 
+/// Where a layout trace goes. A session that begins replaces what an earlier
+/// session wrote, so a document solved twice to explain a failure leaves one
+/// trace document.
+pub const Output = union(enum) {
+    /// A file, truncated when a session begins.
+    path: []const u8,
+    /// Memory owned by the caller and allocated with the document state's
+    /// allocator, cleared when a session begins. Standard output cannot be
+    /// truncated, so a command tracing to it collects the trace here and
+    /// writes it out once.
+    buffer: *std.ArrayList(u8),
+};
+
 pub const Session = struct {
-    json_path: ?[]const u8 = null,
+    output: ?Output = null,
     json_events: usize = 0,
     run_id: usize = 0,
     pending_messages: std.ArrayList(TraceMessage) = .empty,
@@ -20,18 +33,18 @@ pub const Session = struct {
     pub fn begin(
         self: *Session,
         allocator: std.mem.Allocator,
-        json_path: ?[]const u8,
+        output: ?Output,
         failure_target: ?*graph.TraceFailure,
     ) !void {
         if (failure_target) |target| target.* = .{};
         self.* = .{
-            .json_path = json_path,
+            .output = output,
             .failure_target = failure_target,
         };
         errdefer self.reset(allocator);
 
-        if (self.json_path) |path| {
-            writePath(allocator, path, JsonPrefix, .truncate) catch |err| {
+        if (self.output) |target| {
+            writeOutput(allocator, target, JsonPrefix, .truncate) catch |err| {
                 self.recordFailure(.output, "initialize layout trace output", err);
                 return error.LayoutTraceFailed;
             };
@@ -41,8 +54,8 @@ pub const Session = struct {
     pub fn end(self: *Session, allocator: std.mem.Allocator) !void {
         defer self.reset(allocator);
         var finish_failure: ?anyerror = null;
-        if (self.json_path) |path| {
-            writePath(allocator, path, JsonSuffix, .append) catch |err| {
+        if (self.output) |target| {
+            writeOutput(allocator, target, JsonSuffix, .append) catch |err| {
                 finish_failure = err;
             };
         }
@@ -55,8 +68,8 @@ pub const Session = struct {
 
     pub fn abort(self: *Session, allocator: std.mem.Allocator) void {
         defer self.reset(allocator);
-        if (self.json_path) |path| {
-            writePath(allocator, path, JsonSuffix, .append) catch {};
+        if (self.output) |target| {
+            writeOutput(allocator, target, JsonSuffix, .append) catch {};
         }
     }
 
@@ -79,7 +92,7 @@ pub const Session = struct {
 
     pub fn shouldTraceAxisPass(self: *const Session, workspace: *const graph.AxisWorkspace) bool {
         if (!workspace.owns_states) return false;
-        return self.json_path != null and self.failure == null;
+        return self.output != null and self.failure == null;
     }
 
     pub fn nextRunId(self: *Session) usize {
@@ -93,7 +106,7 @@ pub const Session = struct {
         workspace: *const graph.AxisWorkspace,
         constraints: []const Constraint,
     ) void {
-        if (self.json_path == null or self.failure != null) return;
+        if (self.output == null or self.failure != null) return;
         for (constraints) |constraint| {
             if (graph.anchorAxis(constraint.target_anchor) != workspace.axis) continue;
             var snapshot = captureSnapshot(allocator, workspace) catch |err| {
@@ -123,7 +136,7 @@ pub const Session = struct {
         is_soft: bool,
         reverse: bool,
     ) void {
-        if (self.json_path == null or self.failure != null) return;
+        if (self.output == null or self.failure != null) return;
         if (graph.anchorAxis(constraint.target_anchor) != workspace.axis) return;
         const affected_node: ?model.NodeId = if (reverse) switch (constraint.source) {
             .page => null,
@@ -216,7 +229,7 @@ pub const Session = struct {
     }
 
     fn emitEvent(self: *Session, allocator: std.mem.Allocator, state: *Workspace, workspace: *const graph.AxisWorkspace, event: Event) void {
-        if (self.json_path == null or self.failure != null) return;
+        if (self.output == null or self.failure != null) return;
 
         var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(allocator);
@@ -225,8 +238,8 @@ pub const Session = struct {
             return;
         };
 
-        if (self.json_path) |path| {
-            appendEventToPath(allocator, path, buffer.items, &self.json_events) catch |err| {
+        if (self.output) |target| {
+            appendEvent(allocator, target, buffer.items, &self.json_events) catch |err| {
                 self.recordFailure(.output, "write layout trace event", err);
             };
         }
@@ -304,12 +317,12 @@ const Event = struct {
     summary: AxisTraceSummary,
 };
 
-fn appendEventToPath(allocator: std.mem.Allocator, path: []const u8, event_json: []const u8, count: *usize) !void {
+fn appendEvent(allocator: std.mem.Allocator, output: Output, event_json: []const u8, count: *usize) !void {
     var buffer = std.ArrayList(u8).empty;
     defer buffer.deinit(allocator);
     if (count.* != 0) try buffer.appendSlice(allocator, ",\n");
     try buffer.appendSlice(allocator, event_json);
-    try writePath(allocator, path, buffer.items, .append);
+    try writeOutput(allocator, output, buffer.items, .append);
     count.* += 1;
 }
 
@@ -521,6 +534,16 @@ const WriteMode = enum {
     truncate,
     append,
 };
+
+fn writeOutput(allocator: std.mem.Allocator, output: Output, bytes: []const u8, mode: WriteMode) !void {
+    switch (output) {
+        .path => |path| try writePath(allocator, path, bytes, mode),
+        .buffer => |buffer| {
+            if (mode == .truncate) buffer.clearRetainingCapacity();
+            try buffer.appendSlice(allocator, bytes);
+        },
+    }
+}
 
 fn writePath(allocator: std.mem.Allocator, path: []const u8, bytes: []const u8, mode: WriteMode) !void {
     const zpath = try allocator.dupeSentinel(u8, path, 0);

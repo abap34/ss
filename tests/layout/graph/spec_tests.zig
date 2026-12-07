@@ -33,8 +33,8 @@ fn finalizeDocumentState(layout: *LayoutFixture) !void {
 fn solveDocumentState(layout: *LayoutFixture) !void {
     try layout.solve(null, .{}, false);
 }
-fn solveDocumentStateWithOptions(layout: *LayoutFixture, trace_path: ?[]const u8, options: graph.SolveOptions) !void {
-    try layout.solve(trace_path, options, false);
+fn solveDocumentStateWithOptions(layout: *LayoutFixture, trace: ?solver.TraceOutput, options: graph.SolveOptions) !void {
+    try layout.solve(trace, options, false);
 }
 
 /// Where flowed content starts: the page's top edge less the default margin.
@@ -2072,7 +2072,7 @@ fn solveNestedTraceDuringMeasurement(
     const ctx: *NestedTraceMeasurementContext = @ptrCast(@alignCast(context));
     if (!ctx.solved) {
         ctx.solved = true;
-        var inner_document = try solver.solveDocument(ctx.inner_state, ctx.inner_trace_path, .{});
+        var inner_document = try solver.solveDocument(ctx.inner_state, .{ .path = ctx.inner_trace_path }, .{});
         defer inner_document.deinit(ctx.inner_state.allocator);
     }
     return .{ .width = 240, .height = 80 };
@@ -2121,7 +2121,7 @@ test "nested layout traces keep independent sessions" {
         .inner_state = &inner_state,
         .inner_trace_path = inner_trace_path,
     };
-    var outer_document = try solver.solveDocument(&outer_state, outer_trace_path, .{
+    var outer_document = try solver.solveDocument(&outer_state, .{ .path = outer_trace_path }, .{
         .measurement_provider = .{
             .context = &measurement,
             .measure = solveNestedTraceDuringMeasurement,
@@ -2132,6 +2132,29 @@ test "nested layout traces keep independent sessions" {
     try testing.expect(measurement.solved);
     try expectTraceContainsOnly(outer_trace_path, "outer-only", "inner-only");
     try expectTraceContainsOnly(inner_trace_path, "inner-only", "outer-only");
+}
+
+test "a failed layout solved again for its explanation leaves one trace document" {
+    var state = try initEmptyDocumentState();
+    defer state.deinit();
+    const page = try state.addPage("Page");
+    const object = try document_testing.native(&state, page, "body", .text, "A");
+    try state.constraints.addAnchor(state.allocator, object, .left, .{ .page = .left }, 10, .{ .label = "left-a" });
+    try state.constraints.addAnchor(state.allocator, object, .left, .{ .page = .left }, 20, .{ .label = "left-b" });
+
+    var trace = std.ArrayList(u8).empty;
+    defer trace.deinit(state.allocator);
+    // Stale bytes stand for an earlier session: a session replaces them.
+    try trace.appendSlice(state.allocator, "stale");
+    var document = try solver.finalizeDocument(&state, .{ .buffer = &trace }, .{});
+    defer document.deinit(state.allocator);
+    try testing.expect(document.failureCount() == 1);
+
+    var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, trace.items, .{});
+    defer parsed.deinit();
+    const events = parsed.value.object.get("events") orelse return error.ExpectedTraceEvents;
+    try testing.expect(events.array.items.len > 0);
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, trace.items, "ss-layout-trace"));
 }
 
 test "layout solver uses render measurement provider for intrinsic object size" {

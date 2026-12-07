@@ -18,7 +18,7 @@ pub const Options = struct {
     /// The project's render cache, which holds measurement artifacts.
     cache_dir: []const u8,
     page_id: ?core.NodeId = null,
-    trace_path: ?[]const u8 = null,
+    trace: ?core.layout.solver.TraceOutput = null,
     progress: ?core.layout.graph.LayoutProgress = null,
     jobs: ?usize = null,
     highlight_languages: []const utils.highlight.Language = &.{},
@@ -133,9 +133,9 @@ pub fn solvePreparedPages(
         .trace_failure = options.trace_failure,
     };
     var results = (if (options.page_id) |page_id|
-        solveSelectedPage(state, pages, page_id, options.trace_path, solve_options)
+        solveSelectedPage(state, pages, page_id, options.trace, solve_options)
     else
-        lowering.solveDocument(state, options.trace_path, solve_options)) catch |err| {
+        lowering.solveDocument(state, options.trace, solve_options)) catch |err| {
         _ = try compiler.addFontEnvironmentDiagnostic(state, err);
         return err;
     };
@@ -153,14 +153,14 @@ fn solveSelectedPage(
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
     page_id: core.NodeId,
-    trace_path: ?[]const u8,
+    trace: ?core.layout.solver.TraceOutput,
     options: core.layout.graph.SolveOptions,
 ) !core.layout.Document {
     for (pages.layout.pages) |inputs| {
         if (inputs.page_id != page_id) continue;
         const output = try state.allocator.alloc(core.layout.Page, 1);
         errdefer state.allocator.free(output);
-        output[0] = try core.layout.solver.solvePage(state, inputs, state.pageIndexOf(page_id) - 1, trace_path, options);
+        output[0] = try core.layout.solver.solvePage(state, inputs, state.pageIndexOf(page_id) - 1, trace, options);
         errdefer output[0].deinit(state.allocator);
         return .{ .pages = output };
     }

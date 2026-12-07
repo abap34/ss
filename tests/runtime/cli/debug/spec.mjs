@@ -10,6 +10,7 @@ await testDebugDumpFormat();
 await testDebugScheduleJson();
 await testDebugLayoutTraceJson();
 await testDebugLayoutTraceJsonAfterLayoutFailure();
+await testDebugLayoutTraceStdoutAfterLayoutFailure();
 await testDebugLayoutTracePreservesPreambleReadFailure();
 await testDebugOutputWriteFailures();
 await testDebugLayoutConflictsJson();
@@ -140,6 +141,24 @@ async function testDebugLayoutTraceJsonAfterLayoutFailure() {
     assert(payload.schema === 2, `unexpected failed layout trace schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-layout-trace", `unexpected failed layout trace kind: ${JSON.stringify(payload)}`);
     assert(Array.isArray(payload.events), "failed layout trace should include an events array");
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+}
+
+async function testDebugLayoutTraceStdoutAfterLayoutFailure() {
+  const project = await mkdtempProject("ss-debug-layout-trace-stdout-failure-");
+  try {
+    await writeConflictDeck(project);
+    const result = await spawnCollect(ssBin, ["debug", "layout", "trace", "--quiet", "slide.ss"], project);
+    assert(result.code !== 0, "layout trace should preserve the layout failure");
+    assert(result.stderr.includes("ConstraintConflict:"), `layout failure omitted its primary diagnostic:\n${result.stderr}`);
+    // The failed layout is solved again for its explanation; stdout still
+    // holds exactly one JSON document.
+    const payload = JSON.parse(result.stdout);
+    assert(payload.kind === "ss-layout-trace", `unexpected failed layout trace kind: ${JSON.stringify(payload.kind)}`);
+    assert(Array.isArray(payload.events) && payload.events.length > 0, "failed layout trace on stdout should include events");
+    equal(result.stdout.split('"kind":"ss-layout-trace"').length - 1, 1, "stdout holds more than one layout trace");
   } finally {
     await rm(project, { recursive: true, force: true });
   }

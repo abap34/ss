@@ -37,9 +37,8 @@ const CompiledRendering = struct {
     }
 };
 
-/// The layout solver streams its trace to a path; without an output file it
-/// streams to standard output through this one.
-const standard_output_path = "/dev/stdout";
+/// Names standard output in failures of a trace that has no output file.
+const standard_output_label = "standard output";
 
 /// Writes the result of a debug command to its output file, or to stdout
 /// when the command has none.
@@ -89,12 +88,21 @@ pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: t
     var analyzed = try pipeline.analyzeFile(io, allocator, request, progress, .evaluation);
     defer analyzed.deinit();
     try validateResultPath(io, allocator, &analyzed.state, requested_output_path, .layout_trace);
-    const output_path = requested_output_path orelse standard_output_path;
+    const output_path = requested_output_path orelse standard_output_label;
     try pipeline.evaluateDocument(io, &analyzed.state, analyzed.executionGraph(), progress);
     var pages = try pipeline.preparePages(&analyzed.state, progress);
     defer pages.deinit(analyzed.state.allocator);
+    // Standard output cannot be truncated when a failed layout is solved
+    // again for its explanation, so the trace is collected and written once.
+    var trace_buffer = std.ArrayList(u8).empty;
+    defer trace_buffer.deinit(analyzed.state.allocator);
+    const trace: core.layout.solver.TraceOutput = if (requested_output_path) |path| .{ .path = path } else .{ .buffer = &trace_buffer };
     var trace_failure = core.layout.graph.TraceFailure{};
-    var layouts = pipeline.solveLayoutsWithTracePath(io, &analyzed.state, &pages, output_path, &trace_failure, progress, request.render_cache_dir, request.layout_jobs, request.highlight_languages) catch |err| {
+    var solved = pipeline.solveLayoutsWithTrace(io, &analyzed.state, &pages, trace, &trace_failure, progress, request.render_cache_dir, request.layout_jobs, request.highlight_languages);
+    defer if (solved) |*layouts| layouts.deinit(analyzed.state.allocator) else |_| {};
+    // A failed layout still leaves its trace, as it does in an output file.
+    if (requested_output_path == null and trace_buffer.items.len != 0) try utils.io.writeStdoutAll(io, trace_buffer.items);
+    _ = solved catch |err| {
         if (err != error.LayoutTraceFailed or trace_failure.cause == null) return err;
         const cause = trace_failure.cause.?;
         return switch (trace_failure.kind) {
@@ -102,7 +110,6 @@ pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: t
             .materialization => app_output.layoutTraceMaterializationFailed(output_path, trace_failure.operation, cause),
         };
     };
-    defer layouts.deinit(analyzed.state.allocator);
 }
 
 pub fn layoutConflictReportJson(

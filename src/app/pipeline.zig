@@ -259,11 +259,11 @@ pub fn solveLayouts(
     return layouts;
 }
 
-pub fn solveLayoutsWithTracePath(
+pub fn solveLayoutsWithTrace(
     io: std.Io,
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
-    trace_path: []const u8,
+    trace: core.layout.solver.TraceOutput,
     trace_failure: *core.layout.graph.TraceFailure,
     progress: ?*Progress,
     cache_dir: []const u8,
@@ -278,7 +278,7 @@ pub fn solveLayoutsWithTracePath(
     try preloadLayoutArtifacts(io, state, pages, progress, cache_dir, jobs, highlight_languages);
     var layouts = app_layout.solvePreparedPages(io, state, pages, .{
         .cache_dir = cache_dir,
-        .trace_path = trace_path,
+        .trace = trace,
         .trace_failure = trace_failure,
         .progress = layout_progress,
         .jobs = jobs,
