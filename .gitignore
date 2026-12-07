@@ -1,5 +1,10 @@
 /.zig-cache
+# Older versions of ss kept caches in .ss-cache next to the deck; ss now
+# uses the user cache directory.
 **/.ss-cache/
+# Scratch space of the repository's own tools: release worktrees, Nix
+# tree-sitter source links and bundled-language updates.
+/.scratch/
 /zig-out
 /editor/vscode/node_modules
 /editor/vscode/out

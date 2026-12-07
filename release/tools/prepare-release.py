@@ -54,7 +54,7 @@ def repo_root() -> pathlib.Path:
 
 
 def default_worktree(root: pathlib.Path, tag: str) -> pathlib.Path:
-    return root / ".ss-cache" / "release-worktrees" / tag
+    return root / ".scratch" / "release-worktrees" / tag
 
 
 def ensure_no_existing_tag(root: pathlib.Path, tag: str) -> None:
@@ -213,7 +213,7 @@ def main() -> int:
     )
     parser.add_argument("--branch", help="Release branch to create. Defaults to release/<tag>.")
     parser.add_argument("--detached", action="store_true", help="Create a detached worktree instead of a branch.")
-    parser.add_argument("--worktree", type=pathlib.Path, help="Worktree path. Defaults under .ss-cache/release-worktrees/.")
+    parser.add_argument("--worktree", type=pathlib.Path, help="Worktree path. Defaults under .scratch/release-worktrees/.")
     parser.add_argument("--date", default=datetime.date.today().isoformat(), help="Changelog date. Defaults to today.")
     parser.add_argument("--previous-tag", help="Previous release tag used when drafting changelog entries.")
     parser.add_argument("--no-commit", action="store_true", help="Update files but leave the release commit to the caller.")

@@ -174,11 +174,28 @@ def test_render_homebrew_formula():
         subprocess.run(["ruby", "-c", str(output)], check=True, timeout=30)
 
 
+def test_tool_scratch_directory():
+    # The repository's tools work in the ignored .scratch directory; ss no
+    # longer uses .ss-cache, which .gitignore keeps only for older decks.
+    spec = importlib.util.spec_from_file_location("prepare_release", ROOT / "release/tools/prepare-release.py")
+    prepare_release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prepare_release)
+    assert_equal(prepare_release.default_worktree(ROOT, "v1.0.0"), ROOT / ".scratch" / "release-worktrees" / "v1.0.0")
+    ignored = subprocess.run(
+        ["git", "check-ignore", "--no-index", ".scratch/release-worktrees/v1.0.0"],
+        cwd=ROOT, capture_output=True, text=True, timeout=30,
+    )
+    assert_equal(ignored.returncode, 0)
+    tracked = subprocess.run(["git", "grep", "-l", "-F", ".ss-cache"], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert_equal(sorted(set(tracked.stdout.split()) - {".gitignore", "README.md", "tests/release/tools_spec.py"}), [])
+
+
 def main():
     test_release_version_parsing()
     test_homebrew_formula_names()
     test_bundled_md4c()
     test_render_homebrew_formula()
+    test_tool_scratch_directory()
 
 
 if __name__ == "__main__":

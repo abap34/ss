@@ -300,7 +300,7 @@ qpdf --check "$render_workspace/output/direct-render.pdf" >/dev/null
 test -s "$render_workspace/output/direct-render.json"
 
 if [[ "$allow_dirty" != true ]]; then
-  git diff --quiet -- . ':(exclude).ss-cache' || fail "tracked files changed while running pre-release check"
+  git diff --quiet -- . ':(exclude).scratch' || fail "tracked files changed while running pre-release check"
 fi
 
 echo

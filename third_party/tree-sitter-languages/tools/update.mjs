@@ -10,7 +10,7 @@ const trackedRoot = path.join(repoRoot, "third_party", "tree-sitter-languages");
 const manifestPath = path.join(trackedRoot, "manifest.json");
 const readmePath = path.join(trackedRoot, "README.md");
 const flakePath = path.join(repoRoot, "flake.nix");
-const workRoot = path.join(repoRoot, ".ss-cache", "tree-sitter-languages");
+const workRoot = path.join(repoRoot, ".scratch", "tree-sitter-languages");
 
 const args = new Set(process.argv.slice(2));
 const checkOnly = args.has("--check");

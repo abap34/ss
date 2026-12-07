@@ -135,7 +135,7 @@
             # tree-sitter source checkouts without adding build flags or
             # project-specific environment variables.
             shellHook = ''
-              ss_nix_sources_dir=".ss-cache/nix/tree-sitter-sources"
+              ss_nix_sources_dir=".scratch/nix/tree-sitter-sources"
               mkdir -p "$ss_nix_sources_dir"
               ${nixpkgs.lib.concatStringsSep "\n" (
                 nixpkgs.lib.mapAttrsToList (

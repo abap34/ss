@@ -64,7 +64,7 @@ pub fn create(b: *std.Build) Bundle {
 }
 
 fn nixTreeSitterSourcesRoot(b: *std.Build) ?[]const u8 {
-    const path = ".ss-cache/nix/tree-sitter-sources";
+    const path = ".scratch/nix/tree-sitter-sources";
     inputs.access(b, path) catch return null;
     return path;
 }

@@ -47,10 +47,10 @@ pkgs.stdenv.mkDerivation {
   ];
 
   postPatch = ''
-    mkdir -p .ss-cache/nix/tree-sitter-sources
+    mkdir -p .scratch/nix/tree-sitter-sources
     ${lib.concatStringsSep "\n" (
       lib.mapAttrsToList (
-        name: source: ''ln -s ${source} ".ss-cache/nix/tree-sitter-sources/${name}"''
+        name: source: ''ln -s ${source} ".scratch/nix/tree-sitter-sources/${name}"''
       ) treeSitter.sources
     )}
   '';
