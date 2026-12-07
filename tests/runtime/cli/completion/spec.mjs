@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -83,9 +83,9 @@ async function assertCacheForceCompletion(script, shell, home) {
   await runShellCheck(shell, args, home, "cache scope and force completion");
 }
 
-async function runShellCheck(shell, args, cwd, label) {
+async function runShellCheck(shell, args, cwd, label, environment = {}) {
   try {
-    const result = await execFileAsync(shell, args, { cwd, timeout: 10_000 });
+    const result = await execFileAsync(shell, args, { cwd, timeout: 10_000, env: { ...process.env, ...environment } });
     console.log(`${shell} ${label} passed`);
     return result.stdout;
   } catch (error) {
@@ -100,6 +100,17 @@ async function assertPackageCompletion(script, shell, home) {
   await writeFile(scriptPath, script);
   await writeFile(path.join(home, "project manifest.toml"), "");
   await writeFile(path.join(home, "local repository"), "");
+  await mkdir(path.join(home, "deps"), { recursive: true });
+  await writeFile(path.join(home, "deps", "ss.toml"), `[project]
+entry = "slide.ss"
+
+[dependencies]
+arrows = { git = "https://example.invalid/arrows", tag = "v1" }
+
+[dependencies.charts]
+git = "https://example.invalid/charts"
+branch = "main"
+`);
   const args = shell === "bash" ? ["-c", `
     source "$1" || exit 1
     complete_line() {
@@ -150,6 +161,18 @@ async function assertPackageCompletion(script, shell, home) {
         [[ " \${COMPREPLY[*]} " != *" $excluded "* ]] || exit 1
       done
     done
+    # remove and update complete the dependencies of ss.toml, not files.
+    complete_line ss package remove ''
+    [[ \${#COMPREPLY[@]} -eq 0 ]] || exit 1
+    complete_line ss package remove --project deps ''
+    [[ "\${COMPREPLY[*]}" == 'arrows charts' ]] || { printf 'dependencies: %s\n' "\${COMPREPLY[*]}" >&2; exit 1; }
+    complete_line ss package update --project=deps ch
+    [[ "\${COMPREPLY[*]}" == 'charts' ]] || exit 1
+    cd deps
+    complete_line ss package update ''
+    [[ "\${COMPREPLY[*]}" == 'arrows charts' ]] || exit 1
+    complete_line ss package fetch ''
+    [[ " \${COMPREPLY[*]} " != *' arrows '* ]] || exit 1
   `, "--", scriptPath] : ["--no-config", "-c", `
     complete -c ss -e
     source $argv[1]; or exit 1
@@ -197,9 +220,15 @@ async function assertPackageCompletion(script, shell, home) {
         contains -- $excluded $results; and exit 1
       end
     end
+    # remove and update complete the dependencies of ss.toml, not files.
+    test (count (candidates 'ss package remove ')) -eq 0; or exit 1
+    test (string join ' ' (candidates 'ss package remove --project deps ')) = 'arrows charts'; or exit 1
+    test (string join ' ' (candidates 'ss package update --project=deps ch')) = 'charts'; or exit 1
+    cd deps
+    test (string join ' ' (candidates 'ss package update ')) = 'arrows charts'; or exit 1
     exit 0
   `, "--", scriptPath];
-  await runShellCheck(shell, args, home, "package completion behavior");
+  await runShellCheck(shell, args, home, "package completion behavior", { PATH: `${path.dirname(ssBin)}:${process.env.PATH}` });
 }
 
 async function testPackageCommandHelp() {

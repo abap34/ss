@@ -177,6 +177,12 @@ pub fn child(parent: Command, name: []const u8) ?Command {
     return null;
 }
 
+/// Whether the operands of a command name dependencies in ss.toml, which
+/// shell completion offers instead of files.
+pub fn operandsNameDependencies(id: Command) bool {
+    return id == .package_remove or id == .package_update;
+}
+
 pub fn hasChildren(id: Command) bool {
     for (commands) |spec| if (spec.parent == id) return true;
     return false;
@@ -233,14 +239,23 @@ pub const Failure = struct {
     related: []const u8 = "",
 
     pub fn message(self: Failure, buffer: []u8) []const u8 {
+        // `ss` itself has an empty path.
+        const path = command(self.command).path;
+        const space: []const u8 = if (path.len == 0) "" else " ";
         return switch (self.kind) {
-            .unknown_command => std.fmt.bufPrint(buffer, "unknown command after 'ss {s}': {s}", .{ command(self.command).path, self.argument }),
-            .missing_command => std.fmt.bufPrint(buffer, "missing subcommand for 'ss {s}'", .{command(self.command).path}),
-            .unknown_option => std.fmt.bufPrint(buffer, "unknown flag for 'ss {s}': {s}", .{ command(self.command).path, self.argument }),
+            // The package commands are subcommands of `ss package`.
+            .unknown_command => if (self.command == .root and child(.package, self.argument) != null)
+                std.fmt.bufPrint(buffer, "unknown command: {s}; did you mean 'ss package {s}'?", .{ self.argument, self.argument })
+            else if (self.command == .root)
+                std.fmt.bufPrint(buffer, "unknown command: {s}", .{self.argument})
+            else
+                std.fmt.bufPrint(buffer, "unknown command after 'ss {s}': {s}", .{ path, self.argument }),
+            .missing_command => std.fmt.bufPrint(buffer, "missing subcommand for 'ss{s}{s}'", .{ space, path }),
+            .unknown_option => std.fmt.bufPrint(buffer, "unknown flag for 'ss{s}{s}': {s}", .{ space, path, self.argument }),
             .missing_value => std.fmt.bufPrint(buffer, "missing value for {s}", .{self.argument}),
             .invalid_value => std.fmt.bufPrint(buffer, "invalid {s} value: {s}", .{ self.argument, self.related }),
             .duplicate => std.fmt.bufPrint(buffer, "{s} specified more than once", .{self.argument}),
-            .unexpected_operand => std.fmt.bufPrint(buffer, "unexpected argument for 'ss {s}': {s}", .{ command(self.command).path, self.argument }),
+            .unexpected_operand => std.fmt.bufPrint(buffer, "unexpected argument for 'ss{s}{s}': {s}", .{ space, path, self.argument }),
             .missing_operand => std.fmt.bufPrint(buffer, "missing {s}", .{self.argument}),
             .required => std.fmt.bufPrint(buffer, "{s} requires {s}", .{ self.argument, self.related }),
             .conflict => std.fmt.bufPrint(buffer, "{s} cannot be combined with {s}", .{ self.argument, self.related }),

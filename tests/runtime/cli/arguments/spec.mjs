@@ -61,6 +61,13 @@ try {
     assert.equal(result.stderr, "");
   }
   assert.equal(await exists("help-profile"), false);
+  // Help shows examples of its own command and only options this build has.
+  const layoutHelp = run(["debug", "layout", "--help"]).stdout;
+  assert.match(layoutHelp, /ss debug layout conflicts /);
+  assert.doesNotMatch(layoutHelp, /ss debug schedule /);
+  const lspHelp = run(["lsp", "--help"]).stdout;
+  const recording = /\n  --profile\b/.test(lspHelp);
+  assert.equal(/--profile records/.test(lspHelp), recording, `lsp help describes --profile only when it offers it:\n${lspHelp}`);
   const dump = run(["debug", "dump", "slide.ss", "--color", "never"]);
   assert.equal(JSON.parse(dump.stdout).page_order.length, 1);
   assert.doesNotMatch(dump.stderr, /[\x1b\r]/);

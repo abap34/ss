@@ -172,3 +172,22 @@ test "CLI inspection, watching and cache scopes select their execution modes" {
         try testing.expectEqualStrings("global", parsed.value(.scope).?);
     }
 }
+
+test "CLI usage messages name the command and point package commands to ss package" {
+    const cases = [_]struct { args: []const []const u8, message: []const u8 }{
+        .{ .args = &.{"add"}, .message = "unknown command: add; did you mean 'ss package add'?" },
+        .{ .args = &.{"fetch"}, .message = "unknown command: fetch; did you mean 'ss package fetch'?" },
+        .{ .args = &.{"update"}, .message = "unknown command: update; did you mean 'ss package update'?" },
+        .{ .args = &.{"status"}, .message = "unknown command: status; did you mean 'ss package status'?" },
+        .{ .args = &.{"nope"}, .message = "unknown command: nope" },
+        .{ .args = &.{ "debug", "layout", "unknown" }, .message = "unknown command after 'ss debug layout': unknown" },
+        .{ .args = &.{"--unknown"}, .message = "unknown flag for 'ss': --unknown" },
+        .{ .args = &.{ "package", "--unknown" }, .message = "unknown flag for 'ss package': --unknown" },
+    };
+    for (cases) |case| {
+        var failure = cli.Failure{};
+        try testing.expectError(error.CliUsage, cli.parse(case.args, &failure));
+        var buffer: [256]u8 = undefined;
+        try testing.expectEqualStrings(case.message, failure.message(&buffer));
+    }
+}

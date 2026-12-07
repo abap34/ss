@@ -80,6 +80,15 @@ pub fn generate(allocator: std.mem.Allocator, shell: Shell, profiling: bool) ![]
     }
     try end(writer, shell);
 
+    // What an operand of a command names, when it is not a file.
+    try begin(writer, shell, "__ss_operand", false);
+    for (arguments.commands) |command| if (arguments.operandsNameDependencies(command.id)) {
+        try entry(writer, shell, command.path);
+        try writer.writeAll("dependency");
+        try endEntry(writer, shell);
+    };
+    try end(writer, shell);
+
     try writer.writeAll(switch (shell) {
         .bash => @embedFile("completion/bash.sh"),
         .zsh => @embedFile("completion/zsh.sh"),
@@ -117,6 +126,7 @@ fn fishRules(writer: *std.Io.Writer, profiling: bool) !void {
             try writer.writeByte('\n');
         };
         if (command.id == .completion) try writer.writeAll("complete -c ss -n '__ss_at \"completion\"' -f -a 'bash zsh fish'\n");
+        if (arguments.operandsNameDependencies(command.id)) try writer.print("complete -c ss -n '__ss_at \"{s}\"' -f -a '(__ss_dependency_names)' -d 'Dependency in ss.toml'\n", .{command.path});
         for (arguments.options) |option| {
             if (!arguments.accepts(command.id, option.id) or (option.profiling and !profiling)) continue;
             try writer.print("complete -c ss -n '__ss_offer \"{s}\" \"{s}\"' -l {s}", .{ command.path, option.name, option.name[2..] });

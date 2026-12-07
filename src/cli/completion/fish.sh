@@ -3,10 +3,14 @@ function __ss_context
     set -g __ss_completion_used
     set -g __ss_completion_expect ''
     set -g __ss_completion_literal 0
+    set -g __ss_completion_project ''
     set -l command_path ''
     set -l words (commandline -opc)
     for word in $words[2..-1]
         if test -n "$__ss_completion_expect"
+            if test "$__ss_completion_expect" = --project
+                set -g __ss_completion_project "$word"
+            end
             set -g __ss_completion_expect ''
             continue
         end
@@ -24,6 +28,9 @@ function __ss_context
         set -l name (__ss_canonical "$parts[1]")
         if test -n "$name"
             set -ga __ss_completion_used "$name"
+            if test "$name" = --project; and test (count $parts) -eq 2
+                set -g __ss_completion_project "$parts[2]"
+            end
             if test (count $parts) -eq 1; and test (__ss_kind "$name") != flag
                 set -g __ss_completion_expect "$name"
             end
@@ -54,5 +61,15 @@ function __ss_offer
         contains -- "$option" $__ss_completion_used; and return 1
     end
     return 0
+end
+# The dependencies that ss.toml declares, as `ss package status` lists them.
+function __ss_dependency_names
+    set -l command (commandline -opc)[1]
+    __ss_context >/dev/null
+    set -l args package status --color never
+    if test -n "$__ss_completion_project"
+        set -a args --project "$__ss_completion_project"
+    end
+    $command $args 2>/dev/null | awk '/^Dependencies in ss.toml:$/ { listing = 1; next } listing && /^  [^ ]/ { print $1; next } { listing = 0 }'
 end
 complete -c ss -e
