@@ -1020,7 +1020,7 @@ pub fn main(init: std.process.Init) void {
     const status = @import("cli/interrupt.zig").run(init, run) catch |err| {
         if (err == error.UserCacheUnavailable) {
             diagnostic_report.printFileFormat("", .UserCacheUnavailable, .{});
-        } else if (!error_report.isReported(err)) {
+        } else if (!error_report.isReported(err) and !error_report.isQuiet(err)) {
             // Printed whatever the diagnostic level, like every other failure.
             var reason_buf: [256]u8 = undefined;
             error_report.printErrorPrefix();

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Exit statuses and output streams of the CLI: a misuse of the command line
 // (an invalid argument, or an output path the command must not write) exits
-// with 2, other failures with 1; results go to stdout, and failures go to
-// stderr with the same `ERROR:` prefix and `Code: message` form as diagnostics.
+// with 2, other failures with 1, and a closed stdout ends the command quietly
+// with 141; results go to stdout, and failures go to stderr with the same
+// `ERROR:` prefix and `Code: message` form as diagnostics.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -80,6 +81,18 @@ try {
   assertFailure(run(["debug", "dump", "missing.ss"], 1), "InputNotFound");
   await writeFile(path.join(directory, "broken.ss"), "page broken\nlet value =\nend\n");
   assertFailure(run(["debug", "dump", "broken.ss"], 1));
+
+  // A reader that stops early closes stdout: the command ends quietly with
+  // 141, the status a shell reports for a command SIGPIPE stops. The reader
+  // exits before ss starts, so every write finds the pipe closed.
+  for (const args of [["cache", "stats"], ["debug", "dump", "--quiet", "slide.ss"]]) {
+    const piped = spawnSync("bash", ["-c", '{ sleep 0.3; "$@"; } | true; echo "status=${PIPESTATUS[0]}"', "bash", ssBin, ...args], {
+      cwd: directory, env: environment, encoding: "utf8", timeout: 30_000, killSignal: "SIGKILL",
+    });
+    assert.ifError(piped.error);
+    assert.equal(piped.stdout, "status=141\n", `ss ${args.join(" ")} into a closed pipe:\n${piped.stdout}\n${piped.stderr}`);
+    assert.equal(piped.stderr, "", `ss ${args.join(" ")} reported a closed pipe:\n${piped.stderr}`);
+  }
 
   // Results go to stdout.
   const dump = run(["debug", "dump", "--quiet", "slide.ss"], 0);

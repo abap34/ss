@@ -77,6 +77,7 @@ pub fn formatErrorReason(buf: []u8, err: anyerror) []const u8 {
         error.Streaming => "the stream does not support the requested file operation",
         error.HardwareFailure => "the storage device reported a hardware failure",
         error.BrokenPipe => "the output stream was closed before the command finished",
+        error.StdoutClosed => "standard output was closed before the command finished",
         error.WriteFailed => "the output writer could not write to the destination",
         error.Canceled => "the operation was canceled",
         error.OutOfMemory => "the process ran out of memory",
@@ -194,10 +195,24 @@ pub fn isReported(err: anyerror) bool {
     return err == error.Reported or err == error.DiagnosticsFailed or err == error.InvalidOutputPath or err == error.CliUsage;
 }
 
+/// The exit status of a command whose standard output was closed before it
+/// finished, as when the reader of `ss cache stats | head` stops early: 141,
+/// the status a shell reports for a command that SIGPIPE (13) stops, so
+/// pipelines treat ss like other tools. The command prints nothing more.
+pub const stdout_closed_status: u8 = 128 + 13;
+
+/// Whether `err` ends the command without a message: standard output was
+/// closed by its reader.
+pub fn isQuiet(err: anyerror) bool {
+    return err == error.StdoutClosed;
+}
+
 /// The exit status of a failed command: 2 for a misuse of the command line
 /// (an invalid argument, or an output path the command must not write),
-/// 1 for any other failure.
+/// `stdout_closed_status` when standard output was closed, and 1 for any
+/// other failure.
 pub fn exitStatus(err: anyerror) u8 {
+    if (err == error.StdoutClosed) return stdout_closed_status;
     return if (err == error.CliUsage or err == error.InvalidOutputPath) 2 else 1;
 }
 
