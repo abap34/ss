@@ -102,7 +102,7 @@ pub const standard_module_specs = blk: {
 pub const EmbeddedSyntaxCache = struct {
     arena: std.heap.ArenaAllocator,
     modules: [embedded_modules.len]?ast.Module = @splat(null),
-    mutex: std.atomic.Mutex = .unlocked,
+    mutex: std.Io.Mutex = .init,
 
     pub fn init(allocator: std.mem.Allocator) EmbeddedSyntaxCache {
         return .{ .arena = std.heap.ArenaAllocator.init(allocator) };
@@ -113,9 +113,9 @@ pub const EmbeddedSyntaxCache = struct {
         self.* = undefined;
     }
 
-    pub fn parsedModuleCount(self: *EmbeddedSyntaxCache) usize {
-        while (!self.mutex.tryLock()) std.atomic.spinLoopHint();
-        defer self.mutex.unlock();
+    pub fn parsedModuleCount(self: *EmbeddedSyntaxCache, io: std.Io) usize {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         var count: usize = 0;
         for (self.modules) |maybe_module| if (maybe_module != null) {
             count += 1;
@@ -123,10 +123,11 @@ pub const EmbeddedSyntaxCache = struct {
         return count;
     }
 
-    fn cloneModule(self: *EmbeddedSyntaxCache, allocator: std.mem.Allocator, index: usize, failure: *syntax.ParseFailure) !ast.Module {
+    fn cloneModule(self: *EmbeddedSyntaxCache, io: std.Io, allocator: std.mem.Allocator, index: usize, failure: *syntax.ParseFailure) !ast.Module {
         failure.* = .{};
-        while (!self.mutex.tryLock()) std.atomic.spinLoopHint();
-        defer self.mutex.unlock();
+        // A module is parsed once; a caller that needs it meanwhile waits.
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         if (self.modules[index] == null) {
             const parse_start = utils.profile.start();
             defer utils.profile.recordAnalysis(.embedded_parse, parse_start);
@@ -556,7 +557,7 @@ const Builder = struct {
         const cached_index = if (self.embedded_cache != null and resolved.path == null) embeddedModuleIndex(resolved.spec) else null;
         var parse_failure: syntax.ParseFailure = .{};
         var include_loader = IncludeLoader{ .io = self.io, .overlay = self.overlay, .diagnostics = self.diagnostics, .file_inputs = self.file_inputs };
-        const module_syntax = if (cached_index) |index| self.embedded_cache.?.cloneModule(self.allocator, index, &parse_failure) catch |err| {
+        const module_syntax = if (cached_index) |index| self.embedded_cache.?.cloneModule(self.io, self.allocator, index, &parse_failure) catch |err| {
             if (err == error.OutOfMemory or err == error.Canceled) return err;
             try self.addParseFailureDiagnostic(parse_path, text, err, parse_failure.diagnostic);
             return error.DiagnosticsFailed;

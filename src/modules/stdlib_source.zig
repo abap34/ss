@@ -39,15 +39,15 @@ pub fn configuredRoots(allocator: std.mem.Allocator, io: std.Io) !Roots {
         else => return err,
     };
     defer allocator.free(cache_root);
-    roots.cache = try cacheDirIn(allocator, cache_root);
+    roots.cache = try cacheDirIn(io, allocator, cache_root);
     return roots;
 }
 
 /// The directory of this binary's embedded sources under `cache_root`:
 /// `stdlib/<version>-<hash>`, where the hash covers every embedded module,
 /// so builds with different sources never share copies.
-pub fn cacheDirIn(allocator: std.mem.Allocator, cache_root: []const u8) ![]u8 {
-    const name = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ stdlib_build.version, embeddedSourcesHash() });
+pub fn cacheDirIn(io: std.Io, allocator: std.mem.Allocator, cache_root: []const u8) ![]u8 {
+    const name = try std.fmt.allocPrint(allocator, "{s}-{s}", .{ stdlib_build.version, embeddedSourcesHash(io) });
     defer allocator.free(name);
     return std.fs.path.join(allocator, &.{ cache_root, "stdlib", name });
 }
@@ -55,13 +55,13 @@ pub fn cacheDirIn(allocator: std.mem.Allocator, cache_root: []const u8) ![]u8 {
 /// The first eight bytes of the SHA-256 of every embedded module, in hex.
 /// The sources are fixed in the binary, so the hash is computed once rather
 /// than on every analysis or definition request.
-fn embeddedSourcesHash() *const [16]u8 {
+fn embeddedSourcesHash(io: std.Io) *const [16]u8 {
     const Once = struct {
-        var mutex: std.atomic.Mutex = .unlocked;
+        var mutex: std.Io.Mutex = .init;
         var hex: ?[16]u8 = null;
     };
-    while (!Once.mutex.tryLock()) std.atomic.spinLoopHint();
-    defer Once.mutex.unlock();
+    Once.mutex.lockUncancelable(io);
+    defer Once.mutex.unlock(io);
     if (Once.hex == null) {
         var hasher = std.crypto.hash.sha2.Sha256.init(.{});
         for (stdlib_assets.modules) |module| {

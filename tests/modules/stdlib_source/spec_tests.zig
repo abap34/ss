@@ -107,7 +107,7 @@ test "stdlib definitions: the configured roots use the checkout and the user cac
     try testing.expectEqualStrings(stdlib_build.source_dir, roots.checkout.?);
     const cache_root = try utils.user_cache.root(testing.allocator);
     defer testing.allocator.free(cache_root);
-    const expected_cache = try stdlib_source.cacheDirIn(testing.allocator, cache_root);
+    const expected_cache = try stdlib_source.cacheDirIn(testing.io, testing.allocator, cache_root);
     defer testing.allocator.free(expected_cache);
     try testing.expectEqualStrings(expected_cache, roots.cache.?);
 
@@ -117,14 +117,14 @@ test "stdlib definitions: the configured roots use the checkout and the user cac
 }
 
 test "stdlib copies: one directory per version and embedded sources" {
-    const dir = try stdlib_source.cacheDirIn(testing.allocator, "/cache/ss");
+    const dir = try stdlib_source.cacheDirIn(testing.io, testing.allocator, "/cache/ss");
     defer testing.allocator.free(dir);
     const prefix = "/cache/ss/stdlib/" ++ stdlib_build.version ++ "-";
     try testing.expect(std.mem.startsWith(u8, dir, prefix));
     const hash = dir[prefix.len..];
     try testing.expectEqual(@as(usize, 16), hash.len);
     for (hash) |byte| try testing.expect(std.ascii.isHex(byte));
-    const again = try stdlib_source.cacheDirIn(testing.allocator, "/cache/ss");
+    const again = try stdlib_source.cacheDirIn(testing.io, testing.allocator, "/cache/ss");
     defer testing.allocator.free(again);
     try testing.expectEqualStrings(dir, again);
 }
@@ -176,4 +176,30 @@ test "stdlib module specs: a module file inside a root is the std: module of its
     const linked = try fixture.path(&.{ "link", "text.ss" });
     defer testing.allocator.free(linked);
     try expectSpec("std:text", linked, roots);
+}
+
+const ConcurrentCacheDirs = struct {
+    const thread_count = 4;
+
+    names: [thread_count]?[]u8 = @splat(null),
+
+    fn run(self: *ConcurrentCacheDirs, index: usize) void {
+        self.names[index] = stdlib_source.cacheDirIn(testing.io, testing.allocator, "/cache") catch null;
+    }
+};
+
+test "stdlib source: every thread names the same cache directory for the embedded sources" {
+    var work = ConcurrentCacheDirs{};
+    defer for (work.names) |name| if (name) |text| testing.allocator.free(text);
+    var threads: [ConcurrentCacheDirs.thread_count]std.Thread = undefined;
+    var started: usize = 0;
+    errdefer for (threads[0..started]) |thread| thread.join();
+    while (started < threads.len) : (started += 1) {
+        threads[started] = try std.Thread.spawn(.{}, ConcurrentCacheDirs.run, .{ &work, started });
+    }
+    for (threads) |thread| thread.join();
+
+    const expected = try stdlib_source.cacheDirIn(testing.io, testing.allocator, "/cache");
+    defer testing.allocator.free(expected);
+    for (work.names) |name| try testing.expectEqualStrings(expected, name orelse return error.MissingCacheDir);
 }
