@@ -596,7 +596,7 @@ pub const CompositionOrder = struct {
     }
 };
 
-pub const NativeDisplayKind = enum { text, image, path_shape };
+pub const NativeDisplayKind = enum { text, image, shape };
 
 /// Input storage follows Value ownership: recursive storage is owned, while
 /// strings, names and function identities borrow the document's runtime inputs.
@@ -1116,7 +1116,7 @@ pub fn nodeField(node: *const Node, key: []const u8) ?Value {
             const style = placement.renderValue().record.field("style") orelse return null;
             if (style != .record) return null;
             return switch (placement.display.native) {
-                .path_shape => if (style.record.field(key)) |field| field else placement.renderValue().record.field(key),
+                .shape => if (style.record.field(key)) |field| field else placement.renderValue().record.field(key),
                 .text => if (std.mem.eql(u8, key, "content") or std.mem.eql(u8, key, "code") or std.mem.eql(u8, key, "semantics"))
                     placement.renderValue().record.field(key)
                 else
@@ -1136,7 +1136,7 @@ pub fn nodeContent(node: *const Node) ?[]const u8 {
         if (placement.display == .native) return switch (placement.display.native) {
             .text => nodeTextContent(node).?.field("source").?.string,
             .image => nodeImageSource(node).?.field("source").?.string,
-            .path_shape => "",
+            .shape => "",
         };
     }
     return null;
@@ -1179,7 +1179,7 @@ pub fn nodePayloadKind(node: *const Node) ?PayloadKind {
     const placement = node.placement orelse return null;
     if (placement.display != .native) return null;
     return switch (placement.display.native) {
-        .text, .path_shape => .text,
+        .text, .shape => .text,
         .image => switch (nodeImageSourceKind(node) orelse return null) {
             .file => .image_ref,
             .pdf => .pdf_ref,

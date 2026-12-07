@@ -377,7 +377,7 @@ function nodeByContentPrefix(dump, prefix) {
 
 function assertPanelContainsBody(dump, body) {
   const panel = dump.nodes.find((candidate) =>
-    candidate.placement?.display.kind === "path_shape" &&
+    candidate.placement?.display.kind === "shape" &&
     close(candidate.x, body.x - 20) &&
     close(candidate.y, body.y - 16) &&
     close(candidate.width, body.width + 40));

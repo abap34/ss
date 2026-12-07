@@ -68,7 +68,7 @@ try {
   for (const index of [18, 19]) {
     const pair = children(roots[index]);
     const text = pair.find(node => node.placement.display.kind === "text");
-    const shape = pair.find(node => node.placement.display.kind === "path_shape");
+    const shape = pair.find(node => node.placement.display.kind === "shape");
     close(text.width, 896);
     close(shape.width, 160);
   }

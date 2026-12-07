@@ -1683,7 +1683,7 @@ test "native path display: immutable geometry, paint and markers survive reuse a
     const reused = state.childrenOf(state.placementRootsOf(pages[1])[0]).?[0];
     for ([_]core.NodeId{ roots[1], roots[2], reused }, 0..) |id, index| {
         const node = state.getNode(id).?;
-        try testing.expectEqual(core.native_display.Kind.path_shape, node.placement.?.display.native);
+        try testing.expectEqual(core.native_display.Kind.shape, node.placement.?.display.native);
         try testing.expectEqualStrings("Shape", node.placement.?.value.record.ty.type_name.?);
         try testing.expectEqual(if (index == 2) pages[1] else pages[0], node.placement.?.page_id);
         try testing.expectEqual(@as(usize, 0), node.fields.items.len);
@@ -1723,23 +1723,23 @@ test "native path display: nominal contracts and finite positive dimensions are 
             const saved = field.value;
             for ([_]f32{ 0, -1, std.math.inf(f32), std.math.nan(f32) }) |invalid| {
                 field.value = .{ .number = invalid };
-                try testing.expectError(error.InvalidShapeSize, core.native_display.validateValue(&state, value, .path_shape));
+                try testing.expectError(error.InvalidShapeSize, core.native_display.validateValue(&state, value, .shape));
             }
             field.value = .{ .string = "Invalid dimension" };
-            try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .path_shape));
+            try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .shape));
             field.value = saved;
         } else if (std.mem.eql(u8, field.name, "start_marker")) {
             field.value = .{ .record = .init(Type.recordType("Marker").inModule(0)) };
-            try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .path_shape));
+            try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .shape));
             field.value = .none;
         } else if (std.mem.eql(u8, field.name, "path")) {
             const saved = field.value;
             field.value = .{ .string = "Not a path" };
-            try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .path_shape));
+            try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .shape));
             field.value = saved;
         }
     }
-    try core.native_display.validateValue(&state, value, .path_shape);
+    try core.native_display.validateValue(&state, value, .shape);
 }
 
 test "native icon display: immutable inputs preserve identity, paint and bundled dependencies" {

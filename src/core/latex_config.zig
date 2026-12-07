@@ -30,7 +30,7 @@ pub fn forNode(node: *const model.Node) !Config {
             model.nodeImageSource(node) orelse return error.InvalidNativeDisplay
         else
             return .{},
-        .path_shape => return .{},
+        .shape => return .{},
     };
     // Text configures its mathematics in `latex`, and standalone LaTeX in `config`.
     const config = input.field(if (placement.display.native == .text) "latex" else "config") orelse return error.InvalidNativeDisplay;

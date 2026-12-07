@@ -247,8 +247,9 @@ fn cloneLocation(allocator: std.mem.Allocator, state: anytype, origin: ?model.So
 }
 
 /// Version 2 added `message` to failures and writes numbers with
-/// `utils.json.decimals` decimal places.
-pub const schema_version = 2;
+/// `utils.json.decimals` decimal places. Version 3 renamed a page's
+/// `notes` to `speaker_notes`.
+pub const schema_version = 3;
 
 pub fn emptyJson(allocator: std.mem.Allocator) ![]u8 {
     return toJson(allocator, null, &.{});
@@ -274,7 +275,7 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
             try item.intField("index", index + 1);
             try item.stringField("name", page.name);
             const notes = model.nodeField(page, "speaker_notes");
-            try item.stringField("notes", if (notes != null and notes.? == .string) notes.?.string else "");
+            try item.stringField("speaker_notes", if (notes != null and notes.? == .string) notes.?.string else "");
             const solved = layouts.pageById(page.id).?;
             try item.boolField("converged", solved.converged);
             const failure: ?[]const u8 = if (solved.validate()) |_| null else |err| @errorName(err);

@@ -42,7 +42,7 @@ pub fn resolveKind(node: *const Node) paint.RenderKind {
                 .pdf, .icon => .vector_asset,
                 .latex => .latex,
             },
-            .path_shape => .vector_path,
+            .shape => .vector_path,
         },
         .pending, .running => {},
     };
@@ -318,7 +318,7 @@ fn resolvedPdfPageBox(state: anytype, node: *const Node) paint.PdfPageBox {
 
 pub fn naturalPathSize(node: *const Node) ?paint.VectorPathPaint.Size {
     const placement = node.placement orelse return null;
-    if (placement.display != .native or placement.display.native != .path_shape) return null;
+    if (placement.display != .native or placement.display.native != .shape) return null;
     return .{
         .width = @floatCast(placement.value.record.field("width").?.number),
         .height = @floatCast(placement.value.record.field("height").?.number),

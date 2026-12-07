@@ -17,6 +17,6 @@ export function displayLeaf(nodes, node) {
     node = nodes.find(child => child.id === node.placement.children[0]);
     assert(node);
   }
-  assert(["text", "image", "path_shape"].includes(node.placement.display.kind));
+  assert(["text", "image", "shape"].includes(node.placement.display.kind));
   return node;
 }

@@ -19,7 +19,7 @@ try {
   const dump = JSON.parse(await readFile(path.join(output, "dump.json"), "utf8"));
   assert.deepEqual(dump.diagnostics, []);
   assert.equal(dump.page_order.length, 3);
-  const shapes = dump.nodes.filter(node => node.placement?.display.kind === "path_shape");
+  const shapes = dump.nodes.filter(node => node.placement?.display.kind === "shape");
   assert.equal(shapes.length, 7);
   assert(dump.nodes.some(node => node.content === "Shapes: 2"));
   const input = (node, key) => node.placement.input.fields.find(field => field.name === key).value;
@@ -70,7 +70,7 @@ end
   run("debug", "dump", "--quiet", smallSource, "--output", path.join(output, "small.json"));
   const smallDump = JSON.parse(await readFile(path.join(output, "small.json"), "utf8"));
   assert.deepEqual(smallDump.diagnostics, []);
-  const small = smallDump.nodes.find(node => node.placement?.display.kind === "path_shape");
+  const small = smallDump.nodes.find(node => node.placement?.display.kind === "shape");
   assert.equal(small.width, 0.5);
   assert.equal(small.height, 0.4);
   run("render", "--quiet", smallSource, "--output", path.join(output, "small.pdf"));
@@ -82,7 +82,7 @@ end
     .replace("page.left + 64", "page.left"));
   run("debug", "dump", "--quiet", edgeSource, "--output", path.join(output, "edge.json"));
   const edgeDump = JSON.parse(await readFile(path.join(output, "edge.json"), "utf8"));
-  const edge = edgeDump.nodes.find(node => node.placement?.display.kind === "path_shape");
+  const edge = edgeDump.nodes.find(node => node.placement?.display.kind === "shape");
   assert.equal(edge.width, 180);
   assert.equal(edge.height, 100);
   assert(edgeDump.diagnostics.some(diagnostic => diagnostic.node_id === edge.id && diagnostic.code === "PageOverflow"), JSON.stringify({node: edge, diagnostics: edgeDump.diagnostics}));
@@ -94,7 +94,7 @@ end
   await writeFile(changedSource, originalSource.replace("width = 180", "width = 210"));
   run("debug", "dump", "--quiet", changedSource, "--output", path.join(output, "resized.json"));
   const resized = JSON.parse(await readFile(path.join(output, "resized.json"), "utf8"));
-  const first = resized.nodes.filter(node => node.placement?.display.kind === "path_shape" && node.placement.page === resized.page_order[0]).sort((a, b) => a.x - b.x)[0];
+  const first = resized.nodes.filter(node => node.placement?.display.kind === "shape" && node.placement.page === resized.page_order[0]).sort((a, b) => a.x - b.x)[0];
   close(first.width, 210);
 } finally {
   await rm(output, { recursive: true, force: true });

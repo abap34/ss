@@ -41,7 +41,7 @@ end
     const dump = JSON.parse(await readFile(output, "utf8"));
 
     deepEqual(Object.keys(dump).slice(0, 2), ["schema", "kind"]);
-    equal(dump.schema, 5);
+    equal(dump.schema, 6);
     equal(dump.kind, "ss-dump");
     visitJson(dump, (key) => assert(/^[a-z][a-z0-9_]*$/.test(key), `dump key is not snake_case: ${key}`),
       (number) => assert(Math.abs(number * 1e4 - Math.round(number * 1e4)) < 1e-3, `dump number has more than four decimals: ${number}`));
@@ -245,9 +245,11 @@ async function testDebugLayoutConflictsJson() {
     await runSs(["debug", "layout", "conflicts", "slide.ss", "--output", output], project);
 
     const payload = JSON.parse(await readFile(output, "utf8"));
-    assert(payload.schema === 2, `unexpected conflict schema: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 3, `unexpected conflict schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-layout-conflicts", `unexpected conflict kind: ${JSON.stringify(payload)}`);
     assert(Array.isArray(payload.pages), "conflict report should include pages");
+    assert(payload.pages.every((page) => typeof page.speaker_notes === "string" && !("notes" in page)), `pages should name their notes speaker_notes: ${JSON.stringify(payload.pages)}`);
+    visitJson(payload, (key) => assert(/^[a-z][a-z0-9_]*$/.test(key), `conflict report key is not snake_case: ${key}`), () => {});
     assert(Array.isArray(payload.objects), "conflict report should include objects");
     assert(!("anchors" in payload), "conflict report should omit redundant anchor expansions");
     assert(Array.isArray(payload.relations), "conflict report should include relations");

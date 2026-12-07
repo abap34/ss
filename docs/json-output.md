@@ -5,10 +5,10 @@ conventions below.
 
 | Command | `kind` | `schema` |
 | --- | --- | --- |
-| `ss debug dump input.ss --output dump.json` | `ss-dump` | 5 |
+| `ss debug dump input.ss --output dump.json` | `ss-dump` | 6 |
 | `ss render input.ss out.pdf --diagnostics-json diagnostics.json` | `ss-diagnostics` | 2 |
 | `ss debug schedule input.ss --output schedule.json` | `ss-schedule-trace` | 1 |
-| `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 2 |
+| `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 3 |
 | `ss debug layout trace input.ss --output trace.json` | `ss-layout-trace` | 2 |
 
 The `debug` commands write their JSON to stdout when `--output` is omitted.
@@ -21,7 +21,7 @@ conventions:
 | `ss/editorSnapshot` | `ss-editor-snapshot` | 1 |
 | `ss/iconCatalog` | `ss-icon-catalog` | 1 |
 | `ss/layoutEdit`, `ss/deleteComponent`, `ss/insertShape`, `ss/insertIcon`, `ss/insertImage`, `ss/editLineGeometry`, `ss/editShapeBounds`, `ss/shapeStyleEdit` | `ss-edit-result` | 2 |
-| `ss/layoutConflicts` | `ss-layout-conflicts` | 2 |
+| `ss/layoutConflicts` | `ss-layout-conflicts` | 3 |
 | `ss/pageRanges` | `ss-page-ranges` | 1 |
 | `ss/projectSettings` | `ss-project-settings` | 2 |
 | `ss/projectInfo` | `ss-project-info` | 1 |
@@ -64,8 +64,16 @@ The editor snapshot declares its own coordinate space in `coordinate_space`.
 Page numbers are one-based, as `page_index()` is in the language: a page
 node's `page_index` in a dump and `pages[].index` in a conflict report count
 pages from 1. Other indices are positions in an array of the same document
-and count from 0, such as `constraint_index` in a conflict report or the unit
-numbers of a schedule.
+and count from 0, such as `constraint_index` in a conflict report or a
+schedule unit's `id`.
+
+`source_order`, in a schedule's `units` and in a dump's `placement.order`, is
+a sort key rather than an index. It numbers document statements, pages and
+page statements together in source order, from 0, and a page takes a number
+of its own before its statements. A deck that begins with a page therefore
+gives its first statement `source_order` 1, and the numbers of the statements
+skip the numbers of the pages. Units that come from one statement, such as a
+statement and the display it starts, share its number.
 
 ## Numbers
 

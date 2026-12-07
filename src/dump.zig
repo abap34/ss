@@ -11,7 +11,8 @@ const json = utils.json;
 
 /// The version of the dump format described in docs/json-output.md.
 /// Version 5 replaced `context_version` and `stage` with this header.
-pub const schema_version = 5;
+/// Version 6 names the native display of shapes `shape`.
+pub const schema_version = 6;
 
 pub fn toOwnedString(allocator: std.mem.Allocator, state: *core.DocumentState, layouts: *const core.layout.Document) ![]u8 {
     try @import("analysis/index.zig").indexDefinitions(state);

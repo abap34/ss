@@ -123,7 +123,7 @@ const Contract = struct {
 
 fn contract(kind: Kind) Contract {
     return switch (kind) {
-        .path_shape => .{
+        .shape => .{
             .module = "std:internal/content",
             .name = "Shape",
             .value_fields = &.{
@@ -207,7 +207,7 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
         // A resolved field must hold a whole record, never a patch.
         if (field != .record or !isLibraryType(state, field.record.ty, expected_record.module, expected_record.name)) return error.InvalidNativeDisplay;
     }
-    if (kind == .path_shape) try validateShapeDimensions(value);
+    if (kind == .shape) try validateShapeDimensions(value);
     if (kind == .text or kind == .image) {
         const input = record.field(if (kind == .text) "content" else "source").?.record;
         const source = input.field("source") orelse return error.InvalidNativeDisplay;

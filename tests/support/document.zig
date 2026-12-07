@@ -3,13 +3,13 @@ const core = @import("core");
 const ast = @import("ast");
 
 /// Build renderer inputs directly for tests below the evaluator boundary.
-pub const FixtureInput = enum { text, code, image, pdf, icon, latex, path_shape };
+pub const FixtureInput = enum { text, code, image, pdf, icon, latex, shape };
 
 pub fn native(state: *core.DocumentState, page: core.NodeId, name: []const u8, kind: FixtureInput, content: []const u8) !core.NodeId {
     const native_kind: core.native_display.Kind = switch (kind) {
         .text, .code => .text,
         .image, .pdf, .icon, .latex => .image,
-        .path_shape => return error.UnsupportedNativeFixture,
+        .shape => return error.UnsupportedNativeFixture,
     };
     var input = core.Value{ .record = .init(ast.Type.recordType(if (native_kind == .text) "Text" else "Image")) };
     defer input.deinit(state.allocator);

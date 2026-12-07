@@ -85,7 +85,7 @@ end
   assert.equal(parts.nodes.filter(n => n.content === 'Caption').length, 1);
   assert.equal(parts.nodes.filter(n => n.placement?.input.type?.name === 'Illustration').length, 1);
   const caption = parts.nodes.find(n => n.content === 'Caption');
-  const shape = parts.nodes.find(n => n.placement?.display.kind === 'path_shape');
+  const shape = parts.nodes.find(n => n.placement?.display.kind === 'shape');
   assert(shape);
   assert.equal(shape.placement.page, caption.placement.page);
 
