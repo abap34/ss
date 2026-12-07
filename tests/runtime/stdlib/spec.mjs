@@ -178,6 +178,21 @@ end
 `);
   assert.equal(themed.nodes.find(n => n.content === 'Default style').render.text.font_size, 27);
   assert.equal(themed.nodes.find(n => n.content === 'Local style').render.text.font_size, 19);
+
+  // In std:graphics `width` is a line thickness, as in Stroke; patterns
+  // name the size of their cell `cell_width` and `cell_height`.
+  const patterns = await dump(`import std:graphics as { brick_pattern, wave_pattern, Pattern }
+fn describe(pattern: Pattern) -> String
+  return to_string(pattern.cell_width) ++ "x" ++ to_string(pattern.cell_height) ++ "/" ++ to_string(pattern.stroke.width)
+end
+page patterns
+text!(describe(brick_pattern(cell_width = 20, cell_height = 6, width = 2)), markup = TextMarkup.plain)
+text!(describe(wave_pattern(cell_width = 18, cell_height = 7, width = 3)), markup = TextMarkup.plain)
+end
+`);
+  for (const content of ['20x12/2', '18x7/3']) {
+    assert(patterns.nodes.some(n => n.content === content), `Missing pattern description: ${content}`);
+  }
 } finally {
   await rm(project, { recursive: true, force: true });
 }

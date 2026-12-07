@@ -332,38 +332,40 @@ fn checker_pattern(color: Color = c"#4b5563", size: Number = 8) -> Pattern
   }
 end
 
-;; Courses of `width` x `height` bricks, each offset by half a brick.
-fn brick_pattern(color: Color = c"#4b5563", width: Number = 16, height: Number = 8, stroke_width: Number = 1) -> Pattern
-  let double_height = height * 2
-  let half_width = width / 2
+;; Courses of `cell_width` x `cell_height` bricks, each offset by half a
+;; brick, drawn with lines `width` thick.
+fn brick_pattern(color: Color = c"#4b5563", cell_width: Number = 16, cell_height: Number = 8, width: Number = 1) -> Pattern
+  let double_height = cell_height * 2
+  let half_width = cell_width / 2
   return Pattern {
     path = path(
       move_to(0, 0),
-      line_to(width, 0),
-      move_to(0, height),
-      line_to(width, height),
+      line_to(cell_width, 0),
+      move_to(0, cell_height),
+      line_to(cell_width, cell_height),
       move_to(0, double_height),
-      line_to(width, double_height),
+      line_to(cell_width, double_height),
       move_to(0, 0),
-      line_to(0, height),
-      move_to(half_width, height),
+      line_to(0, cell_height),
+      move_to(half_width, cell_height),
       line_to(half_width, double_height)
     )
-    cell_width = width
+    cell_width = cell_width
     cell_height = double_height
-    stroke = solid_stroke(color, stroke_width)
+    stroke = solid_stroke(color, width)
   }
 end
 
-;; One wave per `width` x `height` cell.
-fn wave_pattern(color: Color = c"#4b5563", width: Number = 16, height: Number = 8, stroke_width: Number = 1) -> Pattern
+;; One wave per `cell_width` x `cell_height` cell, drawn with a line `width`
+;; thick.
+fn wave_pattern(color: Color = c"#4b5563", cell_width: Number = 16, cell_height: Number = 8, width: Number = 1) -> Pattern
   return Pattern {
     path = path(
-      move_to(0, height / 2),
-      cubic_to(width / 4, 0, width * 0.75, height, width, height / 2)
+      move_to(0, cell_height / 2),
+      cubic_to(cell_width / 4, 0, cell_width * 0.75, cell_height, cell_width, cell_height / 2)
     )
-    cell_width = width
-    cell_height = height
-    stroke = solid_stroke(color, stroke_width, LineCap.round, LineJoin.round)
+    cell_width = cell_width
+    cell_height = cell_height
+    stroke = solid_stroke(color, width, LineCap.round, LineJoin.round)
   }
 end
