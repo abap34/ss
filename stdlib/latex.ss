@@ -7,7 +7,7 @@ import std:internal/content as content
 type Latex {
   source: String
   style: Patch<ImageStyle> = with {}
-  config: LatexConfig = LatexConfig {}
+  latex_config: LatexConfig = LatexConfig {}
   min_height: Number = 30
 }
 
@@ -16,13 +16,13 @@ fn display(self: Placed<Latex>) -> content::Image
     source = content::ImageSource {
       kind = content::ImageSourceKind.latex
       source = self.value.source
-      config = self.value.config
+      latex_config = self.value.latex_config
       min_height = self.value.min_height
     }
     style = self.page.theme.latex with self.value.style
   }
 end
 
-fn/! latex(source: String, style: Patch<ImageStyle> = with {}, config: LatexConfig = LatexConfig {}, min_height: Number = 30) -> Latex
-  return Latex { source = source style = style config = config min_height = min_height }
+fn/! latex(source: String, style: Patch<ImageStyle> = with {}, latex_config: LatexConfig = LatexConfig {}, min_height: Number = 30) -> Latex
+  return Latex { source = source style = style latex_config = latex_config min_height = min_height }
 end

@@ -335,7 +335,7 @@ test "analysis completion: visible function prefers imported module definitions 
     const item = resolve_query.valueBinding(null, snapshot, module.id, "text", null, .function) orelse return error.ExpectedFunction;
 
     try testing.expectEqualStrings("text", item.name);
-    try testing.expectEqualStrings("text(content: String, style: Patch<TextStyle> = with {  }, markup: TextMarkup = TextMarkup.block, latex: LatexConfig = LatexConfig {  }) -> Text", item.signature);
+    try testing.expectEqualStrings("text(content: String, style: Patch<TextStyle> = with {  }, markup: TextMarkup = TextMarkup.block, latex_config: LatexConfig = LatexConfig {  }) -> Text", item.signature);
 }
 
 test "analysis completion: visible variables and definitions use shared scope resolution" {

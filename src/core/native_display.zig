@@ -217,7 +217,7 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
         const input_kind = tag.enum_case.case_name;
         if (kind == .text) {
             const content_kind = std.meta.stringToEnum(model.TextContentKind, input_kind) orelse return error.InvalidNativeDisplay;
-            const latex = input.field("latex") orelse return error.InvalidNativeDisplay;
+            const latex = input.field("latex_config") orelse return error.InvalidNativeDisplay;
             if (latex != .record or !isLibraryType(state, latex.record.ty, "std:internal/style", "LatexConfig")) return error.InvalidNativeDisplay;
             if (content_kind == .code) {
                 const language = input.field("language") orelse return error.InvalidNativeDisplay;
@@ -238,7 +238,7 @@ pub fn validateValue(state: anytype, value: model.Value, kind: Kind) !void {
             const source_kind = std.meta.stringToEnum(model.ImageSourceKind, input_kind) orelse return error.InvalidNativeDisplay;
             if (source_kind == .latex) {
                 try validateNumber(input, "min_height", false);
-                const config = input.field("config") orelse return error.InvalidNativeDisplay;
+                const config = input.field("latex_config") orelse return error.InvalidNativeDisplay;
                 if (config != .record or !isLibraryType(state, config.record.ty, "std:internal/style", "LatexConfig")) return error.InvalidNativeDisplay;
             }
         }

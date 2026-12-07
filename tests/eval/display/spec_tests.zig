@@ -1295,17 +1295,17 @@ test "native latex display: immutable body and configuration survive reuse and d
     var state = try documentWithModules(
         \\import std:latex as math
         \\type Formula { body: math::Latex }
-        \\fn display(self: Placed<Formula>) -> math::Latex = math::latex(self.value.body.source, self.value.body.style, self.value.body.config)
+        \\fn display(self: Placed<Formula>) -> math::Latex = math::latex(self.value.body.source, self.value.body.style, self.value.body.latex_config)
         \\const body: math::Latex = math::Latex {
         \\  source = "Raw **body** $x$"
-        \\  config = math::LatexConfig { preamble = "Custom preamble" }
+        \\  latex_config = math::LatexConfig { preamble = "Custom preamble" }
         \\  style = ImageStyle {} with { box.padding_x = 12 }
         \\}
         \\page first
-        \\  let normal: Placed<math::Latex> = math::latex!(body.source, body.style, body.config)
+        \\  let normal: Placed<math::Latex> = math::latex!(body.source, body.style, latex_config = body.latex_config)
         \\  let changed = place!(body with {
-        \\    config.engine = math::LatexEngine.lualatex
-        \\    config.preamble = "Other preamble"
+        \\    latex_config.engine = math::LatexEngine.lualatex
+        \\    latex_config.preamble = "Other preamble"
         \\    style = body.style with { scale = 2 }
         \\  })
         \\end
@@ -1383,7 +1383,7 @@ test "native latex display: configuration must have the declared nominal type" {
     const style_type = Type.recordType("ImageStyle").inModule(state.moduleByPathOrSpec("std:internal/style").?.id);
     try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(style_type) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .image));
-    try value.record.fields.append(testing.allocator, .{ .name = "config", .value = .{ .record = .init(Type.recordType("LatexConfig").inModule(0)) } });
+    try value.record.fields.append(testing.allocator, .{ .name = "latex_config", .value = .{ .record = .init(Type.recordType("LatexConfig").inModule(0)) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .image));
 }
 
@@ -1887,8 +1887,8 @@ test "native text display: public constructors preserve explicit TeX configurati
         \\import std:text as words
         \\import std:latex as { LatexEngine }
         \\const config: LatexConfig = LatexConfig { engine = LatexEngine.lualatex preamble = "explicit" }
-        \\const original: words::Text = words::text("**Shared**", TextStyle {}, latex = config)
-        \\const changed: words::Text = original with { content.latex.preamble = "changed" style = TextStyle {} with { size = 31 } }
+        \\const original: words::Text = words::text("**Shared**", TextStyle {}, latex_config = config)
+        \\const changed: words::Text = original with { content.latex_config.preamble = "changed" style = TextStyle {} with { size = 31 } }
         \\page main
         \\  let first: Placed<words::Text> = place!(original)
         \\  let second: Placed<words::Text> = place!(changed)

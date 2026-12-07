@@ -56,7 +56,7 @@ const item065: TextStyle = theme.text with {
 }
 
 fn/! text(content: String, style: TextStyle = theme.text, config: LatexConfig = latex_config) -> Text
-  return native_text::text(content, style, latex = config)
+  return native_text::text(content, style, latex_config = config)
 end
 
 fn item066!(title: String, level: Number = 3) -> Placed<Group<Heading, Shape>>
@@ -113,5 +113,5 @@ end
 
 fn/! item077(content: String, style: TextStyle = theme.text, config: LatexConfig = latex_config) -> Text
   let item078 = style with { color = c"#ff0000" }
-  return native_text::text(content, item078, latex = config)
+  return native_text::text(content, item078, latex_config = config)
 end

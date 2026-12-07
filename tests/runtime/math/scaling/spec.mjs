@@ -58,7 +58,7 @@ async function testLatexRendererUsesReferenceHeight() {
 let body = text!(<<
 $\\FallbackMath{x}$
 $\\FallbackMath{x_i^j}$
->>, TextStyle {}, latex = LatexConfig { preamble = "\\newcommand{\\FallbackMath}[1]{#1}" })
+>>, TextStyle {}, latex_config = LatexConfig { preamble = "\\newcommand{\\FallbackMath}[1]{#1}" })
 ~ body.left == page.left + 96
 ~ body.right == body.left + 35
 end

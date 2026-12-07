@@ -33,7 +33,7 @@ page dependencies
 let formula = latex!("$\ProbeText$", ImageStyle {}, config)
 ~ formula.left == page.left + 60
 ~ formula.top == page.top - 120
-let inline = text!("Inline $\ProbeText$", TextStyle {}, latex = config)
+let inline = text!("Inline $\ProbeText$", TextStyle {}, latex_config = config)
 ~ inline.left == formula.left
 ~ inline.top == formula.bottom - 50
 end

@@ -269,7 +269,7 @@ end
       position: positionAt(memberValidSource, "text(", 1),
     });
     assert(
-      textHover?.contents?.value?.includes("text(content: String, style: Patch<TextStyle> = with {  }, markup: TextMarkup = TextMarkup.block, latex: LatexConfig = LatexConfig {  }) -> Text"),
+      textHover?.contents?.value?.includes("text(content: String, style: Patch<TextStyle> = with {  }, markup: TextMarkup = TextMarkup.block, latex_config: LatexConfig = LatexConfig {  }) -> Text"),
       `text hover did not show themed signature: ${JSON.stringify(textHover)}`,
     );
 

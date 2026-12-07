@@ -32,8 +32,8 @@ pub fn forNode(node: *const model.Node) !Config {
             return .{},
         .shape => return .{},
     };
-    // Text configures its mathematics in `latex`, and standalone LaTeX in `config`.
-    const config = input.field(if (placement.display.native == .text) "latex" else "config") orelse return error.InvalidNativeDisplay;
+    // Text configures its mathematics, and an image its standalone LaTeX, in `latex_config`.
+    const config = input.field("latex_config") orelse return error.InvalidNativeDisplay;
     if (config != .record) return error.InvalidNativeDisplay;
     const engine = config.record.field("engine") orelse return error.InvalidNativeDisplay;
     if (engine != .enum_case) return error.InvalidNativeDisplay;

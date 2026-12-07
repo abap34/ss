@@ -70,7 +70,7 @@ async function testMarkdownMathUsesPreambleFallback() {
       `import std:assets as { read_text }
 
 page formula
-text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex = LatexConfig { preamble = read_text("preamble.tex") })
+text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex_config = LatexConfig { preamble = read_text("preamble.tex") })
 end
 
 `,
@@ -272,7 +272,7 @@ import std:assets as { read_text }
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 
 page formula
-text!("Markdown $\\CacheToken$", TextStyle {}, latex = config)
+text!("Markdown $\\CacheToken$", TextStyle {}, latex_config = config)
 latex!("$\\CacheToken$", ImageStyle {}, config)
 end
 `,

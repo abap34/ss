@@ -1057,7 +1057,7 @@ test "compiler semantics: LaTeX configuration is an explicit immutable input" {
         \\const config: formulas::LatexConfig = formulas::LatexConfig { engine = formulas::LatexEngine.lualatex preamble = "Shared" }
         \\page first
         \\  let value = formulas::latex!("$x$", ImageStyle {}, config)
-        \\  let words = text!("Inline $x$", TextStyle {}, latex = config)
+        \\  let words = text!("Inline $x$", TextStyle {}, latex_config = config)
         \\end
         \\page second
         \\  let value = formulas::latex!("$x$", ImageStyle {}, config with { preamble = "Local" })

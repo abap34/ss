@@ -36,7 +36,7 @@ pub fn native(state: *core.DocumentState, page: core.NodeId, name: []const u8, k
         defer config.deinit(state.allocator);
         try put(state.allocator, &config.record, "engine", .{ .enum_case = .{ .enum_name = "LatexEngine", .case_name = "pdflatex" } });
         try put(state.allocator, &config.record, "preamble", .{ .string = "" });
-        try put(state.allocator, &source.record, if (native_kind == .text) "latex" else "config", config);
+        try put(state.allocator, &source.record, "latex_config", config);
     }
     try put(state.allocator, &input.record, if (native_kind == .text) "content" else "source", source);
     const id = try state.registerPlacement(page, input, null);

@@ -8,8 +8,8 @@ import std:internal/content as content
 const newline: String = "
 "
 
-fn/! text(content: String, style: Patch<TextStyle> = with {}, markup: TextMarkup = TextMarkup.block, latex: LatexConfig = LatexConfig {}) -> Text
-  return Text { content = content::TextContent { source = content markup = markup latex = latex } style = style }
+fn/! text(content: String, style: Patch<TextStyle> = with {}, markup: TextMarkup = TextMarkup.block, latex_config: LatexConfig = LatexConfig {}) -> Text
+  return Text { content = content::TextContent { source = content markup = markup latex_config = latex_config } style = style }
 end
 
 ;; A Markdown link.

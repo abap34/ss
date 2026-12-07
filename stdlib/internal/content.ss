@@ -15,12 +15,13 @@ type TextSemantics {
 enum TextContentKind { text code }
 
 ;; The source of a text. Code reads `language` and `highlight_lines` and
-;; never Markdown; text reads `markup`, and `latex` typesets its mathematics.
+;; never Markdown; text reads `markup`, and `latex_config` typesets its
+;; mathematics.
 type TextContent {
   kind: TextContentKind = TextContentKind.text
   source: String
   markup: TextMarkup = TextMarkup.block
-  latex: LatexConfig = LatexConfig {}
+  latex_config: LatexConfig = LatexConfig {}
   language: String = "plain"
   highlight_lines: String = ""
 }
@@ -46,7 +47,7 @@ type ImageSource {
   source: String
   pdf_page: Number = 1
   pdf_box: PdfBox = PdfBox.crop
-  config: LatexConfig = LatexConfig {}
+  latex_config: LatexConfig = LatexConfig {}
   min_height: Number = 30
 }
 
