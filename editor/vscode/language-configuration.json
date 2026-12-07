@@ -19,7 +19,7 @@
   ],
   "folding": {
     "markers": {
-      "start": "^\\s*(page|fn|document)\\b",
+      "start": "^\\s*(?:(?:page|document|if|show)\\b|fn\\b(?!.*->[^=]*=[^=]))",
       "end": "^\\s*end\\b"
     }
   }

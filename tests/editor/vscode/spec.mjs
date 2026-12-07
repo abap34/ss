@@ -28,6 +28,23 @@ await testTypeDeclarationSyntax();
 await testBuiltinTypeSyntax();
 await testBlockStringSyntax();
 await testNamedArgumentSyntax();
+await testFoldingMarkers();
+
+// Every block that `end` closes starts a fold: pages, documents, functions
+// with a body, if and show. A function with an expression body has no end.
+async function testFoldingMarkers() {
+  const config = JSON.parse(await readFile(path.join(root, "editor/vscode/language-configuration.json"), "utf8"));
+  const start = new RegExp(config.folding.markers.start);
+  const end = new RegExp(config.folding.markers.end);
+  for (const line of [
+    "page title", "document", "  if ready", "  show stage", "fn label(text_value: String) -> Text",
+    'fn/! label(content: String, color: Color = c"#000") -> Text', "fn make(callback: Page -> Text) -> Text",
+  ]) assert(start.test(line), `folding does not start at: ${line}`);
+  for (const line of [
+    "fn double(x: Number) -> Number = x * 2", "fn pick(a: Number = 0) -> Number = a", "  else", "  ifx.size = 1", "  end",
+  ]) assert(!start.test(line), `folding starts at: ${line}`);
+  assert(end.test("  end") && !end.test("  ending = 1"), "folding ends at end only");
+}
 
 // Project behaviour lives in ss.toml and per-user preferences in VS Code
 // settings: no setting exists in both places, and each VS Code setting says so.
