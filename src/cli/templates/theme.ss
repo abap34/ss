@@ -1,7 +1,9 @@
 const accent: Color = c"#2563eb"
+;; Headings run from 44 (h1) down to 24 (h6). Keep the body text no larger
+;; than h6, or enlarge the headings with it.
 const theme: Theme = Theme {} with {
-  text.size = 26
-  text.line_height = 38
+  text.size = 24
+  text.line_height = 35
   text.markdown.link.color = accent
   text.markdown.bold.color = accent
   text.markdown.quote.bar.color = accent
@@ -9,6 +11,5 @@ const theme: Theme = Theme {} with {
   code.size = 22
 }
 
-fn footnote_style(t: Theme) -> TextStyle
-  return t.text with { size = 16 line_height = 18 }
-end
+;; Text patches apply to the page theme's text style.
+const footnote_style: Patch<TextStyle> = with { size = 16 line_height = 18 }

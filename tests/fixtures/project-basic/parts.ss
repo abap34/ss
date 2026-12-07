@@ -1,6 +1,6 @@
-fn module_label!(text_value: String, color_name: Color = c"0.07,0.08,0.10") -> Placed<Text>
-  return text!(text_value, TextStyle {} with {
+fn module_label!(content: String, color: Color = c"0.07,0.08,0.10") -> Placed<Text>
+  return text!(content, with {
     size = 24
-    color = color_name
+    color = color
   })
 end
