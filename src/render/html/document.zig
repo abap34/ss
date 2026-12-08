@@ -25,7 +25,7 @@ pub const fragment_css =
     \\.ss-text-select { position: absolute; left: 0; top: 0; box-sizing: content-box; width: max-content; padding-inline-end: 1em; color: transparent; white-space: pre; text-decoration: none; font-kerning: normal; transform-origin: 0 0; user-select: text; cursor: text; }
     \\.ss-text-select::selection { color: transparent; background: Highlight; }
     \\.ss-line { display: block; }
-    \\.ss-image { display: block; object-fit: fill; }
+    \\.ss-image { display: block; object-fit: fill; max-width: none; max-height: none; }
     \\.ss-latex { display: block; }
     \\.ss-pdf { overflow: hidden; }
     \\.ss-pdf > canvas, .ss-pdf-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
