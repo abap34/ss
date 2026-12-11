@@ -5,6 +5,8 @@ export interface ProjectSettings {
   readonly lsp: Readonly<LspSettings>;
   readonly wysiwyg: Readonly<WysiwygSettings>;
   readonly pageGuide: Readonly<PageGuideSettings>;
+  /** Absent when the language server predates `[editor.paste_image]`. */
+  readonly pasteImage?: Readonly<PasteImageSettings>;
 }
 
 export interface LspSettings {
@@ -18,6 +20,11 @@ export interface WysiwygSettings {
 
 export interface PageGuideSettings {
   enabled: boolean;
+}
+
+export interface PasteImageSettings {
+  /** Default save path template, e.g. `images/{stem}-{datetime}.{ext}`. */
+  path: string;
 }
 
 export interface ProjectSettingsResponse {
@@ -98,5 +105,6 @@ function freezeSettings(settings: ProjectSettings): ProjectSettings {
   Object.freeze(settings.lsp);
   Object.freeze(settings.wysiwyg);
   Object.freeze(settings.pageGuide);
+  if (settings.pasteImage) Object.freeze(settings.pasteImage);
   return Object.freeze(settings);
 }

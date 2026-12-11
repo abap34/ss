@@ -686,6 +686,7 @@ const Server = struct {
                 .lsp = if (config) |cfg| cfg.lsp else .{},
                 .wysiwyg = if (config) |cfg| cfg.wysiwyg else .{},
                 .page_guide = if (config) |cfg| cfg.page_guide else .{},
+                .paste_image = if (config) |cfg| cfg.paste_image else .{},
                 .cache = if (config) |cfg| cfg.cache else .{},
             },
             .layout_hook = if (include_layout) .{

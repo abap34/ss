@@ -187,6 +187,40 @@ test "project spec: editor settings parse from ss.toml" {
     try testing.expect(!cfg.page_guide.enabled);
 }
 
+test "project spec: paste image path template parses and is validated" {
+    var defaults = try project.parseSource(testing.allocator, "/tmp/deck/ss.toml", "project.entry = 'a.ss'\n");
+    defer defaults.deinit(testing.allocator);
+    try testing.expectEqualStrings(project.default_paste_image_path, defaults.paste_image.path);
+
+    var cfg = try project.parseSource(testing.allocator, "/tmp/deck/ss.toml",
+        \\[project]
+        \\entry = "a.ss"
+        \\
+        \\[editor.paste_image]
+        \\path = "assets/{datetime}/{stem}.{ext}"
+        \\
+    );
+    defer cfg.deinit(testing.allocator);
+    try testing.expectEqualStrings("assets/{datetime}/{stem}.{ext}", cfg.paste_image.path);
+
+    for ([_][]const u8{
+        "editor.paste_image.path = ''",
+        "editor.paste_image.path = '/abs/{stem}.{ext}'",
+        "editor.paste_image.path = 'C:/img/{stem}.{ext}'",
+        "editor.paste_image.path = 'images/'",
+        "editor.paste_image.path = 'images/{name}.{ext}'",
+        "editor.paste_image.path = 'images/{stem.{ext}'",
+        "editor.paste_image.path = 'images/a}.png'",
+        "editor.paste_image.path = 'images/a\"b.png'",
+        "editor.paste_image.path = 1",
+    }) |suffix| {
+        const input = try std.fmt.allocPrint(testing.allocator, "project.entry = 'a.ss'\n{s}\n", .{suffix});
+        defer testing.allocator.free(input);
+        try testing.expectError(error.InvalidPasteImagePath, project.parseSource(testing.allocator, "/tmp/deck/ss.toml", input));
+    }
+    try testing.expectError(error.UnknownConfigKey, project.parseSource(testing.allocator, "/tmp/deck/ss.toml", "project.entry = 'a.ss'\neditor.paste_image.name = 'x'\n"));
+}
+
 test "project spec: cli settings parse from ss.toml" {
     var cfg = try project.parseSource(testing.allocator, "/tmp/ss-project-spec/deck/ss.toml",
         \\[project]

@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { projectSettings } from "./projectConfig";
 
 /** Clipboard image types that can be saved and placed with `image!`. */
 export const pastedImageExtensions: Readonly<Record<string, string>> = Object.freeze({
@@ -23,6 +24,15 @@ export interface ImageDestination {
 /** Resolves the project's asset base directory (absolute) for a document. */
 export type AssetBaseDirProvider = (document: vscode.TextDocument) => Promise<string | undefined>;
 
+/** Resolves `[editor.paste_image].path` from the document's ss.toml. */
+export type ImagePathTemplateProvider = (document: vscode.TextDocument) => Promise<string | undefined>;
+
+/** Used when ss.toml does not set `[editor.paste_image].path`. Keep in sync with src/project.zig. */
+export const defaultImagePathTemplate = "images/{stem}-{datetime}.{ext}";
+
+const projectImagePathTemplate: ImagePathTemplateProvider = async (document) =>
+  (await projectSettings(document.uri))?.pasteImage?.path;
+
 export function isPastedImageMimeType(mimeType: string): boolean {
   return Object.prototype.hasOwnProperty.call(pastedImageExtensions, mimeType);
 }
@@ -36,6 +46,7 @@ export async function promptImageDestination(
   document: vscode.TextDocument,
   mimeType: string,
   assetBaseDir: AssetBaseDirProvider,
+  pathTemplate: ImagePathTemplateProvider = projectImagePathTemplate,
 ): Promise<ImageDestination | undefined> {
   const extension = pastedImageExtensions[mimeType] ?? ".png";
   const baseDir = (await assetBaseDir(document).catch(() => undefined)) ??
@@ -43,12 +54,13 @@ export async function promptImageDestination(
   const baseUri = document.uri.scheme === "file"
     ? vscode.Uri.file(baseDir)
     : document.uri.with({ path: toPosix(baseDir) });
-  const value = defaultImagePath(document, extension);
+  const template = (await pathTemplate(document).catch(() => undefined)) ?? defaultImagePathTemplate;
+  const value = defaultImagePath(document, extension, template);
   const answer = await vscode.window.showInputBox({
     title: "Save pasted image",
     prompt: `Path relative to the asset base directory (${baseDir})`,
     value,
-    valueSelection: [value.lastIndexOf("/") + 1, value.length - extension.length],
+    valueSelection: fileNameSelection(value, extension),
     ignoreFocusOut: true,
     validateInput: async (input) => {
       const problem = imagePathProblem(input);
@@ -97,12 +109,36 @@ export function normalizeImagePath(input: string, extension: string): string {
   return path.posix.extname(normalized) === "" ? normalized + extension : normalized;
 }
 
-export function defaultImagePath(document: vscode.TextDocument, extension: string, now = new Date()): string {
+/**
+ * The suggested save path: the template with `{stem}` (the .ss file name
+ * without its extension), `{datetime}` (YYYYMMDD-hhmmss, local time) and
+ * `{ext}` (the pasted image type's extension, without the dot) expanded.
+ */
+export function defaultImagePath(
+  document: vscode.TextDocument,
+  extension: string,
+  template = defaultImagePathTemplate,
+  now = new Date(),
+): string {
   const stem = path.basename(document.uri.fsPath, path.extname(document.uri.fsPath)) || "slide";
   const pad = (value: number) => String(value).padStart(2, "0");
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+  const datetime = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
     `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  return `images/${stem}-${stamp}${extension}`;
+  return expandImagePathTemplate(template, { stem, datetime, ext: extension.replace(/^\./, "") });
+}
+
+export function expandImagePathTemplate(
+  template: string,
+  values: Readonly<{ stem: string; datetime: string; ext: string }>,
+): string {
+  return template.replace(/\{(stem|datetime|ext)\}/g, (_, name: keyof typeof values) => values[name]);
+}
+
+/** Pre-selects the file name without its extension, so typing replaces just that. */
+function fileNameSelection(value: string, extension: string): [number, number] {
+  const start = value.lastIndexOf("/") + 1;
+  const end = value.endsWith(extension) ? value.length - extension.length : value.length;
+  return [start, Math.max(start, end)];
 }
 
 function toPosix(value: string): string {

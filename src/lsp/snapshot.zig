@@ -134,6 +134,7 @@ pub const ProjectFacts = struct {
     lsp: project.LspConfig = .{},
     wysiwyg: project.WysiwygConfig = .{},
     page_guide: project.PageGuideConfig = .{},
+    paste_image: project.PasteImageConfig = .{},
     cache: utils.render_cache.Config = .{},
 
     pub fn init(allocator: std.mem.Allocator, entry_path: []const u8, asset_base_dir: []const u8, options: ProjectOptions) !ProjectFacts {
@@ -145,6 +146,7 @@ pub const ProjectFacts = struct {
         };
         errdefer facts.deinit(allocator);
         if (options.project_file) |file| facts.project_file = try allocator.dupe(u8, file);
+        facts.paste_image = try options.paste_image.clone(allocator);
         facts.highlight = try options.highlight.clone(allocator);
         facts.entry_path = try allocator.dupe(u8, entry_path);
         facts.asset_base_dir = try allocator.dupe(u8, asset_base_dir);
@@ -166,6 +168,7 @@ pub const ProjectFacts = struct {
         for (self.module_paths) |path| allocator.free(path);
         allocator.free(self.module_paths);
         self.highlight.deinit(allocator);
+        self.paste_image.deinit(allocator);
         self.* = .{};
     }
 };
@@ -176,6 +179,8 @@ pub const ProjectOptions = struct {
     lsp: project.LspConfig = .{},
     wysiwyg: project.WysiwygConfig = .{},
     page_guide: project.PageGuideConfig = .{},
+    /// Borrowed; ProjectFacts keeps its own copy.
+    paste_image: project.PasteImageConfig = .{},
     cache: utils.render_cache.Config = .{},
 };
 

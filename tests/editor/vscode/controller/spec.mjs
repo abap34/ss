@@ -1116,6 +1116,20 @@ async function testImagePasteSavesAndInsertsImage() {
     assert.equal(applied?.status, "applied");
     assert.equal(applied?.selection?.binding, "image_item");
     await stat(saved);
+
+    // [editor.paste_image].path from ss.toml replaces the default suggestion.
+    const slide = session.document.uri.fsPath;
+    setProjectSettingsProvider(async () => {
+      const response = settingsResponse(slide, true);
+      return { ...response, settings: { ...response.settings, pasteImage: { path: "assets/{datetime}/{stem}.{ext}" } } };
+    });
+    mock.inputBoxAnswer = undefined;
+    await paste(44, "image/jpeg");
+    assert.equal(result(44)?.status, "cancelled");
+    const configured = mock.inputBoxes.at(-1);
+    assert.match(configured.value, /^assets\/\d{8}-\d{6}\/slide\.jpg$/);
+    assert.deepEqual(configured.valueSelection, [configured.value.lastIndexOf("/") + 1, configured.value.length - ".jpg".length]);
+    configureSettings(slide, true);
   });
 }
 

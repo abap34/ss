@@ -16,6 +16,7 @@ pub const Config = struct {
     lsp: LspConfig = .{},
     wysiwyg: WysiwygConfig = .{},
     page_guide: PageGuideConfig = .{},
+    paste_image: PasteImageConfig = .{},
     highlight: highlight.Config = .{},
     cli: CliConfig = .{},
     cache: utils.render_cache.Config = .{},
@@ -25,6 +26,7 @@ pub const Config = struct {
         allocator.free(self.dir);
         allocator.free(self.entry);
         allocator.free(self.asset_base_dir);
+        self.paste_image.deinit(allocator);
         self.highlight.deinit(allocator);
     }
 };
@@ -41,6 +43,51 @@ pub const WysiwygConfig = struct {
 pub const PageGuideConfig = struct {
     enabled: bool = true,
 };
+
+/// Where an image pasted in the editor is saved by default, relative to the
+/// asset base directory. `{stem}` is the current .ss file name without its
+/// extension, `{datetime}` the paste time (YYYYMMDD-hhmmss) and `{ext}` the
+/// extension of the pasted image type (png, jpg, ...).
+pub const default_paste_image_path = "images/{stem}-{datetime}.{ext}";
+pub const paste_image_placeholders = [_][]const u8{ "stem", "datetime", "ext" };
+
+pub const PasteImageConfig = struct {
+    path: []const u8 = default_paste_image_path,
+    owned: bool = false,
+
+    pub fn clone(self: PasteImageConfig, allocator: std.mem.Allocator) !PasteImageConfig {
+        if (!self.owned) return self;
+        return .{ .path = try allocator.dupe(u8, self.path), .owned = true };
+    }
+
+    pub fn deinit(self: *PasteImageConfig, allocator: std.mem.Allocator) void {
+        if (self.owned) allocator.free(self.path);
+        self.* = .{};
+    }
+};
+
+/// A paste path template is written into an ss string literal after
+/// expansion, so it must be relative, free of quotes, backslashes and control
+/// characters, name a file, and use only the known placeholders.
+pub fn validPasteImagePath(value: []const u8) bool {
+    if (value.len == 0 or value[0] == '/' or value[value.len - 1] == '/') return false;
+    if (value.len >= 2 and value[1] == ':') return false;
+    var i: usize = 0;
+    while (i < value.len) : (i += 1) {
+        const byte = value[i];
+        if (byte < 0x20 or byte == 0x7f or byte == '"' or byte == '\\' or byte == '}') return false;
+        if (byte != '{') continue;
+        const close = std.mem.indexOfScalarPos(u8, value, i + 1, '}') orelse return false;
+        const name = value[i + 1 .. close];
+        var known = false;
+        for (paste_image_placeholders) |placeholder| {
+            if (std.mem.eql(u8, name, placeholder)) known = true;
+        }
+        if (!known) return false;
+        i = close;
+    }
+    return true;
+}
 
 pub const CliConfig = struct {
     diagnostic_level: ?error_report.DiagnosticLevel = null,
@@ -201,6 +248,7 @@ pub fn isConfigError(err: anyerror) bool {
         error.InvalidDependencySource,
         error.InvalidDependencyName,
         error.InvalidEditorSetting,
+        error.InvalidPasteImagePath,
         error.MissingProjectEntry,
         error.UnknownHighlightLanguageField,
         error.BuiltinHighlightLanguageReserved,
@@ -230,6 +278,7 @@ pub fn configErrorMessage(err: anyerror) ?[]const u8 {
         error.InvalidDependencyName => "InvalidDependencyName: dependency names must be identifiers",
         error.InvalidProjectPath => "InvalidProjectPath: use a string path without NUL characters and a non-empty project entry",
         error.InvalidEditorSetting => "InvalidEditorSetting: use booleans for editor switches",
+        error.InvalidPasteImagePath => "InvalidPasteImagePath: editor.paste_image.path must be a relative file path without quotes or backslashes, using only the {stem}, {datetime} and {ext} placeholders",
         error.MissingProjectEntry => "MissingProjectEntry: add or set 'entry = \"path/to/slides.ss\"' under [project] using a quoted path",
         error.UnknownHighlightLanguageField => "UnknownHighlightLanguageField: remove the unsupported key from the highlight language section",
         error.BuiltinHighlightLanguageReserved => "BuiltinHighlightLanguageReserved: rename the custom language because its name is reserved by a built-in language",
@@ -309,7 +358,7 @@ pub fn parseSourceWithDiagnostic(allocator: std.mem.Allocator, path: []const u8,
     errdefer allocator.free(asset_base_dir);
 
     const editor = try document.table(root, "editor");
-    try document.keys(editor, &.{ "lsp", "wysiwyg", "page_guide" }, error.UnknownConfigKey);
+    try document.keys(editor, &.{ "lsp", "wysiwyg", "page_guide", "paste_image" }, error.UnknownConfigKey);
     const lsp_config = try parseFlatSettings(LspConfig, &document, try document.table(editor, "lsp"));
     const wysiwyg_config = try parseWysiwygConfig(&document, try document.table(editor, "wysiwyg"));
     const page_guide_config = try parseFlatSettings(PageGuideConfig, &document, try document.table(editor, "page_guide"));
@@ -319,6 +368,8 @@ pub fn parseSourceWithDiagnostic(allocator: std.mem.Allocator, path: []const u8,
     defer parsed_highlight.deinit(allocator);
     var highlight_config = try highlight.configWithDefaults(allocator, parsed_highlight.languages);
     errdefer highlight_config.deinit(allocator);
+    var paste_image_config = try parsePasteImageConfig(allocator, &document, try document.table(editor, "paste_image"));
+    errdefer paste_image_config.deinit(allocator);
 
     return .{
         .path = try allocator.dupe(u8, path),
@@ -328,6 +379,7 @@ pub fn parseSourceWithDiagnostic(allocator: std.mem.Allocator, path: []const u8,
         .lsp = lsp_config,
         .wysiwyg = wysiwyg_config,
         .page_guide = page_guide_config,
+        .paste_image = paste_image_config,
         .highlight = highlight_config,
         .cli = cli_config,
         .cache = cache_config,
@@ -372,6 +424,13 @@ fn parseWysiwygConfig(document: *const toml.Document, table: toml.Value) !Wysiwy
     config.enabled = try document.boolean(table, "enabled", config.enabled, error.InvalidEditorSetting);
     config.refresh_automatically = try document.boolean(refresh, "automatic", config.refresh_automatically, error.InvalidEditorSetting);
     return config;
+}
+
+fn parsePasteImageConfig(allocator: std.mem.Allocator, document: *const toml.Document, table: toml.Value) !PasteImageConfig {
+    try document.keys(table, &.{"path"}, error.UnknownConfigKey);
+    const value = try document.string(table, "path", error.InvalidPasteImagePath) orelse return .{};
+    if (!validPasteImagePath(value)) return document.fail(toml.get(table, "path"), error.InvalidPasteImagePath);
+    return .{ .path = try allocator.dupe(u8, value), .owned = true };
 }
 
 fn parseCliConfig(document: *const toml.Document, table: toml.Value) !CliConfig {
