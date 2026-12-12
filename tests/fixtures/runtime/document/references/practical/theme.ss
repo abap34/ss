@@ -9,5 +9,5 @@ const large: Theme = regular with {
 }
 
 fn footnote_style(t: Theme) -> TextStyle
-  return t.text with { size = 11 line_height = 15 }
+  return t.text with { size = 11, line_height = 15 }
 end

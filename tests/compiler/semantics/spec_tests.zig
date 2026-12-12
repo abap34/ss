@@ -1054,7 +1054,7 @@ test "compiler semantics: math alignment belongs to typed input styles" {
 test "compiler semantics: LaTeX configuration is an explicit immutable input" {
     try buildSource(
         \\import std:latex as formulas
-        \\const config: formulas::LatexConfig = formulas::LatexConfig { engine = formulas::LatexEngine.lualatex preamble = "Shared" }
+        \\const config: formulas::LatexConfig = formulas::LatexConfig { engine = formulas::LatexEngine.lualatex, preamble = "Shared" }
         \\page first
         \\  let value = formulas::latex!("$x$", ImageStyle {}, config)
         \\  let words = text!("Inline $x$", TextStyle {}, latex_config = config)
@@ -1450,7 +1450,7 @@ test "compiler semantics: markdown underline uses a structured style" {
     const source =
         \\page ok
         \\  let body = text!("plain _underlined_ text", TextStyle {} with {
-        \\    markdown.underline.stroke = Stroke { color = c"#cc3366" opacity = 0.35 width = 5 dash = "8,4" }
+        \\    markdown.underline.stroke = Stroke { color = c"#cc3366", opacity = 0.35, width = 5, dash = "8,4" }
         \\    markdown.underline.offset = 3
         \\  })
         \\end
@@ -1921,11 +1921,11 @@ test "compiler semantics: user record declarations define typed record values" {
         \\  color: Color = c"0.2,0.2,0.2"
         \\}
         \\fn large(style: CaptionStyle) -> CaptionStyle
-        \\  return CaptionStyle { size = style.size + 4 color = style.color }
+        \\  return CaptionStyle { size = style.size + 4, color = style.color }
         \\end
         \\page main
         \\  let style = large(CaptionStyle { size = 20 })
-        \\  text!("caption", TextStyle {} with { size = style.size color = style.color })
+        \\  text!("caption", TextStyle {} with { size = style.size, color = style.color })
         \\end
     , "size", &.{}, "24");
 }
@@ -2770,7 +2770,7 @@ test "compiler semantics: member reads preserve concrete field types" {
         \\page main
         \\  let target = Label {
         \\    content = "custom"
-        \\    style = TextStyle {} with { wrap = WrapMode.off size = 24 }
+        \\    style = TextStyle {} with { wrap = WrapMode.off, size = 24 }
         \\  }
         \\  text!(wrap_label(target.style.wrap) ++ ":" ++ to_string(target.style.size) ++ ":" ++ link_label(target.content))
         \\end
@@ -3018,7 +3018,7 @@ test "compiler semantics: pure optional higher order display helpers are accepte
         \\  return text(apply(self.value.content, format))
         \\end
         \\page main
-        \\  place!(Label { content = "A" format = (value: String) |-> value ++ "!" })
+        \\  place!(Label { content = "A", format = (value: String) |-> value ++ "!" })
         \\  place!(Label { content = "B" })
         \\end
     , "A!");
@@ -3607,7 +3607,7 @@ test "compiler semantics: index_of keeps filtered series separate" {
     const source = numbered_claim_source ++
         \\page one
         \\  claim!("A")
-        \\  place!(Claim { series = 2 label = "Definition" title = "B" })
+        \\  place!(Claim { series = 2, label = "Definition", title = "B" })
         \\end
     ;
     try expectObjectContent(source, "Claim 1: A");
@@ -4087,7 +4087,7 @@ test "compiler semantics: nested member callbacks retain independent record upda
         \\  return settings.current.apply(value) ++ modified.current.apply(value)
         \\end
         \\page main
-        \\  let settings = Settings { current = formatter("!") backup = formatter("?") }
+        \\  let settings = Settings { current = formatter("!"), backup = formatter("?") }
         \\  text!(format(settings, "A"))
         \\end
     , "A!A?");
@@ -4125,7 +4125,7 @@ test "compiler semantics: branch closures preserve callbacks from shared paramet
         \\  end
         \\end
         \\page main
-        \\  let handlers = Handlers { current = inc backup = twice }
+        \\  let handlers = Handlers { current = inc, backup = twice }
         \\  let changed = choose(handlers, true)
         \\  let original = choose(handlers, false)
         \\  text!(to_string(changed(5)) ++ "/" ++ to_string(original(5)))
@@ -4157,7 +4157,7 @@ test "compiler semantics: joining nested constant facts preserves the original c
         \\type Handler { run: Number -> Number }
         \\type Settings { primary: Handler backup: Handler }
         \\fn inc(value: Number) -> Number = value + 1
-        \\const defaults: Settings = Settings { primary = Handler { run = inc } backup = Handler { run = inc } }
+        \\const defaults: Settings = Settings { primary = Handler { run = inc }, backup = Handler { run = inc } }
         \\fn choose(first: Settings, second: Settings, flag: Bool) -> Settings
         \\  if flag
         \\    return first
@@ -4248,7 +4248,7 @@ test "compiler semantics: unchanged record updates preserve shared branches and 
         \\type Settings { size: Number choice: Choice }
         \\fn inc(x: Number) -> Number = x + 1
         \\fn twice(x: Number) -> Number = x * 2
-        \\const original: Settings = Settings { size = 10 choice = Choice { enabled = false label = "off" read = twice } }
+        \\const original: Settings = Settings { size = 10, choice = Choice { enabled = false, label = "off", read = twice } }
         \\fn describe(settings: Settings) -> String
         \\  if settings.choice.enabled
         \\    return settings.choice.label ++ ":" ++ to_string(settings.choice.read(3))
@@ -4257,7 +4257,7 @@ test "compiler semantics: unchanged record updates preserve shared branches and 
         \\end
         \\page main
         \\  let resized = original with { size = 20 }
-        \\  let changed = resized with { choice.enabled = true choice.label = "on" choice.read = inc }
+        \\  let changed = resized with { choice.enabled = true, choice.label = "on", choice.read = inc }
         \\  text!(describe(original) ++ "/" ++ describe(resized) ++ "/" ++ describe(changed))
         \\end
     , "disabled:off:6/disabled:off:6/on:4");
@@ -4268,7 +4268,7 @@ test "compiler semantics: unchanged record updates retain recursive callback can
         \\type Handler { size: Number run: Number -> Number }
         \\fn invoke(handler: Handler, x: Number) -> Number = handler.run(x)
         \\fn bad(x: Number) -> Number
-        \\  let handler = Handler { size = 10 run = bad }
+        \\  let handler = Handler { size = 10, run = bad }
         \\  let resized = handler with { size = 20 }
         \\  return invoke(resized, x)
         \\end
@@ -4289,7 +4289,7 @@ test "compiler semantics: record call keys retain boolean changes across shared 
         \\end
         \\fn again(value: Number) -> Number = read(value)
         \\fn read(value: Number) -> Number
-        \\  let disabled = Handler { enabled = false label = "call" run = again }
+        \\  let disabled = Handler { enabled = false, label = "call", run = again }
         \\  let muted = disabled with { label = "skip" }
         \\  let first = invoke(disabled, value)
         \\  let second = invoke(muted, value)
@@ -4332,8 +4332,8 @@ test "compiler semantics: nested call keys retain sibling callbacks after scratc
         \\fn tree(f: Number -> Number) -> Tree
         \\  let safe = callbacks(increment)
         \\  return Tree {
-        \\    first = Branch { first = safe last = safe }
-        \\    last = Branch { first = safe last = callbacks(f) }
+        \\    first = Branch { first = safe, last = safe }
+        \\    last = Branch { first = safe, last = callbacks(f) }
         \\  }
         \\end
         \\fn invoke(value: Tree, x: Number) -> Number = value.last.last.callback15(x)
@@ -4730,7 +4730,7 @@ test "compiler semantics: constraints resolve placement references stored in ord
     try buildSource(
         \\type Parts { root: Placed<Group<Text, Text>> left: Placed<Text> right: Placed<Text> }
         \\fn make_parts(root: Placed<Group<Text, Text>>, left: Placed<Text>, right: Placed<Text>) -> Parts
-        \\  return Parts { root = root left = left right = right }
+        \\  return Parts { root = root, left = left, right = right }
         \\end
         \\page main
         \\  let root = place!(group(text("left"), text("right")))
@@ -5508,7 +5508,7 @@ test "compiler semantics: query filters preserve nested and fallthrough field re
         \\  text!("claims=" ++ join(matches, ",", (item: Placed<Tagged>) |-> item.value.content))
         \\end
         \\page body
-        \\  place!(Tagged { content = "A" tag = tag_for(true) })
+        \\  place!(Tagged { content = "A", tag = tag_for(true) })
         \\end
     , "claims=A");
 }
@@ -5528,7 +5528,7 @@ test "compiler semantics: query filters wait for computed input fields" {
         \\  text!("items=" ++ join(matches, ",", (item: Placed<Tagged>) |-> item.value.content))
         \\end
         \\page body
-        \\  place!(Tagged { content = "A" tag = tag_for(true) })
+        \\  place!(Tagged { content = "A", tag = tag_for(true) })
         \\end
     , "items=A");
 }
@@ -5557,9 +5557,9 @@ test "compiler semantics: typed queries include values returned by branching con
         \\fn display(self: Placed<Tagged>) -> Text = text(self.value.content)
         \\fn pick(flag: Bool) -> Tagged
         \\  if flag
-        \\    return Tagged { content = "A" tag = 1 }
+        \\    return Tagged { content = "A", tag = 1 }
         \\  end
-        \\  return Tagged { content = "B" tag = 0 }
+        \\  return Tagged { content = "B", tag = 0 }
         \\end
         \\page summary
         \\  let matches = filter(select<Tagged>(current_document()), (item: Placed<Tagged>) |-> item.value.tag == 1)
@@ -6593,7 +6593,7 @@ test "compiler semantics: computed aggregates wait for every resource field they
     try expectObjectContent(
         \\type Settings { horizontal: Number vertical: Number }
         \\fn settings(target: Page) -> Settings
-        \\  return Settings { horizontal = target.horizontal_center_offset vertical = target.vertical_center_offset }
+        \\  return Settings { horizontal = target.horizontal_center_offset, vertical = target.vertical_center_offset }
         \\end
         \\page main
         \\  let target = current_page()
@@ -6696,7 +6696,7 @@ test "compiler semantics: returned initialized values retain fields derived from
         \\type Item { input: Text label: String }
         \\fn make() -> Item
         \\  let input = text("A", TextStyle {} with { size = 123 })
-        \\  return Item { input = input label = to_string((TextStyle {} with input.style).size) }
+        \\  return Item { input = input, label = to_string((TextStyle {} with input.style).size) }
         \\end
         \\page main
         \\  let result = make()
@@ -7427,7 +7427,7 @@ test "compiler semantics: applied types reject incompatible fields and updates" 
     try expectDiagnostic(
         \\type Same<T> { left: T right: T }
         \\page main
-        \\  let invalid = Same { left = 1 right = "Text" }
+        \\  let invalid = Same { left = 1, right = "Text" }
         \\end
     , "case.ss:bytes:", "ConflictingTypeArguments");
     try expectDiagnostic(

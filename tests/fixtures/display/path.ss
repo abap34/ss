@@ -25,18 +25,18 @@ end
 page normal
   let title = place!(text_api::text("# Immutable vector paths"))
   let original = place!(shape)
-  let changed = place!(shape with { width = 240 style with { fill = graphics::solid_fill(c"#dcfce7") stroke.color = c"#16a34a" } })
+  let changed = place!(shape with { width = 240, style with { fill = graphics::solid_fill(c"#dcfce7"), stroke.color = c"#16a34a" } })
   let curved = place!(graphics::Shape {
     path = path(paths::move_to(0.1, 0.8), paths::cubic_to(0.2, 0.1, 0.7, 0.9, 0.9, 0.2))
-    width = 200 height = 120
+    width = 200, height = 120
     start_marker = graphics::Marker {
       path = path(paths::move_to(1, 0.5), paths::arc_to(0.5, 0.5, 0, false, true, 0, 0.5), paths::arc_to(0.5, 0.5, 0, false, true, 1, 0.5), paths::close_path())
-      fill = graphics::solid_fill(c"#7c3aed") stroke = graphics::no_stroke()
+      fill = graphics::solid_fill(c"#7c3aed"), stroke = graphics::no_stroke()
     }
     end_marker = graphics::Marker {
       path = path(paths::move_to(0, 0), paths::line_to(1, 0.5), paths::line_to(0, 1), paths::close_path())
-      width = 16 height = 16
-      fill = graphics::solid_fill(c"#7c3aed") stroke = graphics::no_stroke()
+      width = 16, height = 16
+      fill = graphics::solid_fill(c"#7c3aed"), stroke = graphics::no_stroke()
     }
     style = with { stroke = graphics::solid_stroke(c"#7c3aed", 3) }
   })
@@ -54,8 +54,8 @@ page reused
   let title = place!(text_api::text("# Composition and typed queries"))
   let tally = place!(text_api::text("Shapes: " ++ to_string(count(select<graphics::Shape>(current_page())))))
   let row = place!((
-    Diagram { label = "Original" shape = shape } ||
-    Diagram { label = "Independent copy" shape = shape }
+    Diagram { label = "Original", shape = shape } ||
+    Diagram { label = "Independent copy", shape = shape }
   ) with { gap = 64 })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48

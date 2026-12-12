@@ -535,7 +535,7 @@ test "syntax spec: true, false and none never name a value" {
         \\  let same = true != false
         \\  let empty: Number? = none
         \\  let fill = Fill.none
-        \\  let flags = Flags { none = 1 true = false }
+        \\  let flags = Flags { none = 1, true = false }
         \\  let patch = with { none = 2 }
         \\  let value = flags.none
         \\end
@@ -1238,6 +1238,52 @@ test "syntax spec: qualified record literals and enum targets parse" {
     switch (member.target.*) {
         .ident => |ident| try testing.expectEqualStrings("classes::Align", ident.name),
         else => return error.ExpectedIdentifier,
+    }
+}
+
+test "syntax spec: a comma or a line break separates record and patch fields" {
+    var parsed = try parse(
+        \\page Values
+        \\  let fill = Fill { kind = FillKind.solid, color = c"#ffffff" }
+        \\  let trailing = Card { title = "A", }
+        \\  let lines = Card {
+        \\    title = "A" ;; a comment before the line break
+        \\    detail = "B",
+        \\    level = 2
+        \\  }
+        \\  let patch = with { size = 1, font.weight = 700, style with { tint = c"#000000" } }
+        \\  let updated = base with { style = theme.text with local.style, code = theme.code }
+        \\end
+        \\
+    );
+    defer parsed.deinit();
+
+    const statements = parsed.module.pages.items[0].statements.items;
+    const record_counts = [_]usize{ 2, 1, 3 };
+    for (record_counts, statements[0..3]) |expected, statement| switch (statement.kind.let_binding.expr) {
+        .record => |record| try testing.expectEqual(expected, record.fields.items.len),
+        else => return error.ExpectedRecordExpr,
+    };
+    switch (statements[3].kind.let_binding.expr) {
+        .patch => |patch| try testing.expectEqual(@as(usize, 3), patch.fields.items.len),
+        else => return error.ExpectedPatchExpr,
+    }
+    const updated = try expectRecordUpdate(statements[4].kind.let_binding.expr, 2);
+    try expectPath(updated.fields.items[1].path.items, &.{"code"});
+}
+
+test "syntax spec: a field on the same line needs a comma" {
+    const cases = [_][]const u8{
+        "page P\n  let a = Card { title = \"A\" detail = \"B\" }\nend\n",
+        "page P\n  let a = with { size = 1 font.weight = 700 }\nend\n",
+        "page P\n  let a = with { size = 1 style with { tint = c\"#000000\" } }\nend\n",
+        "page P\n  let a = base with { style = theme.text with local.style code = theme.code }\nend\n",
+        "page P\n  let a = Card { title = \"A\", detail = Detail { x = 1 y = 2 } }\nend\n",
+    };
+    const next_fields = [_][]const u8{ "detail", "font", "style with", "code", "y = 2" };
+    for (cases, next_fields) |source, next_field| {
+        try expectParseErrorAt(error.ExpectedFieldSeparator, source, std.mem.indexOf(u8, source, next_field).?);
+        try expectParseErrorWithoutLeaks(error.ExpectedFieldSeparator, source);
     }
 }
 

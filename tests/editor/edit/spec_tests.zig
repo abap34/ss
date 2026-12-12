@@ -213,7 +213,7 @@ test "shape insertion emits a canonical rectangle source block" {
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
         \\page Example
-        \\  let rectangle_item = rectangle!(width = 160, height = 100, style = with { fill = solid_fill(c"#e8f1ff", 0.8) stroke = solid_stroke(c"#2563eb", 1.6) })
+        \\  let rectangle_item = rectangle!(width = 160, height = 100, style = with { fill = solid_fill(c"#e8f1ff", 0.8), stroke = solid_stroke(c"#2563eb", 1.6) })
         \\  ~!~ rectangle_item.left == page.left + 24
         \\  ~!~ rectangle_item.top == page.top - 36
         \\end
@@ -614,14 +614,14 @@ test "closed shape style edits add the entries a patch leaves out" {
     const brace = std.mem.lastIndexOfScalar(u8, source, '}').?;
     const at: edit.ByteSpan = .{ .start = brace, .end = brace };
     var result = try shape.closedStyleEdits(allocator, .{
-        .fill = .{ .insertion = .{ .at = at, .prefix = " fill = ", .suffix = " " } },
-        .stroke = .{ .insertion = .{ .at = at, .prefix = "stroke = ", .suffix = " " } },
+        .fill = .{ .insertion = .{ .at = at, .prefix = " fill = ", .group = .{ .opening = "", .closing = " ", .separator = "," } } },
+        .stroke = .{ .insertion = .{ .at = at, .prefix = " stroke = ", .group = .{ .opening = "", .closing = " ", .separator = "," } } },
     }, .{ .enabled = false, .color = "#4b5563", .opacity = 1 }, .{ .enabled = true, .color = "#123456", .width = 1.6, .style = .dotted });
     defer result.deinit(allocator);
     const updated = try edit.applyEdits(allocator, source, result.edits);
     defer allocator.free(updated);
     try std.testing.expectEqualStrings(
-        "rectangle!(160, 100, with { fill = no_fill() stroke = dotted_stroke(c\"#123456\", 1.6) })",
+        "rectangle!(160, 100, with { fill = no_fill(), stroke = dotted_stroke(c\"#123456\", 1.6) })",
         updated,
     );
 }
@@ -630,30 +630,43 @@ test "closed shape style edits write only the paints that changed" {
     const red: shape.Fill = .{ .enabled = true, .color = "#ff0000", .opacity = 1 };
     const dotted: shape.Stroke = .{ .enabled = true, .color = "#123456", .width = 2, .style = .dotted };
 
-    // An empty patch: each entry stands alone inside the braces.
+    // An empty patch: each entry stands alone inside the braces, and a
+    // comma separates the two.
     const empty_patch = "rectangle!(160, 100, with {})";
     const brace = std.mem.lastIndexOfScalar(u8, empty_patch, '}').?;
     const in_braces: edit.ByteSpan = .{ .start = brace, .end = brace };
-    const braces: shape.Slot.Group = .{ .opening = "", .closing = " " };
+    const braces: shape.Slot.Group = .{ .opening = "", .closing = " ", .separator = "," };
     const patch_slots: shape.ClosedStyleExpressions = .{
         .fill = .{ .insertion = .{ .at = in_braces, .prefix = " fill = ", .group = braces } },
         .stroke = .{ .insertion = .{ .at = in_braces, .prefix = " stroke = ", .group = braces } },
     };
     try expectClosedStyle(empty_patch, patch_slots, null, dotted, "rectangle!(160, 100, with { stroke = dotted_stroke(c\"#123456\", 2) })");
     try expectClosedStyle(empty_patch, patch_slots, red, null, "rectangle!(160, 100, with { fill = solid_fill(c\"#ff0000\", 1) })");
-    try expectClosedStyle(empty_patch, patch_slots, red, dotted, "rectangle!(160, 100, with { fill = solid_fill(c\"#ff0000\", 1) stroke = dotted_stroke(c\"#123456\", 2) })");
+    try expectClosedStyle(empty_patch, patch_slots, red, dotted, "rectangle!(160, 100, with { fill = solid_fill(c\"#ff0000\", 1), stroke = dotted_stroke(c\"#123456\", 2) })");
     try expectClosedStyle(empty_patch, patch_slots, null, null, empty_patch);
 
     // No style argument: the entries share one new style argument.
     const unstyled = "rectangle!(160, 100)";
     const call_end: edit.ByteSpan = .{ .start = unstyled.len - 1, .end = unstyled.len - 1 };
-    const style_argument: shape.Slot.Group = .{ .opening = ", style = with {", .closing = " }" };
+    const style_argument: shape.Slot.Group = .{ .opening = ", style = with {", .closing = " }", .separator = "," };
     const argument_slots: shape.ClosedStyleExpressions = .{
         .fill = .{ .insertion = .{ .at = call_end, .prefix = " fill = ", .group = style_argument } },
         .stroke = .{ .insertion = .{ .at = call_end, .prefix = " stroke = ", .group = style_argument } },
     };
     try expectClosedStyle(unstyled, argument_slots, null, dotted, "rectangle!(160, 100, style = with { stroke = dotted_stroke(c\"#123456\", 2) })");
-    try expectClosedStyle(unstyled, argument_slots, red, dotted, "rectangle!(160, 100, style = with { fill = solid_fill(c\"#ff0000\", 1) stroke = dotted_stroke(c\"#123456\", 2) })");
+    try expectClosedStyle(unstyled, argument_slots, red, dotted, "rectangle!(160, 100, style = with { fill = solid_fill(c\"#ff0000\", 1), stroke = dotted_stroke(c\"#123456\", 2) })");
+
+    // A patch with an entry: the new entry follows its value after a comma.
+    const filled = "rectangle!(160, 100, with { fill = no_fill() })";
+    const fill_value_start = std.mem.indexOf(u8, filled, "no_fill").?;
+    const fill_value_end = std.mem.indexOf(u8, filled, " })").?;
+    const after_fill: edit.ByteSpan = .{ .start = fill_value_end, .end = fill_value_end };
+    const filled_slots: shape.ClosedStyleExpressions = .{
+        .fill = .{ .expression = .{ .start = fill_value_start, .end = fill_value_end } },
+        .stroke = .{ .insertion = .{ .at = after_fill, .prefix = ", stroke = " } },
+    };
+    try expectClosedStyle(filled, filled_slots, null, dotted, "rectangle!(160, 100, with { fill = no_fill(), stroke = dotted_stroke(c\"#123456\", 2) })");
+    try expectClosedStyle(filled, filled_slots, red, dotted, "rectangle!(160, 100, with { fill = solid_fill(c\"#ff0000\", 1), stroke = dotted_stroke(c\"#123456\", 2) })");
 
     // No arguments at all: the new style argument is the first one.
     const bare = "rectangle!()";

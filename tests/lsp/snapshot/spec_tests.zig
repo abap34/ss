@@ -241,7 +241,7 @@ test "snapshot cancellation releases each intermediate stage and preserves reusa
         \\  let callback = (value: Number) |-> choose(value)
         \\  let first = apply(callback, input)
         \\  let second = choose(first)
-        \\  let pair = Pair<Number> { first = first second = second }
+        \\  let pair = Pair<Number> { first = first, second = second }
         \\end
         \\page sample
         \\  let value = choose(2)

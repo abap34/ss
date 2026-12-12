@@ -1075,7 +1075,7 @@ test "analysis query spec: base-less patches complete, hover and navigate the pa
         \\type Style { font: Font = Font {} size: Number = 20 }
         \\fn styled(style: Patch<Style> = with {}) -> Style = Style {} with style
         \\page main
-        \\  let a = styled(with { size = 24 font with { weight = 700 } })
+        \\  let a = styled(with { size = 24, font with { weight = 700 } })
         \\  let b: Patch<Style> = with { font.family = "Serif" }
         \\end
     ;

@@ -141,7 +141,7 @@ end
       .replace("t with { style = TextStyle {} with { size = 64 } }", "t with {}")
       .replace("    size = 24\n    color = color_name", "    ") + `
 fn/! very_small_text(content: String, style: TextStyle = TextStyle {}) -> Text
-  return default::text(content, style with { size = 16 line_height = 18  })
+  return default::text(content, style with { size = 16, line_height = 18  })
 end
 `;
     client.changeDocument({ uri: partsUri, version: 6, text: updates });
@@ -149,10 +149,12 @@ end
     for (const [cursor, fields] of [
       ["let styled = t with {", ["content", "style", "code", "semantics"]],
       ["TextStyle {} with {\n    ", blockFields],
-      ["size = 16 ", blockFields],
-      ["line_height = 18", blockFields],
-      ["line_height = 18 ", blockFields],
-      ["line_height = 18  ", blockFields],
+      ["size = 16,", blockFields],
+      ["size = 16, ", blockFields],
+      // A field cannot follow a finished value on its line without a comma.
+      ["line_height = 18", []],
+      ["line_height = 18 ", []],
+      ["line_height = 18  ", []],
     ]) {
       const params = { textDocument: { uri: partsUri }, position: positionAfter(updates, cursor), context: { triggerKind: 1 } };
       const first = await client.request("textDocument/completion", params);

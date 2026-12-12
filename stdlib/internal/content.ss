@@ -37,7 +37,7 @@ type Text {
 
 fn display(self: Placed<Text>) -> Text
   let theme = self.page.theme
-  return self.value with { style = theme.text with self.value.style code = theme.code with self.value.code }
+  return self.value with { style = theme.text with self.value.style, code = theme.code with self.value.code }
 end
 
 enum ImageSourceKind { file pdf icon latex }
@@ -81,7 +81,7 @@ end
 ;; gives shapes: lines start from no fill and then apply their own style.
 fn stroke_path(path: Path, width: Number, height: Number, style: Patch<ShapeStyle>, start_marker: Marker?, end_marker: Marker?) -> Shape
   let unfilled: Patch<ShapeStyle> = with { fill = Fill {} }
-  return Shape { path = path width = width height = height style = unfilled with style start_marker = start_marker end_marker = end_marker }
+  return Shape { path = path, width = width, height = height, style = unfilled with style, start_marker = start_marker, end_marker = end_marker }
 end
 
 ;; The style of a heading of the given level, 1 to 6: the text style with

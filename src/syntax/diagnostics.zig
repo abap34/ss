@@ -39,6 +39,7 @@ pub fn expected(err: anyerror) ?[]const u8 {
         error.InvalidImportAlias => "valid import alias; use 'as name' or 'as *'",
         error.DuplicateImportedName => "distinct names in a selected import",
         error.ExpectedComma => "comma between imported names",
+        error.ExpectedFieldSeparator => "',' or a line break between fields",
         error.ImportMustBeAtTop => "import before other top-level items",
         error.ExpectedKeyword => "keyword",
         error.ExpectedPunctuation => "punctuation",

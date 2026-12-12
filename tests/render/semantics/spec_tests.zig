@@ -96,7 +96,7 @@ test "reusable native inputs read only the theme of their placement page" {
         \\    text.align = Align.center
         \\    text.emoji_spacing = 0.25
         \\    text.color = c"#ff0000"
-        \\    text.headings.h2 with { font.weight = 650 size = 30 }
+        \\    text.headings.h2 with { font.weight = 650, size = 30 }
         \\    shape.fill = solid_fill(c"#ff0000")
         \\    shape.stroke.width = 3
         \\  })
@@ -300,7 +300,7 @@ test "text semantic updates are immutable and preserved through typed groups" {
         \\import std:text as { TextSemantics, SemanticRole }
         \\page main
         \\  let caption = text("Same content") with { semantics = TextSemantics { role = SemanticRole.caption } }
-        \\  let title = caption with { semantics = TextSemantics { role = SemanticRole.heading heading_level = 4 } }
+        \\  let title = caption with { semantics = TextSemantics { role = SemanticRole.heading, heading_level = 4 } }
         \\  place!(group(caption, group(title, caption)))
         \\end
     );
@@ -351,7 +351,7 @@ test "semantic-only edits update cached rendering without changing paint" {
     var state = try document(
         \\import std:text as { TextSemantics, SemanticRole }
         \\page main
-        \\  place!(text("Same paint") with { semantics = TextSemantics { role = SemanticRole.heading heading_level = 1 } })
+        \\  place!(text("Same paint") with { semantics = TextSemantics { role = SemanticRole.heading, heading_level = 1 } })
         \\end
     );
     defer state.deinit();

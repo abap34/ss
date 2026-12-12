@@ -22,7 +22,7 @@ end
 
 fn page_label(page: Page) -> String = to_string(page_index(page) - 1)
 
-const reused: Claim = Claim { series = 1 title = "Shared" }
+const reused: Claim = Claim { series = 1, title = "Shared" }
 const unplaced: doc::Heading = doc::heading("Unused")
 const unused_toc: contents::Toc = contents::toc("Unused")
 const unused_number: doc::PageNumber = doc::page_number()
@@ -38,6 +38,6 @@ end
 
 page body
   doc::heading!("Main section")
-  place!(reused || Claim { series = 2 title = "Other series" } || reused)
+  place!(reused || Claim { series = 2, title = "Other series" } || reused)
   place!(WrappedHeading { value = doc::heading("Subsection", 2) })
 end

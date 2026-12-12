@@ -24,7 +24,7 @@ let right = text!("f", TextStyle {} with {
 let padded = code!("j", "plain", CodeStyle {} with {
   size = 24
   line_height = 36
-  font = Font { family = "DejaVu Serif" style = FontStyle.italic }
+  font = Font { family = "DejaVu Serif", style = FontStyle.italic }
   box.padding_x = 10
   box.fill = solid_fill(c"#eeeeee")
 })

@@ -9,7 +9,7 @@ type NumberingState {
 fn step<T>(state: NumberingState, item: Placed<T>, target: Placed<T>) -> NumberingState
   let next = state.count + 1
   if item == target
-    return NumberingState { count = next result = next }
+    return NumberingState { count = next, result = next }
   end
   return state with { count = next }
 end

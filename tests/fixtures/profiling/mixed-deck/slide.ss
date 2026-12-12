@@ -655,7 +655,7 @@ let item032 = text! <<
 🤔
 >>
 
-let item040 = speech_bubble!(1136.92, 503.11, with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) })
+let item040 = speech_bubble!(1136.92, 503.11, with { fill = solid_fill(c"#e8f1ff", 1), stroke = solid_stroke(c"#2563eb", 1.6) })
 
 
 let item033 = text! <<
@@ -681,7 +681,7 @@ let item032 = text! <<
 🤔
 >>
 
-let item040 = speech_bubble!(1136.92, 503.11, with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) })
+let item040 = speech_bubble!(1136.92, 503.11, with { fill = solid_fill(c"#e8f1ff", 1), stroke = solid_stroke(c"#2563eb", 1.6) })
 
 
 let item033 = text! <<

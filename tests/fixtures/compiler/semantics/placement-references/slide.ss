@@ -15,7 +15,7 @@ fn display(self: Placed<Algorithm>) -> Text
 end
 
 fn algorithm!(title: String, other: Ref<Placed<Algorithm>>) -> Placed<Algorithm>
-  return place!(Algorithm { title = title other = other })
+  return place!(Algorithm { title = title, other = other })
 end
 
 page methods

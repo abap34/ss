@@ -16,7 +16,7 @@ const offline = { ...process.env, GIT_ALLOW_PROTOCOL: "file" };
 const shapes = ["straight", "curve", "elbow", "bend", "arc", "u_turn", "loop", "wave", "zigzag", "step", "block", "double_block", "chevron", "taper", "swoosh", "bent_block"];
 const source = `import pkg:arrows as a
 page gallery
-${shapes.map((name, i) => `  let label_${i} = text!("${name}", TextStyle {} with { size = 20 line_height = 24 })
+${shapes.map((name, i) => `  let label_${i} = text!("${name}", TextStyle {} with { size = 20, line_height = 24 })
   ~ label_${i}.left == page.left + ${40 + i % 4 * 310}
   ~ label_${i}.top == page.top - ${35 + Math.floor(i / 4) * 165}
   let arrow_${i} = a::${name}!(${name === "straight" ? "180" : "180, 65"})
@@ -24,7 +24,7 @@ ${shapes.map((name, i) => `  let label_${i} = text!("${name}", TextStyle {} with
   ~ arrow_${i}.top == label_${i}.bottom - 12`).join("\n")}
 end
 page customized
-  a::curve!(220, 90, a::StrokeStyle { color = c"#b5485d" width = 5 head = a::stealth ends = a::both }, a::CurveStyle { bend = 0.5 })
+  a::curve!(220, 90, a::StrokeStyle { color = c"#b5485d", width = 5, head = a::stealth, ends = a::both }, a::CurveStyle { bend = 0.5 })
   a::zigzag!(220, 90, a::StrokeStyle { direction = a::down }, a::ZigZagStyle { amplitude = 0.6 })
   a::block!(220, 70, a::SolidStyle { color = c"#16806a" }, a::BlockStyle { shaft = 0.2 })
 end

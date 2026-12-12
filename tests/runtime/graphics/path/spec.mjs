@@ -60,8 +60,8 @@ import std:graphics as p
 page small
   let item = place!(g::Shape {
     path = g::path(p::move_to(0, 0), p::line_to(1, 0), p::line_to(1, 1), p::close_path())
-    width = 0.5 height = 0.4
-    style = with { fill = g::solid_fill(c"#2563eb") stroke = g::no_stroke() }
+    width = 0.5, height = 0.4
+    style = with { fill = g::solid_fill(c"#2563eb"), stroke = g::no_stroke() }
   })
   ~ item.left == page.left + 64
   ~ item.top == page.top - 64
@@ -77,7 +77,7 @@ end
 
   const edgeSource = path.join(output, "edge.ss");
   await writeFile(edgeSource, (await readFile(smallSource, "utf8"))
-    .replace("width = 0.5 height = 0.4", "width = 180 height = 100")
+    .replace("width = 0.5, height = 0.4", "width = 180, height = 100")
     .replace("g::no_stroke()", 'g::solid_stroke(c"#2563eb", 10)')
     .replace("page.left + 64", "page.left"));
   run("debug", "dump", "--quiet", edgeSource, "--output", path.join(output, "edge.json"));

@@ -11,7 +11,7 @@ end
 page styles
   let title = place!(text_api::text("# Immutable icons"))
   let original = place!(symbol)
-  let changed = place!(symbol with { name = "fa-solid:heart" style with { tint = c"#db2777" scale = 1.5 } })
+  let changed = place!(symbol with { name = "fa-solid:heart", style with { tint = c"#db2777", scale = 1.5 } })
   let constrained = place!(symbol)
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
@@ -29,8 +29,8 @@ page reused
   let title = place!(text_api::text("# Reusable components"))
   let tally = place!(text_api::text("Icons: " ++ to_string(count(select<assets::Icon>(current_page())))))
   let badges = place!((
-    Badge { label = "Original" symbol = symbol } ||
-    Badge { label = "Independent copy" symbol = symbol }
+    Badge { label = "Original", symbol = symbol } ||
+    Badge { label = "Independent copy", symbol = symbol }
   ) with { gap = 64 })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48

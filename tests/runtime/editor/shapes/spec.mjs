@@ -253,7 +253,7 @@ end
     assert(stale.status === "stale", `stale shape request was accepted: ${JSON.stringify(stale)}`);
 
     const canonicalStyle =
-      'with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 1.6) }';
+      'with { fill = solid_fill(c"#e8f1ff", 1), stroke = solid_stroke(c"#2563eb", 1.6) }';
     const standardShapesSource = "import std:graphics as g\n" + source.replace("end\n", `  let ellipse_item = circle!(140, 80, ${canonicalStyle})
   let arrow_item = g::block_arrow!(170, 90, ${canonicalStyle})
   let bubble_item = speech_bubble!(180, 120, ${canonicalStyle})
@@ -769,10 +769,10 @@ end
   const identitySource = `import std:graphics as g
 type Badge { width: Number height: Number }
 fn display(self: Placed<Badge>) -> Shape = g::rectangle(self.value.width, self.value.height)
-fn/! circle(width: Number, height: Number) -> Badge = Badge { width = width height = height }
+fn/! circle(width: Number, height: Number) -> Badge = Badge { width = width, height = height }
 
 page identity
-  let qualified_item = g::rectangle!(120, 80, with { fill = solid_fill(c"#e8f1ff", 1) stroke = solid_stroke(c"#2563eb", 2) })
+  let qualified_item = g::rectangle!(120, 80, with { fill = solid_fill(c"#e8f1ff", 1), stroke = solid_stroke(c"#2563eb", 2) })
   ~ qualified_item.left == page.left + 40
   let shadowed_item = circle!(90, 60)
   ~ shadowed_item.left == page.left + 240
@@ -810,7 +810,7 @@ page defaults
   ~ round_item.left == page.left + 40
   let bare_line = line!(style = with { stroke = solid_stroke() })
   ~ bare_line.left == page.left + 200
-  let hollow_item = rectangle!(100, 60, with { fill = no_fill() stroke = no_stroke() })
+  let hollow_item = rectangle!(100, 60, with { fill = no_fill(), stroke = no_stroke() })
   ~ hollow_item.left == page.left + 400
 end
 `;
@@ -871,7 +871,7 @@ end
     assert(roundStyle.status === "ok", `styling a circle without a style failed: ${JSON.stringify(roundStyle)}`);
     const styled = applyProtocolEdits(defaultsSource, roundStyle.workspace_edit?.changes?.[defaultsUri] ?? []);
     assert(
-      styled.includes('g::circle!(80, style = with { fill = solid_fill(c"#f59e0b", 1) stroke = solid_stroke(c"#4b5563", 2) })'),
+      styled.includes('g::circle!(80, style = with { fill = solid_fill(c"#f59e0b", 1), stroke = solid_stroke(c"#4b5563", 2) })'),
       `styling did not add the omitted style: ${styled}`,
     );
 
@@ -910,7 +910,7 @@ end
   const themedSlide = path.join(project, "themed-slide.ss");
   const themedUri = pathToFileURL(themedSlide).toString();
   let themedSource = `page themed
-  theme(with { shape.fill = solid_fill(c"#dbeafe") shape.stroke = solid_stroke(c"#1e3a8a", 3) })
+  theme(with { shape.fill = solid_fill(c"#dbeafe"), shape.stroke = solid_stroke(c"#1e3a8a", 3) })
   let plain = rectangle!()
   ~ plain.left == page.left + 40
   let stroked = circle!(80, 80, with { stroke = dashed_stroke(c"#dc2626", 2) })
@@ -1002,7 +1002,7 @@ end
     });
     assert(
       lineOf(applyProtocolEdits(themedSource, filled), "stroked") ===
-        '  let stroked = circle!(80, 80, with { stroke = dashed_stroke(c"#dc2626", 2) fill = no_fill() })',
+        '  let stroked = circle!(80, 80, with { stroke = dashed_stroke(c"#dc2626", 2), fill = no_fill() })',
       `changing a fill rewrote the stroke: ${applyProtocolEdits(themedSource, filled)}`,
     );
 

@@ -43,7 +43,29 @@ style with {
 
 <!-- syntax: accept expression -->
 ```ss
-style with { body.size = 20 body.color = c"#123456", }
+style with { body.size = 20, body.color = c"#123456", }
+```
+
+A comma or a line break separates the fields of a patch or a record literal,
+and a comma may follow the last field. A field that follows another on the
+same line needs the comma.
+
+<!-- syntax: accept expression -->
+```ss
+style with {
+  body.size = 20
+  body.color = c"#123456"
+}
+```
+
+<!-- syntax: reject expression ExpectedFieldSeparator -->
+```ss
+style with { body.size = 20 body.color = c"#123456" }
+```
+
+<!-- syntax: reject expression ExpectedFieldSeparator -->
+```ss
+Card { title = "A" detail = "B" }
 ```
 
 <!-- syntax: reject expression ExpectedIdentifier -->
@@ -63,7 +85,7 @@ applies a patch value. `with` associates to the left.
 
 <!-- syntax: accept expression -->
 ```ss
-with { size = 20 font with { weight = 700 } }
+with { size = 20, font with { weight = 700 } }
 ```
 
 <!-- syntax: accept expression -->

@@ -11,7 +11,7 @@ try {
 let body = text!("before _custom_ after", TextStyle {} with {
   size = 32
   line_height = 42
-  markdown.underline.stroke = Stroke { color = c"#cc3366" opacity = 0.35 width = 5 dash = "7,3" }
+  markdown.underline.stroke = Stroke { color = c"#cc3366", opacity = 0.35, width = 5, dash = "7,3" }
   markdown.underline.offset = 3
 })
 ~ body.left == page.left + 80

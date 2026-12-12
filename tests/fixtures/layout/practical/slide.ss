@@ -14,7 +14,7 @@ fn display(self: Placed<Card>) -> Group<Shape, Text>
     text("## " ++ self.value.title ++ "
 
 " ++ self.value.detail,
-      theme.text with { size = 20 line_height = 27 })
+      theme.text with { size = 20, line_height = 27 })
   )
 end
 
@@ -198,9 +198,9 @@ end
 
 page cards
   page_heading!("Three cards inside a movable ordinary group")
-  let first_card = Card { title = "Collect" detail = "Read a small batch of records." }
-  let second_card = Card { title = "Transform" detail = "Preserve the order while checking entries." }
-  let third_card = Card { title = "Inspect" detail = "Review the resulting report." }
+  let first_card = Card { title = "Collect", detail = "Read a small batch of records." }
+  let second_card = Card { title = "Transform", detail = "Preserve the order while checking entries." }
+  let third_card = Card { title = "Inspect", detail = "Review the resulting report." }
   let pair = (first_card || second_card) with { gap = 24 }
   let row = place!((pair || third_card) with { gap = 24 })
   foreach(select<Card>(row), arrange_card)

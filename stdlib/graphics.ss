@@ -7,11 +7,11 @@ import std:internal/content as content
 ;; Path commands. Coordinates span the unit square of the shape's box.
 
 fn move_to(x: Number, y: Number) -> PathCommand
-  return PathCommand { verb = PathVerb.move x = x y = y }
+  return PathCommand { verb = PathVerb.move, x = x, y = y }
 end
 
 fn line_to(x: Number, y: Number) -> PathCommand
-  return PathCommand { verb = PathVerb.line x = x y = y }
+  return PathCommand { verb = PathVerb.line, x = x, y = y }
 end
 
 fn quadratic_to(control_x: Number, control_y: Number, x: Number, y: Number) -> PathCommand
@@ -57,7 +57,7 @@ end
 ;; patch applies to the theme's shape style.
 
 fn/! shape(path: Path, width: Number = 160, height: Number = 100, style: Patch<ShapeStyle> = with {}, start_marker: Marker? = none, end_marker: Marker? = none) -> Shape
-  return Shape { path = path width = width height = height style = style start_marker = start_marker end_marker = end_marker }
+  return Shape { path = path, width = width, height = height, style = style, start_marker = start_marker, end_marker = end_marker }
 end
 
 fn/! rectangle(width: Number = 160, height: Number = 100, style: Patch<ShapeStyle> = with {}) -> Shape
@@ -152,19 +152,19 @@ fn no_stroke() -> Stroke
 end
 
 fn solid_stroke(color: Color = c"#4b5563", width: Number = 1.6, cap: LineCap = LineCap.butt, join: LineJoin = LineJoin.miter) -> Stroke
-  return Stroke { color = color width = width cap = cap join = join }
+  return Stroke { color = color, width = width, cap = cap, join = join }
 end
 
 fn dashed_stroke(color: Color = c"#4b5563", width: Number = 1.6, dash: Number = 8, gap: Number = 5) -> Stroke
-  return Stroke { color = color width = width dash = to_string(dash) ++ "," ++ to_string(gap) }
+  return Stroke { color = color, width = width, dash = to_string(dash) ++ "," ++ to_string(gap) }
 end
 
 fn dotted_stroke(color: Color = c"#4b5563", width: Number = 1.6, gap: Number = 4) -> Stroke
-  return Stroke { color = color width = width cap = LineCap.round join = LineJoin.round dash = to_string(width) ++ "," ++ to_string(gap) }
+  return Stroke { color = color, width = width, cap = LineCap.round, join = LineJoin.round, dash = to_string(width) ++ "," ++ to_string(gap) }
 end
 
 fn dash_dot_stroke(color: Color = c"#4b5563", width: Number = 1.6, dash: Number = 8, gap: Number = 4) -> Stroke
-  return Stroke { color = color width = width dash = to_string(dash) ++ "," ++ to_string(gap) ++ "," ++ to_string(width) ++ "," ++ to_string(gap) }
+  return Stroke { color = color, width = width, dash = to_string(dash) ++ "," ++ to_string(gap) ++ "," ++ to_string(width) ++ "," ++ to_string(gap) }
 end
 
 ;; Fills.
@@ -174,7 +174,7 @@ fn no_fill() -> Fill
 end
 
 fn solid_fill(color: Color, opacity: Number = 1) -> Fill
-  return Fill { kind = FillKind.solid color = color opacity = opacity }
+  return Fill { kind = FillKind.solid, color = color, opacity = opacity }
 end
 
 fn linear_fill(start_color: Color, end_color: Color, direction: GradientDirection = GradientDirection {}, spread: GradientSpread = GradientSpread.pad, opacity: Number = 1, space: PaintSpace = PaintSpace.local) -> Fill
@@ -211,7 +211,7 @@ end
 ;; A pattern over a solid background, or over nothing.
 fn pattern_fill(pattern: Pattern, background: Color? = none) -> Fill
   if background?
-    return Fill { kind = FillKind.solid color = background pattern = pattern }
+    return Fill { kind = FillKind.solid, color = background, pattern = pattern }
   end
   return Fill { pattern = pattern }
 end
@@ -221,31 +221,31 @@ fn gradient_right() -> GradientDirection
 end
 
 fn gradient_left() -> GradientDirection
-  return GradientDirection { start_x = 1 end_x = 0 }
+  return GradientDirection { start_x = 1, end_x = 0 }
 end
 
 fn gradient_down() -> GradientDirection
-  return GradientDirection { start_x = 0.5 start_y = 0 end_x = 0.5 end_y = 1 }
+  return GradientDirection { start_x = 0.5, start_y = 0, end_x = 0.5, end_y = 1 }
 end
 
 fn gradient_up() -> GradientDirection
-  return GradientDirection { start_x = 0.5 start_y = 1 end_x = 0.5 end_y = 0 }
+  return GradientDirection { start_x = 0.5, start_y = 1, end_x = 0.5, end_y = 0 }
 end
 
 fn gradient_down_right() -> GradientDirection
-  return GradientDirection { start_x = 0 start_y = 0 end_x = 1 end_y = 1 }
+  return GradientDirection { start_x = 0, start_y = 0, end_x = 1, end_y = 1 }
 end
 
 fn gradient_up_right() -> GradientDirection
-  return GradientDirection { start_x = 0 start_y = 1 end_x = 1 end_y = 0 }
+  return GradientDirection { start_x = 0, start_y = 1, end_x = 1, end_y = 0 }
 end
 
 fn gradient_down_left() -> GradientDirection
-  return GradientDirection { start_x = 1 start_y = 0 end_x = 0 end_y = 1 }
+  return GradientDirection { start_x = 1, start_y = 0, end_x = 0, end_y = 1 }
 end
 
 fn gradient_up_left() -> GradientDirection
-  return GradientDirection { start_x = 1 start_y = 1 end_x = 0 end_y = 0 }
+  return GradientDirection { start_x = 1, start_y = 1, end_x = 0, end_y = 0 }
 end
 
 ;; Patterns. Sizes are in points; angles are in degrees, clockwise from the

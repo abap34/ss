@@ -24,5 +24,5 @@ fn display(self: Placed<Latex>) -> content::Image
 end
 
 fn/! latex(source: String, style: Patch<ImageStyle> = with {}, latex_config: LatexConfig = LatexConfig {}, min_height: Number = 30) -> Latex
-  return Latex { source = source style = style latex_config = latex_config min_height = min_height }
+  return Latex { source = source, style = style, latex_config = latex_config, min_height = min_height }
 end

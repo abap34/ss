@@ -33,19 +33,19 @@ end
 
 fn display(self: Placed<Icon>) -> Image
   return Image {
-    source = content::ImageSource { kind = content::ImageSourceKind.icon source = self.value.name }
+    source = content::ImageSource { kind = content::ImageSourceKind.icon, source = self.value.name }
     style = self.value.style
   }
 end
 
 fn/! image(path: String, style: Patch<ImageStyle> = with {}) -> Image
-  return Image { source = content::ImageSource { source = path } style = style }
+  return Image { source = content::ImageSource { source = path }, style = style }
 end
 
 fn/! pdf(path: String, page: Number = 1, box: PdfBox = PdfBox.crop, style: Patch<ImageStyle> = with {}) -> Pdf
-  return Pdf { path = path page = page box = box style = style }
+  return Pdf { path = path, page = page, box = box, style = style }
 end
 
 fn/! icon(name: String, style: Patch<ImageStyle> = with {}) -> Icon
-  return Icon { name = name style = style }
+  return Icon { name = name, style = style }
 end

@@ -112,6 +112,9 @@ pub const Slot = union(enum) {
     pub const Group = struct {
         opening: []const u8,
         closing: []const u8,
+        /// Text between two insertions of the group, such as the comma
+        /// between the entries of a patch.
+        separator: []const u8 = "",
 
         fn eql(self: Group, other: Group) bool {
             return std.mem.eql(u8, self.opening, other.opening) and std.mem.eql(u8, self.closing, other.closing);
@@ -172,8 +175,9 @@ pub fn slotEdits(
             for (edits.items, open.items) |*edit, *state| {
                 if (edit.start != insertion.at.start or edit.end != insertion.at.start) continue;
                 const shared = if (insertion.group) |group| if (state.group) |current| group.eql(current) else false else false;
+                const group_separator = if (insertion.group) |group| group.separator else "";
                 const merged = if (shared)
-                    try std.mem.concat(allocator, u8, &.{ edit.text[0 .. edit.text.len - closing.len], pieces[0], pieces[1], pieces[2], closing })
+                    try std.mem.concat(allocator, u8, &.{ edit.text[0 .. edit.text.len - closing.len], group_separator, pieces[0], pieces[1], pieces[2], closing })
                 else
                     try std.mem.concat(allocator, u8, &.{ edit.text, opening, pieces[0], pieces[1], pieces[2], closing });
                 allocator.free(edit.text);
@@ -483,7 +487,7 @@ fn appendClosedConstructor(
         if (shape.stroke) |stroke| {
             const text = try strokeExpression(allocator, stroke);
             defer allocator.free(text);
-            try out.appendSlice(allocator, " stroke = ");
+            try out.appendSlice(allocator, if (shape.fill != null) ", stroke = " else " stroke = ");
             try out.appendSlice(allocator, text);
         }
         try out.appendSlice(allocator, " }");

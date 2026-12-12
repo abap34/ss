@@ -1094,7 +1094,7 @@ fn argumentsEnd(source: []const u8, call: *const ast.CallExpr) ?ArgumentsEnd {
 /// the style argument with the entries it writes.
 fn omittedStyle(constructor: ShapeConstructor, line: bool) ShapeStyle {
     if (line) return .{ .stroke = .{ .slot = constructor.namedArgument(", style = with { stroke = ", " }", null), .value = null } };
-    const style_argument: ShapeSlot.Group = .{ .opening = ", style = with {", .closing = " }" };
+    const style_argument: ShapeSlot.Group = .{ .opening = ", style = with {", .closing = " }", .separator = "," };
     return .{
         .fill = .{ .slot = constructor.namedArgument(" fill = ", "", style_argument), .value = null },
         .stroke = .{ .slot = constructor.namedArgument(" stroke = ", "", style_argument), .value = null },
@@ -1128,43 +1128,41 @@ fn shapeStylePatch(source: []const u8, expr: *const ast.Expr, line: bool) ?Shape
         };
     }
     // An entry the patch leaves out takes the theme's; an edit adds it
-    // before the closing brace, where the body ends.
+    // after the last entry, or before the closing brace of an empty patch.
     const brace = patch.body_span.end;
     if (brace >= source.len or source[brace] != '}') return null;
-    const gap = PatchGap.before(source[0..brace]);
-    if (!line and fill == null) fill = .{ .slot = gap.entry(brace, "fill"), .value = null };
-    if (stroke == null) stroke = .{ .slot = gap.entry(brace, "stroke"), .value = null };
+    const gap: PatchGap = if (patch.fields.items.len == 0)
+        .{ .empty = .{ .brace = brace, .open = brace > 0 and source[brace - 1] == '{' } }
+    else
+        .{ .after = patch.fields.items[patch.fields.items.len - 1].value_span.end };
+    if (!line and fill == null) fill = .{ .slot = gap.entry("fill"), .value = null };
+    if (stroke == null) stroke = .{ .slot = gap.entry("stroke"), .value = null };
     return .{ .fill = fill, .stroke = stroke.? };
 }
 
-/// What precedes the closing brace of a patch, which decides the spaces
-/// around an entry added there.
-const PatchGap = enum {
-    /// `with {}`
-    open,
-    /// `with { stroke = s }`
-    space,
-    /// `with {stroke = s}`
-    tight,
+/// Where an entry an edit adds to a patch goes. Each entry an edit adds
+/// stands alone, so it may add either or both.
+const PatchGap = union(enum) {
+    /// `with {}` or `with { }`: the entries share the space before the
+    /// brace at `brace`, separated by a comma.
+    empty: struct { brace: usize, open: bool },
+    /// `with { stroke = s }`: after the last entry's value, which ends here.
+    after: usize,
 
-    fn before(text: []const u8) PatchGap {
-        if (text.len == 0) return .tight;
-        return switch (text[text.len - 1]) {
-            '{' => .open,
-            ' ', '\t', '\r', '\n' => .space,
-            else => .tight,
-        };
-    }
-
-    /// An entry added at the brace at `brace`. Each entry an edit adds
-    /// there stands alone, so it may add either or both.
-    fn entry(self: PatchGap, brace: usize, comptime name: []const u8) ShapeSlot {
-        const at: utils.source.ByteSpan = .{ .start = brace, .end = brace };
+    fn entry(self: PatchGap, comptime name: []const u8) ShapeSlot {
         return switch (self) {
-            // The entries of an empty patch share the space before its brace.
-            .open => .{ .insertion = .{ .at = at, .prefix = " " ++ name ++ " = ", .group = .{ .opening = "", .closing = " " } } },
-            .space => .{ .insertion = .{ .at = at, .prefix = name ++ " = ", .suffix = " " } },
-            .tight => .{ .insertion = .{ .at = at, .prefix = " " ++ name ++ " = " } },
+            .empty => |empty| .{ .insertion = .{
+                .at = .{ .start = empty.brace, .end = empty.brace },
+                .prefix = if (empty.open) " " ++ name ++ " = " else name ++ " = ",
+                .group = if (empty.open)
+                    .{ .opening = "", .closing = " ", .separator = "," }
+                else
+                    .{ .opening = "", .closing = " ", .separator = ", " },
+            } },
+            .after => |end| .{ .insertion = .{
+                .at = .{ .start = end, .end = end },
+                .prefix = ", " ++ name ++ " = ",
+            } },
         };
     }
 };

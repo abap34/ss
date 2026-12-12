@@ -107,7 +107,7 @@ try {
     ["bound-update", 'let g = text!("A") || text!("B")\nlet changed = g with { gap = 24 }', "InvalidValueUpdate"],
     ["nested-bound-update", 'let g = text!("A") || text!("B")\nlet changed = (g) with { gap = 24 }', "InvalidValueUpdate"],
     ["repeated-update", 'let g = ((text!("A") || text!("B")) with { gap = 24 }) with { gap = 48 }', "InvalidValueUpdate"],
-    ["duplicate-gap", 'let g = (text!("A") || text!("B")) with { gap = 24 gap = 48 }', "OverlappingValueUpdate"],
+    ["duplicate-gap", 'let g = (text!("A") || text!("B")) with { gap = 24, gap = 48 }', "OverlappingValueUpdate"],
     ["unknown-setting", 'let g = (text!("A") || text!("B")) with { padding = 24 }', "UnknownField"],
     ["nested-setting", 'let g = (text!("A") || text!("B")) with { gap.value = 24 }', "InvalidValueUpdatePath"],
     ["gap-type", 'let g = (text!("A") || text!("B")) with { gap = "wide" }', "TypeMismatch"],

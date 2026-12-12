@@ -463,7 +463,8 @@ pub const PatchBody = struct {
     }
 };
 
-/// `{ path = value, path with patch, ... }`, separated by commas or lines.
+/// `{ path = value, path with patch, ... }`. A comma or a line break
+/// separates the entries; see `skipFieldSeparator`.
 pub fn parsePatchBody(self: *Parser) anyerror!PatchBody {
     try self.expectChar('{');
     const body_start = self.pos;
@@ -478,10 +479,12 @@ pub fn parsePatchBody(self: *Parser) anyerror!PatchBody {
         try fields.ensureUnusedCapacity(self.allocator, 1);
         const path_start = self.pos;
         var path = std.ArrayList(ast.RecordPathSegment).empty;
-        errdefer {
+        // `fields` owns the path once the entry is appended.
+        var path_owned = true;
+        errdefer if (path_owned) {
             for (path.items) |*segment| segment.deinit(self.allocator);
             path.deinit(self.allocator);
-        }
+        };
         try path.ensureUnusedCapacity(self.allocator, 1);
         path.appendAssumeCapacity(try self.parseRecordPathSegment());
         while (true) {
@@ -545,6 +548,7 @@ pub fn parsePatchBody(self: *Parser) anyerror!PatchBody {
             .value_span = value.span,
             .value_unfinished = value.unfinished,
         });
+        path_owned = false;
         if (self.recovering and fields.items[fields.items.len - 1].value == .hole) {
             var close_probe = self.pos;
             source.skipTriviaFrom(self.source, &close_probe);
@@ -562,12 +566,7 @@ pub fn parsePatchBody(self: *Parser) anyerror!PatchBody {
             if (self.pos != before_recovery_skip) continue;
             break;
         }
-        source.skipTriviaFrom(self.source, &self.pos);
-        if (!self.eof() and self.source[self.pos] == ',') {
-            self.pos += 1;
-            source.skipTriviaFrom(self.source, &self.pos);
-            continue;
-        }
+        try skipFieldSeparator(self, value.span.end);
     }
     const body_end = self.pos;
     if (self.eof() or !self.peekChar('}')) {
@@ -840,21 +839,20 @@ pub fn parseRecordLiteralAfterName(self: *Parser, type_name: []const u8, type_na
     while (!self.eof() and !self.peekChar('}')) {
         try fields.ensureUnusedCapacity(self.allocator, 1);
         const field_name = try self.parseIdentifierWithSpan();
-        errdefer self.allocator.free(field_name.text);
+        // `fields` owns the name once the field is appended.
+        var name_owned = true;
+        errdefer if (name_owned) self.allocator.free(field_name.text);
         source.skipInlineSpaces(self.source, &self.pos);
         try self.expectChar('=');
+        const value_start = self.pos;
         const value = try self.parseExpr();
         fields.appendAssumeCapacity(.{
             .name = field_name.text,
             .name_span = field_name.span,
             .value = value,
         });
-        source.skipTriviaFrom(self.source, &self.pos);
-        if (!self.eof() and self.source[self.pos] == ',') {
-            self.pos += 1;
-            source.skipTriviaFrom(self.source, &self.pos);
-            continue;
-        }
+        name_owned = false;
+        try skipFieldSeparator(self, self.trimExpressionSpan(value_start, self.pos).end);
     }
     try self.expectChar('}');
     return .{ .record = .{
@@ -862,6 +860,24 @@ pub fn parseRecordLiteralAfterName(self: *Parser, type_name: []const u8, type_na
         .type_name_span = type_name_span,
         .fields = fields,
     } };
+}
+
+/// Moves past what follows a field of a record literal or a patch whose
+/// value ends at `value_end`. A comma, which may also trail the last field,
+/// or a line break separates the field from the next one, so the fields of
+/// `T { a = 1, b = 2 }` read apart without knowing where `1` ends; a field
+/// that follows on the same line without a comma is an error.
+fn skipFieldSeparator(self: *Parser, value_end: usize) !void {
+    source.skipTriviaFrom(self.source, &self.pos);
+    if (self.eof() or self.source[self.pos] == '}') return;
+    if (self.source[self.pos] == ',') {
+        self.pos += 1;
+        source.skipTriviaFrom(self.source, &self.pos);
+        return;
+    }
+    const gap = self.source[@min(value_end, self.pos)..self.pos];
+    if (std.mem.indexOfScalar(u8, gap, '\n') != null) return;
+    return self.fail(error.ExpectedFieldSeparator);
 }
 
 pub fn startsLambdaExpr(self: *Parser) bool {

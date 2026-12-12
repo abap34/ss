@@ -14,13 +14,13 @@ def twice(n):
     return n * 2
 >>
   language = "python"
-  style = CodeStyle {} with { size = 18 wrap = WrapMode.off }
+  style = CodeStyle {} with { size = 18, wrap = WrapMode.off }
 }
 
 page languages
   let title = place!(text_api::text("# Highlighted and plain source"))
   let highlighted = place!(sample)
-  let plain = place!(sample with { language = "plain" style with { size = 22 } })
+  let plain = place!(sample with { language = "plain", style with { size = 22 } })
   ~ title.left == page.left + 64
   ~ title.top == page.top - 48
   ~ highlighted.left == title.left

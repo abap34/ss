@@ -14,6 +14,11 @@ const PREC = {
   composition: 2,
 };
 
+// Fields separated by `_field_separator`, which may also follow the last one.
+function fieldList($, field) {
+  return seq(field, repeat(seq($._field_separator, field)), optional($._field_separator));
+}
+
 module.exports = grammar({
   name: "ss",
 
@@ -287,7 +292,7 @@ module.exports = grammar({
       optional($.type_arguments),
       "{",
       repeat($._terminator),
-      repeat(seq($.value_field, optional(","), repeat($._terminator))),
+      optional(fieldList($, $.value_field)),
       "}",
     )),
     // `base with { entries }` or `base with patch`. The patch operand keeps
@@ -307,9 +312,12 @@ module.exports = grammar({
     patch_body: $ => seq(
       "{",
       repeat($._terminator),
-      repeat(seq($.value_update_field, optional(","), repeat($._terminator))),
+      optional(fieldList($, $.value_update_field)),
       "}",
     ),
+    // A comma, which may also trail the last field, or a line break
+    // separates the fields of a value construction or a patch.
+    _field_separator: $ => choice(seq(",", repeat($._terminator)), repeat1($._terminator)),
     // `path = value` sets the field; `path with patch` patches its value.
     value_update_field: $ => seq(field("path", $.value_field_path), choice(
       seq("=", field("value", $._expression)),

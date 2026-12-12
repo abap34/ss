@@ -25,7 +25,7 @@ This paragraph is right aligned inside the text frame. It wraps when it reaches 
 Short paragraph.
 >>, TextStyle {} with {
     align = Align.right
-    headings.h1 = with { size = 36 align = Align.center }
+    headings.h1 = with { size = 36, align = Align.center }
     box.padding_x = 24
     box.padding_y = 16
     box.fill = solid_fill(c"#f0f8f1")

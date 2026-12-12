@@ -696,18 +696,24 @@ test "analysis completion: record update paths complete record fields" {
     }
 }
 
-test "analysis completion: completed update values make room for the next field on the same line" {
+test "analysis completion: the next field of an update follows a comma or a line break" {
     var case = try CompletionCase.init(
         \\type Pair { first: Number second: Number }
         \\fn pick(n: Number) -> Number = n
         \\fn changed(pair: Pair, amount: Number) -> Pair
-        \\  return pair with { first = amount + 16  second = pick(18)  }
+        \\  return pair with { first = amount + 16,  second = pick(18)  }
+        \\end
+        \\fn lines(pair: Pair) -> Pair
+        \\  return pair with {
+        \\    first = 1
+        \\    
+        \\  }
         \\end
     );
     defer case.deinit();
     const snapshot = try case.snapshotFor(case.source);
     var clock = DeadlineClock{};
-    for ([_][]const u8{ "+ 16", "+ 16 ", "pick(18)", "pick(18)  " }) |needle| {
+    for ([_][]const u8{ "+ 16,", "+ 16, ", "first = 1\n    " }) |needle| {
         var result = try snapshot_api.completeAt(case.allocator, snapshot, .{
             .path = case.path,
             .source = case.source,
@@ -718,6 +724,16 @@ test "analysis completion: completed update values make room for the next field 
         try expectHas(result, "first");
         try expectHas(result, "second");
         try testing.expectEqual(@as(usize, 2), result.items.len);
+    }
+    // A field cannot follow a finished value on its line without a comma.
+    for ([_][]const u8{ "+ 16", "pick(18)", "pick(18)  " }) |needle| {
+        var result = try snapshot_api.completeAt(case.allocator, snapshot, .{
+            .path = case.path,
+            .source = case.source,
+            .offset = offsetAfter(case.source, needle),
+        }, clock.options());
+        defer result.deinit(case.allocator);
+        try testing.expectEqual(@as(usize, 0), result.items.len);
     }
     for ([_][]const u8{ "first = amount", "first = amount ", "amount + ", "pick(1" }) |needle| {
         var result = try snapshot_api.completeAt(case.allocator, snapshot, .{

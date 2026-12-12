@@ -59,7 +59,7 @@ test "display evaluation: concrete generic results retain input type and placeme
         \\type Input<T> { value: T }
         \\type Output<T> { value: T page: Page document: Document }
         \\fn display<T>(self: Placed<Input<T>>) -> Output<T>
-        \\  return Output<T> { value = self.value.value page = self.page document = self.document }
+        \\  return Output<T> { value = self.value.value, page = self.page, document = self.document }
         \\end
     );
     defer state.deinit();
@@ -184,7 +184,7 @@ const expansion_source =
     \\type Input { value: Number }
     \\type Output { value: Number page: Page }
     \\fn display(self: Placed<Input>) -> Output
-    \\  return Output { value = self.value.value page = self.page }
+    \\  return Output { value = self.value.value, page = self.page }
     \\end
 ;
 
@@ -447,7 +447,7 @@ test "native image display: immutable inputs retain asset styles and independent
         \\fn display(self: Placed<Picture>) -> assets::Image = self.value.image
         \\const picture: assets::Image = assets::image(
         \\  "tests/fixtures/layout/practical/diagram.svg",
-        \\  assets::ImageStyle {} with { scale = 0.5 box.padding_x = 8 box.padding_y = 6 }
+        \\  assets::ImageStyle {} with { scale = 0.5, box.padding_x = 8, box.padding_y = 6 }
         \\)
         \\page first
         \\  let first = place!(picture)
@@ -510,7 +510,7 @@ test "native code display: source, language and styles remain immutable across p
         \\}
         \\page first
         \\  let highlighted = place!(sample)
-        \\  let plain = place!(sample with { language = "plain" style with { size = 22 } })
+        \\  let plain = place!(sample with { language = "plain", style with { size = 22 } })
         \\end
         \\page second
         \\  let wrapped = place!(Example { code = sample })
@@ -699,12 +699,12 @@ test "native text display: public Text preserves complete block styles without m
         \\    size = 23
         \\    spacing_after = 19
         \\    wrap = layout::WrapMode.off
-        \\    box = graphics::BoxStyle {} with { bottom_rule.stroke = Stroke { color = c"#ff0000" width = 3 } bottom_rule.offset = -4 }
+        \\    box = graphics::BoxStyle {} with { bottom_rule.stroke = Stroke { color = c"#ff0000", width = 3 }, bottom_rule.offset = -4 }
         \\    headings = text_api::HeadingStyles {
-        \\      h1 = with { size = 37 line_height = 43 }
+        \\      h1 = with { size = 37, line_height = 43 }
         \\    }
         \\  }
-        \\  let changed = original with { size = 29 wrap = layout::WrapMode.on headings.h2 = with { size = 31 } }
+        \\  let changed = original with { size = 29, wrap = layout::WrapMode.on, headings.h2 = with { size = 31 } }
         \\  let first: Placed<text_api::Text> = styled!("# First", original)
         \\  let second: Placed<text_api::Text> = styled!("## Second", changed)
         \\end
@@ -1661,13 +1661,13 @@ test "native path display: immutable geometry, paint and markers survive reuse a
         \\fn display(self: Placed<Diagram>) -> g::Shape = self.value.shape
         \\const input: g::Shape = g::Shape {
         \\  path = g::path(p::move_to(0, 0), p::line_to(1, 1))
-        \\  width = 180 height = 90
+        \\  width = 180, height = 90
         \\  end_marker = g::open_arrow_marker()
         \\}
         \\page first
         \\  place!(t::text(to_string(count(select<g::Shape>(current_page())))))
         \\  place!(input)
-        \\  place!(input with { width = 240 style = with { stroke.width = 4 } start_marker = g::Marker { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) } })
+        \\  place!(input with { width = 240, style = with { stroke.width = 4 }, start_marker = g::Marker { path = g::path(p::move_to(0, 0), p::line_to(1, 1)) } })
         \\end
         \\page second
         \\  place!(Diagram { shape = input })
@@ -1886,9 +1886,9 @@ test "native text display: public constructors preserve explicit TeX configurati
     var state = try documentWithModules(
         \\import std:text as words
         \\import std:latex as { LatexEngine }
-        \\const config: LatexConfig = LatexConfig { engine = LatexEngine.lualatex preamble = "explicit" }
+        \\const config: LatexConfig = LatexConfig { engine = LatexEngine.lualatex, preamble = "explicit" }
         \\const original: words::Text = words::text("**Shared**", TextStyle {}, latex_config = config)
-        \\const changed: words::Text = original with { content.latex_config.preamble = "changed" style = TextStyle {} with { size = 31 } }
+        \\const changed: words::Text = original with { content.latex_config.preamble = "changed", style = TextStyle {} with { size = 31 } }
         \\page main
         \\  let first: Placed<words::Text> = place!(original)
         \\  let second: Placed<words::Text> = place!(changed)
@@ -1939,7 +1939,7 @@ test "fold evaluation: aggregate accumulators own nested selections independentl
         \\end
         \\page first
         \\  let selected = pages()
-        \\  let initial = Total { count = 10 selected = selected }
+        \\  let initial = Total { count = 10, selected = selected }
         \\  let total = fold(selected, initial, accumulate)
         \\  let empty = fold(selected - selected, initial, accumulate)
         \\  text!(to_string(total.count) ++ "/" ++ to_string(initial.count) ++ "/" ++ to_string(count(total.selected)) ++ "/" ++ to_string(empty.count))

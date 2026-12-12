@@ -7,5 +7,5 @@ fn display(self: Placed<Linked>) -> Text = text("Holder")
 
 page main
   let target = text!("Target")
-  place!(Linked { referent = target wrapped = Reference { target = target } })
+  place!(Linked { referent = target, wrapped = Reference { target = target } })
 end

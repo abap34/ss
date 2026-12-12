@@ -8,7 +8,7 @@ const picture: Image = image("diagram.svg")
 
 ;; The widths below assume 96pt side margins.
 document
-  margin(with { left = 96 right = 96 })
+  margin(with { left = 96, right = 96 })
 end
 
 page single
@@ -69,7 +69,7 @@ page code_unwrapped
 end
 
 page code_wrapped
-  let content = code!("return alpha + beta + gamma + delta + epsilon + zeta + eta + theta", "python", CodeStyle {} with { wrap = WrapMode.on box.padding_x = 12 })
+  let content = code!("return alpha + beta + gamma + delta + epsilon + zeta + eta + theta", "python", CodeStyle {} with { wrap = WrapMode.on, box.padding_x = 12 })
   ~ content.width == 250
 end
 
@@ -129,5 +129,5 @@ page constrained_icon_height
 end
 
 page padded_code
-  let content = code!("return value", "python", CodeStyle {} with { box.padding_x = 12 box.padding_y = 8 })
+  let content = code!("return value", "python", CodeStyle {} with { box.padding_x = 12, box.padding_y = 8 })
 end

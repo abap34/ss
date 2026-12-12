@@ -441,7 +441,7 @@ test "typed queries: filtering evaluates each predicate once and leaves the inpu
     var state = try document(
         \\import std:text as native
         \\type Heading { title: String level: Number }
-        \\fn/! heading(title: String, level: Number) -> Heading = Heading { title = title level = level }
+        \\fn/! heading(title: String, level: Number) -> Heading = Heading { title = title, level = level }
         \\fn display(self: Placed<Heading>) -> native::Text = native::text(self.value.title)
         \\fn visit!(item: Placed<Heading>) -> Bool
         \\  place!(native::text("Visit " ++ item.value.title))
@@ -916,8 +916,8 @@ test "typed queries: callback candidates respect exact generic input types" {
         \\end
         \\page main
         \\  place!(Summary {})
-        \\  place!(Item<Number> { value = 1 format = mutate })
-        \\  place!(Item<String> { value = "Text" format = () |-> "Good" })
+        \\  place!(Item<Number> { value = 1, format = mutate })
+        \\  place!(Item<String> { value = "Text", format = () |-> "Good" })
         \\end
     );
     defer state.deinit();

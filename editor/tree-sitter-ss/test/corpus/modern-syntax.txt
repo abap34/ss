@@ -328,3 +328,54 @@ end
             (identifier)))
         (bare_callable_identifier
           (identifier))))))
+
+================================================================================
+Field separators in values and patches
+================================================================================
+
+page Fields
+  let fill = Fill { kind = FillKind.solid, color = c"#ffffff", }
+  let patch = with {
+    size = 1
+    font.weight = 700, style with { tint = c"#000000" }
+  }
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (page_declaration
+    (identifier)
+    (let_statement
+      (identifier)
+      (value_construction
+        (type_identifier)
+        (value_field
+          (identifier)
+          (member_expression
+            (identifier)
+            (identifier)))
+        (value_field
+          (identifier)
+          (color_string))))
+    (let_statement
+      (identifier)
+      (patch_expression
+        (patch_body
+          (value_update_field
+            (value_field_path
+              (identifier))
+            (number))
+          (value_update_field
+            (value_field_path
+              (identifier)
+              (identifier))
+            (number))
+          (value_update_field
+            (value_field_path
+              (identifier))
+            (patch_body
+              (value_update_field
+                (value_field_path
+                  (identifier))
+                (color_string)))))))))

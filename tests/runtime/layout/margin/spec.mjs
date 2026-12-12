@@ -23,7 +23,7 @@ page inherited
   text!("Inherited text that is long enough to wrap between the margins of the page and more words here")
 end
 page local
-  margin(with { left = 200 right = 160 top = 100 })
+  margin(with { left = 200, right = 160, top = 100 })
   vflow(VerticalFlow.top)
   text!("Local text")
 end
@@ -49,7 +49,7 @@ end
 
 async function testCenteredFlowStaysBetweenVerticalMargins() {
   const dump = await dumpSource(`page centered
-  margin(with { top = 40 bottom = 200 })
+  margin(with { top = 40, bottom = 200 })
   text!("Centered")
 end
 `);

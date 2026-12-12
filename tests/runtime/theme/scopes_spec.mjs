@@ -150,7 +150,7 @@ end`);
     await writeFile(path.join(cwd, `${module}.ss`), `
       type Flags<T> { enabled: Bool item: T }
       fn capture<T>(value: T) -> () -> T = () |-> value
-      const choice: () -> Flags<${type}> = capture(Flags<${type}> { enabled = ${enabled} item = ${payload} })
+      const choice: () -> Flags<${type}> = capture(Flags<${type}> { enabled = ${enabled}, item = ${payload} })
       const current: () -> Theme = () |-> current_page().theme
       fn/! label(content: String) -> Text
         let options = choice()

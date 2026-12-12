@@ -24,16 +24,16 @@ fn display(self: Placed<Toc>) -> Group<content::Text, content::Text>
   let separator = style.separator
   let body = join(headings, newline, (item: Placed<Heading>) |-> item.value.title ++ separator ++ format(item.page))
   let title = content::Text {
-    content = content::TextContent { source = self.value.title markup = TextMarkup.inline }
+    content = content::TextContent { source = self.value.title, markup = TextMarkup.inline }
     style = content::heading_style(text_style, 1) with style.title
   }
   let entries = content::Text {
-    content = content::TextContent { source = body markup = TextMarkup.plain }
+    content = content::TextContent { source = body, markup = TextMarkup.plain }
     style = text_style with style.entry
   }
   return title // entries
 end
 
 fn/! toc(title: String = "Contents", style: Patch<TocStyle> = with {}, format: Page -> String = format_page_number, include: Placed<Heading> -> Bool = (item: Placed<Heading>) |-> item.value.level == 1) -> Toc
-  return Toc { title = title style = style format = format include = include }
+  return Toc { title = title, style = style, format = format, include = include }
 end

@@ -5,7 +5,7 @@ type Example { title: String source: String }
 fn display(self: Placed<Example>) -> Group<text_api::Text, code_api::Code>
   return group(
     text_api::text(self.value.title),
-    code_api::Code { source = self.value.source language = "python" }
+    code_api::Code { source = self.value.source, language = "python" }
   )
 end
 

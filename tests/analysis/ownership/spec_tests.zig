@@ -50,7 +50,7 @@ fn callableState() !core.DocumentState {
         \\type Settings { first: Handler second: Handler }
         \\fn inc(value: Number) -> Number = value + 1
         \\fn twice(value: Number) -> Number = value * 2
-        \\const seed: Settings = Settings { first = Handler { run = inc } second = Handler { run = twice } }
+        \\const seed: Settings = Settings { first = Handler { run = inc }, second = Handler { run = twice } }
         \\fn choose(first: Settings, second: Settings, flag: Bool) -> Settings
         \\  if flag
         \\    return first

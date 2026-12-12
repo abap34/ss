@@ -12,7 +12,7 @@ const output = await mkdtemp(path.join(outputRoot, "run-"));
 const prelude = `import std:prelude as *
 type Box { label: String width: Number height: Number }
 fn box(label: String, width: Number, height: Number) -> Box
-  return Box { label = label width = width height = height }
+  return Box { label = label, width = width, height = height }
 end
 fn display(self: Placed<Box>) -> Shape
   return rectangle(self.value.width, self.value.height)

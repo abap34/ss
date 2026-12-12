@@ -27,7 +27,7 @@ fn display(self: Placed<Code>) -> content::Text
 end
 
 fn/! code(source: String, language: String = "plain", style: Patch<CodeStyle> = with {}, highlight_lines: String = "") -> Code
-  return Code { source = source language = language style = style highlight_lines = highlight_lines }
+  return Code { source = source, language = language, style = style, highlight_lines = highlight_lines }
 end
 
 fn/! code_file(path: String, language: String = "plain", style: Patch<CodeStyle> = with {}, highlight_lines: String = "") -> Code
@@ -36,8 +36,8 @@ end
 
 const github_light: Patch<CodeStyle> = with {
   colors = github_light_colors
-  box.fill = Fill { kind = FillKind.solid color = c"#f6f8fa" }
-  box.stroke = Stroke { color = c"#d0d7de" width = 1 }
+  box.fill = Fill { kind = FillKind.solid, color = c"#f6f8fa" }
+  box.stroke = Stroke { color = c"#d0d7de", width = 1 }
 }
 
 const github_dark: Patch<CodeStyle> = with {
@@ -59,8 +59,8 @@ const github_dark: Patch<CodeStyle> = with {
     deletion_fill = c"#3d1c1e"
     change_fill = c"#392e12"
   }
-  box.fill = Fill { kind = FillKind.solid color = c"#0d1117" }
-  box.stroke = Stroke { color = c"#30363d" width = 1 }
+  box.fill = Fill { kind = FillKind.solid, color = c"#0d1117" }
+  box.stroke = Stroke { color = c"#30363d", width = 1 }
 }
 
 const solarized_light: Patch<CodeStyle> = with {
@@ -82,8 +82,8 @@ const solarized_light: Patch<CodeStyle> = with {
     deletion_fill = c"#f8ded5"
     change_fill = c"#f5e9c7"
   }
-  box.fill = Fill { kind = FillKind.solid color = c"#fdf6e3" }
-  box.stroke = Stroke { color = c"#eee8d5" width = 1 }
+  box.fill = Fill { kind = FillKind.solid, color = c"#fdf6e3" }
+  box.stroke = Stroke { color = c"#eee8d5", width = 1 }
 }
 
 const solarized_dark: Patch<CodeStyle> = with {
@@ -105,8 +105,8 @@ const solarized_dark: Patch<CodeStyle> = with {
     deletion_fill = c"#3f2830"
     change_fill = c"#3b3820"
   }
-  box.fill = Fill { kind = FillKind.solid color = c"#002b36" }
-  box.stroke = Stroke { color = c"#073642" width = 1 }
+  box.fill = Fill { kind = FillKind.solid, color = c"#002b36" }
+  box.stroke = Stroke { color = c"#073642", width = 1 }
 }
 
 const one_dark: Patch<CodeStyle> = with {
@@ -128,8 +128,8 @@ const one_dark: Patch<CodeStyle> = with {
     deletion_fill = c"#462f35"
     change_fill = c"#454034"
   }
-  box.fill = Fill { kind = FillKind.solid color = c"#282c34" }
-  box.stroke = Stroke { color = c"#3e4451" width = 1 }
+  box.fill = Fill { kind = FillKind.solid, color = c"#282c34" }
+  box.stroke = Stroke { color = c"#3e4451", width = 1 }
 }
 
 const monokai: Patch<CodeStyle> = with {
@@ -151,6 +151,6 @@ const monokai: Patch<CodeStyle> = with {
     deletion_fill = c"#482735"
     change_fill = c"#45412b"
   }
-  box.fill = Fill { kind = FillKind.solid color = c"#272822" }
-  box.stroke = Stroke { color = c"#49483e" width = 1 }
+  box.fill = Fill { kind = FillKind.solid, color = c"#272822" }
+  box.stroke = Stroke { color = c"#49483e", width = 1 }
 }

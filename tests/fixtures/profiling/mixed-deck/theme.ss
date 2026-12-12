@@ -18,9 +18,9 @@ fn item061() -> Theme
     text.size = 28
     text.line_height = 36
     text.markdown.bold.color = c"#000009"
-    text.headings.h1 with { size = 44 line_height = 52 }
-    text.headings.h2 with { size = 34 line_height = 42 }
-    text.headings.h3 with { size = 28 line_height = 36 }
+    text.headings.h1 with { size = 44, line_height = 52 }
+    text.headings.h2 with { size = 34, line_height = 42 }
+    text.headings.h3 with { size = 28, line_height = 36 }
     image.box.stroke = solid_stroke(c"#ffffff", 1)
   }
   return value
@@ -99,7 +99,7 @@ fn item070!(title: String, subtitle: String, author: String) -> Placed<Group<Tex
 end
 
 fn item074!(content: String) -> Placed<Text>
-  let item075 = text!(content, theme.text with { size = 16 line_height = 20 })
+  let item075 = text!(content, theme.text with { size = 16, line_height = 20 })
   ~ item075.bottom == page.bottom + 20
   ~ item075.left == page.left + 60
   return item075

@@ -1,7 +1,7 @@
 import "./theme" as deck
 
 fn cover!(title: String, author: String) -> Placed<Group<Text, Text>>
-  let content = (text!(title, with { size = 56 line_height = 68 }) // text!(author)) with { gap = 32 }
+  let content = (text!(title, with { size = 56, line_height = 68 }) // text!(author)) with { gap = 32 }
   ~ content.left == page.left + 80
   ~ content.right == page.right - 80
   ~ content.center_y == page.center_y

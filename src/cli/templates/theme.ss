@@ -12,4 +12,4 @@ const theme: Theme = Theme {} with {
 }
 
 ;; Text patches apply to the page theme's text style.
-const footnote_style: Patch<TextStyle> = with { size = 16 line_height = 18 }
+const footnote_style: Patch<TextStyle> = with { size = 16, line_height = 18 }

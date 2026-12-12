@@ -89,7 +89,7 @@ fn display(self: Placed<Illustration>) -> Group<Shape, text_api::Text>
 end
 page diagram
 let drawing = rectangle(200, 80)
-let illustration = place!(Illustration { body = drawing caption = "Caption" })
+let illustration = place!(Illustration { body = drawing, caption = "Caption" })
 ~ illustration.left == page.left + 180
 ~ illustration.top == page.top - 180
 end

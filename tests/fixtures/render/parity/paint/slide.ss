@@ -31,7 +31,7 @@ let dotted = speech_bubble!(240, 150, with {
 ~ dotted.top == gradient.bottom - 100
 let checkered = rectangle!(170, 150, with {
   fill = pattern_fill(checker_pattern(c"#cbd5e1", 20))
-  stroke = Stroke { color = c"#0f172a" width = 8 opacity = 0.4 join = LineJoin.round }
+  stroke = Stroke { color = c"#0f172a", width = 8, opacity = 0.4, join = LineJoin.round }
 })
 ~ checkered.left == radial.left
 ~ checkered.top == dotted.top
@@ -46,7 +46,7 @@ page boxes
 current_page().background = solid_fill(c"1,1,1")
 let gradient_box = text!("A box with a gradient fill and a translucent stroke.", TextStyle {} with {
   box.fill = linear_fill(c"#e0f2fe", c"#c7d2fe", gradient_down())
-  box.stroke = Stroke { color = c"#1d4ed8" width = 8 opacity = 0.5 }
+  box.stroke = Stroke { color = c"#1d4ed8", width = 8, opacity = 0.5 }
   box.radius = 18
   box.padding_x = 28
   box.padding_y = 20

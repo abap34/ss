@@ -17,7 +17,7 @@ async function testMarkdownTableRightAlignment() {
     await writeFile(
       path.join(project, "slide.ss"),
       `page table_align
-margin(with { left = 120 right = 420 })
+margin(with { left = 120, right = 420 })
 let body_content = <<
 | Left | Right |
 | :--- | ---: |

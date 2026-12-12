@@ -289,7 +289,7 @@ test "dump writes patch inputs as flattened entries in declaration order" {
         \\fn display(self: Placed<Card>) -> Text = text(to_string((Style {} with self.value.style).size))
         \\page main
         \\  place!(Card {})
-        \\  place!(Card { style = with { size = 30 font with { weight = 700 family = "Serif" } } })
+        \\  place!(Card { style = with { size = 30, font with { weight = 700, family = "Serif" } } })
         \\  place!(Card { style = Style { size = 12 } })
         \\end
     );

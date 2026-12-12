@@ -12,7 +12,7 @@ fn display(self: Placed<Card>) -> Text
 end
 
 fn/! card(title: String, peer: Ref<Placed<Card>>) -> Card
-  return Card { title = title peer = peer }
+  return Card { title = title, peer = peer }
 end
 
 fn footnote!(content: String) -> Placed<Text>

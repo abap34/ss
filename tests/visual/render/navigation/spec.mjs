@@ -193,7 +193,7 @@ let title = heading!("Second page", 1, TextStyle {})
 end
 
 page third
-let picture = pdf!("asset.pdf", 2, PdfBox.crop, style = with { scale = 0.72 box = BoxStyle {} })
+let picture = pdf!("asset.pdf", 2, PdfBox.crop, style = with { scale = 0.72, box = BoxStyle {} })
 ~ picture.left == page.left + 312
 ~ picture.top == page.top - 168
 end

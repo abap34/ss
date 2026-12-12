@@ -13,7 +13,7 @@ const asset: ImageStyle = ImageStyle {} with {
 }
 
 fn head!(title: String) -> Placed<Group<Heading, Shape>>
-  let label = heading!(title, 3, body with { size = 40 line_height = 48 })
+  let label = heading!(title, 3, body with { size = 40, line_height = 48 })
   let rule = line!(1136, 2)
   ~ label.left == page.left + 72
   ~ label.top == page.top - 56

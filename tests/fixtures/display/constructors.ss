@@ -13,11 +13,11 @@ type Wrapper<T> {
 fn default_prefix() -> String = "Module default: "
 
 fn/! label(content: String, prefix: String = default_prefix()) -> Label
-  return Label { content = content prefix = prefix }
+  return Label { content = content, prefix = prefix }
 end
 
 fn/! wrap<T>(content: T, label: String = "Wrapper") -> Wrapper<T>
-  return Wrapper<T> { content = content label = label }
+  return Wrapper<T> { content = content, label = label }
 end
 
 fn display(self: Placed<Label>) -> native::Text

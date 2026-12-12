@@ -192,12 +192,12 @@ type TextStyle {
 ;; heading that keeps the line height scales it with its size. Every level
 ;; is at least as large as the body text.
 type HeadingStyles {
-  h1: Patch<TextStyle> = with { size = 44 font.weight = 700 }
-  h2: Patch<TextStyle> = with { size = 36 font.weight = 700 }
-  h3: Patch<TextStyle> = with { size = 30 font.weight = 700 }
-  h4: Patch<TextStyle> = with { size = 28 font.weight = 700 }
-  h5: Patch<TextStyle> = with { size = 26 font.weight = 700 }
-  h6: Patch<TextStyle> = with { size = 24 font.weight = 700 }
+  h1: Patch<TextStyle> = with { size = 44, font.weight = 700 }
+  h2: Patch<TextStyle> = with { size = 36, font.weight = 700 }
+  h3: Patch<TextStyle> = with { size = 30, font.weight = 700 }
+  h4: Patch<TextStyle> = with { size = 28, font.weight = 700 }
+  h5: Patch<TextStyle> = with { size = 26, font.weight = 700 }
+  h6: Patch<TextStyle> = with { size = 24, font.weight = 700 }
 }
 
 type BoldStyle {
@@ -223,8 +223,8 @@ type InlineCodeStyle {
 type QuoteStyle {
   color: Color? = c"#374151"
   indent: Number = 14
-  box: BoxStyle = BoxStyle { fill = Fill { kind = FillKind.solid color = c"#f3f6fa" } radius = 4 padding_x = 16 padding_y = 8 }
-  bar: Stroke = Stroke { color = c"#4f7cac" width = 3 }
+  box: BoxStyle = BoxStyle { fill = Fill { kind = FillKind.solid, color = c"#f3f6fa" }, radius = 4, padding_x = 16, padding_y = 8 }
+  bar: Stroke = Stroke { color = c"#4f7cac", width = 3 }
 }
 
 type ListStyle {
@@ -235,8 +235,8 @@ type ListStyle {
 type TableStyle {
   cell_padding_x: Number = 10
   cell_padding_y: Number = 7
-  grid: Stroke = Stroke { color = c"0.82,0.84,0.88" width = 0.8 }
-  header_fill: Fill = Fill { kind = FillKind.solid color = c"0.94,0.96,0.98" }
+  grid: Stroke = Stroke { color = c"0.82,0.84,0.88", width = 0.8 }
+  header_fill: Fill = Fill { kind = FillKind.solid, color = c"0.94,0.96,0.98" }
   alternate_row_fill: Fill = Fill {}
 }
 
@@ -245,7 +245,7 @@ type MarkdownStyle {
   italic: ItalicStyle = ItalicStyle {}
   link: LinkStyle = LinkStyle {}
   inline_code: InlineCodeStyle = InlineCodeStyle {}
-  highlight: Fill = Fill { kind = FillKind.solid color = c"#fff2a8" }
+  highlight: Fill = Fill { kind = FillKind.solid, color = c"#fff2a8" }
   underline: Rule = Rule {}
   block_gap: Number = 8
   quote: QuoteStyle = QuoteStyle {}
@@ -312,12 +312,12 @@ type CodeStyle {
   line_height: Number? = none
   colors: SyntaxColors = github_light_colors
   box: BoxStyle = BoxStyle {
-    fill = Fill { kind = FillKind.solid color = c"#f6f8fa" }
-    stroke = Stroke { color = c"#d0d7de" width = 1 }
+    fill = Fill { kind = FillKind.solid, color = c"#f6f8fa" }
+    stroke = Stroke { color = c"#d0d7de", width = 1 }
     padding_x = 12
     padding_y = 10
   }
-  line_highlight: Fill = Fill { kind = FillKind.solid color = c"#fff2a8" }
+  line_highlight: Fill = Fill { kind = FillKind.solid, color = c"#fff2a8" }
   wrap: WrapMode = WrapMode.on
   spacing_after: Number = 28
 }
@@ -355,6 +355,6 @@ type Theme {
   image: ImageStyle = ImageStyle {}
   latex: ImageStyle = ImageStyle {}
   shape: ShapeStyle = ShapeStyle {}
-  page_number: Patch<TextStyle> = with { size = 14 line_height = 18 }
+  page_number: Patch<TextStyle> = with { size = 14, line_height = 18 }
   toc: TocStyle = TocStyle {}
 }

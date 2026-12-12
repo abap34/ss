@@ -216,11 +216,27 @@ fn completeRecordUpdateAt(builder: *CandidateBuilder, snapshot: anytype, req: ty
     const budget = builder.budget;
     const parsed = program orelse return false;
     const target = cursor.recordUpdateCompletionAt(budget, parsed, req.offset) orelse return false;
+    // A new entry starts only after the brace, a comma or a line break, so
+    // right after a finished value there is no field to offer.
+    if (target.path_prefix.len == 0 and !fieldMayStartAt(req.source, req.offset)) return true;
     const scratch = builder.scratch.allocator();
     const base = (try recordTypeForCompletionExpr(scratch, budget, snapshot, req, parsed, target.target, 0)) orelse return true;
     const ty = (try resolve_query.typeAfterPath(scratch, budget, snapshot, base, target.path_prefix)) orelse return true;
     try appendProperties(builder, snapshot, .{ .record = ty });
     return true;
+}
+
+/// Whether an entry of a patch may start at `offset`, where the name typed
+/// so far ends: the name follows `{`, `,` or a line break.
+fn fieldMayStartAt(source: []const u8, offset: usize) bool {
+    var position = @min(offset, source.len);
+    while (position > 0 and utils.source.isIdentifierContinue(source[position - 1])) position -= 1;
+    while (position > 0 and utils.source.isInlineSpace(source[position - 1])) position -= 1;
+    if (position == 0) return true;
+    return switch (source[position - 1]) {
+        '{', ',', '\n' => true,
+        else => false,
+    };
 }
 
 fn completeRecordConstructionAt(builder: *CandidateBuilder, snapshot: anytype, req: types.SourceRequest, program: ?*const ast.Module) !bool {

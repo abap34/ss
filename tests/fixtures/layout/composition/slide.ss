@@ -18,7 +18,7 @@ A row can contain a vertical column.
 let figure = rectangle(
   360,
   210,
-  with { fill = solid_fill(c"#dbeafe") stroke = solid_stroke(c"#2563eb", 2) }
+  with { fill = solid_fill(c"#dbeafe"), stroke = solid_stroke(c"#2563eb", 2) }
 )
 let caption = text_api::text("The caption sits below the figure in the right column.")
 
@@ -47,7 +47,7 @@ The two columns share a vertical center.
 let figure = rectangle(
   484,
   204,
-  with { fill = solid_fill(c"#dcfce7") stroke = solid_stroke(c"#16a34a", 2) }
+  with { fill = solid_fill(c"#dcfce7"), stroke = solid_stroke(c"#16a34a", 2) }
 )
 let caption = text_api::text("The left column aligns with the center of this figure and caption together.")
 

@@ -26,14 +26,14 @@ type Heading {
 
 fn display(self: Placed<Heading>) -> content::Text
   return content::Text {
-    content = content::TextContent { source = self.value.title markup = TextMarkup.inline }
+    content = content::TextContent { source = self.value.title, markup = TextMarkup.inline }
     style = content::heading_style(self.page.theme.text, self.value.level) with self.value.style
-    semantics = content::TextSemantics { role = content::SemanticRole.heading heading_level = self.value.level }
+    semantics = content::TextSemantics { role = content::SemanticRole.heading, heading_level = self.value.level }
   }
 end
 
 fn/! heading(title: String, level: Number = 1, style: Patch<TextStyle> = with {}) -> Heading
-  return Heading { title = title level = level style = style }
+  return Heading { title = title, level = level, style = style }
 end
 
 ;; The page number of the page it is placed on. Its style is the theme's
@@ -51,11 +51,11 @@ end
 fn display(self: Placed<PageNumber>) -> content::Text
   let theme = self.page.theme
   return content::Text {
-    content = content::TextContent { source = self.value.format(self.page) markup = TextMarkup.plain }
+    content = content::TextContent { source = self.value.format(self.page), markup = TextMarkup.plain }
     style = theme.text with theme.page_number with self.value.style
   }
 end
 
 fn/! page_number(format: Page -> String = format_page_number, style: Patch<TextStyle> = with {}) -> PageNumber
-  return PageNumber { format = format style = style }
+  return PageNumber { format = format, style = style }
 end
