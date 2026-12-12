@@ -53,6 +53,7 @@ const mock = {
     dispose() { this.listeners.clear(); }
   },
   Trace: { Off: 0 },
+  WorkspaceEdit: class {},
   commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable(); } },
   workspace: {
     getConfiguration: () => ({ get: (_key, fallback) => fallback }),
@@ -78,7 +79,7 @@ const mock = {
 };
 globalThis.__ssRestartMock = mock;
 const modules = {
-  vscode: ["workspace", "window", "commands", "Uri", "CancellationTokenSource"],
+  vscode: ["workspace", "window", "commands", "Uri", "CancellationTokenSource", "WorkspaceEdit"],
   "vscode-languageclient/node": ["LanguageClient", "Trace"],
   "./pageGuide": ["PageGuideDecorations"],
   "./projectConfig": ["initializeProjectSettings", "onDidChangeProjectSettings", "setProjectSettingsProvider", "projectSettings"],

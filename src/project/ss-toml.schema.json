@@ -122,6 +122,19 @@
               "description": "Enable page guide decorations."
             }
           }
+        },
+        "paste_image": {
+          "type": "object",
+          "description": "Pasting clipboard images in the editor.",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "default": "images/{stem}-{datetime}.{ext}",
+              "description": "Suggested save path for a pasted image, relative to the asset base directory. {stem} is the .ss file name without its extension, {datetime} the paste time (YYYYMMDD-hhmmss) and {ext} the image type's extension.",
+              "pattern": "^(?![/\\\\])(?!.:)(?!.*/$)(?:[^{}\"\\\\\\u0000-\\u001f\\u007f]|\\{(?:stem|datetime|ext)\\})+$"
+            }
+          }
         }
       }
     },

@@ -43,6 +43,7 @@ cli.jobs = 0b10
       lsp: { enabled: false },
       wysiwyg: { enabled: false, refreshAutomatically: false },
       pageGuide: { ...defaults.settings.pageGuide, enabled: false },
+      pasteImage: defaults.settings.pasteImage,
     });
     checkCli(projectFile);
 
@@ -53,6 +54,8 @@ cli.jobs = 0b10
       ["project.entry = 'main.ss'\ncli.diagnostic_level = true", "InvalidDiagnosticLevel"],
       ["project.entry = 'main.ss'\neditor.page_guide = []", "InvalidConfigTable"],
       ["project.entry = 'main.ss'\neditor.wysiwyg.unknown = false", "UnknownConfigKey"],
+      ["project.entry = 'main.ss'\neditor.paste_image.path = '/abs/{ext}'", "InvalidPasteImagePath"],
+      ["project.entry = 'main.ss'\neditor.paste_image.path = 'images/{name}.{ext}'", "InvalidPasteImagePath"],
       ["project.asset_base_dir = '.'", "MissingProjectEntry"],
     ]) {
       await writeFile(projectFile, configuration);

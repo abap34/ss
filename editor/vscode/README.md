@@ -40,6 +40,9 @@ automatic = true
 
 [editor.page_guide]
 enabled = true
+
+[editor.paste_image]
+path = "images/{stem}-{datetime}.{ext}"
 ```
 
 - `[editor.lsp].enabled` turns diagnostics, completion, hover, go to
@@ -50,6 +53,12 @@ enabled = true
   source edits.
 - `[editor.page_guide].enabled` shows page boundaries and page colors in the
   source editor.
+- `[editor.paste_image].path` is the save path suggested when an image is
+  pasted into the text editor or the preview, relative to the asset base
+  directory. `{stem}` is the .ss file name without its extension, `{datetime}`
+  the paste time (`YYYYMMDD-hhmmss`), and `{ext}` the extension of the pasted
+  image type (`png`, `jpg`, ...). Other `{...}` placeholders, absolute paths,
+  quotes, and backslashes are configuration errors.
 
 Unknown keys are reported as configuration errors.
 

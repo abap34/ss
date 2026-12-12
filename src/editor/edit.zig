@@ -13,6 +13,7 @@ pub const minimum_component_width: f64 = 4;
 pub const generated = @import("edit/generated.zig");
 pub const shape = @import("edit/shape.zig");
 pub const icon = @import("edit/icon.zig");
+pub const image = @import("edit/image.zig");
 pub const component = @import("edit/component.zig");
 
 pub const BindingIntroduction = struct {

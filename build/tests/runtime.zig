@@ -152,6 +152,7 @@ fn addWebviewSpecs(suite: Suite) void {
         .{ .path = "tests/editor/shapes/spec.mjs" },
         .{ .path = "tests/editor/snapping/spec.mjs", .name = "test-editor-snapping", .description = "Check object alignment snapping and hysteresis" },
         .{ .path = "tests/editor/icons/webview_spec.mjs" },
+        .{ .path = "tests/editor/images/webview_spec.mjs" },
         .{ .path = "tests/editor/edit_queue/spec.mjs" },
         .{ .path = "tests/editor/translation/spec.mjs" },
     };

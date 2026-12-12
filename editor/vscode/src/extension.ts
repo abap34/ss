@@ -1,3 +1,4 @@
+import * as path from "path";
 import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, Middleware, ServerOptions, Trace } from "vscode-languageclient/node";
 import { PageGuideDecorations, PageRangesResponse } from "./pageGuide";
@@ -7,6 +8,8 @@ import { EditorController } from "./editor/controller";
 import { PageSourceTarget } from "./editor/protocol";
 import { ServerProcess } from "./serverProcess";
 import { withRequestDeadline } from "./editor/request";
+import { AssetBaseDirProvider } from "./imagePaste";
+import { registerImagePasteProvider } from "./imagePasteProvider";
 
 let client: LanguageClient | undefined;
 let pageGuide: PageGuideDecorations | undefined;
@@ -33,9 +36,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }, token);
   }, (message) => output.appendLine(message));
   const restart = () => restartLanguageClient();
-  editorController = new EditorController(context, output, () => client, restart);
+  editorController = new EditorController(context, output, () => client, restart, assetBaseDir);
 
   context.subscriptions.push(output, pageGuide, editorController);
+  const imagePaste = registerImagePasteProvider(
+    [{ scheme: "file", language: "ss-slide" }],
+    assetBaseDir,
+    (message) => output.appendLine(message),
+  );
+  if (imagePaste) context.subscriptions.push(imagePaste);
   context.subscriptions.push(vscode.commands.registerCommand("ss.restartLanguageServer", restart));
   context.subscriptions.push(vscode.commands.registerCommand("ss.editor.open", () =>
     editorController?.open(vscode.window.activeTextEditor?.document)
@@ -69,6 +78,23 @@ export async function deactivate(): Promise<void> {
   await stopLanguageClient();
   outputChannel = undefined;
 }
+
+/** The project's asset base directory, as resolved by the language server. */
+const assetBaseDir: AssetBaseDirProvider = async (document) => {
+  const active = client;
+  if (!active?.isRunning()) return undefined;
+  const requestCancellation = new vscode.CancellationTokenSource();
+  try {
+    const info = await withRequestDeadline(() => active.sendRequest<{ assetBaseDir?: string } | null>(
+      "ss/projectInfo", { textDocument: { uri: document.uri.toString() } }, requestCancellation.token,
+    ), requestCancellation);
+    const dir = info?.assetBaseDir;
+    if (!dir) return undefined;
+    return path.isAbsolute(dir) ? dir : path.resolve(path.dirname(document.uri.fsPath), dir);
+  } finally {
+    requestCancellation.dispose();
+  }
+};
 
 function restartLanguageClient(): Promise<void> {
   // Coalesce repeated clicks and configuration changes into one restart.

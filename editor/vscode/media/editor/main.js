@@ -14,6 +14,7 @@ import {
   renderPage,
 } from "./document.js";
 import { defaultIconDraft, IconController } from "./icon-insertion.js";
+import { ImageController } from "./image-insertion.js";
 import { EditorNavigation } from "./navigation.js";
 import { ObjectLockController } from "./object-locks.js";
 import { disposePdfItems, disposePdfRuntime, refreshPdfItems, renderPdfItems } from "./pdf.js";
@@ -101,6 +102,12 @@ const icon = new IconController(state, {
   render,
   selectObject,
 });
+const image = new ImageController(state, {
+  post: (message) => vscode.postMessage(message),
+  reportError: showError,
+  render,
+  selectObject,
+});
 const objectLocks = new ObjectLockController(state, {
   persist: (value) => persistWebviewState({ objectLocks: value }),
   changed: (nodeId) => {
@@ -132,6 +139,7 @@ const actions = {
   componentDeletion,
   shape,
   icon,
+  image,
   objectLocks,
   presentation,
   pointerOperationFinished: () => {
@@ -162,6 +170,23 @@ app.addEventListener("ss-pdf-error", (event) => {
   scheduleToastClear(errorToastDuration);
 });
 
+// Pasting an image saves it into the project (the host asks where) and places
+// it on the current page. Text fields such as the icon search keep normal paste.
+document.addEventListener("paste", (event) => {
+  if (isEditableTarget(event.target) || state.presentation.active) return;
+  const file = ImageController.imageFile(event.clipboardData);
+  if (!file) return;
+  event.preventDefault();
+  image.paste(file).then((outcome) => {
+    if (outcome.status === "failed") showError(outcome.message);
+  }, (error) => showError(`The pasted image could not be read: ${String(error)}`));
+});
+
+function isEditableTarget(target) {
+  return target instanceof HTMLElement &&
+    (target.isContentEditable || target.closest("input, textarea, select") != null);
+}
+
 window.addEventListener("message", (event) => {
   const message = event.data || {};
   if (message.type === "serverRestarting") {
@@ -174,6 +199,7 @@ window.addEventListener("message", (event) => {
     componentDeletion.cancel();
     shape.reset();
     icon.reset();
+    image.reset();
     if (state.snapshot) disposePages(state.snapshot);
     disposePdfItems(app);
     state.snapshot = null;
@@ -224,6 +250,12 @@ window.addEventListener("message", (event) => {
     if (outcome?.status === "failed") showError(outcome.message);
   } else if (message.type === "iconEditResult") {
     const outcome = acceptEditResult(icon, message);
+    if (outcome?.status === "failed") showError(editFailureMessage(outcome.message));
+  } else if (message.type === "imagePasteResult") {
+    const outcome = image.acceptPasteResult(message);
+    if (outcome?.status === "failed") showError(outcome.message);
+  } else if (message.type === "imageEditResult") {
+    const outcome = acceptEditResult(image, message);
     if (outcome?.status === "failed") showError(editFailureMessage(outcome.message));
   } else if (message.type === "startPresentation") {
     presentation.start();
@@ -284,6 +316,7 @@ function acceptSnapshot(message) {
   objectLocks.reconcile(state.snapshot);
   const shapeOutcome = shape.reconcile(state.snapshot, message.documentVersion);
   const iconOutcome = icon.reconcile(state.snapshot, message.documentVersion);
+  const imageOutcome = image.reconcile(state.snapshot, message.documentVersion);
   const deletionOutcome = componentDeletion.reconcile(
     state.snapshot,
     message.documentVersion,
@@ -293,6 +326,7 @@ function acceptSnapshot(message) {
     widthOutcome,
     shapeOutcome,
     iconOutcome,
+    imageOutcome,
     deletionOutcome,
   ]);
   if (!buildFailure && reconciliationFailure) {
@@ -316,6 +350,9 @@ function acceptSnapshot(message) {
   } else if (!buildFailure && iconOutcome?.status === "applied") {
     state.toast = { kind: "success", message: "Icon inserted into source." };
     toastDuration = successToastDuration;
+  } else if (!buildFailure && imageOutcome?.status === "applied") {
+    state.toast = { kind: "success", message: "Image inserted into source." };
+    toastDuration = successToastDuration;
   } else if (!buildFailure && deletionOutcome?.status === "applied") {
     state.toast = { kind: "success", message: "Component deleted from source." };
     toastDuration = successToastDuration;
@@ -338,7 +375,8 @@ function hasPendingEdits() {
 
 function pendingEditCount() {
   return translation.pending.size + componentWidth.pending.size +
-    componentDeletion.pending.size + Number(shape.isBusy()) + Number(icon.isBusy());
+    componentDeletion.pending.size + Number(shape.isBusy()) + Number(icon.isBusy()) +
+    Number(image.isBusy());
 }
 
 function acceptEditResult(controller, message) {

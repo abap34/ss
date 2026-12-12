@@ -38,7 +38,7 @@ pub fn json(allocator: std.mem.Allocator, project: ?*const ProjectFacts) ![]cons
         }
         try out.append(allocator, ']');
         try out.appendSlice(allocator, ",\"settings\":");
-        try appendSettings(allocator, &out, facts.lsp, facts.wysiwyg, facts.page_guide);
+        try appendSettings(allocator, &out, facts.lsp, facts.wysiwyg, facts.page_guide, facts.paste_image);
     }
     try out.append(allocator, '}');
     return out.toOwnedSlice(allocator);
@@ -79,6 +79,7 @@ pub fn settingsResult(allocator: std.mem.Allocator, io: std.Io, params: ?protoco
         if (config) |value| value.lsp else .{},
         if (config) |value| value.wysiwyg else .{},
         if (config) |value| value.page_guide else .{},
+        if (config) |value| value.paste_image else .{},
     );
     if (failure) |err| {
         var reason: [256]u8 = undefined;
@@ -98,6 +99,7 @@ fn appendSettings(
     lsp: project_config.LspConfig,
     wysiwyg: project_config.WysiwygConfig,
     page_guide: project_config.PageGuideConfig,
+    paste_image: project_config.PasteImageConfig,
 ) !void {
     try out.appendSlice(allocator, "{\"lsp\":");
     try appendSettingsGroup(allocator, out, lsp);
@@ -105,7 +107,9 @@ fn appendSettings(
     try appendSettingsGroup(allocator, out, wysiwyg);
     try out.appendSlice(allocator, ",\"pageGuide\":");
     try appendSettingsGroup(allocator, out, page_guide);
-    try out.append(allocator, '}');
+    try out.appendSlice(allocator, ",\"pasteImage\":{\"path\":");
+    try protocol.appendJsonString(allocator, out, paste_image.path);
+    try out.appendSlice(allocator, "}}");
 }
 
 fn appendSettingsGroup(allocator: std.mem.Allocator, out: *std.ArrayList(u8), settings: anytype) !void {

@@ -1434,6 +1434,11 @@ button {
   pointer-events: none;
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent));
 }
+.image-placement-ghost {
+  opacity: 0.6;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent));
+}
 .constraint {
   color: var(--absolute);
   pointer-events: none;
