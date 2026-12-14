@@ -5,7 +5,7 @@
   "entry": "slide.ss",
   "inputs": {
     "assets.json": "50c8f2cc4efdc9bb367a44008071c7b7cee3e8932b237c80c4da689c4603bed0",
-    "components.ss": "96f7fbb0f072f69cde3de39699c8be30b9d2d56194d18b55a3f994b3abd0d9ba",
+    "components.ss": "703bcc70b6fbe7dd2a6a4b3e7f96fb9c13df8d6e7d0f3bea96b4894aedbb429c",
     "preamble.tex": "310082f29229efab87da687ef5f9cac7d5b0b2ed86099b1b1852d31ef236f2d1",
     "slide.ss": "9039c1c6e6480f2afe828dc8fe29f8da3014ec59ef3dad9ec0c04f8d1dd1242e",
     "ss.toml": "4b68ebbef95764fea5ab9b87e7478b6aef3e5fb369b34265be1b6737b7a7dac4",

@@ -30,15 +30,15 @@ fn item005<T>(item075: Placed<T>) -> String
 end
 
 fn display(self: Placed<Value001>) -> Text
-  return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, self.value.config)
+  return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, latex_config = self.value.config)
 end
 
 fn display(self: Placed<Value002>) -> Text
-  return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, self.value.config)
+  return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, latex_config = self.value.config)
 end
 
 fn display(self: Placed<Value003>) -> Text
-  return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, self.value.config)
+  return native_text::text(item005(self) ++ "　" ++ self.value.title, title_style, latex_config = self.value.config)
 end
 
 fn item006!<T>(title: T, content: String, width: Number = 1088) -> Placed<Group<Shape, Shape, T, Text>>
