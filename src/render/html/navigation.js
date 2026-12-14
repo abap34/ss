@@ -26,7 +26,7 @@ export function start(root, presentation = null) {
   const presenter = presentation ? new presentation.PresentationController(presentationState, {
     getPages: () => pages.map((page, index) => ({
       id: index, width: parseFloat(page.style.width), height: parseFloat(page.style.height),
-      name: page.getAttribute("aria-label"), notes: page.dataset.ssNotes || "",
+      name: page.getAttribute("aria-label"), speaker_notes: page.dataset.ssNotes || "",
     })),
     previewPage: (index) => pages[index],
     renderPreview: (root) => previewHandler?.(root),

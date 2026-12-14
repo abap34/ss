@@ -71,8 +71,8 @@ await withLspClient({ cwd: output }, async (client) => {
   client.openDocument({ uri, text: original });
   assert.deepEqual((await diagnostics).params.diagnostics, []);
   const snapshot = await requestEditorSnapshot(client, uri);
-  assert.equal(snapshot.layout.pages[0].notes, firstNotes);
-  assert.equal(snapshot.layout.pages[1].notes, secondNotes);
+  assert.equal(snapshot.layout.pages[0].speaker_notes, firstNotes);
+  assert.equal(snapshot.layout.pages[1].speaker_notes, secondNotes);
 });
 await assert.rejects(run(["present", "slide.ss", "--output", "slide.ss", "--no-open"]));
 assert.equal(await readFile(path.join(output, "slide.ss"), "utf8"), original);
@@ -123,8 +123,8 @@ await withBrowser(output, async (browser, baseUrl) => {
         await page.goto(`${baseUrl}/media/editor/index.html`);
         await page.waitForFunction(() => globalThis.__messages?.some((message) => message.type === "ready"));
         const snapshot = editorSnapshot();
-        snapshot.layout.pages[0].notes = firstNotes;
-        snapshot.layout.pages[1].notes = secondNotes;
+        snapshot.layout.pages[0].speaker_notes = firstNotes;
+        snapshot.layout.pages[1].speaker_notes = secondNotes;
         await page.evaluate((snapshot) => window.postMessage({ type: "snapshot", revision: 1, snapshot }, "*"), snapshot);
         await page.waitForSelector('.page-shell[data-page-id="11"]');
         await page.evaluate(() => window.postMessage({ type: "startPresentation" }, "*"));

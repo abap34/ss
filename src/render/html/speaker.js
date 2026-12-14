@@ -248,7 +248,7 @@ export class SpeakerView {
     surface.counter.textContent = page ? `${index + 1} / ${pages.length}` : "";
     surface.previous.disabled = index <= 0;
     surface.next.disabled = index < 0 || index >= pages.length - 1;
-    const notes = page?.notes || "";
+    const notes = page?.speaker_notes || "";
     if (surface.notes.textContent !== notes) surface.notes.textContent = notes;
     if (surface.pageId !== page?.id) surface.notes.scrollTop = 0;
     surface.pageId = page?.id;
