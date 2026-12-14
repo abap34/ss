@@ -6,6 +6,11 @@ All notable changes to `ss` are recorded here.
 
 ### Added
 
+- The presenter view of `ss present` and the VS Code preview has laser pointer,
+  pen, and clear tools on the current slide. Pointer and ink drawn there appear
+  live on the projected slide, and the projection's annotations appear in the
+  presenter view. `L`, `P`, and `E` toggle the laser pointer, toggle the pen,
+  and clear the ink on the slide in both views.
 - Added Helix highlight, locals, and fold queries generated from the shared
   tree-sitter queries, and corrected the Helix textobject, rainbow, and indent
   queries and installation steps.

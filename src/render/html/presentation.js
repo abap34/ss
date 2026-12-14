@@ -1,5 +1,5 @@
-import { element, setAttributes, svgElement, svgPoint } from "@ss/dom";
-import { SpeakerView, acceptsInput } from "@ss/speaker";
+import { element, setAttributes, svgElement, svgNamespace, svgPoint } from "@ss/dom";
+import { SpeakerView, acceptsInput, toolLabels } from "@ss/speaker";
 
 const minimumScale = 1;
 const maximumScale = 6;
@@ -11,6 +11,8 @@ const scrollNavigationThreshold = 180;
 const scrollGestureIdleMs = 220;
 const navigationCooldownMs = 450;
 const fitMarginRatio = 0.02;
+// Owner of strokes and pointers that come from the projected slide.
+const projectionInput = "projection";
 const defaultPenColor = "#ff3b30";
 const controlsIntroHoldMs = 2000;
 const controlsIntroFadeMs = 800;
@@ -22,6 +24,13 @@ export function createPresentationState() {
 
 // The host supplies page geometry and DOM content; no editor or transport state
 // crosses this boundary. Dimensions are in points, matching the rendering IR.
+//
+// Annotations are one shared store in page coordinates: committed strokes per
+// page, the stroke being drawn, and the laser pointer. The projected slide and
+// every presenter preview of the current slide are views of that store, so
+// input from either side is mapped into page points once and then drawn by
+// every view at its own scale. The presenter window is a same-origin document
+// driven by this controller, so no message transport is involved.
 export class PresentationController {
   constructor(state, actions) {
     this.state = state;
@@ -38,6 +47,12 @@ export class PresentationController {
         this.state.speaker = false;
         this.actions.render();
       },
+      getTool: () => this.state.tool,
+      hasInk: () => this.hasInk(),
+      setTool: (tool) => this.setTool(tool),
+      clearInk: () => this.clearInk(),
+      mountAnnotations: (frame, page) => this.mountPreviewAnnotations(frame, page),
+      previewPointer: (event, frame) => this.handlePreviewPointer(event, frame),
       allowWindow: actions.allowSpeakerWindow === true,
     });
     this.scale = minimumScale;
@@ -46,13 +61,19 @@ export class PresentationController {
     this.dragPan = null;
     this.touches = new Map();
     this.touchPan = null;
+    // { pointerId, owner, pageId, points } and { owner, pageId, x, y }, in
+    // page points. The owner is the input surface (projectionInput or a
+    // presenter preview frame), so input or a pointer leaving one surface
+    // never ends a stroke or hides a pointer that another surface controls.
     this.stroke = null;
+    this.pointer = null;
     this.lastNavAt = 0;
     this.lastWheelAt = 0;
     this.scrollAccumulator = 0;
     this.pageEl = null;
-    this.inkSvg = null;
-    this.laserDot = null;
+    this.stageEl = null;
+    // The projected slide's annotation view: { svg, dot, page }.
+    this.audience = null;
     this.controlsVisible = false;
     this.controlsIntroElapsed = controlsIntroDurationMs;
     this.controlsIntroAnimation = null;
@@ -97,6 +118,7 @@ export class PresentationController {
     this.speaker.start();
     this.state.pageId = resolved;
     this.state.tool = "none";
+    this.pointer = null;
     this.controlsVisible = false;
     this.focusedControlKind = null;
     this.stopControlsIntroduction();
@@ -112,6 +134,7 @@ export class PresentationController {
     this.speaker.close();
     this.state.tool = "none";
     this.state.strokes = new Map();
+    this.pointer = null;
     this.stopControlsIntroduction();
     this.controlsBar = null;
     this.cleanupGestures();
@@ -148,25 +171,31 @@ export class PresentationController {
     const page = pages[resolvedIndex];
     if (!page || page.id === this.state.pageId) return;
     this.state.pageId = page.id;
+    this.pointer = null;
     this.actions.onPageChange?.(page.id);
     this.resetView();
     this.actions.render();
   }
 
+  // Tool and ink changes update the mounted views in place. A full render
+  // would rebuild the presenter previews, re-rendering their embedded PDFs
+  // and dropping focus from the button that was just pressed.
   setTool(tool) {
     if (!this.state.active) return;
     this.cancelStroke();
     this.state.tool = this.state.tool === tool
       ? "none"
       : tool;
-    this.actions.render();
+    if (this.state.tool !== "laser") this.pointer = null;
+    this.syncTool();
+    this.syncPointer();
   }
 
   clearInk() {
     const pageId = this.state.pageId;
     if (pageId == null) return;
     this.state.strokes.delete(pageId);
-    this.actions.render();
+    this.syncInk();
   }
 
   undoStroke() {
@@ -175,7 +204,11 @@ export class PresentationController {
     if (!list || list.length === 0) return;
     list.pop();
     if (list.length === 0) this.state.strokes.delete(pageId);
-    this.actions.render();
+    this.syncInk();
+  }
+
+  hasInk() {
+    return Boolean(this.state.strokes.get(this.state.pageId)?.length);
   }
 
   resetView() {
@@ -187,28 +220,23 @@ export class PresentationController {
   render() {
     this.stopControlsIntroduction();
     this.cleanupGestures();
+    // Hosts detach the previous overlay first, so a pointer owned by an inline
+    // presenter preview that is being rebuilt has lost its input surface.
+    if (this.pointer && this.pointer.owner !== projectionInput && !this.pointer.owner.isConnected) this.pointer = null;
     const overlay = element("div", "presentation-overlay");
     const pages = this.actions.getPages();
     const page = findPage(pages, this.state.pageId) || pages[0] || null;
     const stage = element("div", "presentation-stage");
     stage.tabIndex = -1;
-    stage.classList.toggle(
-      "presentation-stage--laser",
-      this.state.tool === "laser",
-    );
-    stage.classList.toggle(
-      "presentation-stage--pen",
-      this.state.tool === "pen",
-    );
+    this.stageEl = stage;
+    this.syncStageTool();
     stage.addEventListener("wheel", this.handleWheel, { passive: false });
     stage.addEventListener("pointerdown", this.handlePointerDown);
     stage.addEventListener("pointermove", this.handlePointerMove);
     stage.addEventListener("pointerup", this.handlePointerUp);
     stage.addEventListener("pointercancel", this.handlePointerUp);
     stage.addEventListener("contextmenu", this.handleContextMenu);
-    stage.addEventListener("pointerleave", () => {
-      if (this.laserDot) this.laserDot.hidden = true;
-    });
+    stage.addEventListener("pointerleave", () => this.hidePointer(projectionInput));
 
     if (page) {
       this.fit = fitDimensions(page, viewportSize());
@@ -219,26 +247,26 @@ export class PresentationController {
       surface.append(content);
       const ink = svgElement("svg", "presentation-ink-layer");
       ink.setAttribute("viewBox", `0 0 ${page.width} ${page.height}`);
-      for (const stroke of this.state.strokes.get(page.id) || []) {
-        ink.append(this.strokeElement(stroke));
-      }
       surface.append(ink);
-      pageBox.append(surface);
+      // The dot lives in the page box, positioned in page percentages, so
+      // zoom, pan and window resizes move it with the slide.
+      const laser = element("div", "presentation-laser-dot");
+      laser.hidden = true;
+      pageBox.append(surface, laser);
       stage.append(pageBox);
       this.pageEl = pageBox;
-      this.inkSvg = ink;
+      this.audience = { svg: ink, dot: laser, page };
+      this.drawInk(this.audience);
+      this.placePointer(this.audience);
       this.applyTransform();
     } else {
       this.fit = null;
       this.pageEl = null;
-      this.inkSvg = null;
+      this.audience = null;
     }
 
-    const laser = element("div", "presentation-laser-dot");
-    laser.hidden = true;
-    this.laserDot = laser;
     const controls = this.controls(page, pages);
-    overlay.append(stage, laser, controls);
+    overlay.append(stage, controls);
     if (this.state.speaker) {
       overlay.classList.add("presentation-speaker-active");
       overlay.append(this.speaker.render());
@@ -293,17 +321,12 @@ export class PresentationController {
     const next = this.controlButton("next", "Next slide", () => this.next());
     next.disabled = index < 0 || index >= pages.length - 1;
 
-    const laser = this.controlButton("laser", "Laser pointer", () => this.setTool("laser"));
-    laser.setAttribute("aria-pressed", String(this.state.tool === "laser"));
-    laser.classList.toggle("is-active", this.state.tool === "laser");
-
-    const pen = this.controlButton("pen", "Pen", () => this.setTool("pen"));
-    pen.setAttribute("aria-pressed", String(this.state.tool === "pen"));
-    pen.classList.toggle("is-active", this.state.tool === "pen");
-
-    const hasInk = Boolean(page && this.state.strokes.get(page.id)?.length);
-    const clear = this.controlButton("clear", "Clear ink on this slide", () => this.clearInk());
-    clear.disabled = !hasInk;
+    const laser = this.controlButton("laser", toolLabels.laser, () => this.setTool("laser"));
+    const pen = this.controlButton("pen", toolLabels.pen, () => this.setTool("pen"));
+    const clear = this.controlButton("clear", toolLabels.clear, () => this.clearInk());
+    syncToolButton(laser, this.state.tool === "laser");
+    syncToolButton(pen, this.state.tool === "pen");
+    clear.disabled = !(page && this.state.strokes.get(page.id)?.length);
 
     const counter = element("span", "presentation-counter");
     counter.textContent = index >= 0 ? `${index + 1} / ${pages.length}` : "";
@@ -394,11 +417,104 @@ export class PresentationController {
     return button;
   }
 
-  strokeElement(points) {
-    const polyline = svgElement("polyline", "presentation-ink-stroke");
+  strokeElement(doc, points, live = false) {
+    const polyline = doc.createElementNS(svgNamespace, "polyline");
+    polyline.setAttribute("class", live ? "presentation-ink-stroke presentation-ink-stroke--live" : "presentation-ink-stroke");
     polyline.style.stroke = this.state.penColor || defaultPenColor;
     polyline.setAttribute("points", pointsAttribute(points));
     return polyline;
+  }
+
+  // Every mounted view of the current slide: the projection and the current
+  // slide preview of each open presenter view.
+  annotationViews() {
+    const views = this.speaker.annotationViews();
+    if (this.audience) views.unshift(this.audience);
+    return views;
+  }
+
+  mountPreviewAnnotations(frame, page) {
+    const doc = frame.ownerDocument;
+    const svg = doc.createElementNS(svgNamespace, "svg");
+    setAttributes(svg, {
+      class: "speaker-ink-layer",
+      viewBox: `0 0 ${page.width} ${page.height}`,
+      preserveAspectRatio: "none",
+      "aria-hidden": "true",
+    });
+    const dot = doc.createElement("div");
+    dot.className = "presentation-laser-dot";
+    dot.hidden = true;
+    frame.append(svg, dot);
+    const view = { svg, dot, page };
+    this.drawInk(view);
+    this.placePointer(view);
+    return view;
+  }
+
+  drawInk(view) {
+    const doc = view.svg.ownerDocument;
+    view.svg.replaceChildren(...(this.state.strokes.get(view.page.id) || []).map((points) => this.strokeElement(doc, points)));
+    if (this.stroke?.pageId === view.page.id) view.svg.append(this.strokeElement(doc, this.stroke.points, true));
+  }
+
+  drawLiveStroke() {
+    const stroke = this.stroke;
+    if (!stroke) return;
+    for (const view of this.annotationViews()) {
+      if (view.page.id !== stroke.pageId) continue;
+      let live = view.svg.querySelector(".presentation-ink-stroke--live");
+      if (!live) {
+        live = this.strokeElement(view.svg.ownerDocument, [], true);
+        view.svg.append(live);
+      }
+      live.setAttribute("points", pointsAttribute(stroke.points));
+    }
+  }
+
+  syncInk() {
+    for (const view of this.annotationViews()) this.drawInk(view);
+    const clear = this.controlsBar?.querySelector('[data-control-kind="clear"]');
+    if (clear) clear.disabled = !this.hasInk();
+    this.speaker.syncTools();
+  }
+
+  syncStageTool() {
+    this.stageEl?.classList.toggle("presentation-stage--laser", this.state.tool === "laser");
+    this.stageEl?.classList.toggle("presentation-stage--pen", this.state.tool === "pen");
+  }
+
+  syncTool() {
+    this.syncStageTool();
+    for (const tool of ["laser", "pen"]) {
+      const button = this.controlsBar?.querySelector(`[data-control-kind="${tool}"]`);
+      if (button) syncToolButton(button, this.state.tool === tool);
+    }
+    this.speaker.syncTools();
+  }
+
+  placePointer(view) {
+    const pointer = this.pointer;
+    const visible = pointer !== null && pointer.pageId === view.page.id;
+    view.dot.hidden = !visible;
+    if (!visible) return;
+    view.dot.style.left = `${(pointer.x / view.page.width) * 100}%`;
+    view.dot.style.top = `${(pointer.y / view.page.height) * 100}%`;
+  }
+
+  syncPointer() {
+    for (const view of this.annotationViews()) this.placePointer(view);
+  }
+
+  showPointer(owner, pageId, point) {
+    this.pointer = { owner, pageId, x: point.x, y: point.y };
+    this.syncPointer();
+  }
+
+  hidePointer(owner) {
+    if (this.pointer?.owner !== owner) return;
+    this.pointer = null;
+    this.syncPointer();
   }
 
   cleanupGestures() {
@@ -439,6 +555,21 @@ export class PresentationController {
     case "S":
       event.preventDefault();
       this.toggleSpeaker();
+      return;
+    case "l":
+    case "L":
+      event.preventDefault();
+      this.setTool("laser");
+      return;
+    case "p":
+    case "P":
+      event.preventDefault();
+      this.setTool("pen");
+      return;
+    case "e":
+    case "E":
+      event.preventDefault();
+      this.clearInk();
       return;
     case "f":
     case "F":
@@ -528,9 +659,9 @@ export class PresentationController {
       return;
     }
     if (event.button !== 0 || this.dragPan || this.touchPan) return;
-    if (this.state.tool === "pen") {
+    if (this.state.tool === "pen" && this.audience) {
       event.preventDefault();
-      this.beginStroke(event);
+      this.beginStroke(event.pointerId, projectionInput, this.audience.page.id, svgPoint(this.audience.svg, event));
     }
   }
 
@@ -546,12 +677,12 @@ export class PresentationController {
       this.updateMousePan(event);
       return;
     }
-    if (this.stroke && event.pointerId === this.stroke.pointerId) {
-      this.updateStroke(event);
+    if (this.ownsStroke(projectionInput, event)) {
+      this.extendStroke(svgPoint(this.audience.svg, event));
       return;
     }
-    if (this.state.tool === "laser" && event.pointerType !== "touch") {
-      this.updateLaser(event);
+    if (this.state.tool === "laser" && event.pointerType !== "touch" && this.audience) {
+      this.showPointer(projectionInput, this.audience.page.id, svgPoint(this.audience.svg, event));
     }
   }
 
@@ -566,8 +697,40 @@ export class PresentationController {
       this.dragPan = null;
       return;
     }
-    if (this.stroke && event.pointerId === this.stroke.pointerId) {
-      this.commitStroke();
+    if (this.ownsStroke(projectionInput, event)) this.commitStroke();
+  }
+
+  // Pointer input on a presenter preview of the current slide. The preview
+  // only receives events while a tool is active (see presentation.css).
+  handlePreviewPointer(event, frame) {
+    const view = frame.annotation;
+    if (!this.state.active || !view || !event.isPrimary) return;
+    const tool = this.state.tool;
+    switch (event.type) {
+    case "pointerdown":
+      if (event.button !== 0) return;
+      if (tool === "pen") {
+        event.preventDefault();
+        // Keep the stroke when the pointer leaves the preview mid-drag.
+        frame.setPointerCapture?.(event.pointerId);
+        this.beginStroke(event.pointerId, frame, view.page.id, svgPoint(view.svg, event));
+      } else if (tool === "laser") {
+        this.showPointer(frame, view.page.id, svgPoint(view.svg, event));
+      }
+      return;
+    case "pointermove":
+      if (this.ownsStroke(frame, event)) this.extendStroke(svgPoint(view.svg, event));
+      else if (tool === "laser") this.showPointer(frame, view.page.id, svgPoint(view.svg, event));
+      return;
+    case "pointerup":
+    case "pointercancel":
+      if (this.ownsStroke(frame, event)) this.commitStroke();
+      return;
+    case "pointerleave":
+      if (tool === "laser") this.hidePointer(frame);
+      return;
+    default:
+      return;
     }
   }
 
@@ -650,51 +813,45 @@ export class PresentationController {
     this.pageEl.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px)`;
   }
 
-  beginStroke(event) {
-    if (!this.inkSvg) return;
-    const point = svgPoint(this.inkSvg, event);
-    const polyline = this.strokeElement([point]);
-    this.inkSvg.append(polyline);
-    this.stroke = { pointerId: event.pointerId, points: [point], polyline };
+  ownsStroke(owner, event) {
+    return this.stroke !== null && this.stroke.owner === owner && this.stroke.pointerId === event.pointerId;
   }
 
-  updateStroke(event) {
-    const stroke = this.stroke;
-    if (!stroke) return;
-    stroke.points.push(svgPoint(this.inkSvg, event));
-    stroke.polyline.setAttribute("points", pointsAttribute(stroke.points));
+  beginStroke(pointerId, owner, pageId, point) {
+    this.stroke = { pointerId, owner, pageId, points: [point] };
+    this.drawLiveStroke();
+  }
+
+  extendStroke(point) {
+    if (!this.stroke) return;
+    this.stroke.points.push(point);
+    this.drawLiveStroke();
   }
 
   commitStroke() {
     const stroke = this.stroke;
     if (!stroke) return;
     this.stroke = null;
-    if (stroke.points.length <= 1) {
-      stroke.polyline.remove();
-      return;
+    if (stroke.points.length > 1) {
+      const list = this.state.strokes.get(stroke.pageId) || [];
+      list.push(stroke.points);
+      this.state.strokes.set(stroke.pageId, list);
     }
-    const pageId = this.state.pageId;
-    const list = this.state.strokes.get(pageId) || [];
-    list.push(stroke.points);
-    this.state.strokes.set(pageId, list);
-    // Re-render so the control bar's Clear/Undo affordances (computed from
-    // strokes at render time) reflect the ink that was just drawn — drawing
-    // itself mutates the SVG directly for performance, without a render().
-    this.actions.render();
+    // Redraw committed ink everywhere and refresh the Clear affordances; the
+    // live stroke was drawn directly while the pointer moved.
+    this.syncInk();
   }
 
   cancelStroke() {
     if (!this.stroke) return;
-    this.stroke.polyline.remove();
     this.stroke = null;
+    this.syncInk();
   }
+}
 
-  updateLaser(event) {
-    if (!this.laserDot) return;
-    this.laserDot.hidden = false;
-    this.laserDot.style.left = `${event.clientX}px`;
-    this.laserDot.style.top = `${event.clientY}px`;
-  }
+function syncToolButton(button, active) {
+  button.setAttribute("aria-pressed", String(active));
+  button.classList.toggle("is-active", active);
 }
 
 function clearInkIcon() {

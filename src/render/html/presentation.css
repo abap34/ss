@@ -53,9 +53,11 @@
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+/* Placed in page percentages inside the projected page box or a presenter
+   preview, so the dot follows zoom, pan and resizes of either view. */
 .presentation-laser-dot {
-  position: fixed;
-  z-index: 100002;
+  position: absolute;
+  z-index: 1;
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -237,8 +239,7 @@ html[data-ss-print-layout] .presentation-overlay { display: none; }
   border-radius: 2px;
   box-shadow: inset -5px 0 currentColor;
 }
-.presentation-speaker-active > .presentation-stage,
-.presentation-speaker-active > .presentation-laser-dot {
+.presentation-speaker-active > .presentation-stage {
   visibility: hidden;
 }
 .presentation-speaker-active > .presentation-controls { display: none; }
@@ -289,7 +290,15 @@ html[data-ss-print-layout] .presentation-overlay { display: none; }
   border-bottom: 1px solid var(--border, #2c3a37);
 }
 .speaker-timing { flex: 1; margin-right: 12px; }
-.speaker-navigation { display: flex; flex: none; justify-content: center; align-items: center; gap: 16px; }
+.speaker-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.speaker-tools { display: flex; gap: 6px; justify-self: start; }
+.speaker-navigation { grid-column: 2; display: flex; flex: none; justify-content: center; align-items: center; gap: 16px; }
 .speaker-counter {
   min-width: 64px;
   text-align: center;
@@ -312,12 +321,18 @@ html[data-ss-print-layout] .presentation-overlay { display: none; }
   cursor: pointer;
 }
 .speaker-button > svg { width: 18px; height: 18px; }
-.speaker-navigation > .speaker-button {
+.speaker-navigation > .speaker-button,
+.speaker-tools > .speaker-button {
   width: 44px;
   height: 40px;
   border-color: var(--border);
   background: var(--control-background);
   color: var(--text-strong);
+}
+.speaker-tools > .speaker-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--hover-background);
+  color: var(--accent);
 }
 .speaker-navigation > .speaker-button > svg { width: 22px; height: 22px; stroke-width: 2; }
 .speaker-button:hover:not(:disabled) {
@@ -362,6 +377,23 @@ html[data-ss-print-layout] .presentation-overlay { display: none; }
   transform-origin: 0 0;
   box-shadow: none;
 }
+/* The current slide preview takes pointer input only while a tool is active,
+   and draws the shared ink and laser over the cloned page. */
+.speaker-view[data-tool="laser"] .speaker-current > .speaker-preview,
+.speaker-view[data-tool="pen"] .speaker-current > .speaker-preview {
+  pointer-events: auto;
+  touch-action: none;
+}
+.speaker-view[data-tool="laser"] .speaker-current > .speaker-preview { cursor: none; }
+.speaker-view[data-tool="pen"] .speaker-current > .speaker-preview { cursor: crosshair; }
+.speaker-ink-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
 .speaker-notes-section {
   display: flex;
   flex: 1;
@@ -389,5 +421,8 @@ html[data-ss-print-layout] .presentation-overlay { display: none; }
   .speaker-clock-label { margin-left: 0; }
   .speaker-timing { flex-basis: 100%; }
   .speaker-notes { font-size: 16px; }
+  .speaker-controls { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .speaker-navigation { grid-column: auto; }
+  .speaker-tools { justify-self: center; }
 }
 @media print { .speaker-view { display: none; } }

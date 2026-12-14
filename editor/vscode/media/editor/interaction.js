@@ -309,7 +309,8 @@ export class InteractionController {
       return;
     }
     if (this.navigatePageFromKey(event)) return;
-    if (event.key.toLowerCase() !== "l" || event.metaKey || event.ctrlKey ||
+    // A presentation owns "l" (laser pointer) and marks the key as handled.
+    if (event.key.toLowerCase() !== "l" || event.defaultPrevented || event.metaKey || event.ctrlKey ||
         event.altKey || this.placement || this.lineEndpointDrag ||
         this.componentWidthInteraction.isActive() ||
         isTypingTarget(event.target) ||

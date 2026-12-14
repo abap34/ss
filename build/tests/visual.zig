@@ -71,6 +71,10 @@ pub fn register(ctx: project.Context, modules: project.ProjectModules, build_opt
     presentation.step.dependOn(&checks.visual_test_packages.step);
     addFocusedTestStep(b, "test-presentation", "Exercise the CLI and shared presentation controls", &presentation.step);
 
+    const annotations = steps.node(b, &checks.node.step, "tests/visual/presentation/annotations/spec.mjs", exe);
+    annotations.step.dependOn(&checks.visual_test_packages.step);
+    addFocusedTestStep(b, "test-presentation-annotations", "Check laser and pen input from the presenter view on the projected slide", &annotations.step);
+
     const editor_ui = steps.node(b, &checks.node.step, "tests/visual/editor/spec.mjs", null);
     editor_ui.step.dependOn(&checks.visual_test_packages.step);
     editor_ui.step.dependOn(&checks.vscode_packages.step);

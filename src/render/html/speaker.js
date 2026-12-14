@@ -41,6 +41,29 @@ export class SpeakerView {
       frame.disposePreview?.();
       frame.disposePreview = null;
       frame.refreshPreview = null;
+      frame.annotation = null;
+    }
+  }
+
+  surfaces() {
+    const popup = this.popup && !this.popup.closed ? this.popupSurface : null;
+    return [this.embedded, popup].filter(Boolean);
+  }
+
+  // Annotation views mounted on the current slide previews.
+  annotationViews() {
+    return this.surfaces().map((surface) => surface.current.annotation).filter(Boolean);
+  }
+
+  syncTools(surface = null) {
+    const tool = this.actions.getTool?.() ?? "none";
+    const hasInk = this.actions.hasInk?.() ?? false;
+    for (const target of surface ? [surface] : this.surfaces()) {
+      target.root.dataset.tool = tool;
+      for (const name of ["laser", "pen"]) {
+        target.tools[name].setAttribute("aria-pressed", String(tool === name));
+      }
+      target.tools.clear.disabled = !hasInk;
     }
   }
 
@@ -167,6 +190,21 @@ export class SpeakerView {
     };
     const current = preview("Current slide", "speaker-current");
     const upcoming = preview("Next slide", "speaker-upcoming");
+    // The current slide preview takes laser and pen input for the projection.
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave"]) {
+      current.addEventListener(type, (event) => this.actions.previewPointer?.(event, current));
+    }
+    const tools = node("div", "speaker-tools");
+    tools.setAttribute("role", "toolbar");
+    tools.setAttribute("aria-label", "Annotation tools");
+    const toolButtons = {
+      laser: button("laser", toolLabels.laser, () => this.actions.setTool?.("laser")),
+      pen: button("pen", toolLabels.pen, () => this.actions.setTool?.("pen")),
+      clear: button("clear", toolLabels.clear, () => this.actions.clearInk?.()),
+    };
+    tools.append(toolButtons.laser, toolButtons.pen, toolButtons.clear);
+    const controls = node("div", "speaker-controls");
+    controls.append(tools, navigation);
     const notesSection = node("section", "speaker-notes-section");
     const notes = node("div", "speaker-notes");
     notes.tabIndex = 0;
@@ -175,8 +213,12 @@ export class SpeakerView {
     notesSection.append(notes);
     const status = node("p", "speaker-status");
     status.setAttribute("role", "status");
-    root.append(header, slides, navigation, notesSection, status);
-    const observer = new ResizeObserver(() => {
+    root.append(header, slides, controls, notesSection, status);
+    // Observe from the surface's own window: an observer belongs to the
+    // document that created it and only runs when that document renders, so
+    // one created here would miss resizes of the presenter window.
+    const Observer = doc.defaultView?.ResizeObserver ?? ResizeObserver;
+    const observer = new Observer(() => {
       for (const frame of [current, upcoming]) {
         fitPreview(frame);
         frame.refreshPreview?.();
@@ -184,8 +226,9 @@ export class SpeakerView {
     });
     observer.observe(current);
     observer.observe(upcoming);
-    const surface = { root, counter, previous, next, theme, elapsed, clock, pause, current, upcoming, notes, status, observer, pageId: null };
+    const surface = { root, counter, previous, next, theme, elapsed, clock, pause, current, upcoming, notes, status, observer, tools: toolButtons, pageId: null };
     this.updateTheme(surface);
+    this.syncTools(surface);
     return surface;
   }
 
@@ -209,16 +252,18 @@ export class SpeakerView {
     if (surface.notes.textContent !== notes) surface.notes.textContent = notes;
     if (surface.pageId !== page?.id) surface.notes.scrollTop = 0;
     surface.pageId = page?.id;
-    this.preview(surface.current, page);
+    this.preview(surface.current, page, true);
     this.preview(surface.upcoming, pages[index + 1]);
+    this.syncTools(surface);
     this.tick();
   }
 
-  preview(frame, page) {
+  preview(frame, page, annotate = false) {
     const generation = frame.previewGeneration = (frame.previewGeneration || 0) + 1;
     frame.disposePreview?.();
     frame.disposePreview = null;
     frame.refreshPreview = null;
+    frame.annotation = null;
     frame.replaceChildren();
     if (!page) {
       frame.textContent = "End of presentation";
@@ -240,6 +285,8 @@ export class SpeakerView {
     pageElement.inert = true;
     frame.append(pageElement);
     fitPreview(frame);
+    // Annotation layers follow the page, which fitPreview reads as the first child.
+    if (annotate) frame.annotation = this.actions.mountAnnotations?.(frame, page) ?? null;
     queueMicrotask(() => {
       if (frame.previewGeneration !== generation || !frame.isConnected || frame.firstElementChild !== pageElement) return;
       const mounted = this.actions.renderPreview?.(frame);
@@ -286,7 +333,18 @@ export class SpeakerView {
   }
 }
 
+// Shared by the projection's control bar and the presenter view, which also
+// share the keyboard shortcuts named here.
+export const toolLabels = {
+  laser: "Laser pointer (L)",
+  pen: "Pen (P)",
+  clear: "Clear ink on this slide (E)",
+};
+
 const iconPaths = {
+  laser: "M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM12 2v3m0 14v3M2 12h3m14 0h3",
+  pen: "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4",
+  clear: "M13 4 3 14Q2 15 3 16L7 20H11L21 10Q22 9 21 8L17 4Q15 2 13 4ZM8 9l7 7M11 20H21",
   previous: "m14 6-6 6 6 6",
   next: "m10 6 6 6-6 6",
   pause: "M9 5v14M15 5v14",
