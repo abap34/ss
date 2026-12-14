@@ -87,7 +87,7 @@ export class ComponentWidthController {
     this.actions.render();
     return {
       status: "failed",
-      message: message.message || "The component width could not be applied.",
+      message: message.message || "The placement width could not be applied.",
     };
   }
 
@@ -118,7 +118,7 @@ export class ComponentWidthController {
         this.pending.delete(pending.key);
         failure ??= {
           status: "failed",
-          message: "The resized component is no longer present in the preview.",
+          message: "The resized placement is no longer in the preview.",
         };
         continue;
       }
@@ -150,7 +150,7 @@ export class ComponentWidthController {
       this.pending.delete(pending.key);
       failure ??= {
         status: "failed",
-        message: "The updated source did not reproduce the requested component width.",
+        message: "The updated source did not reproduce the requested placement width.",
       };
     }
     this.dispatch();

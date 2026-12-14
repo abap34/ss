@@ -66,7 +66,7 @@ export class ComponentDeletionController {
     this.actions.render();
     return {
       status: "failed",
-      message: message.message || "The component could not be deleted.",
+      message: message.message || "The placement could not be deleted.",
     };
   }
 
@@ -91,7 +91,7 @@ export class ComponentDeletionController {
           this.pending.delete(pending.key);
           failure ??= {
             status: "failed",
-            message: "The rebuilt source still contains a component that was deleted.",
+            message: "The rebuilt source still contains the deleted placement.",
           };
         } else {
           this.pending.delete(pending.key);

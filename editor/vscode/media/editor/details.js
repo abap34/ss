@@ -25,7 +25,7 @@ export function renderObjectSheet(state, object, actions) {
   const minimumWidth = actions.componentWidth?.minimum(object.id);
   const sheet = element("section", "object-sheet");
   sheet.dataset.objectId = String(object.id);
-  sheet.setAttribute("aria-label", `Actions for ${object.name || `Object ${object.id}`}`);
+  sheet.setAttribute("aria-label", `Actions for ${object.name || `Placement ${object.id}`}`);
   const widthEdit = !shapeTarget && minimumWidth != null
     ? {
       disabled: locked,
@@ -208,7 +208,7 @@ function shapeStyleEditor(target, shape, locked) {
     control.disabled = disabled;
   }
   const notice = element("small", "shape-style-locked");
-  notice.textContent = "Unlock the object to edit its style.";
+  notice.textContent = "Unlock the placement to edit its style.";
   notice.hidden = !locked;
   container.append(notice);
   container.append(controls);
@@ -261,7 +261,7 @@ function styleNumber(label, value, min, max, step, change) {
 function heading(object, actions, buttons) {
   const container = element("div", "sheet-heading");
   container.setAttribute("role", "toolbar");
-  container.setAttribute("aria-label", `Actions for ${object.name || `Object ${object.id}`}`);
+  container.setAttribute("aria-label", `Actions for ${object.name || `Placement ${object.id}`}`);
   if (object.location?.path) {
     const source = iconButton("Open in Editor", toolIcon("source"), "sheet-source-button");
     source.addEventListener("click", () => actions.revealSource(object));
@@ -294,7 +294,7 @@ function objectLockButton(object, objectLocks) {
 
 function updateObjectLockButton(button, locked) {
   if (button.getAttribute("aria-pressed") === String(locked)) return;
-  button.title = locked ? "Unlock object" : "Lock object";
+  button.title = locked ? "Unlock placement" : "Lock placement";
   button.setAttribute("aria-label", button.title);
   button.setAttribute("aria-pressed", String(locked));
   button.classList.toggle("is-locked", locked);
@@ -332,7 +332,7 @@ function editableBound(label, value, minimum, maximum, edit) {
   input.step = "1";
   input.dataset.lockEditable = "true";
   input.disabled = edit.disabled;
-  input.setAttribute("aria-label", "Component width");
+  input.setAttribute("aria-label", "Placement width");
   input.addEventListener("change", () => {
     const next = Number(input.value);
     if (!Number.isFinite(next)) return;

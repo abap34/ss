@@ -345,7 +345,7 @@ function acceptSnapshot(message) {
     };
     toastDuration = successToastDuration;
   } else if (!buildFailure && widthOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: "Component width applied to source." };
+    state.toast = { kind: "success", message: "Placement width applied to source." };
     toastDuration = successToastDuration;
   } else if (!buildFailure && iconOutcome?.status === "applied") {
     state.toast = { kind: "success", message: "Icon inserted into source." };
@@ -354,7 +354,7 @@ function acceptSnapshot(message) {
     state.toast = { kind: "success", message: "Image inserted into source." };
     toastDuration = successToastDuration;
   } else if (!buildFailure && deletionOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: "Component deleted from source." };
+    state.toast = { kind: "success", message: "Placement deleted from source." };
     toastDuration = successToastDuration;
   }
   const retained = preservesDisplay &&

@@ -65,7 +65,7 @@ export async function exerciseRelativeAdjustment(browser, baseUrl, snapshot, out
     await page.getByRole("button", { name: "Select" }).click();
     await target.click();
 
-    const width = page.getByRole("spinbutton", { name: "Component width" });
+    const width = page.getByRole("spinbutton", { name: "Placement width" });
     await page.getByRole("button", { name: "Position & size", exact: true }).click();
     await width.focus();
     await page.keyboard.down("Shift");

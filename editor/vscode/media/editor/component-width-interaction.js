@@ -25,7 +25,7 @@ export class ComponentWidthInteraction {
   handle(bounds, editable, page, target, outline, previewRoot) {
     const handle = createResizeHandle(
       "component-width",
-      "Resize component width",
+      "Resize placement width",
       resizeDirection,
       bounds,
       editable,

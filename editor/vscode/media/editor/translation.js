@@ -102,7 +102,7 @@ export class TranslationController {
         this.pending.delete(pending.key);
         failure ??= {
           status: "failed",
-          message: "The updated object is no longer present in the preview.",
+          message: "The updated placement is no longer in the preview.",
         };
         continue;
       }

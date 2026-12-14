@@ -60,6 +60,9 @@ All notable changes to `ss` are recorded here.
   `ss: Restart Language Server`, matching what it restarts.
 - VS Code pairs only parentheses and braces, and no longer inserts `>>` on the
   line that opens a `<<` block string.
+- The WYSIWYG editor's labels and messages speak of placements instead of
+  objects and components, such as the `Placement width` field, the
+  `Lock placement` button, and the messages after a resize or a deletion.
 
 ### Fixed
 

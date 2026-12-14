@@ -921,14 +921,14 @@ await withBrowser(output, async (browser, baseUrl) => {
       "This shape does not have an editable standard style.",
       "a shape capability error was replaced by an unrelated message",
     );
-    await page.getByRole("button", { name: "Lock object" }).click();
+    await page.getByRole("button", { name: "Lock placement" }).click();
     assert.equal(
       await page.locator(".shape-style-editor input, .shape-style-editor select")
         .evaluateAll((controls) => controls.every((control) => control.disabled)),
       true,
       "locking a shape left its style controls enabled",
     );
-    await page.getByRole("button", { name: "Unlock object" }).click();
+    await page.getByRole("button", { name: "Unlock placement" }).click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
 
@@ -1067,7 +1067,7 @@ await withBrowser(output, async (browser, baseUrl) => {
       operation: "style",
       status: "rejected",
     });
-    await page.getByRole("button", { name: "Lock object" }).click();
+    await page.getByRole("button", { name: "Lock placement" }).click();
     assert.equal(
       await page.locator(".shape-style-editor input, .shape-style-editor select")
         .evaluateAll((controls) => controls.every((control) => control.disabled)),
@@ -1095,7 +1095,7 @@ await withBrowser(output, async (browser, baseUrl) => {
     await page.mouse.up();
     assert.equal(await messageCount(page, "editLineGeometry"), geometryMessageCount,
       "a locked line accepted an endpoint edit");
-    await page.getByRole("button", { name: "Unlock object" }).click();
+    await page.getByRole("button", { name: "Unlock placement" }).click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.keyboard.press("l");
@@ -1324,7 +1324,7 @@ await withBrowser(output, async (browser, baseUrl) => {
     const translationsBeforeLock = await page.evaluate(() =>
       globalThis.__messages.filter((message) => message.type === "translate").length
     );
-    await page.getByRole("button", { name: "Lock object" }).click();
+    await page.getByRole("button", { name: "Lock placement" }).click();
     assert.equal(await detailTarget.getAttribute("data-object-locked"), "true",
       "locking an object did not mark its canvas target");
     assert.equal(
@@ -1346,7 +1346,7 @@ await withBrowser(output, async (browser, baseUrl) => {
     );
     assert.deepEqual(await detailPreview.boundingBox(), detailBeforeLock,
       "dragging a locked object moved its preview");
-    await page.getByRole("button", { name: "Unlock object" }).click();
+    await page.getByRole("button", { name: "Unlock placement" }).click();
     assert.equal(await detailTarget.getAttribute("data-object-locked"), null,
       "unlocking an object left its canvas target locked");
 
@@ -2153,7 +2153,7 @@ async function exerciseComponentWidth(browser, baseUrl, initial) {
     await target.click();
     await page.getByRole("button", { name: "Position & size", exact: true }).click();
     assert.equal(
-      await page.locator('input[aria-label="Component width"]').inputValue(),
+      await page.locator('input[aria-label="Placement width"]').inputValue(),
       "380",
       "the component details omitted its editable width",
     );

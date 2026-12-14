@@ -28,7 +28,7 @@ export async function exerciseRetainedUpdates(browser, baseUrl, snapshot) {
         layer: document.querySelector('.page-shell[data-page-id="22"] .interaction-layer'),
         sheet: document.querySelector(".object-sheet"),
         source: document.querySelector('.page-shell[data-page-id="22"] .page-source-button'),
-        input: document.querySelector('.object-sheet input[aria-label="Component width"]'),
+        input: document.querySelector('.object-sheet input[aria-label="Placement width"]'),
       };
       __retainedUpdate.source.focus();
     });
@@ -64,14 +64,14 @@ export async function exerciseRetainedUpdates(browser, baseUrl, snapshot) {
     true, "updating a page source target replaced its button");
     assert.equal(await page.locator('.page-shell[data-page-id="22"] .page-source-button')
       .getAttribute("aria-label"), "Open Details in Editor");
-    assert.equal(await page.locator('.object-sheet input[aria-label="Component width"]').getAttribute("min"), "12",
+    assert.equal(await page.locator('.object-sheet input[aria-label="Placement width"]').getAttribute("min"), "12",
       "an empty display patch ignored changed editing capabilities");
     await page.evaluate(() => __retainedUpdate.source.click());
     assert.deepEqual(await page.evaluate(() => __messages.findLast((item) => item.type === "revealSource")), {
       type: "revealSource", path: "/workspace/slide.ss", start: 90, end: 160,
     }, "a retained page source button used obsolete source offsets");
 
-    await page.locator('.object-sheet input[aria-label="Component width"]').evaluate((input) => {
+    await page.locator('.object-sheet input[aria-label="Placement width"]').evaluate((input) => {
       input.value = "420";
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -173,7 +173,7 @@ export async function exerciseContinuousEdits(browser, baseUrl, snapshot) {
     });
     for (let step = 0; step < 12; step++) {
       const width = 400 + step * 10;
-      await page.locator('.object-sheet input[aria-label="Component width"]').evaluate((input, value) => {
+      await page.locator('.object-sheet input[aria-label="Placement width"]').evaluate((input, value) => {
         input.value = String(value);
         input.dispatchEvent(new Event("change", { bubbles: true }));
       }, width);
@@ -213,15 +213,15 @@ export async function exerciseContinuousEdits(browser, baseUrl, snapshot) {
       assert.equal(await page.locator(`.object-hit[data-object-id="${nextId}"].is-selected`).count(), 1,
         "a source identifier change lost the selected binding");
       await page.waitForFunction(() => !document.querySelector("[data-ss-pending-width]"));
-      assert.equal(await page.locator('.object-sheet input[aria-label="Component width"]').inputValue(), String(width));
-      await page.locator('.object-sheet input[aria-label="Component width"]').waitFor({ state: "visible" });
+      assert.equal(await page.locator('.object-sheet input[aria-label="Placement width"]').inputValue(), String(width));
+      await page.locator('.object-sheet input[aria-label="Placement width"]').waitFor({ state: "visible" });
       assert.equal(await page.locator(".toast--error").count(), 0,
         "continuous edits produced a reconciliation failure");
       await postMessage(page, { ...result, status: "rejected", message: "Obsolete duplicate response" });
       assert.equal(await page.locator(".toast--error").count(), 0,
         "a duplicate acknowledgement changed a completed edit");
     }
-    await page.locator('.object-sheet input[aria-label="Component width"]').evaluate((input) => {
+    await page.locator('.object-sheet input[aria-label="Placement width"]').evaluate((input) => {
       input.value = "520";
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });

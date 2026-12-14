@@ -51,7 +51,7 @@ export async function exerciseObjectDetails(browser, baseUrl, snapshot, output) 
     await exerciseLockPersistence(page);
 
     await bounds.click();
-    assert.equal(await sheet.getByRole("spinbutton", { name: "Component width" }).inputValue(), "380");
+    assert.equal(await sheet.getByRole("spinbutton", { name: "Placement width" }).inputValue(), "380");
     assert.equal(await bounds.evaluate((node) => document.activeElement === node), true,
       "opening details lost keyboard focus");
     await constraints.click();
@@ -84,8 +84,8 @@ export async function exerciseObjectDetails(browser, baseUrl, snapshot, output) 
     await page.screenshot({ path: path.join(output, "selection-constraints-narrow.png") });
     await sheet.getByRole("button", { name: "Close details", exact: true }).click();
     assert.equal(await sheet.count(), 1, "closing a detail panel must retain the selection");
-    await sheet.getByRole("button", { name: "Lock object", exact: true }).click();
-    await sheet.getByRole("button", { name: "Unlock object", exact: true }).click();
+    await sheet.getByRole("button", { name: "Lock placement", exact: true }).click();
+    await sheet.getByRole("button", { name: "Unlock placement", exact: true }).click();
     await sheet.getByRole("button", { name: "Open in Editor" }).click();
     assert(await page.evaluate(() => globalThis.__messages.some((message) => message.type === "revealSource")));
     await page.locator(".viewport").evaluate((viewport) => { viewport.scrollTop -= 25; });
@@ -159,7 +159,7 @@ async function exerciseLockPersistence(page) {
   await bounds.click();
   const retained = await sheet.elementHandle();
   const lock = await sheet.locator(".object-lock-button").elementHandle();
-  const width = await sheet.getByRole("spinbutton", { name: "Component width" }).elementHandle();
+  const width = await sheet.getByRole("spinbutton", { name: "Placement width" }).elementHandle();
   const viewport = await page.locator(".viewport").elementHandle();
   const canvas = await page.locator(".page-shell .ss-pdf > canvas").first().elementHandle();
   for (const locked of [true, false, true, false]) {
@@ -187,11 +187,11 @@ async function exerciseLockPersistence(page) {
   await outlineLock.click();
   assert.equal(await outlineSheet.evaluate((node) => node.isConnected), true,
     "locking from the outline replaced the selected object's controls");
-  assert.equal(await sheet.getByRole("button", { name: "Unlock object", exact: true })
+  assert.equal(await sheet.getByRole("button", { name: "Unlock placement", exact: true })
     .getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByRole("button", { name: "Unlock Detail", exact: true })
     .getAttribute("aria-pressed"), "true");
-  await sheet.getByRole("button", { name: "Unlock object", exact: true }).click();
+  await sheet.getByRole("button", { name: "Unlock placement", exact: true }).click();
   assert.equal(await outlineLock.getAttribute("aria-pressed"), "false",
     "unlocking from the toolbar did not refresh the outline");
   await bounds.click();
