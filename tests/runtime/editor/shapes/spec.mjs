@@ -1065,6 +1065,116 @@ end
       `a new line restated the page theme's stroke: ${themedLine}`,
     );
   });
+
+  // A theme stroke a std:graphics stroke function draws with its default
+  // dashes shows as that style, and a theme gradient or pattern shows as its
+  // first color. An edit that leaves the fill alone keeps the theme's; one
+  // that changes it writes a solid fill. Dashes of their own lengths are a
+  // stroke the editor cannot write, so it does not offer the shape.
+  const paintedSlide = path.join(project, "painted-slide.ss");
+  const paintedUri = pathToFileURL(paintedSlide).toString();
+  const paintedSource = `import std:graphics
+
+page gradient
+  theme(with { shape.fill = linear_fill(c"#dbeafe", c"#1e3a8a"), shape.stroke = dashed_stroke(c"#dc2626", 2) })
+  let banded = rectangle!()
+  ~ banded.left == page.left + 40
+end
+
+page patterned
+  theme(with { shape.fill = pattern_fill(hatch_pattern(c"#0f766e")), shape.stroke = dotted_stroke(c"#334155", 3) })
+  let hatched = circle!()
+  ~ hatched.left == page.left + 40
+  let crossed = line!(start_y = 0, end_y = 1)
+  ~ crossed.left == page.left + 240
+end
+
+page radial
+  theme(with { shape.fill = radial_fill(c"#fef3c7", c"#92400e"), shape.stroke = dash_dot_stroke(c"#1f2937", 1.5) })
+  let glowing = rectangle!()
+  ~ glowing.left == page.left + 40
+end
+
+page custom_dashes
+  theme(with { shape.stroke = dashed_stroke(c"#1f2937", 2, 10, 3) })
+  let custom = rectangle!()
+  ~ custom.left == page.left + 40
+end
+`;
+  await writeFile(paintedSlide, paintedSource, "utf8");
+  await withLspClient({ cwd: project }, async (client) => {
+    await client.initialize();
+    const diagnosticsPromise = client.waitForDiagnostics(paintedUri);
+    client.openDocument({ uri: paintedUri, text: paintedSource });
+    const diagnostics = (await diagnosticsPromise).params.diagnostics;
+    assert(diagnostics.length === 0, `painted theme fixture produced diagnostics: ${JSON.stringify(diagnostics)}`);
+    const snapshot = await client.request("ss/editorSnapshot", { textDocument: { uri: paintedUri } });
+    const find = (binding) => snapshot.shape_editing?.find((target) => target.binding === binding);
+    const same = (actual, expected) => actual && Object.keys(expected).every((key) => actual[key] === expected[key]);
+    const lineOf = (text, binding) => text.split("\n").find((line) => line.includes(`let ${binding} =`));
+    const styleEdit = async (target, paints) => {
+      const result = await client.request("ss/shapeStyleEdit", {
+        textDocument: { uri: paintedUri },
+        snapshot_id: snapshot.snapshot_id,
+        page_id: target.page_id,
+        node_id: target.node_id,
+        ...paints,
+      });
+      assert(result.status === "ok", `ss/shapeStyleEdit failed: ${JSON.stringify(result)}`);
+      return lineOf(applyProtocolEdits(paintedSource, result.workspace_edit?.changes?.[paintedUri] ?? []), target.binding);
+    };
+
+    const banded = find("banded");
+    const gradientFill = { enabled: true, color: "#dbeafe", opacity: 1, paint: "linear" };
+    const dashedStroke = { enabled: true, color: "#dc2626", width: 2, style: "dashed" };
+    assert(
+      same(banded?.fill, gradientFill) && same(banded.stroke, dashedStroke),
+      `a theme gradient and dashed stroke were not shown: ${JSON.stringify(snapshot.shape_editing)}`,
+    );
+    assert(
+      await styleEdit(banded, { fill: banded.fill, stroke: { ...banded.stroke, color: "#16a34a" } }) ===
+        '  let banded = rectangle!(style = with { stroke = dashed_stroke(c"#16a34a", 2) })',
+      "changing a stroke over a theme gradient wrote the fill",
+    );
+    assert(
+      await styleEdit(banded, { fill: { ...banded.fill, color: "#f59e0b" }, stroke: banded.stroke }) ===
+        '  let banded = rectangle!(style = with { fill = solid_fill(c"#f59e0b", 1) })',
+      "changing a theme gradient did not write a solid fill",
+    );
+
+    const hatched = find("hatched");
+    const dottedStroke = { enabled: true, color: "#334155", width: 3, style: "dotted" };
+    assert(
+      same(hatched?.fill, { enabled: true, color: "#0f766e", opacity: 1, paint: "pattern" }) &&
+        same(hatched.stroke, dottedStroke),
+      `a theme pattern and dotted stroke were not shown: ${JSON.stringify(hatched)}`,
+    );
+    const crossed = find("crossed");
+    assert(same(crossed?.stroke, dottedStroke), `a line did not show the theme's dotted stroke: ${JSON.stringify(crossed)}`);
+    assert(
+      same(find("glowing")?.fill, { enabled: true, color: "#fef3c7", paint: "radial" }) &&
+        same(find("glowing").stroke, { enabled: true, color: "#1f2937", width: 1.5, style: "dash_dot" }),
+      `a theme radial gradient and dash-dot stroke were not shown: ${JSON.stringify(find("glowing"))}`,
+    );
+    assert(find("custom") === undefined, `a stroke with its own dash lengths was offered: ${JSON.stringify(find("custom"))}`);
+
+    const page = snapshot.layout.pages.find((candidate) => candidate.name === "gradient");
+    const result = await client.request("ss/insertShape", {
+      textDocument: { uri: paintedUri },
+      snapshot_id: snapshot.snapshot_id,
+      page_id: page.id,
+      kind: "rectangle",
+      bounds: { x: 600, y: 300, width: 120, height: 80 },
+      fill: { enabled: true, color: "#dbeafe", opacity: 1 },
+      stroke: dashedStroke,
+    });
+    assert(result.status === "ok", `insertion over a theme gradient failed: ${JSON.stringify(result)}`);
+    const inserted = applyProtocolEdits(paintedSource, result.workspace_edit?.changes?.[paintedUri] ?? []);
+    assert(
+      inserted.includes('let rectangle_item = rectangle!(width = 120, height = 80, style = with { fill = solid_fill(c"#dbeafe", 1) })\n'),
+      `a new solid shape took the theme's gradient or restated its dashed stroke: ${inserted}`,
+    );
+  });
 } finally {
   await rm(project, { recursive: true, force: true });
 }

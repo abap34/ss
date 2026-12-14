@@ -211,8 +211,25 @@ function shapeStyleEditor(target, shape, locked) {
   notice.textContent = "Unlock the placement to edit its style.";
   notice.hidden = !locked;
   container.append(notice);
+  const themePaint = !line && themeFillDescription(target.fill);
+  if (themePaint) {
+    const note = element("small", "shape-style-theme-paint");
+    note.textContent = `The page theme fills this shape with ${themePaint}. A fill edit replaces it with a solid color.`;
+    container.append(note);
+  }
   container.append(controls);
   return container;
+}
+
+// A fill the page theme gives that the editor shows by its first color.
+function themeFillDescription(fill) {
+  if (!fill.enabled) return null;
+  switch (fill.paint) {
+    case "linear": return "a linear gradient";
+    case "radial": return "a radial gradient";
+    case "pattern": return "a pattern";
+    default: return null;
+  }
 }
 
 function styleCheckbox(label, checked, change) {

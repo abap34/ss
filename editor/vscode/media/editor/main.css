@@ -1729,7 +1729,8 @@ button {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.shape-style-locked {
+.shape-style-locked,
+.shape-style-theme-paint {
   display: block;
   margin: 0 0 6px;
   color: var(--text-faint);

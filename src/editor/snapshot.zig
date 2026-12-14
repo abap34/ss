@@ -142,10 +142,21 @@ pub const ShapeLineRoute = enum {
     elbow,
 };
 
+/// What an enabled fill draws. The editor writes solid fills; a gradient
+/// or a pattern comes from the page theme, shows as its first color, and
+/// an edit that changes the fill writes a solid one in its place.
+pub const ShapeFillPaint = enum {
+    solid,
+    linear,
+    radial,
+    pattern,
+};
+
 pub const ShapeFill = struct {
     enabled: bool,
     color: []u8,
     opacity: f64,
+    paint: ShapeFillPaint = .solid,
 };
 
 pub const ShapeStrokeStyle = editor_edit.shape.StrokeStyle;
@@ -160,7 +171,7 @@ pub const ShapeStroke = struct {
 /// The fill and stroke a page's theme gives a shape whose style leaves
 /// them out, as the editor shows and writes them. A disabled paint offers
 /// a color for when the user enables it. A null paint is one the editor
-/// cannot show, such as a gradient.
+/// cannot show, such as a stroke with dashes of its own lengths.
 pub const ShapeTheme = struct {
     fill: ?ShapeFill = null,
     stroke: ?ShapeStroke = null,
@@ -766,6 +777,7 @@ fn shapeEditingJson(allocator: std.mem.Allocator, targets: []const ShapeEditingT
             try fill.boolField("enabled", fill_value.enabled);
             try fill.stringField("color", fill_value.color);
             try fill.floatField("opacity", fill_value.opacity);
+            try fill.stringField("paint", @tagName(fill_value.paint));
             try fill.end();
         }
         if (target.start) |start_value| {
@@ -1314,8 +1326,9 @@ fn pageNode(state: *const core.DocumentState, id: core.NodeId) ?*const core.Node
     return null;
 }
 
-/// A theme's `Fill`, when it is none or a solid color, as the editor
-/// writes them.
+/// A theme's `Fill` as the editor shows it: none, a solid color, or a
+/// gradient or a pattern by its first color, the start of the gradient or
+/// the background of the pattern, or else the pattern's own color.
 fn themeFill(allocator: std.mem.Allocator, value: core.Value, offer: ?[]const u8) !?ShapeFill {
     const kind = switch (core.fields.pathValue(value, &.{"kind"}) orelse return null) {
         .enum_case => |case| case.case_name,
@@ -1323,30 +1336,79 @@ fn themeFill(allocator: std.mem.Allocator, value: core.Value, offer: ?[]const u8
     };
     const opacity = valueNumber(core.fields.pathValue(value, &.{"opacity"}) orelse return null) orelse return null;
     if (opacity < 0 or opacity > 1) return null;
-    if (std.mem.eql(u8, kind, "none")) {
+    const pattern: core.Value = core.fields.pathValue(value, &.{"pattern"}) orelse .none;
+    if (std.mem.eql(u8, kind, "none") and pattern == .none) {
         const color = (try colorHex(allocator, offer orelse return null)) orelse return null;
         return .{ .enabled = false, .color = color, .opacity = opacity };
     }
-    if (!std.mem.eql(u8, kind, "solid")) return null;
-    if (core.fields.pathValue(value, &.{"pattern"})) |pattern| if (pattern != .none) return null;
-    const color = (try colorHex(allocator, paintColor(value) orelse return null)) orelse return null;
-    return .{ .enabled = true, .color = color, .opacity = opacity };
+    const paint: ShapeFillPaint = if (pattern != .none)
+        .pattern
+    else
+        std.meta.stringToEnum(ShapeFillPaint, kind) orelse return null;
+    const first = paintColor(value) orelse if (pattern != .none)
+        patternColor(pattern) orelse offer orelse return null
+    else
+        return null;
+    const color = (try colorHex(allocator, first)) orelse return null;
+    return .{ .enabled = true, .color = color, .opacity = opacity, .paint = paint };
 }
 
-/// A theme's `Stroke`, when it is a solid line the editor writes. A stroke
-/// without a color draws nothing.
+fn patternColor(pattern: core.Value) ?[]const u8 {
+    if (core.fields.pathValue(pattern, &.{"fill"})) |fill| if (fill == .string) return fill.string;
+    return paintColor(core.fields.pathValue(pattern, &.{"stroke"}) orelse return null);
+}
+
+/// A theme's `Stroke`, when it is a line the editor writes: one the
+/// solid, dashed, dotted or dash-dot stroke function of std:graphics draws
+/// with its default dash lengths. A stroke without a color draws nothing.
 fn themeStroke(allocator: std.mem.Allocator, value: core.Value, offer: ?[]const u8) !?ShapeStroke {
     const width = valueNumber(core.fields.pathValue(value, &.{"width"}) orelse return null) orelse return null;
     if (width <= 0) return null;
     const opacity = valueNumber(core.fields.pathValue(value, &.{"opacity"}) orelse return null) orelse return null;
-    switch (core.fields.pathValue(value, &.{"dash"}) orelse return null) {
-        .string => |dash| if (dash.len != 0) return null,
+    const dash = switch (core.fields.pathValue(value, &.{"dash"}) orelse return null) {
+        .string => |text| text,
         else => return null,
-    }
+    };
+    const style = strokeStyle(dash, width) orelse return null;
+    const round = style == .dotted;
+    if (!enumCaseIs(core.fields.pathValue(value, &.{"cap"}), if (round) "round" else "butt")) return null;
+    if (!enumCaseIs(core.fields.pathValue(value, &.{"join"}), if (round) "round" else "miter")) return null;
     const color = paintColor(value);
     if (color != null and opacity != 1) return null;
     const hex = (try colorHex(allocator, color orelse offer orelse return null)) orelse return null;
-    return .{ .enabled = color != null, .color = hex, .width = width, .style = .solid };
+    return .{ .enabled = color != null, .color = hex, .width = width, .style = style };
+}
+
+/// The style of a stroke of width `width` whose dashes are `dash`, when
+/// they are the default dashes of a std:graphics stroke function:
+/// `dashed_stroke` draws 8 on and 5 off, `dotted_stroke` dots of its
+/// width 4 apart, and `dash_dot_stroke` 8 on, 4 off, a dot and 4 off.
+fn strokeStyle(dash: []const u8, width: f64) ?ShapeStrokeStyle {
+    if (dash.len == 0) return .solid;
+    var lengths: [4]f64 = undefined;
+    var count: usize = 0;
+    var parts = std.mem.splitScalar(u8, dash, ',');
+    while (parts.next()) |part| {
+        if (count == lengths.len) return null;
+        lengths[count] = std.fmt.parseFloat(f64, std.mem.trim(u8, part, " ")) catch return null;
+        count += 1;
+    }
+    const patterns = [_]struct { style: ShapeStrokeStyle, lengths: []const f64 }{
+        .{ .style = .dashed, .lengths = &.{ 8, 5 } },
+        .{ .style = .dotted, .lengths = &.{ width, 4 } },
+        .{ .style = .dash_dot, .lengths = &.{ 8, 4, width, 4 } },
+    };
+    for (patterns) |pattern| {
+        if (std.mem.eql(f64, pattern.lengths, lengths[0..count])) return pattern.style;
+    }
+    return null;
+}
+
+fn enumCaseIs(value: ?core.Value, case_name: []const u8) bool {
+    return switch (value orelse return false) {
+        .enum_case => |case| std.mem.eql(u8, case.case_name, case_name),
+        else => false,
+    };
 }
 
 fn paintColor(paint: core.Value) ?[]const u8 {

@@ -66,6 +66,10 @@ All notable changes to `ss` are recorded here.
 
 ### Fixed
 
+- The WYSIWYG inspector offers the shapes of a page whose theme gives a
+  dashed, dotted or dash-dot stroke, or a gradient or pattern fill. A gradient
+  or a pattern shows as its first color with a note; a style edit that leaves
+  the fill alone keeps it, and one that changes the fill writes a solid color.
 - A placement drawn through a `display` function, such as one of a type with
   `fn display(self: Placed<T>)`, reports `FrameTooSmall` when the constraints
   on it fix a frame too small for the displayed content, and the report cites

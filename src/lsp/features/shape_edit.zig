@@ -96,9 +96,11 @@ pub fn insertResult(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
                 return try statusJson(ctx.allocator, .rejected, "A shape must have a fill or a stroke.");
             }
             // A paint the page theme gives already stays out of the style.
+            // The request's fill is solid, so a theme gradient or pattern
+            // is never the same paint.
             const closed = shape_edit.ClosedShape{
                 .bounds = bounds,
-                .fill = if (target.shape_theme.fill) |theme| if (shape_edit.sameFill(fill, editorFill(theme))) null else fill else fill,
+                .fill = if (target.shape_theme.fill) |theme| if (theme.paint == .solid and shape_edit.sameFill(fill, editorFill(theme))) null else fill else fill,
                 .stroke = if (target.shape_theme.stroke) |theme| if (shape_edit.sameStroke(stroke, editorStroke(theme))) null else stroke else stroke,
             };
             break :blk switch (kind) {
