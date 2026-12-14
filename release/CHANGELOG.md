@@ -63,6 +63,10 @@ All notable changes to `ss` are recorded here.
 
 ### Fixed
 
+- A placement drawn through a `display` function, such as one of a type with
+  `fn display(self: Placed<T>)`, reports `FrameTooSmall` when the constraints
+  on it fix a frame too small for the displayed content, and the report cites
+  those constraints.
 - Code highlighting applies the text predicates of tree-sitter highlight
   queries (`#eq?`, `#match?`, `#lua-match?`, `#any-of?`, `#contains?`,
   `#has-ancestor?`, `#has-parent?`, and their `not-` and `any-` forms), so a

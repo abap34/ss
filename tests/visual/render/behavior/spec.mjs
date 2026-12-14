@@ -88,7 +88,8 @@ let asset = pdf!("asset.pdf", style = ImageStyle {} with { scale = 1 })
 end
 `, "utf8");
   const result = await render(project, "pdf-assets.pdf");
-  assert.match(result.stderr, /FrameTooSmall/, "fixed PDF frame should produce FrameTooSmall");
+  // A PDF page shrinks into a fixed frame smaller than the page, so it does not overflow.
+  assert.doesNotMatch(result.stderr, /FrameTooSmall/, "a PDF page should shrink into its fixed frame");
 }
 
 async function renderOffPageCase() {
@@ -131,7 +132,10 @@ async function testPdfAssetGeometry(browser, baseUrl) {
   assert(small && large && fixed, "embedded PDF content was not visible");
   assert(large.width > small.width * 2, `PDF factor should change rendered width: ${summary(small)} -> ${summary(large)}`);
   assert(large.height > small.height * 2, `PDF factor should change rendered height: ${summary(small)} -> ${summary(large)}`);
-  assert(fixed.width > 300 && fixed.height > 150, `fixed frame should not shrink embedded PDF content: ${summary(fixed)}`);
+  // The fixed 80 by 40 frame is half the 160 by 80 that scale 0.8 gives, and
+  // the 200 by 100 page shrinks into it at its aspect ratio.
+  assert(Math.abs(fixed.width - large.width / 2) <= 3 && Math.abs(fixed.height - large.height / 2) <= 3,
+    `a fixed frame should shrink embedded PDF content into it: ${summary(large)} -> ${summary(fixed)}`);
 }
 
 async function testOffPageObject(browser, baseUrl) {

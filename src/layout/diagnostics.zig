@@ -78,8 +78,12 @@ pub fn collectPageDiagnostics(state: *Workspace, page_id: NodeId, child_ids: []c
             }
         }
 
+        // A display wrapper shares its frame with the content it displays,
+        // which is checked in its place and reported on the wrapper.
+        if (isFrameSharingWrapper(state, node)) continue;
         if (requirement) |measured| {
             const fixed_axes = fixedAxesForNode(state, child_id);
+            const owner = frameOwner(state, child_id);
             const overflow_width = if (fixed_axes.horizontal)
                 @max(@as(f32, 0.0), measured.width - state.frame(node.id).*.width)
             else
@@ -91,7 +95,7 @@ pub fn collectPageDiagnostics(state: *Workspace, page_id: NodeId, child_ids: []c
             if (overflow_width > graph.ConstraintTolerance or overflow_height > graph.ConstraintTolerance) {
                 switch (overflowPolicy(state, page_id)) {
                     .ignore => {},
-                    .warn => try state.addLayoutWarning(page_id, child_id, .{ .content_overflow = .{
+                    .warn => try state.addLayoutWarning(page_id, owner, .{ .content_overflow = .{
                         .required_width = measured.width,
                         .frame_width = state.frame(node.id).*.width,
                         .overflow_width = overflow_width,
@@ -99,7 +103,7 @@ pub fn collectPageDiagnostics(state: *Workspace, page_id: NodeId, child_ids: []c
                         .frame_height = state.frame(node.id).*.height,
                         .overflow_height = overflow_height,
                     } }),
-                    .@"error" => try state.addLayoutError(page_id, child_id, .{ .content_overflow = .{
+                    .@"error" => try state.addLayoutError(page_id, owner, .{ .content_overflow = .{
                         .required_width = measured.width,
                         .frame_width = state.frame(node.id).*.width,
                         .overflow_width = overflow_width,
@@ -150,31 +154,61 @@ fn fixedAxesForNode(state: *Workspace, node_id: NodeId) FixedAxes {
     };
 }
 
+// Constraints on a display wrapper fix the frame of the content it wraps, so
+// the constraints of every wrapper sharing the node's frame count.
 fn axisFrameFixedByUserConstraints(state: *Workspace, node_id: NodeId, axis: Axis) bool {
     var has_start = false;
     var has_end = false;
     var has_center = false;
 
-    for (state.source.constraints.active.items) |constraint| {
-        if (constraint.target_node != node_id) continue;
-        if (graph.anchorAxis(constraint.target_anchor) != axis) continue;
+    var current: ?NodeId = node_id;
+    while (current) |frame_node| : (current = frameSharingWrapper(state, frame_node)) {
+        for (state.source.constraints.active.items) |constraint| {
+            if (constraint.target_node != frame_node) continue;
+            if (graph.anchorAxis(constraint.target_anchor) != axis) continue;
 
-        switch (graph.classifySelfConstraint(constraint, axis)) {
-            .size, .relative_size => return true,
-            .none => {},
-            .tautology, .conflict => continue,
-        }
+            switch (graph.classifySelfConstraint(constraint, axis)) {
+                .size, .relative_size => return true,
+                .none => {},
+                .tautology, .conflict => continue,
+            }
 
-        switch (constraint.target_anchor) {
-            .left, .bottom => has_start = true,
-            .right, .top => has_end = true,
-            .center_x, .center_y => has_center = true,
+            switch (constraint.target_anchor) {
+                .left, .bottom => has_start = true,
+                .right, .top => has_end = true,
+                .center_x, .center_y => has_center = true,
+            }
         }
     }
 
     return (has_start and has_end) or
         (has_start and has_center) or
         (has_end and has_center);
+}
+
+/// The expanded display placement whose only child is `node_id`. Layout gives
+/// such a wrapper and its display child one frame (`groups.zig`).
+fn frameSharingWrapper(state: *Workspace, node_id: NodeId) ?NodeId {
+    const node = state.source.getNode(node_id) orelse return null;
+    const node_placement = node.placement orelse return null;
+    const parent = state.source.getNode(node_placement.parent_id) orelse return null;
+    if (!isFrameSharingWrapper(state, parent)) return null;
+    return if (parent.placement.?.display.expanded.child == node_id) parent.id else null;
+}
+
+fn isFrameSharingWrapper(state: *Workspace, node: *const Node) bool {
+    const node_placement = node.placement orelse return false;
+    if (node_placement.display != .expanded) return false;
+    const children = state.source.childrenOf(node.id) orelse return false;
+    return children.len == 1 and children[0] == node_placement.display.expanded.child;
+}
+
+/// The outermost placement whose frame `node_id` shares: the one the author
+/// constrained, and so the one a frame diagnostic names.
+fn frameOwner(state: *Workspace, node_id: NodeId) NodeId {
+    var owner = node_id;
+    while (frameSharingWrapper(state, owner)) |wrapper| owner = wrapper;
+    return owner;
 }
 
 fn pageVisualFrame(state: *Workspace, node: *const Node, requirement: ?FrameRequirement) ?VisualFrame {
