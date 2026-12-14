@@ -2,42 +2,15 @@ const std = @import("std");
 const build_options = @import("build_options");
 const utils = @import("utils");
 
+const ffi = @import("syntax_highlight/ffi.zig");
+const predicates = @import("syntax_highlight/predicates.zig");
+
 const Allocator = std.mem.Allocator;
 const query_read_limit = 1024 * 1024;
 
-const TSLanguage = opaque {};
-const TSParser = opaque {};
-const TSTree = opaque {};
-const TSQuery = opaque {};
-const TSQueryCursor = opaque {};
-
-const TSQueryError = enum(c_int) {
-    none = 0,
-    syntax = 1,
-    node_type = 2,
-    field = 3,
-    capture = 4,
-    structure = 5,
-    language = 6,
-};
-
-const TSNode = extern struct {
-    context: [4]u32,
-    id: ?*const anyopaque,
-    tree: ?*const TSTree,
-};
-
-const TSQueryCapture = extern struct {
-    node: TSNode,
-    index: u32,
-};
-
-const TSQueryMatch = extern struct {
-    id: u32,
-    pattern_index: u16,
-    capture_count: u16,
-    captures: [*c]const TSQueryCapture,
-};
+const TSLanguage = ffi.TSLanguage;
+const TSQuery = ffi.TSQuery;
+const TSQueryError = ffi.TSQueryError;
 
 extern fn tree_sitter_ss() *const TSLanguage;
 extern fn tree_sitter_bash() *const TSLanguage;
@@ -60,22 +33,6 @@ extern fn tree_sitter_tsx() *const TSLanguage;
 extern fn tree_sitter_yaml() *const TSLanguage;
 extern fn tree_sitter_zig() *const TSLanguage;
 
-extern fn ts_parser_new() ?*TSParser;
-extern fn ts_parser_delete(*TSParser) void;
-extern fn ts_parser_set_language(*TSParser, *const TSLanguage) bool;
-extern fn ts_parser_parse_string(*TSParser, ?*const TSTree, [*c]const u8, u32) ?*TSTree;
-extern fn ts_tree_delete(*TSTree) void;
-extern fn ts_tree_root_node(*const TSTree) TSNode;
-extern fn ts_query_new(*const TSLanguage, [*c]const u8, u32, *u32, *TSQueryError) ?*TSQuery;
-extern fn ts_query_delete(*TSQuery) void;
-extern fn ts_query_capture_name_for_id(*const TSQuery, u32, *u32) ?[*]const u8;
-extern fn ts_query_cursor_new() ?*TSQueryCursor;
-extern fn ts_query_cursor_delete(*TSQueryCursor) void;
-extern fn ts_query_cursor_exec(*TSQueryCursor, *const TSQuery, TSNode) void;
-extern fn ts_query_cursor_next_capture(*TSQueryCursor, *TSQueryMatch, *u32) bool;
-extern fn ts_node_start_byte(TSNode) u32;
-extern fn ts_node_end_byte(TSNode) u32;
-
 const LanguageDefinition = struct {
     parser_name: []const u8,
     load: *const fn () callconv(.c) *const TSLanguage,
@@ -84,13 +41,17 @@ const LanguageDefinition = struct {
     health_sample: []const u8,
 };
 
+// tree-sitter-typescript's highlights only add TypeScript forms to the
+// JavaScript query, so both grammars use the JavaScript patterns first.
+const typescript_highlight_query = build_options.javascript_highlight_query ++ "\n" ++ build_options.typescript_highlight_query;
+
 const language_definitions = [_]LanguageDefinition{
     .{
         .parser_name = "ss",
         .load = tree_sitter_ss,
         .query_name = "builtin:ss",
         .query_source = build_options.ss_highlight_query,
-        .health_sample = "import std:themes/default as *\n\npage sample\ntext!(\"hello\")\nend\n",
+        .health_sample = "page sample\ntext!(\"hello\")\nend\n",
     },
     .{
         .parser_name = "bash",
@@ -201,14 +162,14 @@ const language_definitions = [_]LanguageDefinition{
         .parser_name = "typescript",
         .load = tree_sitter_typescript,
         .query_name = "builtin:typescript",
-        .query_source = build_options.typescript_highlight_query,
+        .query_source = typescript_highlight_query,
         .health_sample = "const value: number = 1;\n",
     },
     .{
         .parser_name = "tsx",
         .load = tree_sitter_tsx,
         .query_name = "builtin:typescript",
-        .query_source = build_options.typescript_highlight_query,
+        .query_source = typescript_highlight_query,
         .health_sample = "const value = <div>{1}</div>;\n",
     },
     .{
@@ -306,53 +267,89 @@ pub fn languageForConfiguration(configured: *const utils.highlight.Language) !*c
 }
 
 pub const Query = struct {
+    allocator: Allocator,
     language: *const TSLanguage,
     handle: *TSQuery,
+    predicates: predicates.Table,
 
-    pub fn init(language: *const TSLanguage, source: []const u8, path: []const u8, failure: *Failure) !Query {
+    pub fn init(allocator: Allocator, language: *const TSLanguage, source: []const u8, path: []const u8, failure: *Failure) !Query {
         var offset: u32 = 0;
         var error_type: TSQueryError = .none;
-        const handle = ts_query_new(language, @ptrCast(source.ptr), @intCast(source.len), &offset, &error_type) orelse {
+        const handle = ffi.ts_query_new(language, @ptrCast(source.ptr), @intCast(source.len), &offset, &error_type) orelse {
             failure.* = .{ .query_invalid = .{ .path = path, .offset = offset, .error_type = error_type } };
             return error.TreeSitterQueryFailed;
         };
-        return .{ .language = language, .handle = handle };
+        errdefer ffi.ts_query_delete(handle);
+        const table = try predicates.Table.compile(allocator, handle);
+        return .{ .allocator = allocator, .language = language, .handle = handle, .predicates = table };
     }
 
     pub fn deinit(self: *Query) void {
-        ts_query_delete(self.handle);
+        self.predicates.deinit(self.allocator);
+        ffi.ts_query_delete(self.handle);
     }
 
-    pub fn collect(self: Query, allocator: Allocator, io: std.Io, content: []const u8) !std.ArrayList(Span) {
+    pub fn collect(self: *const Query, allocator: Allocator, io: std.Io, content: []const u8) !std.ArrayList(Span) {
         try std.Io.checkCancel(io);
-        var spans = std.ArrayList(Span).empty;
-        errdefer spans.deinit(allocator);
-        if (content.len > std.math.maxInt(u32)) return spans;
-        const parser = ts_parser_new() orelse return error.TreeSitterParserCreateFailed;
-        defer ts_parser_delete(parser);
-        if (!ts_parser_set_language(parser, self.language)) return error.TreeSitterLanguageRejected;
-        const tree = ts_parser_parse_string(parser, null, @ptrCast(content.ptr), @intCast(content.len)) orelse return error.TreeSitterParseFailed;
-        defer ts_tree_delete(tree);
+        var collector = SpanCollector{ .allocator = allocator, .content_len = content.len };
+        errdefer collector.spans.deinit(allocator);
+        if (content.len > std.math.maxInt(u32)) return collector.spans;
+        const parser = ffi.ts_parser_new() orelse return error.TreeSitterParserCreateFailed;
+        defer ffi.ts_parser_delete(parser);
+        if (!ffi.ts_parser_set_language(parser, self.language)) return error.TreeSitterLanguageRejected;
+        const tree = ffi.ts_parser_parse_string(parser, null, @ptrCast(content.ptr), @intCast(content.len)) orelse return error.TreeSitterParseFailed;
+        defer ffi.ts_tree_delete(tree);
         try std.Io.checkCancel(io);
-        const cursor = ts_query_cursor_new() orelse return error.TreeSitterQueryCursorCreateFailed;
-        defer ts_query_cursor_delete(cursor);
-        ts_query_cursor_exec(cursor, self.handle, ts_tree_root_node(tree));
-        var match = std.mem.zeroes(TSQueryMatch);
+        try self.visitCaptures(allocator, io, ffi.ts_tree_root_node(tree), content, &collector);
+        std.mem.sort(Span, collector.spans.items, {}, spanLessThan);
+        return collector.spans;
+    }
+
+    // Reports each capture whose match satisfies its pattern's predicates.
+    // Rejected matches are removed so that none of their captures appear.
+    fn visitCaptures(self: *const Query, allocator: Allocator, io: std.Io, root: ffi.TSNode, content: []const u8, visitor: anytype) !void {
+        const cursor = ffi.ts_query_cursor_new() orelse return error.TreeSitterQueryCursorCreateFailed;
+        defer ffi.ts_query_cursor_delete(cursor);
+        const scratch = try allocator.alloc(u32, self.predicates.scratch_length);
+        defer allocator.free(scratch);
+        @memset(scratch, 0);
+        ffi.ts_query_cursor_exec(cursor, self.handle, root);
+        var match = std.mem.zeroes(ffi.TSQueryMatch);
         var capture_index: u32 = 0;
-        while (ts_query_cursor_next_capture(cursor, &match, &capture_index)) {
+        while (ffi.ts_query_cursor_next_capture(cursor, &match, &capture_index)) {
             try std.Io.checkCancel(io);
             if (capture_index >= match.capture_count) continue;
+            if (!self.predicates.matches(&match, content, scratch)) {
+                ffi.ts_query_cursor_remove_match(cursor, match.id);
+                continue;
+            }
             const capture = match.captures[capture_index];
             var name_length: u32 = 0;
-            const name = ts_query_capture_name_for_id(self.handle, capture.index, &name_length) orelse continue;
-            const role = utils.highlight.roleForCapture(name[0..name_length]) orelse continue;
-            const start: usize = ts_node_start_byte(capture.node);
-            const end: usize = ts_node_end_byte(capture.node);
-            if (start >= end or end > content.len) continue;
-            try spans.append(allocator, .{ .start = start, .end = end, .role = role });
+            const name = ffi.ts_query_capture_name_for_id(self.handle, capture.index, &name_length) orelse continue;
+            try visitor.visit(name[0..name_length], ffi.ts_node_start_byte(capture.node), ffi.ts_node_end_byte(capture.node));
         }
-        std.mem.sort(Span, spans.items, {}, spanLessThan);
-        return spans;
+    }
+};
+
+const SpanCollector = struct {
+    allocator: Allocator,
+    content_len: usize,
+    spans: std.ArrayList(Span) = .empty,
+
+    fn visit(self: *SpanCollector, name: []const u8, start: usize, end: usize) !void {
+        const role = utils.highlight.roleForCapture(name) orelse return;
+        if (start >= end or end > self.content_len) return;
+        try self.spans.append(self.allocator, .{ .start = start, .end = end, .role = role });
+    }
+};
+
+const CaptureCounter = struct {
+    captures: usize = 0,
+    mapped: usize = 0,
+
+    fn visit(self: *CaptureCounter, name: []const u8, _: usize, _: usize) !void {
+        self.captures += 1;
+        if (utils.highlight.roleForCapture(name) != null) self.mapped += 1;
     }
 };
 
@@ -410,55 +407,61 @@ fn checkTreeSitterLanguageHealth(
         return makeTreeSitterHealthItem(allocator, language, .fail, 0, 0, "query source is empty", .{});
     }
 
-    const parser = ts_parser_new() orelse {
+    const parser = ffi.ts_parser_new() orelse {
         return makeTreeSitterHealthItem(allocator, language, .fail, 0, 0, "parser creation failed", .{});
     };
-    defer ts_parser_delete(parser);
-    if (!ts_parser_set_language(parser, parser_language)) {
+    defer ffi.ts_parser_delete(parser);
+    if (!ffi.ts_parser_set_language(parser, parser_language)) {
         return makeTreeSitterLanguageRejectedHealthItem(allocator, language);
     }
 
     const sample = treeSitterHealthSample(language.parser);
-    const tree = ts_parser_parse_string(parser, null, @ptrCast(sample.ptr), @intCast(sample.len)) orelse {
+    const tree = ffi.ts_parser_parse_string(parser, null, @ptrCast(sample.ptr), @intCast(sample.len)) orelse {
         return makeTreeSitterHealthItem(allocator, language, .fail, 0, 0, "sample parse failed", .{});
     };
-    defer ts_tree_delete(tree);
+    defer ffi.ts_tree_delete(tree);
 
-    var query_error_offset: u32 = 0;
-    var query_error_type: TSQueryError = .none;
-    const query = ts_query_new(parser_language, @ptrCast(query_source.text.ptr), @intCast(query_source.text.len), &query_error_offset, &query_error_type) orelse {
-        return makeTreeSitterHealthItem(
+    var failure: Failure = .none;
+    var query = Query.init(allocator, parser_language, query_source.text, language.query, &failure) catch |err| switch (err) {
+        error.TreeSitterQueryFailed => return makeTreeSitterHealthItem(
             allocator,
             language,
             .fail,
             0,
             0,
             "query compile failed at byte {d}: {s}",
-            .{ query_error_offset, @tagName(query_error_type) },
+            .{ failure.query_invalid.offset, @tagName(failure.query_invalid.error_type) },
+        ),
+        else => return err,
+    };
+    defer query.deinit();
+
+    var counter = CaptureCounter{};
+    query.visitCaptures(allocator, io, ffi.ts_tree_root_node(tree), sample, &counter) catch |err| switch (err) {
+        error.TreeSitterQueryCursorCreateFailed => {
+            return makeTreeSitterHealthItem(allocator, language, .fail, 0, 0, "query cursor creation failed", .{});
+        },
+        else => return err,
+    };
+    const capture_count = counter.captures;
+    const mapped_capture_count = counter.mapped;
+
+    if (query.predicates.first_issue) |issue| {
+        return makeTreeSitterHealthItem(
+            allocator,
+            language,
+            .warning,
+            capture_count,
+            mapped_capture_count,
+            "query disables {d} pattern(s); first at byte {d}: {s} #{s}",
+            .{
+                query.predicates.disabled_patterns,
+                ffi.ts_query_start_byte_for_pattern(query.handle, issue.pattern_index),
+                issue.reason.describe(),
+                issue.predicate,
+            },
         );
-    };
-    defer ts_query_delete(query);
-
-    const cursor = ts_query_cursor_new() orelse {
-        return makeTreeSitterHealthItem(allocator, language, .fail, 0, 0, "query cursor creation failed", .{});
-    };
-    defer ts_query_cursor_delete(cursor);
-    ts_query_cursor_exec(cursor, query, ts_tree_root_node(tree));
-
-    var capture_count: usize = 0;
-    var mapped_capture_count: usize = 0;
-    var match = std.mem.zeroes(TSQueryMatch);
-    var capture_index: u32 = 0;
-    while (ts_query_cursor_next_capture(cursor, &match, &capture_index)) {
-        if (capture_index >= match.capture_count) continue;
-        const capture = match.captures[capture_index];
-        var capture_name_len: u32 = 0;
-        const capture_name_ptr = ts_query_capture_name_for_id(query, capture.index, &capture_name_len) orelse continue;
-        const capture_name = @as([*]const u8, @ptrCast(capture_name_ptr))[0..capture_name_len];
-        capture_count += 1;
-        if (utils.highlight.roleForCapture(capture_name) != null) mapped_capture_count += 1;
     }
-
     if (capture_count == 0) {
         return makeTreeSitterHealthItem(allocator, language, .warning, capture_count, mapped_capture_count, "query compiled but sample produced no captures", .{});
     }

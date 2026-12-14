@@ -422,7 +422,7 @@ test "project spec: tree-sitter capture names map to code paint roles" {
         role: utils.highlight.CaptureRole,
     }{
         .{ .capture = "keyword", .role = .keyword },
-        .{ .capture = "keyword.operator", .role = .operator },
+        .{ .capture = "keyword.operator", .role = .keyword },
         .{ .capture = "keyword.import", .role = .keyword },
         .{ .capture = "cImport", .role = .function },
         .{ .capture = "function.call", .role = .function },

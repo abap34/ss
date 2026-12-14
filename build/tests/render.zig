@@ -17,6 +17,11 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
         import("utils", modules.utils),
     }, null);
     _ = suite.add(highlight_spans_spec_mod, .{ .name = "test-highlight-spans", .description = "Run focused highlight boundary traversal tests" });
+    const highlight_pattern_mod = createModule(ctx, "src/render/compile/syntax_highlight/pattern.zig", &.{}, null);
+    const highlight_pattern_spec_mod = createModule(ctx, "tests/render/highlight/patterns/spec_tests.zig", &.{
+        import("highlight_pattern", highlight_pattern_mod),
+    }, null);
+    _ = suite.add(highlight_pattern_spec_mod, .{ .name = "test-highlight-patterns", .description = "Run focused highlight query text pattern tests" });
     const render_latex_mod = createModule(ctx, "src/render/compile/latex.zig", &.{}, null);
     const render_latex_spec_mod = createModule(ctx, "tests/render/latex/spec_tests.zig", &.{
         import("render_latex", render_latex_mod),

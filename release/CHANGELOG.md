@@ -58,6 +58,14 @@ All notable changes to `ss` are recorded here.
 
 ### Fixed
 
+- Code highlighting applies the text predicates of tree-sitter highlight
+  queries (`#eq?`, `#match?`, `#lua-match?`, `#any-of?`, `#contains?`,
+  `#has-ancestor?`, `#has-parent?`, and their `not-` and `any-` forms), so a
+  capture guarded by a predicate no longer colors every node of its type. A
+  pattern with an unsupported predicate is disabled instead of matching
+  unconditionally. TypeScript and TSX also use the JavaScript patterns that
+  their query extends, and `keyword.operator` captures such as `in` are
+  colored as keywords.
 - `let _ = e` only discards the binding; placements created by `e` remain.
 - Numbers are always finite. Division by zero reports `DivisionByZero` and
   overflowing arithmetic reports `NonFiniteNumber` at the operator, number

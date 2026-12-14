@@ -234,7 +234,7 @@ pub const Cache = struct {
             }
         }
         const created = blk: {
-            var compiled = try engine.Query.init(language, source.text, configured.query, failure);
+            var compiled = try engine.Query.init(self.allocator, language, source.text, configured.query, failure);
             errdefer compiled.deinit();
             const owned_source = try self.allocator.dupe(u8, source.text);
             errdefer self.allocator.free(owned_source);

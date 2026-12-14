@@ -163,6 +163,164 @@ test "highlight cache: ss distinguishes functions variables and keywords" {
     }
 }
 
+const RoleCase = struct { []const u8, ?utils.highlight.CaptureRole };
+
+fn expectRoles(result: anytype, content: []const u8, cases: []const RoleCase) !void {
+    for (cases) |case| {
+        const start = std.mem.indexOf(u8, content, case[0]) orelse return error.MissingTestText;
+        for (start..start + case[0].len) |offset| {
+            var role: ?utils.highlight.CaptureRole = null;
+            for (result.segments()) |segment| {
+                if (segment.start <= offset and offset < segment.end) {
+                    role = segment.role;
+                    break;
+                }
+            }
+            if (!std.meta.eql(role, case[1])) {
+                std.debug.print("text '{s}' at byte {d}: expected {?}, found {?}\n", .{ case[0], offset, case[1], role });
+                return error.TestUnexpectedResult;
+            }
+        }
+    }
+}
+
+test "highlight cache: bundled Julia query applies its text predicates" {
+    var cache = Cache.init(testing.allocator, testing.io);
+    defer cache.deinit();
+    var config = try utils.highlight.defaultConfig(testing.allocator);
+    defer config.deinit(testing.allocator);
+    const content =
+        \\io = IOBuffer()
+        \\describe(io, collect(1:10))
+        \\@test String(take!(io)) == "summary"
+        \\values = Union{Float32,Missing}[1.0, missing]
+        \\flag = values isa Vector
+        \\related = Left <: Right
+        \\
+    ;
+    var failure: Failure = .none;
+    var result = try cache.highlight(config.languages, "julia", content, &failure);
+    defer result.deinit();
+    try expectRoles(result, content, &.{
+        .{ "io", .variable },
+        .{ "IOBuffer", .function },
+        .{ "describe", .function },
+        .{ "collect", .function },
+        .{ "10", .number },
+        .{ "@test", .function },
+        .{ "String", .type },
+        .{ "take!", .function },
+        .{ "==", .operator },
+        .{ "\"summary\"", .string },
+        .{ "Union", .type },
+        .{ "Float32", .type },
+        .{ "Missing", .type },
+        .{ "1.0", .number },
+        .{ "missing", .constant },
+        .{ "isa", .keyword },
+        .{ "Left", .type },
+        .{ "Right", .type },
+    });
+}
+
+test "highlight cache: bundled Python query separates constants from variables" {
+    var cache = Cache.init(testing.allocator, testing.io);
+    defer cache.deinit();
+    var config = try utils.highlight.defaultConfig(testing.allocator);
+    defer config.deinit(testing.allocator);
+    const content = "MAX_SIZE = 10\ntotal = len(items)\n";
+    var failure: Failure = .none;
+    var result = try cache.highlight(config.languages, "python", content, &failure);
+    defer result.deinit();
+    try expectRoles(result, content, &.{
+        .{ "MAX_SIZE", .constant },
+        .{ "total", .variable },
+        .{ "len", .function },
+        .{ "items", .variable },
+    });
+}
+
+test "highlight cache: TypeScript and TSX extend the JavaScript query" {
+    var cache = Cache.init(testing.allocator, testing.io);
+    defer cache.deinit();
+    var config = try utils.highlight.defaultConfig(testing.allocator);
+    defer config.deinit(testing.allocator);
+    const content = "const label: string = \"ready\";\nconst Limit = parse(label);\n";
+    var failure: Failure = .none;
+    for ([_][]const u8{ "typescript", "tsx" }) |name| {
+        var result = try cache.highlight(config.languages, name, content, &failure);
+        defer result.deinit();
+        try expectRoles(result, content, &.{
+            .{ "const", .keyword },
+            .{ "label", .variable },
+            .{ "string", .type },
+            .{ "\"ready\"", .string },
+            .{ "Limit", .type },
+            .{ "parse", .function },
+        });
+    }
+}
+
+const predicate_query_root = ".test-tmp/highlight-query-predicates";
+const predicate_query_path = predicate_query_root ++ "/query.scm";
+const predicate_query =
+    \\((identifier) @keyword (#eq? @keyword "alpha"))
+    \\((identifier) @string (#any-of? @string "beta" "gamma"))
+    \\((identifier) @number (#match? @number "^d[0-9]+$"))
+    \\((identifier) @type (#lua-match? @type "^%u%w*$"))
+    \\((identifier) @comment (#not-eq? @comment "alpha") (#contains? @comment "lta"))
+    \\((identifier) @constant (#has-ancestor? @constant argument_list))
+    \\((identifier) @function (#vim-match? @function "^f$"))
+    \\((identifier) @operator (#set! priority 90) (#eq? @operator "omega"))
+    \\
+;
+
+test "highlight cache: query predicates filter captures and unknown predicates disable patterns" {
+    std.Io.Dir.cwd().deleteTree(testing.io, predicate_query_root) catch {};
+    defer std.Io.Dir.cwd().deleteTree(testing.io, predicate_query_root) catch {};
+    try std.Io.Dir.cwd().createDirPath(testing.io, predicate_query_root);
+    try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = predicate_query_path, .data = predicate_query });
+    const languages = [_]utils.highlight.Language{language("predicates", "python", predicate_query_path)};
+
+    var cache = Cache.init(testing.allocator, testing.io);
+    defer cache.deinit();
+    const content = "alpha + beta + d42 + Upper + delta + f(inner) + omega + zeta\n";
+    var failure: Failure = .none;
+    var result = try cache.highlight(&languages, "predicates", content, &failure);
+    defer result.deinit();
+    try expectRoles(result, content, &.{
+        .{ "alpha", .keyword },
+        .{ "beta", .string },
+        .{ "d42", .number },
+        .{ "Upper", .type },
+        .{ "delta", .comment },
+        .{ "inner", .constant },
+        .{ "f(", null },
+        .{ "omega", .operator },
+        .{ "zeta", null },
+    });
+
+    var report = try render_compile.treeSitterHealthReport(testing.allocator, testing.io, &languages);
+    defer report.deinit(testing.allocator);
+    try testing.expectEqual(@as(usize, 1), report.warnings);
+    const detail = report.items[0].detail;
+    try testing.expect(std.mem.indexOf(u8, detail, "disables 1 pattern(s)") != null);
+    try testing.expect(std.mem.indexOf(u8, detail, "unsupported predicate #vim-match?") != null);
+}
+
+test "highlight cache: every bundled query compiles all of its predicates" {
+    var config = try utils.highlight.defaultConfig(testing.allocator);
+    defer config.deinit(testing.allocator);
+    var report = try render_compile.treeSitterHealthReport(testing.allocator, testing.io, config.languages);
+    defer report.deinit(testing.allocator);
+    for (report.items) |item| {
+        if (item.status != .ok) {
+            std.debug.print("{s}: {s}\n", .{ item.name, item.detail });
+            return error.TestUnexpectedResult;
+        }
+    }
+}
+
 const query_root = ".test-tmp/highlight-query-generations";
 const query_path = query_root ++ "/query.scm";
 

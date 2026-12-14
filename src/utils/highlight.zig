@@ -80,10 +80,11 @@ const capture_rules = [_]CaptureRule{
     .{ .name = "escape", .role = .string },
     .{ .name = "string", .role = .string },
     .{ .name = "character", .role = .string },
+    // `keyword.operator` names word operators such as `in` and `isa`.
+    .{ .name = "keyword", .role = .keyword },
     .{ .name = "operator", .role = .operator },
     .{ .name = "punctuation", .role = .operator },
     .{ .name = "delimiter", .role = .operator },
-    .{ .name = "keyword", .role = .keyword },
     .{ .name = "import", .role = .keyword },
     .{ .name = "media", .role = .keyword },
     .{ .name = "supports", .role = .keyword },
