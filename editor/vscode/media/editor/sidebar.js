@@ -1,35 +1,6 @@
 import { element } from "./dom.js";
 import { renderPage } from "./document.js";
 
-export function renderActivityRail(state, actions) {
-  const rail = element("nav", "activity-rail");
-  rail.setAttribute("aria-label", "Sidebar views");
-  rail.append(activityButton(state, "pages", "Pages", actions.toggleSidebar));
-  rail.append(
-    activityButton(state, "outline", "Outline", actions.toggleSidebar),
-  );
-  if (state.snapshot?.layout.pages.length > 0) {
-    const present = element("button", "activity-present");
-    present.type = "button";
-    present.title = "Start presentation from the beginning";
-    present.setAttribute("aria-label", present.title);
-    present.append(element("span", "activity-icon activity-icon--present"));
-    present.addEventListener("click", () => actions.presentation.start());
-    rail.append(present);
-  }
-  const theme = element("button", "activity-theme");
-  const nextTheme = state.theme === "dark" ? "light" : "dark";
-  theme.type = "button";
-  theme.title = `Use ${nextTheme} theme`;
-  theme.setAttribute("aria-label", theme.title);
-  theme.append(
-    element("span", `activity-icon activity-icon--theme-${nextTheme}`),
-  );
-  theme.addEventListener("click", actions.toggleTheme);
-  rail.append(theme);
-  return rail;
-}
-
 export function renderSidebar(state, actions) {
   const aside = element("aside", "sidebar");
   aside.dataset.sidebarView = state.sidebar;
@@ -90,17 +61,6 @@ export function syncSidebarLocks(root, state, objectLocks) {
   }
 }
 
-function activityButton(state, view, label, toggleSidebar) {
-  const button = element("button", state.sidebar === view ? "is-active" : "");
-  button.type = "button";
-  button.title = label;
-  button.setAttribute("aria-label", label);
-  button.setAttribute("aria-pressed", String(state.sidebar === view));
-  button.append(element("span", `activity-icon activity-icon--${view}`));
-  button.addEventListener("click", () => toggleSidebar(view));
-  return button;
-}
-
 function pagesPanel(state, actions) {
   const list = element("div", "page-list");
   for (const page of state.snapshot.layout.pages) {
@@ -120,6 +80,9 @@ function pagesPanel(state, actions) {
     name.textContent = page.name || `Page ${page.index}`;
     label.append(thumb, name);
     row.append(number, label);
+    // The list shows thumbnails only; the number and name stay as its
+    // accessible name and tooltip.
+    row.title = `${page.index}. ${name.textContent}`;
     row.addEventListener("click", () => actions.selectPage(page.id));
     list.append(row);
   }

@@ -65,15 +65,16 @@ export async function exerciseRelativeAdjustment(browser, baseUrl, snapshot, out
     await page.getByRole("button", { name: "Select" }).click();
     await target.click();
 
-    const width = page.getByRole("spinbutton", { name: "Placement width" });
-    await page.getByRole("button", { name: "Position & size", exact: true }).click();
-    await width.focus();
+    const zoom = page.getByRole("combobox", { name: "Zoom", exact: true });
+    await zoom.focus();
     await page.keyboard.down("Shift");
     await expectMode(page, false);
     await page.keyboard.up("Shift");
-    await width.evaluate((node) => node.blur());
+    await zoom.evaluate((node) => node.blur());
 
-    await page.getByRole("button", { name: "Constraints", exact: true }).click();
+    const constraints = page.getByRole("button", { name: "Constraints", exact: true });
+    assert.equal(await constraints.getAttribute("aria-expanded"), "true",
+      "switching tools closed the open constraints");
     await page.setViewportSize({ width: 560, height: 920 });
     await page.keyboard.down("Shift");
     await expectMode(page, true);

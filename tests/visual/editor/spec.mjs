@@ -152,6 +152,9 @@ await withBrowser(output, async (browser, baseUrl) => {
     });
     await page.goto(`${baseUrl}/index.html`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => globalThis.__messages?.some((message) => message.type === "ready"));
+    assert.equal(await page.locator(".sidebar").count(), 0,
+      "a narrow webview did not start with the page list folded");
+    await page.getByRole("button", { name: "Pages", exact: true }).click();
     await expectBuildStatus(page, "starting", "Starting…");
     await postBuildStatus(page, 100, "building");
     await expectBuildStatus(page, "building", "Building…");
@@ -316,7 +319,7 @@ await withBrowser(output, async (browser, baseUrl) => {
         ?.style.getPropertyValue("--preview-scale")) - expectedScale) < 0.001,
     fitScale);
 
-    assert.equal(await page.locator(".toolbar > .shape-style-controls").count(), 0,
+    assert.equal(await page.locator(".insert-style-bar").count(), 0,
       "selection mode displayed shape or icon color controls");
     await zoom.focus();
     await page.keyboard.press("l");
@@ -360,11 +363,15 @@ await withBrowser(output, async (browser, baseUrl) => {
     assert(rectangleTile?.width >= 70 && rectangleTile?.height >= 70,
       `shape gallery tile was too small: ${JSON.stringify(rectangleTile)}`);
     await rectangleTool.click();
-    const insertionStrokeStyle = page.locator(
-      ".toolbar > .shape-style-controls .stroke-style-picker",
-    );
-    await insertionStrokeStyle.locator("summary").click();
-    await insertionStrokeStyle.getByRole("button", { name: "Dotted" }).click();
+    const insertionStyle = page.locator(".insert-style-bar");
+    await insertionStyle.waitFor({ state: "visible" });
+    assert.equal(await insertionStyle.getAttribute("aria-label"), "Style of new shapes");
+    const insertionBox = await insertionStyle.boundingBox();
+    const pickerBox = await shapePicker.locator("summary").boundingBox();
+    assert(insertionBox.y >= pickerBox.y + pickerBox.height && insertionBox.y - pickerBox.y - pickerBox.height < 12,
+      "the style of new shapes did not open under the shape tool");
+    await insertionStyle.getByRole("button", { name: "Stroke style", exact: true }).click();
+    await insertionStyle.getByRole("button", { name: "Dotted" }).click();
     const placement = page.locator('.page-shell[data-page-id="11"] .shape-placement-hit');
     const placementBox = await placement.boundingBox();
     assert(placementBox, "shape placement layer was not rendered");
@@ -593,13 +600,19 @@ await withBrowser(output, async (browser, baseUrl) => {
     await starTool.click();
     assert.equal(await iconPicker.locator("summary").getAttribute("aria-pressed"), "true",
       "selecting an icon did not activate icon placement");
-    const iconColor = page.locator(
-      '.toolbar > .icon-style-controls input[aria-label="Icon color"]',
-    );
-    assert.equal(await iconColor.inputValue(), "#374151",
+    const iconStyle = page.locator(".insert-style-bar");
+    await iconStyle.waitFor({ state: "visible" });
+    assert.equal(await iconStyle.getAttribute("aria-label"), "Style of new icons");
+    const iconColorButton = iconStyle.getByRole("button", { name: "Icon color", exact: true });
+    assert.equal(await iconColorButton.getAttribute("title"), "Icon color: #374151",
       "icon placement did not use the dark gray default color");
+    await iconColorButton.click();
+    const iconColor = iconStyle.locator('input[type="color"][aria-label="Icon color"]');
     await iconColor.fill("#f59e0b");
     await iconColor.evaluate((input) => input.dispatchEvent(new Event("change", { bubbles: true })));
+    await iconStyle.getByRole("button", { name: "Icon color", exact: true }).click();
+    assert.equal(await iconStyle.locator(".sheet-panel:not([hidden])").count(), 0,
+      "the icon color panel did not close from its button");
     const iconPlacement = page.locator(
       '.page-shell[data-page-id="11"] .shape-placement-hit',
     );
@@ -638,16 +651,18 @@ await withBrowser(output, async (browser, baseUrl) => {
     assert.equal(await provisionalIcon.count(), 0,
       "a rejected provisional icon remained on the page");
 
-    assert.equal(await page.locator(".toolbar > .shape-style-controls").count(), 0,
+    assert.equal(await page.locator(".insert-style-bar").count(), 0,
       "selection mode retained icon color controls");
     await shapePicker.locator("summary").click();
     await shapePicker.getByRole("button", { name: "Speech bubble" }).click();
-    const closedShapeStroke = page.locator(
-      '.toolbar > .shape-style-controls label.style-toggle',
-    ).filter({ hasText: "Stroke" }).locator(
-      'input[type="checkbox"]',
-    );
-    await closedShapeStroke.uncheck();
+    const shapeStyle = page.locator(".insert-style-bar");
+    await shapeStyle.waitFor({ state: "visible" });
+    await shapeStyle.getByRole("button", { name: "Stroke", exact: true }).click();
+    await shapeStyle.getByRole("button", { name: "No stroke", exact: true }).click();
+    assert.match(await page.locator(".insert-style-bar")
+      .getByRole("button", { name: "Stroke", exact: true }).getAttribute("title"), /none/,
+    "the stroke button did not show that new shapes have no stroke");
+    await page.locator(".insert-style-bar").getByRole("button", { name: "Stroke", exact: true }).click();
     const speechBubblePlacement = page.locator(
       '.page-shell[data-page-id="11"] .shape-placement-hit',
     );
@@ -677,22 +692,24 @@ await withBrowser(output, async (browser, baseUrl) => {
     assert.equal(await shapePicker.locator("summary").getAttribute("aria-pressed"), "true");
     assert.match(await shapePicker.locator("summary").textContent(), /Line/,
       "the L shortcut did not activate the line tool");
-    const lineControls = page.locator(
-      ".toolbar > .shape-style-controls--line",
-    );
-    assert.equal(await lineControls.locator('input[aria-label="Fill color"]').count(), 0,
+    const lineControls = page.locator(".insert-style-bar");
+    await lineControls.waitFor({ state: "visible" });
+    assert.equal(await lineControls.getAttribute("aria-label"), "Style of new lines");
+    assert.equal(await lineControls.getByRole("button", { name: "Fill", exact: true }).count(), 0,
       "the line tool displayed fill controls");
-    assert.equal(await lineControls.locator('input[aria-label="Line color"]').count(), 1,
+    assert.equal(await lineControls.getByRole("button", { name: "Line color", exact: true }).count(), 1,
       "the line tool omitted its color control");
     assert.equal(await lineControls.locator('input[aria-label="Line weight"]').count(), 1,
       "the line tool omitted its weight control");
-    const lineStartArrow = lineControls.locator('input[aria-label="Start arrow"]');
-    const lineEndArrow = lineControls.locator('input[aria-label="End arrow"]');
+    const lineStartArrow = lineControls.getByRole("button", { name: "Start arrow", exact: true });
     assert.equal(await lineStartArrow.count(), 1,
       "the line tool omitted its start-arrow control");
-    assert.equal(await lineEndArrow.count(), 1,
+    assert.equal(await lineControls.getByRole("button", { name: "End arrow", exact: true }).count(), 1,
       "the line tool omitted its end-arrow control");
-    await lineEndArrow.check();
+    await lineControls.getByRole("button", { name: "End arrow", exact: true }).click();
+    assert.equal(await page.locator(".insert-style-bar")
+      .getByRole("button", { name: "End arrow", exact: true }).getAttribute("aria-pressed"), "true",
+    "the end-arrow toggle did not stay on for new lines");
 
     const linePlacement = page.locator(
       '.page-shell[data-page-id="11"] .shape-placement-hit',
@@ -807,13 +824,10 @@ await withBrowser(output, async (browser, baseUrl) => {
     assert.equal(await shapePicker.locator("summary").getAttribute("aria-pressed"), "true");
     assert.match(await shapePicker.locator("summary").textContent(), /Circle/,
       "shape picker did not reflect the active drawing tool");
-    assert.equal(
-      await page.locator(
-        '.toolbar > .shape-style-controls label.style-toggle',
-      ).filter({ hasText: "Stroke" }).locator(
-        'input[type="checkbox"]',
-      ).isChecked(),
-      false,
+    assert.match(
+      await page.locator(".insert-style-bar")
+        .getByRole("button", { name: "Stroke", exact: true }).getAttribute("title"),
+      /none/,
       "using the line tool changed the closed-shape stroke preference",
     );
     await page.keyboard.press("Escape");
@@ -824,8 +838,16 @@ await withBrowser(output, async (browser, baseUrl) => {
     );
 
     await page.locator('.page-shell[data-page-id="11"] .object-hit[data-object-id="101"]').click();
-    await page.getByRole("button", { name: "Style", exact: true }).click();
-    await page.waitForSelector(".shape-style-editor");
+    const shapeBar = page.locator(".object-sheet .sheet-heading");
+    await shapeBar.getByRole("button", { name: "Stroke style", exact: true }).waitFor();
+    assert.deepEqual(
+      await shapeBar.locator("button").evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label"))),
+      ["Fill", "Stroke", "Stroke style", "Constraints", "Lock placement"],
+      "a rectangle's selection bar did not list its applicable controls",
+    );
+    assert.match(await shapeBar.getByRole("button", { name: "Fill", exact: true }).getAttribute("title"),
+      /#E8F1FF/, "the fill button did not show the shape's fill color");
     const resizeHandles = page.locator(
       '.page-shell[data-page-id="11"] .object-hit[data-object-id="101"] .shape-resize-handle',
     );
@@ -888,13 +910,13 @@ await withBrowser(output, async (browser, baseUrl) => {
       "false",
       "pending shape resize disabled further edits to the same shape",
     );
-    const shapeStrokeStyle = page.locator(
-      ".shape-style-editor .shape-stroke-style-select select",
-    );
+    const shapeStrokeStyle = page.locator(".object-sheet")
+      .getByRole("button", { name: "Stroke style", exact: true });
     assert.equal(await shapeStrokeStyle.isEnabled(), true,
       "pending shape resize disabled the style editor");
     const styleMessageCount = await messageCount(page, "editShapeStyle");
-    await shapeStrokeStyle.selectOption("dashed");
+    await shapeStrokeStyle.click();
+    await page.locator(".object-sheet .dash-panel").getByRole("button", { name: "Dashed", exact: true }).click();
     assert.equal(await messageCount(page, "editShapeStyle"), styleMessageCount,
       "a follow-up style edit was sent before the resize completed");
     await postShapeEditResult(page, {
@@ -923,8 +945,8 @@ await withBrowser(output, async (browser, baseUrl) => {
     );
     await page.getByRole("button", { name: "Lock placement" }).click();
     assert.equal(
-      await page.locator(".shape-style-editor input, .shape-style-editor select")
-        .evaluateAll((controls) => controls.every((control) => control.disabled)),
+      await page.locator(".object-sheet [data-lock-editable]")
+        .evaluateAll((controls) => controls.length > 0 && controls.every((control) => control.disabled)),
       true,
       "locking a shape left its style controls enabled",
     );
@@ -1012,29 +1034,20 @@ await withBrowser(output, async (browser, baseUrl) => {
       "pending line geometry disabled further edits to the same line",
     );
     await openSelectionStyle(page);
-    assert.equal(await page.locator(".shape-style-editor h2").textContent(), "Line style");
-    assert.equal(
-      await page.locator('.shape-style-editor input[aria-label="Fill color"]').count(),
-      0,
-      "selected line displayed fill controls",
+    assert.deepEqual(
+      await page.locator(".object-sheet .sheet-heading button").evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label"))),
+      ["Line color", "Line style", "Start arrow", "End arrow", "Constraints", "Lock placement"],
+      "a selected line's bar did not list its applicable controls",
     );
-    const lineStartArrowControl = page.locator(
-      '.shape-style-editor input[aria-label="Start arrow"]',
-    );
-    const lineEndArrowControl = page.locator(
-      '.shape-style-editor input[aria-label="End arrow"]',
-    );
-    assert.equal(await lineStartArrowControl.count(), 1,
-      "selected line omitted its start-arrow control");
-    assert.equal(await lineEndArrowControl.count(), 1,
-      "selected line omitted its end-arrow control");
-    const selectedLineStyle = page.locator(
-      '.shape-style-editor select[aria-label="Line style"]',
-    );
+    const lineStartArrowControl = page.locator(".object-sheet")
+      .getByRole("button", { name: "Start arrow", exact: true });
+    const selectedLineStyle = page.locator(".object-sheet")
+      .getByRole("button", { name: "Line style", exact: true });
     assert.equal(await selectedLineStyle.isEnabled(), true,
       "pending line geometry disabled the line style editor");
     const lineStyleMessageCount = await messageCount(page, "editShapeStyle");
-    await selectedLineStyle.selectOption("dotted");
+    await chooseSelectionStrokeStyle(page, "dotted");
     assert.equal(await messageCount(page, "editShapeStyle"), lineStyleMessageCount,
       "a follow-up line style edit was sent before geometry completed");
     await postShapeEditResult(page, {
@@ -1058,7 +1071,7 @@ await withBrowser(output, async (browser, baseUrl) => {
       operation: "style",
       status: "rejected",
     });
-    await lineStartArrowControl.check();
+    await lineStartArrowControl.click();
     const lineArrowEdit = await lastMessage(page, "editShapeStyle");
     assert.equal(lineArrowEdit.arrowStart, true);
     assert.equal(lineArrowEdit.arrowEnd, false);
@@ -1069,8 +1082,8 @@ await withBrowser(output, async (browser, baseUrl) => {
     });
     await page.getByRole("button", { name: "Lock placement" }).click();
     assert.equal(
-      await page.locator(".shape-style-editor input, .shape-style-editor select")
-        .evaluateAll((controls) => controls.every((control) => control.disabled)),
+      await page.locator(".object-sheet [data-lock-editable]")
+        .evaluateAll((controls) => controls.length > 0 && controls.every((control) => control.disabled)),
       true,
       "locking a line left its style controls enabled",
     );
@@ -1099,11 +1112,10 @@ await withBrowser(output, async (browser, baseUrl) => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.keyboard.press("l");
-    const rememberedLineStyle = page.locator(
-      ".toolbar > .shape-style-controls--line",
-    );
+    const rememberedLineStyle = page.locator(".insert-style-bar");
+    await rememberedLineStyle.waitFor({ state: "visible" });
     assert.equal(
-      await rememberedLineStyle.locator('input[aria-label="Line color"]').inputValue(),
+      await rememberedLineStyle.locator('input[type="color"][aria-label="Line color"]').inputValue(),
       "#dc2626",
       "the next line did not inherit the last edited line color",
     );
@@ -1113,13 +1125,13 @@ await withBrowser(output, async (browser, baseUrl) => {
       "the next line did not inherit the last edited line width",
     );
     assert.equal(
-      await rememberedLineStyle.locator('.stroke-style-picker > summary').getAttribute("title"),
+      await rememberedLineStyle.getByRole("button", { name: "Line style", exact: true }).getAttribute("title"),
       "Line style: Dashed",
       "the next line did not inherit the last edited line style",
     );
     assert.equal(
-      await rememberedLineStyle.locator('input[aria-label="Start arrow"]').isChecked(),
-      true,
+      await rememberedLineStyle.getByRole("button", { name: "Start arrow", exact: true }).getAttribute("aria-pressed"),
+      "true",
       "the next line did not inherit the last edited endpoint arrows",
     );
     await page.keyboard.press("Escape");
@@ -1138,16 +1150,14 @@ await withBrowser(output, async (browser, baseUrl) => {
       narrowZoomBox.x + narrowZoomBox.width <= narrowToolbarBox.x + narrowToolbarBox.width &&
       narrowZoomBox.y + narrowZoomBox.height <= narrowToolbarBox.y + narrowToolbarBox.height,
     "narrow editor placed zoom controls outside the toolbar");
-    assert.equal(await page.locator(".shape-style-popover").count(), 0,
-      "selection mode displayed the compact shape style controls");
+    assert.equal(await page.locator(".insert-style-bar").count(), 0,
+      "selection mode displayed the style of new shapes");
     await shapePicker.locator("summary").click();
     await shapePicker.getByRole("button", { name: "Rectangle" }).click();
-    const stylePopover = page.locator(".shape-style-popover");
-    assert.equal(await stylePopover.isVisible(), true,
-      "narrow drawing toolbar omitted its style popover");
-    await stylePopover.locator(":scope > summary").click();
-    assert.equal(await page.locator(".shape-style-popover-panel").isVisible(), true,
-      "narrow drawing toolbar did not open its style controls");
+    await page.locator(".insert-style-bar").waitFor({ state: "visible" });
+    const narrowInsertStyle = await page.locator(".insert-style-bar").boundingBox();
+    assert(narrowInsertStyle && narrowInsertStyle.x >= 0 && narrowInsertStyle.x + narrowInsertStyle.width <= 480,
+      `the style of new shapes did not fit a narrow window: ${JSON.stringify(narrowInsertStyle)}`);
     const narrowMarginRatio = await horizontalPageMarginRatio(page);
     assert(Math.abs(narrowMarginRatio - 0.04) < 0.005,
       `narrow editor margin was not proportional to its viewport: ${narrowMarginRatio}`);
@@ -1373,7 +1383,7 @@ await withBrowser(output, async (browser, baseUrl) => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".object-sheet").count(), 0, "details sheet did not close");
-    await page.locator(".activity-theme").click();
+    await page.locator(".theme-toggle").click();
     assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
     assert.equal(await page.evaluate(() => globalThis.__persisted.theme), "light");
     assert.equal(
@@ -1386,10 +1396,7 @@ await withBrowser(output, async (browser, baseUrl) => {
       '.page-shell[data-page-id="11"] .object-hit[data-object-id="101"]',
     ).click();
     await openSelectionStyle(page);
-    const failingStyleControl = page.locator(
-      ".shape-style-editor .shape-stroke-style-select select",
-    );
-    await failingStyleControl.selectOption("dashed");
+    await chooseSelectionStrokeStyle(page, "dashed");
     const failingStyleEdit = await lastMessage(page, "editShapeStyle");
 
     const failed = structuredClone(finalSnapshot);
@@ -1468,15 +1475,9 @@ await withBrowser(output, async (browser, baseUrl) => {
     await shapePicker.getByRole("button", { name: "Elbow line" }).click();
     assert.equal(await shapePicker.locator("summary").getAttribute("aria-label"), "Elbow line",
       "the elbow-line tool did not activate during a failed build");
-    const queuedArrowEnd = page.locator(
-      '.toolbar > .shape-style-controls--line input[aria-label="End arrow"]',
-    );
-    if (!await queuedArrowEnd.isChecked()) {
-      await queuedArrowEnd.evaluate((input) => {
-        input.checked = true;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-    }
+    const queuedArrowEnd = page.locator(".insert-style-bar")
+      .getByRole("button", { name: "End arrow", exact: true });
+    if (await queuedArrowEnd.getAttribute("aria-pressed") !== "true") await queuedArrowEnd.click();
     const insertionCountBeforeQueuedArrow = await messageCount(page, "insertShape");
     const queuedArrowPlacement = page.locator(
       '.page-shell[data-page-id="11"] .shape-placement-hit',
@@ -1567,8 +1568,8 @@ await withBrowser(output, async (browser, baseUrl) => {
       "a queued elbow arrow prevented selecting an existing shape",
     );
     assert.equal(
-      await page.locator(".shape-style-editor input, .shape-style-editor select")
-        .evaluateAll((controls) => controls.every((control) => !control.disabled)),
+      await page.locator(".object-sheet .sheet-heading .style-pick")
+        .evaluateAll((controls) => controls.length > 0 && controls.every((control) => !control.disabled)),
       true,
       "a queued elbow arrow disabled editing an existing shape",
     );
@@ -1584,35 +1585,23 @@ await withBrowser(output, async (browser, baseUrl) => {
     ).click();
     await openSelectionStyle(page);
     const queuedStyleMessageCount = await messageCount(page, "editShapeStyle");
-    const queuedFillColor = page.locator(
-      '.shape-style-editor input[aria-label="Fill color"]',
-    );
-    assert.equal(await queuedFillColor.isEnabled(), true,
-      "a failed build disabled the retained shape fill control");
-    await queuedFillColor.evaluate((input) => {
-      input.value = "#7c3aed";
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    const queuedStrokeStyle = page.locator(
-      '.shape-style-editor select[aria-label="Shape stroke style"]',
-    );
-    assert.equal(await queuedStrokeStyle.isEnabled(), true,
-      "a failed build disabled the retained shape stroke control");
-    await queuedStrokeStyle.selectOption("dash_dot");
+    assert.equal(await page.locator(".object-sheet")
+      .getByRole("button", { name: "Fill", exact: true }).isEnabled(), true,
+    "a failed build disabled the retained shape fill control");
+    await setSelectionFillColor(page, "#7c3aed");
+    assert.equal(await page.locator(".object-sheet")
+      .getByRole("button", { name: "Stroke style", exact: true }).isEnabled(), true,
+    "a failed build disabled the retained shape stroke control");
+    await chooseSelectionStrokeStyle(page, "dash_dot");
     assert.equal(await messageCount(page, "editShapeStyle"), queuedStyleMessageCount,
       "a stale preview sent shape style edits before a successful rebuild");
     assert.equal(
-      await page.locator('.shape-style-editor input[aria-label="Fill color"]').inputValue(),
+      await page.locator('.object-sheet .paint-panel input[aria-label="Fill color"]').inputValue(),
       "#7c3aed",
       "a later stroke change discarded the queued fill color",
     );
-    assert.equal(
-      await page.locator(
-        '.shape-style-editor select[aria-label="Shape stroke style"]',
-      ).inputValue(),
-      "dash_dot",
-      "the retained preview did not show the queued stroke style",
-    );
+    assert.equal(await selectionStrokeStyle(page), "dash_dot",
+      "the retained preview did not show the queued stroke style");
     const queuedShapePreview = page.locator(
       '.page-shell[data-page-id="11"] .shape-edit-preview',
     );
@@ -1787,11 +1776,7 @@ await withBrowser(output, async (browser, baseUrl) => {
     ).click();
     await openSelectionStyle(page);
     const editCountBeforeMissingTarget = await messageCount(page, "editShapeStyle");
-    await page.locator('.shape-style-editor input[aria-label="Fill color"]')
-      .evaluate((input) => {
-        input.value = "#0f766e";
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+    await setSelectionFillColor(page, "#0f766e");
     assert.equal(await messageCount(page, "editShapeStyle"), editCountBeforeMissingTarget,
       "a stale style edit was sent before target reconciliation");
     const missingShapeTarget = structuredClone(finalSnapshot);
@@ -1837,7 +1822,7 @@ await withBrowser(output, async (browser, baseUrl) => {
     );
 
     await page.getByRole("button", { name: "Pages" }).click();
-    assert.equal(await page.locator("aside.sidebar").count(), 0, "active sidebar did not close through its activity button");
+    assert.equal(await page.locator("aside.sidebar").count(), 0, "active sidebar did not close through its toolbar button");
     await page.getByRole("button", { name: "Outline" }).click();
     assert.equal(await page.locator(".sidebar-title").textContent(), "Outline");
     assert(await page.locator(".outline-row").count() >= 4, "outline sidebar omitted document structure");
@@ -2151,12 +2136,8 @@ async function exerciseComponentWidth(browser, baseUrl, initial) {
       '.page-shell[data-page-id="22"] .ss-item[data-ss-node-id="202"]',
     );
     await target.click();
-    await page.getByRole("button", { name: "Position & size", exact: true }).click();
-    assert.equal(
-      await page.locator('input[aria-label="Placement width"]').inputValue(),
-      "380",
-      "the component details omitted its editable width",
-    );
+    assert.equal(await page.locator('input[aria-label="Placement width"]').count(), 0,
+      "the selection bar offered a width field; widths change on the page");
     const handle = page.locator(
       '.page-shell[data-page-id="22"] .component-width-handle',
     );
@@ -2363,7 +2344,33 @@ async function messageCount(page, type) {
 }
 
 
+// The selection bar shows a shape's style controls whenever it is selected.
 async function openSelectionStyle(page) {
-  const button = page.getByRole("button", { name: "Style", exact: true });
-  if (await button.getAttribute("aria-expanded") !== "true") await button.click();
+  await page.locator(".object-sheet .style-pick").first().waitFor();
+}
+
+// Function declarations are hoisted above the top-level checks; a constant
+// here would not be initialized yet.
+function strokeStyleLabels() {
+  return { solid: "Solid", dashed: "Dashed", dotted: "Dotted", dash_dot: "Dash-dot" };
+}
+
+// Picks a dash pattern from the selection bar's stroke or line style menu.
+async function chooseSelectionStrokeStyle(page, style) {
+  const sheet = page.locator(".object-sheet");
+  await sheet.locator(".dash-pick").click();
+  await sheet.locator(".dash-panel").getByRole("button", { name: strokeStyleLabels()[style], exact: true }).click();
+}
+
+// Sets the color field in the selection bar's fill panel.
+async function setSelectionFillColor(page, color) {
+  await page.locator('.object-sheet .paint-panel input[aria-label="Fill color"]').evaluate((input, value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, color);
+}
+
+async function selectionStrokeStyle(page) {
+  const title = await page.locator(".object-sheet .dash-pick").getAttribute("title");
+  return Object.entries(strokeStyleLabels()).find(([, label]) => title.endsWith(`: ${label}`))?.[0];
 }

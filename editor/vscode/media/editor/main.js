@@ -21,7 +21,6 @@ import { disposePdfItems, disposePdfRuntime, refreshPdfItems, renderPdfItems } f
 import { PresentationController, createPresentationState } from "../../out/render/presentation.js";
 import {
   reconcileSidebarSnapshot,
-  renderActivityRail,
   renderSidebar,
   syncSidebarLocks,
 } from "./sidebar.js";
@@ -30,6 +29,7 @@ import { TranslationController } from "./translation.js";
 import { WorkspaceView } from "./workspace.js";
 
 const vscode = acquireVsCodeApi();
+const narrowWebviewWidth = 600;
 let persistedState = vscode.getState() || {};
 const state = {
   snapshot: null,
@@ -38,7 +38,8 @@ const state = {
   buildRevision: -1,
   buildStatus: "starting",
   buildDurationMs: null,
-  sidebar: "pages",
+  // A narrow webview starts with the page list folded behind its toggle.
+  sidebar: window.innerWidth < narrowWebviewWidth ? null : "pages",
   zoomMode: "fit",
   zoomScale: 1,
   previewScale: 1,
@@ -48,6 +49,7 @@ const state = {
   pointerMode: "select",
   shapeTool: "select",
   shapeStyle: structuredClone(defaultShapeStyle),
+  insertStyleSection: null,
   iconPickerOpen: false,
   iconQuery: "",
   iconStyle: "all",
@@ -145,7 +147,10 @@ const actions = {
   pointerOperationFinished: () => {
     flushDeferredSnapshots();
     workspace.schedulePageWindow();
+    workspace.scheduleObjectSheetPosition();
   },
+  toggleSidebar,
+  toggleTheme,
   previewMounted: (preview) => {
     void alignTextBaselines(preview).catch(() => {});
   },
@@ -593,9 +598,7 @@ function render() {
     return;
   }
   const shell = element("div", "editor-shell");
-  shell.append(renderActivityRail(state, { toggleSidebar, toggleTheme, presentation }));
-  if (state.sidebar) shell.append(renderSidebar(state, actions));
-  shell.append(workspace.render());
+  shell.append(workspace.render(state.sidebar ? renderSidebar(state, actions) : null));
   app.append(shell);
   navigation.restoreViewport(workspace.viewport);
   workspace.updateScale();

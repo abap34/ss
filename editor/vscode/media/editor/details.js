@@ -1,9 +1,11 @@
 import { element } from "./dom.js";
-import { formatNumber, previewFrame } from "./geometry.js";
 import { toolIcon } from "./tool-icons.js";
 import { editingTargetByNode, editingTargetKey } from "./editing-target.js";
-import { strokeStyleSelect } from "./shape-style.js";
+import { separator, styleControls } from "./style-controls.js";
 
+// The selection bar: style controls of a shape or line, then its constraints,
+// lock, and source. Panels open from the bar one at a time. Geometry has no
+// fields here; placements move and resize on the page.
 export function renderObjectSheet(state, object, actions) {
   const target = editingTargetByNode(state.snapshot, object.id);
   const selectionKey = JSON.stringify([
@@ -14,50 +16,66 @@ export function renderObjectSheet(state, object, actions) {
     state.objectSheetSelection = selectionKey;
     state.objectSheetSections = {};
   }
-  const page = state.snapshot.layout.pages.find((candidate) =>
-    candidate.id === object.page_id
-  );
-  const baseFrame = actions.translation?.frame(page, object) ||
-    previewFrame(page, object);
-  const frame = actions.componentWidth?.frame(page, object, baseFrame) || baseFrame;
   const shapeTarget = actions.shape?.styleTarget(object.id);
   const locked = actions.objectLocks?.isLocked(object.id) || false;
-  const minimumWidth = actions.componentWidth?.minimum(object.id);
+  const name = object.name || `Placement ${object.id}`;
   const sheet = element("section", "object-sheet");
   sheet.dataset.objectId = String(object.id);
-  sheet.setAttribute("aria-label", `Actions for ${object.name || `Placement ${object.id}`}`);
-  const widthEdit = !shapeTarget && minimumWidth != null
-    ? {
+  sheet.setAttribute("aria-label", `Actions for ${name}`);
+  const bar = element("div", "sheet-heading");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", `Actions for ${name}`);
+  const sections = [];
+
+  if (shapeTarget && actions.shape.canEdit(shapeTarget)) {
+    const { items, panels } = styleControls(targetStyle(shapeTarget), {
       disabled: locked,
-      minimum: minimumWidth,
-      maximum: Math.max(
-        minimumWidth,
-        page.width - frame.x,
-      ),
-      change: (width) => actions.componentWidth.submit({
-        nodeId: object.id,
-        pageId: object.page_id,
-        fromBounds: frame,
-        toBounds: { ...frame, width },
-      }),
+      lockEditable: true,
+      change: (next) => applyTargetStyle(actions.shape, shapeTarget, next),
+    });
+    for (const { key, button, panel } of panels) {
+      sections.push(bindSection(state, object, key, button, panel, actions.detailsChanged));
     }
-    : null;
-  const sections = [
-    detailSection(
-      state, object, "bounds", "Position & size",
-      bounds(frame, widthEdit), actions.detailsChanged,
-    ),
-    detailSection(
-      state, object, "constraints", "Constraints",
-      relations(state, object), actions.detailsChanged,
-    ),
-  ];
-  if (shapeTarget) {
-    sections.push(detailSection(
-      state, object, "style", "Style",
-      shapeStyleEditor(shapeTarget, actions.shape, locked), actions.detailsChanged,
-    ));
+    if (locked) {
+      for (const item of items) item.title = "Unlock the placement to edit its style.";
+    }
+    bar.append(...items, separator());
   }
+
+  const values = state.snapshot.layout.relations.filter((relation) =>
+    relation.target?.node_id === object.id
+  );
+  const constraints = element("button", "sheet-action constraint-count");
+  constraints.type = "button";
+  constraints.title = values.length === 0
+    ? "Positioned by automatic layout"
+    : `${values.length} constraint${values.length === 1 ? "" : "s"}`;
+  constraints.setAttribute("aria-label", "Constraints");
+  constraints.append(toolIcon("constraints"));
+  if (values.length > 0) {
+    const count = element("span", "pick-value");
+    count.textContent = String(values.length);
+    constraints.append(count);
+  }
+  const constraintPanel = element("div", "sheet-panel constraint-panel");
+  constraintPanel.append(relations(state, object, values, () => {
+    constraints.click();
+    constraints.focus();
+  }));
+  sections.push(bindSection(
+    state, object, "constraints", constraints, constraintPanel, actions.detailsChanged,
+  ));
+  bar.append(constraints);
+
+  if (actions.objectLocks?.canLock(object.id)) {
+    bar.append(objectLockButton(object, actions.objectLocks));
+  }
+  if (object.location?.path) {
+    const source = iconButton("Open in Editor", toolIcon("source"), "sheet-source-button");
+    source.addEventListener("click", () => actions.revealSource(object));
+    bar.append(source);
+  }
+
   sheet.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     const open = sections.find(({ panel }) => !panel.hidden);
@@ -67,10 +85,7 @@ export function renderObjectSheet(state, object, actions) {
     open.button.click();
     open.button.focus();
   });
-  sheet.append(
-    heading(object, actions, sections.map((section) => section.button)),
-    ...sections.map((section) => section.panel),
-  );
+  sheet.append(bar, ...sections.map((section) => section.panel));
   return sheet;
 }
 
@@ -81,215 +96,51 @@ export function syncObjectSheetLocks(sheet, objectLocks) {
   for (const control of sheet.querySelectorAll("[data-lock-editable]")) {
     control.disabled = locked || control.dataset.lockEditable !== "true";
   }
-  const notice = sheet.querySelector(".shape-style-locked");
-  if (notice) notice.hidden = !locked;
 }
 
-function detailSection(state, object, key, label, content, changed) {
+function targetStyle(target) {
+  return {
+    line: target.kind === "line",
+    fill: { ...target.fill },
+    stroke: { ...target.stroke },
+    arrowStart: Boolean(target.arrow_start),
+    arrowEnd: Boolean(target.arrow_end),
+  };
+}
+
+function applyTargetStyle(shape, target, next) {
+  if (target.kind === "line") {
+    shape.editStyle(target, {
+      stroke: { ...next.stroke, enabled: true },
+      arrowStart: next.arrowStart,
+      arrowEnd: next.arrowEnd,
+    });
+    return;
+  }
+  if (!next.fill.enabled && !next.stroke.enabled) return;
+  shape.editStyle(target, { fill: { ...next.fill }, stroke: { ...next.stroke } });
+}
+
+// One panel per bar button; opening one closes the others.
+function bindSection(state, object, key, button, panel, changed) {
   const sections = state.objectSheetSections ??= {};
-  const panel = element("div", "sheet-panel");
   panel.id = `object-${object.id}-${key}`;
+  panel.dataset.section = key;
   panel.hidden = !sections[key];
-  const header = element("div", "sheet-panel-heading");
-  const title = element("strong");
-  title.textContent = label;
-  header.append(title);
-  panel.append(header, content);
-  const button = iconButton(label, toolIcon(key), "sheet-toggle");
   button.setAttribute("aria-controls", panel.id);
   button.setAttribute("aria-expanded", String(!panel.hidden));
-  const setOpen = (open) => {
-    sections[key] = open;
-    panel.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-  };
-  const close = iconButton("Close details", toolIcon("close"), "close-button");
-  close.addEventListener("click", () => {
-    setOpen(false);
-    button.focus();
-    changed?.();
-  });
-  header.append(close);
   button.addEventListener("click", () => {
     const open = panel.hidden;
     const sheet = button.closest(".object-sheet");
-    for (const other of sheet.querySelectorAll('.sheet-toggle[aria-expanded="true"]')) {
+    for (const other of sheet.querySelectorAll('.sheet-heading [aria-expanded="true"]')) {
       if (other !== button) other.click();
     }
-    setOpen(open);
+    sections[key] = open;
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
     changed?.();
   });
   return { button, panel };
-}
-
-function shapeStyleEditor(target, shape, locked) {
-  const editable = shape.canEdit(target);
-  const disabled = !editable || locked;
-  const line = target.kind === "line";
-  const container = element("div", "shape-style-editor");
-  const title = element("h2");
-  title.textContent = line ? "Line style" : "Shape style";
-  container.append(title);
-  const controls = element("div", "shape-style-fields");
-  const fields = [];
-  const editLine = (stroke, arrowStart = target.arrow_start, arrowEnd = target.arrow_end) =>
-    shape.editStyle(target, { stroke, arrowStart, arrowEnd });
-  if (!line) {
-    fields.push(
-      styleCheckbox("Fill", target.fill.enabled, (enabled) => {
-        if (!enabled && !target.stroke.enabled) return;
-        shape.editStyle(target, {
-          fill: { ...target.fill, enabled },
-          stroke: { ...target.stroke },
-        });
-      }),
-      styleColor("Fill color", target.fill.color, (color) => {
-        shape.editStyle(target, {
-          fill: { ...target.fill, color },
-          stroke: { ...target.stroke },
-        });
-      }),
-      styleNumber("Opacity", target.fill.opacity, 0, 1, 0.05, (opacity) => {
-        shape.editStyle(target, {
-          fill: { ...target.fill, opacity },
-          stroke: { ...target.stroke },
-        });
-      }),
-      styleCheckbox("Stroke", target.stroke.enabled, (enabled) => {
-        if (!enabled && !target.fill.enabled) return;
-        shape.editStyle(target, {
-          fill: { ...target.fill },
-          stroke: { ...target.stroke, enabled },
-        });
-      }),
-    );
-  }
-  fields.push(
-    styleColor(line ? "Line color" : "Stroke color", target.stroke.color, (color) => {
-      if (line) editLine({ ...target.stroke, color });
-      else shape.editStyle(target, {
-        fill: { ...target.fill },
-        stroke: { ...target.stroke, color },
-      });
-    }),
-    strokeStyleSelect(target.stroke.style, {
-      label: line ? "Style" : "Line",
-      ariaLabel: line ? "Line style" : "Shape stroke style",
-      disabled,
-      change: (style) => {
-        if (line) editLine({ ...target.stroke, style });
-        else shape.editStyle(target, {
-          fill: { ...target.fill },
-          stroke: { ...target.stroke, style },
-        });
-      },
-    }),
-    styleNumber(line ? "Weight" : "Width", target.stroke.width, 0.1, 24, 0.1, (width) => {
-      if (line) editLine({ ...target.stroke, width });
-      else shape.editStyle(target, {
-        fill: { ...target.fill },
-        stroke: { ...target.stroke, width },
-      });
-    }),
-  );
-  if (line) {
-    fields.push(
-      styleCheckbox("Start arrow", target.arrow_start, (enabled) => {
-        editLine({ ...target.stroke }, enabled, target.arrow_end);
-      }),
-      styleCheckbox("End arrow", target.arrow_end, (enabled) => {
-        editLine({ ...target.stroke }, target.arrow_start, enabled);
-      }),
-    );
-  }
-  controls.append(...fields);
-  for (const control of controls.querySelectorAll("input, select")) {
-    control.dataset.lockEditable = String(editable);
-    control.disabled = disabled;
-  }
-  const notice = element("small", "shape-style-locked");
-  notice.textContent = "Unlock the placement to edit its style.";
-  notice.hidden = !locked;
-  container.append(notice);
-  const themePaint = !line && themeFillDescription(target.fill);
-  if (themePaint) {
-    const note = element("small", "shape-style-theme-paint");
-    note.textContent = `The page theme fills this shape with ${themePaint}. A fill edit replaces it with a solid color.`;
-    container.append(note);
-  }
-  container.append(controls);
-  return container;
-}
-
-// A fill the page theme gives that the editor shows by its first color.
-function themeFillDescription(fill) {
-  if (!fill.enabled) return null;
-  switch (fill.paint) {
-    case "linear": return "a linear gradient";
-    case "radial": return "a radial gradient";
-    case "pattern": return "a pattern";
-    default: return null;
-  }
-}
-
-function styleCheckbox(label, checked, change) {
-  const control = element("label", "shape-style-checkbox");
-  const input = element("input");
-  input.type = "checkbox";
-  input.checked = checked;
-  input.setAttribute("aria-label", label);
-  input.addEventListener("change", () => change(input.checked));
-  control.append(input, document.createTextNode(label));
-  return control;
-}
-
-function styleColor(label, value, change) {
-  const control = element("label", "shape-style-color");
-  const caption = element("span");
-  caption.textContent = label;
-  const input = element("input");
-  input.type = "color";
-  input.value = value;
-  input.setAttribute("aria-label", label);
-  input.addEventListener("change", () => change(input.value));
-  control.append(caption, input);
-  return control;
-}
-
-function styleNumber(label, value, min, max, step, change) {
-  const control = element("label", "shape-style-number");
-  const caption = element("span");
-  caption.textContent = label;
-  const input = element("input");
-  input.type = "number";
-  input.value = String(value);
-  input.min = String(min);
-  input.max = String(max);
-  input.step = String(step);
-  input.setAttribute("aria-label", label);
-  input.addEventListener("change", () => {
-    const next = Number(input.value);
-    if (Number.isFinite(next)) change(Math.min(max, Math.max(min, next)));
-  });
-  control.append(caption, input);
-  return control;
-}
-
-function heading(object, actions, buttons) {
-  const container = element("div", "sheet-heading");
-  container.setAttribute("role", "toolbar");
-  container.setAttribute("aria-label", `Actions for ${object.name || `Placement ${object.id}`}`);
-  if (object.location?.path) {
-    const source = iconButton("Open in Editor", toolIcon("source"), "sheet-source-button");
-    source.addEventListener("click", () => actions.revealSource(object));
-    container.append(source);
-  }
-  if (actions.objectLocks?.canLock(object.id)) {
-    container.append(objectLockButton(object, actions.objectLocks));
-  }
-  // Constraints precede dimensions, matching the layout editing workflow.
-  container.append(buttons[1], buttons[0], ...buttons.slice(2));
-  return container;
 }
 
 function iconButton(label, icon, className) {
@@ -318,48 +169,7 @@ function updateObjectLockButton(button, locked) {
   button.replaceChildren(toolIcon(locked ? "lock" : "unlock"));
 }
 
-function bounds(frame, widthEdit) {
-  const container = element("div", "bounds");
-  container.append(
-    bound("X", frame.x),
-    bound("Y", frame.y),
-    widthEdit
-      ? editableBound(
-        "W",
-        frame.width,
-        widthEdit.minimum,
-        widthEdit.maximum,
-        widthEdit,
-      )
-      : bound("W", frame.width),
-    bound("H", frame.height),
-  );
-  return container;
-}
-
-function editableBound(label, value, minimum, maximum, edit) {
-  const node = element("label", "bound-edit");
-  const key = element("small");
-  key.textContent = label;
-  const input = element("input");
-  input.type = "number";
-  input.value = formatNumber(value);
-  input.min = String(minimum);
-  input.max = String(maximum);
-  input.step = "1";
-  input.dataset.lockEditable = "true";
-  input.disabled = edit.disabled;
-  input.setAttribute("aria-label", "Placement width");
-  input.addEventListener("change", () => {
-    const next = Number(input.value);
-    if (!Number.isFinite(next)) return;
-    edit.change(Math.min(maximum, Math.max(minimum, next)));
-  });
-  node.append(key, input);
-  return node;
-}
-
-function relations(state, object) {
+function relations(state, object, values, close) {
   const container = element("div", "relation-details");
   const heading = element("div", "relation-heading");
   const title = element("h2");
@@ -370,11 +180,10 @@ function relations(state, object) {
   key.textContent = "⇧";
   mode.append(key, document.createTextNode("Adjusting"));
   mode.title = "Shift: adjust constraint offsets";
-  heading.append(title, mode);
+  const closeButton = iconButton("Close details", toolIcon("close"), "close-button");
+  closeButton.addEventListener("click", close);
+  heading.append(title, mode, closeButton);
   container.append(heading);
-  const values = state.snapshot.layout.relations.filter((relation) =>
-    relation.target?.node_id === object.id
-  );
   if (values.length === 0) {
     const automatic = element("p", "automatic-layout");
     automatic.textContent = "Positioned by automatic layout";
@@ -464,12 +273,4 @@ function editorIcon() {
   const icon = toolIcon("source");
   icon.classList.add("source-icon");
   return icon;
-}
-
-function bound(label, value) {
-  const node = element("span");
-  const key = element("small");
-  key.textContent = label;
-  node.append(key, document.createTextNode(formatNumber(value)));
-  return node;
 }

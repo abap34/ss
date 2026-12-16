@@ -40,6 +40,35 @@ const definitions = Object.freeze({
     path: "M10 2v16M2 10h16M10 2 7 5M10 2l3 3M18 10l-3-3M18 10l-3 3M10 18l-3-3M10 18l3-3M2 10l3-3M2 10l3 3",
     strokeWidth: 1.6,
   },
+  pages: {
+    path: "M9 3v18",
+    rect: { x: 3, y: 3, width: 18, height: 18, rx: 2 },
+  },
+  outline: {
+    path: "M21 12h-8M21 6H8M21 18h-8M3 6v4c0 1.1.9 2 2 2h3M3 10v6c0 1.1.9 2 2 2h3",
+  },
+  present: {
+    filled: true,
+    path: "M7 4.5v15l12-7.5z",
+  },
+  "theme-light": {
+    path: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41",
+  },
+  "theme-dark": {
+    path: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z",
+  },
+  "arrow-start": {
+    path: "M20 12H5m6-6-6 6 6 6",
+  },
+  "arrow-end": {
+    path: "M4 12h15m-6-6 6 6-6 6",
+  },
+  check: {
+    path: "M20 6 9 17l-5-5",
+  },
+  chevron: {
+    path: "m6 9 6 6 6-6",
+  },
 });
 
 export function toolIcon(name) {

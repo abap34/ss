@@ -138,7 +138,7 @@ export async function exerciseTranslationLifecycle(page, current) {
   );
   const retainedNodes = [
     [page.locator(".editor-shell"), "editor shell"],
-    [page.locator(".activity-rail"), "activity rail"],
+    [page.locator(".toolbar"), "toolbar"],
     [page.locator(".sidebar"), "sidebar"],
     [page.locator(".workspace"), "workspace"],
     [retainedPageShell, "page shell"],

@@ -87,7 +87,7 @@ export async function exerciseSelectionClearing(browser, baseUrl, snapshot) {
     await assertSelected("switching tools must retain the selection");
     await page.locator('.page-shell[data-page-id="22"] .page-source-button').click();
     await assertSelected("opening the page source must retain the selection");
-    await sheet.getByRole("button", { name: "Position & size", exact: true }).click();
+    await sheet.getByRole("button", { name: "Constraints", exact: true }).click();
     await assertSelected("opening object details must retain the selection");
 
     const shapePicker = page.locator(".shape-picker");

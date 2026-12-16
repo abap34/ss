@@ -6,7 +6,9 @@ import {
 } from "./icon-insertion.js";
 import { InteractionController } from "./interaction.js";
 import { releasePage, renderPage } from "./document.js";
-import { strokeStylePicker } from "./shape-style.js";
+import { placeFloating } from "./floating-placement.js";
+import { formatNumber } from "./geometry.js";
+import { colorControls, styleControls } from "./style-controls.js";
 import { toolIcon } from "./tool-icons.js";
 
 const rulerSize = 26;
@@ -61,12 +63,17 @@ export class WorkspaceView {
     this.cleanupPan();
   }
 
-  render() {
+  render(sidebar = null) {
     this.resetInteractions();
     const previousPages = this.pageEntries;
     this.pageEntries = new Map();
     const main = element("main", "workspace");
     main.append(this.toolbar());
+    if (sidebar) {
+      main.classList.add("has-sidebar");
+      main.dataset.sidebar = this.state.sidebar;
+      main.append(sidebar);
+    }
     const viewport = element("div", "viewport");
     viewport.classList.toggle("viewport--pan", this.state.pointerMode === "pan");
     viewport.addEventListener("scroll", () => {
@@ -104,6 +111,8 @@ export class WorkspaceView {
     }
     viewport.append(pages);
     main.append(viewport);
+    const insertBar = this.insertStyleBar();
+    if (insertBar) main.append(insertBar);
     const sheet = this.objectSheet();
     if (sheet) main.append(sheet);
     const toast = this.toast();
@@ -274,9 +283,13 @@ export class WorkspaceView {
   }
 
   positionObjectSheet() {
+    this.positionInsertStyleBar();
     const sheet = this.root?.querySelector(":scope > .object-sheet");
     const object = this.selectedObject();
-    if (!sheet || !object || !this.root.isConnected) return;
+    if (!sheet || !object || !this.root.isConnected) {
+      this.syncResizeReadout(null);
+      return;
+    }
     const surface = this.viewport?.querySelector(
       `.page-shell[data-page-id="${object.page_id}"] > .page-surface`,
     );
@@ -289,45 +302,167 @@ export class WorkspaceView {
       width: Math.abs(line.end.x - line.start.x),
       height: Math.abs(line.end.y - line.start.y),
     };
-    const frame = this.interaction.shapeResizeDrag?.bounds ||
-      this.interaction.componentWidthInteraction.drag?.bounds || lineFrame ||
+    const resizeBounds = this.interaction.shapeResizeDrag?.bounds ||
+      this.interaction.componentWidthInteraction.drag?.bounds || null;
+    const frame = resizeBounds || lineFrame ||
       this.actions.shape.pendingBounds(object.id)?.bounds ||
       this.interaction.frameByNode(page, object.id);
     const root = this.root.getBoundingClientRect();
-    const view = this.viewport.getBoundingClientRect();
+    const viewRect = this.viewport.getBoundingClientRect();
     const rect = surface.getBoundingClientRect();
     const scale = rect.width / page.width;
-    const left = rect.left + frame.x * scale - root.left;
-    const top = rect.top + frame.y * scale - root.top;
-    const right = left + frame.width * scale;
-    const bottom = top + frame.height * scale;
+    const anchor = {
+      left: rect.left + frame.x * scale - root.left,
+      top: rect.top + frame.y * scale - root.top,
+    };
+    anchor.right = anchor.left + frame.width * scale;
+    anchor.bottom = anchor.top + frame.height * scale;
+    const view = relativeBox(viewRect, root);
     const inset = 8;
-    const minY = view.top - root.top + inset;
-    const maxY = view.bottom - root.top - inset;
-    const visible = right >= inset && left <= root.width - inset &&
-      bottom >= minY && top <= maxY;
-    sheet.style.visibility = visible ? "visible" : "hidden";
-    if (!visible) return;
+    // The bar steps aside while the pointer moves, resizes, or pans; a resize
+    // shows the size it would apply instead.
+    if (this.isPointerOperationActive()) {
+      sheet.style.visibility = "hidden";
+      this.syncResizeReadout(resizeBounds, anchor, view);
+      return;
+    }
+    this.syncResizeReadout(null);
     const bar = sheet.querySelector(".sheet-heading");
-    const x = Math.max(inset, Math.min(root.width - bar.offsetWidth - inset,
-      (left + right - bar.offsetWidth) / 2));
-    const above = top - bar.offsetHeight - inset;
-    const y = Math.max(minY, Math.min(maxY - bar.offsetHeight,
-      above >= minY ? above : bottom + inset));
-    sheet.style.left = `${x}px`;
-    sheet.style.top = `${y}px`;
-    sheet.style.setProperty("--sheet-panel-max-width", `${root.width - 2 * inset}px`);
-    sheet.style.setProperty("--sheet-panel-max-height", `${maxY - minY}px`);
+    const placement = placeFloating(
+      { width: bar.offsetWidth, height: bar.offsetHeight },
+      anchor,
+      view,
+      { margin: inset, avoid: guideLabelBoxes(surface, root) },
+    );
+    sheet.style.visibility = placement ? "visible" : "hidden";
+    if (!placement) return;
+    sheet.dataset.side = placement.side;
+    sheet.style.left = `${placement.x}px`;
+    sheet.style.top = `${placement.y}px`;
+    sheet.style.setProperty("--sheet-panel-max-width", `${view.right - view.left - 2 * inset}px`);
+    sheet.style.setProperty("--sheet-panel-max-height", `${view.bottom - view.top - 2 * inset}px`);
     const panel = sheet.querySelector(".sheet-panel:not([hidden])");
     if (!panel) return;
-    const panelX = Math.max(inset, Math.min(root.width - panel.offsetWidth - inset,
-      x + (bar.offsetWidth - panel.offsetWidth) / 2));
-    const panelAbove = Math.min(top, y) - panel.offsetHeight - inset;
-    const panelBelow = Math.max(bottom, y + bar.offsetHeight) + inset;
-    const panelY = panelAbove >= minY ? panelAbove :
-      Math.min(maxY - panel.offsetHeight, panelBelow);
-    panel.style.left = `${panelX - x}px`;
-    panel.style.top = `${panelY - y}px`;
+    const button = sheet.querySelector(`[aria-controls="${panel.id}"]`) || bar;
+    placePanel(panel, button, root, {
+      left: placement.x,
+      top: placement.y,
+      right: placement.x + bar.offsetWidth,
+      bottom: placement.y + bar.offsetHeight,
+    }, view, placement.side === "below" ? ["below", "above"] : ["above", "below"]);
+  }
+
+  syncResizeReadout(bounds, anchor = null, view = null) {
+    let readout = this.root?.querySelector(":scope > .resize-readout");
+    if (!bounds || !anchor || !view) {
+      readout?.remove();
+      return;
+    }
+    if (!readout) {
+      readout = element("div", "resize-readout");
+      readout.setAttribute("aria-hidden", "true");
+      this.root.append(readout);
+    }
+    readout.textContent = `${formatNumber(bounds.width)} × ${formatNumber(bounds.height)}`;
+    const placement = placeFloating(
+      { width: readout.offsetWidth, height: readout.offsetHeight },
+      anchor,
+      view,
+    );
+    readout.hidden = !placement;
+    if (!placement) return;
+    readout.style.left = `${placement.x}px`;
+    readout.style.top = `${placement.y}px`;
+  }
+
+  insertStyleBar() {
+    const tool = this.state.shapeTool;
+    if (tool === "select") return null;
+    const iconActive = tool === "icon";
+    const line = tool === "line" || tool === "elbow_line";
+    const bar = element("div", "insert-style-bar");
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", iconActive
+      ? "Style of new icons"
+      : line ? "Style of new lines" : "Style of new shapes");
+    const draft = this.state.shapeStyle;
+    const { items, panels } = iconActive
+      ? colorControls("Icon color", this.state.iconDraft.color,
+        (color) => this.actions.icon.setColor(color))
+      : styleControls({
+        line,
+        fill: { ...draft.fill },
+        stroke: { ...draft.stroke },
+        arrowStart: draft.arrowStart,
+        arrowEnd: draft.arrowEnd,
+      }, {
+        change: (next) => this.actions.shape.setDraft({
+          fill: { enabled: next.fill.enabled, color: next.fill.color, opacity: next.fill.opacity },
+          stroke: { ...next.stroke },
+          arrowStart: next.arrowStart,
+          arrowEnd: next.arrowEnd,
+        }),
+      });
+    const open = this.state.insertStyleSection;
+    for (const { key, button, panel } of panels) {
+      panel.id = `insert-style-${key}`;
+      panel.hidden = open !== key;
+      button.setAttribute("aria-controls", panel.id);
+      button.setAttribute("aria-expanded", String(!panel.hidden));
+      button.addEventListener("click", () => {
+        const opening = panel.hidden;
+        for (const other of bar.querySelectorAll('[aria-expanded="true"]')) {
+          if (other === button) continue;
+          other.setAttribute("aria-expanded", "false");
+          bar.querySelector(`#${other.getAttribute("aria-controls")}`).hidden = true;
+        }
+        panel.hidden = !opening;
+        button.setAttribute("aria-expanded", String(opening));
+        this.state.insertStyleSection = opening ? key : null;
+        this.positionInsertStyleBar();
+      });
+    }
+    bar.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const button = bar.querySelector('[aria-expanded="true"]');
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      button.click();
+      button.focus();
+    });
+    bar.append(...items, ...panels.map(({ panel }) => panel));
+    return bar;
+  }
+
+  positionInsertStyleBar() {
+    const bar = this.root?.querySelector(":scope > .insert-style-bar");
+    if (!bar || !this.root.isConnected) return;
+    const trigger = this.root.querySelector(this.state.shapeTool === "icon"
+      ? ".icon-picker > summary"
+      : ".shape-picker > summary");
+    if (!trigger) return;
+    const root = this.root.getBoundingClientRect();
+    const view = { left: 0, top: 0, right: root.width, bottom: root.height };
+    const placement = placeFloating(
+      { width: bar.offsetWidth, height: bar.offsetHeight },
+      relativeBox(trigger.getBoundingClientRect(), root),
+      view,
+      { gap: 6, sides: ["below"] },
+    );
+    bar.style.visibility = placement ? "visible" : "hidden";
+    if (!placement) return;
+    bar.style.left = `${placement.x}px`;
+    bar.style.top = `${placement.y}px`;
+    const panel = bar.querySelector(".sheet-panel:not([hidden])");
+    if (!panel) return;
+    const button = bar.querySelector(`[aria-controls="${panel.id}"]`);
+    placePanel(panel, button, root, {
+      left: placement.x,
+      top: placement.y,
+      right: placement.x + bar.offsetWidth,
+      bottom: placement.y + bar.offsetHeight,
+    }, view, ["below"]);
   }
 
   syncRelativeAdjustment() {
@@ -440,15 +575,12 @@ export class WorkspaceView {
 
   toolbar() {
     const bar = element("div", "toolbar");
-    const zoom = this.zoomControls();
-    const status = element("div", "build-status");
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
-    status.setAttribute("aria-atomic", "true");
-    applyBuildStatus(
-      status,
-      this.state.buildStatus,
-      this.state.buildDurationMs,
+    const start = element("div", "toolbar-start");
+    start.setAttribute("role", "group");
+    start.setAttribute("aria-label", "Sidebar views");
+    start.append(
+      this.sidebarButton("pages", "Pages"),
+      this.sidebarButton("outline", "Outline"),
     );
     const tools = element("div", "shape-tools");
     tools.setAttribute("role", "group");
@@ -459,23 +591,56 @@ export class WorkspaceView {
       this.shapePicker(),
       this.iconPicker(),
     );
-    bar.append(zoom, tools);
-    if (this.state.shapeTool !== "select") {
-      const iconActive = this.state.shapeTool === "icon";
-      bar.append(
-        iconActive ? this.iconStyleControls() : this.shapeStyleControls(),
-        iconActive ? this.iconStylePopover() : this.shapeStylePopover(),
-      );
-    }
-    const restart = element("button", "restart-button");
+    const end = element("div", "toolbar-end");
+    const status = element("div", "build-status");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.setAttribute("aria-atomic", "true");
+    applyBuildStatus(
+      status,
+      this.state.buildStatus,
+      this.state.buildDurationMs,
+    );
+    const nextTheme = this.state.theme === "dark" ? "light" : "dark";
+    const theme = element("button", "toolbar-button theme-toggle");
+    theme.type = "button";
+    theme.title = `Use ${nextTheme} theme`;
+    theme.setAttribute("aria-label", theme.title);
+    theme.append(toolIcon(`theme-${nextTheme}`));
+    theme.addEventListener("click", () => this.actions.toggleTheme());
+    const restart = element("button", "toolbar-button restart-button");
     restart.type = "button";
     restart.title = "Restart language server";
     restart.setAttribute("aria-label", restart.title);
     restart.disabled = this.state.buildStatus === "restarting";
     restart.append(toolIcon("restart"));
     restart.addEventListener("click", () => this.actions.restart());
-    bar.append(status, restart);
+    end.append(this.zoomControls(), status, theme, restart);
+    if (this.state.snapshot?.layout.pages.length > 0) {
+      const present = element("button", "present-button");
+      present.type = "button";
+      present.title = "Start presentation from the beginning";
+      present.setAttribute("aria-label", present.title);
+      const label = element("span", "present-label");
+      label.textContent = "Present";
+      present.append(toolIcon("present"), label);
+      present.addEventListener("click", () => this.actions.presentation.start());
+      end.append(present);
+    }
+    bar.append(start, tools, end);
     return bar;
+  }
+
+  sidebarButton(view, label) {
+    const active = this.state.sidebar === view;
+    const button = element("button", `toolbar-button sidebar-toggle${active ? " is-active" : ""}`);
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.setAttribute("aria-pressed", String(active));
+    button.append(toolIcon(view));
+    button.addEventListener("click", () => this.actions.toggleSidebar(view));
+    return button;
   }
 
   zoomControls() {
@@ -657,7 +822,7 @@ export class WorkspaceView {
     summary.title = active?.[1] || "Shapes";
     const icon = element("span", "shape-picker-summary-icon");
     icon.append(shapePreview(active?.[0] || "rectangle"));
-    const label = element("span");
+    const label = element("span", "shape-picker-label");
     label.textContent = active?.[1] || "Shapes";
     const chevron = element("span", "shape-picker-chevron");
     chevron.textContent = "⌄";
@@ -718,7 +883,7 @@ export class WorkspaceView {
     icon.style.color = draft.color;
     if (draft.svg) appendTrustedSvg(icon, draft.svg);
     else icon.append(element("span", "icon-picker-placeholder"));
-    const label = element("span");
+    const label = element("span", "shape-picker-label");
     label.textContent = "Icons";
     const chevron = element("span", "shape-picker-chevron");
     chevron.textContent = "⌄";
@@ -832,117 +997,6 @@ export class WorkspaceView {
       return false;
     }
     return this.actions.icon.loadMore();
-  }
-
-  iconStyleControls() {
-    const group = element("div", "shape-style-controls icon-style-controls");
-    group.append(colorControl(
-      "Icon color",
-      this.state.iconDraft.color,
-      (color) => this.actions.icon.setColor(color),
-    ));
-    return group;
-  }
-
-  iconStylePopover() {
-    const popover = element("details", "shape-style-popover");
-    const summary = element("summary");
-    summary.textContent = "Color";
-    summary.setAttribute("aria-label", "Icon color");
-    const panel = element("div", "shape-style-popover-panel");
-    panel.append(this.iconStyleControls());
-    popover.append(summary, panel);
-    return popover;
-  }
-
-  shapeStyleControls() {
-    const line = this.state.shapeTool === "line" ||
-      this.state.shapeTool === "elbow_line";
-    const group = element(
-      "div",
-      `shape-style-controls${line ? " shape-style-controls--line" : ""}`,
-    );
-    const draft = this.state.shapeStyle;
-    const controls = [];
-    if (!line) {
-      controls.push(
-        styleToggle("Fill", draft.fill.enabled, (enabled) => {
-          this.actions.shape.setDraft({
-            ...draft,
-            fill: { ...draft.fill, enabled },
-          });
-        }),
-        colorControl("Fill color", draft.fill.color, (color) => {
-          this.actions.shape.setDraft({
-            ...draft,
-            fill: { ...draft.fill, color },
-          });
-        }),
-        numberControl("Fill opacity", draft.fill.opacity, 0, 1, 0.05, (opacity) => {
-          this.actions.shape.setDraft({
-            ...draft,
-            fill: { ...draft.fill, opacity },
-          });
-        }),
-        styleToggle("Stroke", draft.stroke.enabled, (enabled) => {
-          this.actions.shape.setDraft({
-            ...draft,
-            stroke: { ...draft.stroke, enabled },
-          });
-        }),
-      );
-    }
-    controls.push(
-      colorControl(line ? "Line color" : "Stroke color", draft.stroke.color, (color) => {
-        this.actions.shape.setDraft({
-          ...draft,
-          stroke: { ...draft.stroke, color },
-        });
-      }),
-      strokeStylePicker(draft.stroke.style, {
-        ariaLabel: line ? "Line style" : "Stroke style",
-        change: (style) => {
-          this.actions.shape.setDraft({
-            ...draft,
-            stroke: { ...draft.stroke, style },
-          });
-        },
-      }),
-      numberControl(line ? "Line weight" : "Stroke width", draft.stroke.width, 0.1, 24, 0.1, (width) => {
-        this.actions.shape.setDraft({
-          ...draft,
-          stroke: { ...draft.stroke, width },
-        });
-      }),
-    );
-    if (line) {
-      controls.push(
-        styleToggle("Start arrow", draft.arrowStart, (arrowStart) => {
-          this.actions.shape.setDraft({ ...draft, arrowStart });
-        }),
-        styleToggle("End arrow", draft.arrowEnd, (arrowEnd) => {
-          this.actions.shape.setDraft({ ...draft, arrowEnd });
-        }),
-      );
-    }
-    group.append(...controls);
-    return group;
-  }
-
-  shapeStylePopover() {
-    const popover = element("details", "shape-style-popover");
-    const summary = element("summary");
-    summary.textContent = "Style";
-    summary.setAttribute(
-      "aria-label",
-      this.state.shapeTool === "line" || this.state.shapeTool === "elbow_line"
-        ? "Line style"
-        : "Shape style",
-    );
-    const panel = element("div", "shape-style-popover-panel");
-    panel.append(this.shapeStyleControls());
-    popover.append(summary, panel);
-    return popover;
   }
 
   updateBuildStatus() {
@@ -1257,46 +1311,34 @@ function modeOption(value, label, current) {
   return option;
 }
 
-function styleToggle(label, checked, change) {
-  const control = element("label", "style-toggle");
-  const input = element("input");
-  input.type = "checkbox";
-  input.checked = checked;
-  input.setAttribute("aria-label", label);
-  input.addEventListener("change", () => change(input.checked));
-  control.append(input, document.createTextNode(label));
-  return control;
+function relativeBox(rect, root) {
+  return {
+    left: rect.left - root.left,
+    top: rect.top - root.top,
+    right: rect.right - root.left,
+    bottom: rect.bottom - root.top,
+  };
 }
 
-function colorControl(label, value, change) {
-  const control = element("label", "style-color");
-  control.title = label;
-  const input = element("input");
-  input.type = "color";
-  input.value = value;
-  input.setAttribute("aria-label", label);
-  input.addEventListener("change", () => change(input.value));
-  control.append(input);
-  return control;
+// Constraint offsets drawn on a page; floating controls keep clear of them.
+function guideLabelBoxes(surface, root) {
+  return [...surface.querySelectorAll(".constraint-offset")]
+    .map((label) => relativeBox(label.getBoundingClientRect(), root))
+    .filter((box) => box.right > box.left && box.bottom > box.top);
 }
 
-function numberControl(label, value, min, max, step, change) {
-  const control = element("label", "style-number");
-  const caption = element("span");
-  caption.textContent = label === "Fill opacity" ? "α" : "pt";
-  const input = element("input");
-  input.type = "number";
-  input.value = String(value);
-  input.min = String(min);
-  input.max = String(max);
-  input.step = String(step);
-  input.setAttribute("aria-label", label);
-  input.addEventListener("change", () => {
-    const next = Number(input.value);
-    if (Number.isFinite(next)) change(Math.min(max, Math.max(min, next)));
-  });
-  control.append(input, caption);
-  return control;
+// A panel opens beside the bar, aligned with the button that opened it.
+function placePanel(panel, button, root, barBox, view, sides) {
+  const buttonBox = relativeBox(button.getBoundingClientRect(), root);
+  const placement = placeFloating(
+    { width: panel.offsetWidth, height: panel.offsetHeight },
+    { left: buttonBox.left, right: buttonBox.right, top: barBox.top, bottom: barBox.bottom },
+    view,
+    { gap: 6, sides, aligns: ["start", "center", "end"] },
+  );
+  if (!placement) return;
+  panel.style.left = `${placement.x - barBox.left}px`;
+  panel.style.top = `${placement.y - barBox.top}px`;
 }
 
 function shapePreview(tool) {
