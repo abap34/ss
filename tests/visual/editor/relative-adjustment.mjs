@@ -105,13 +105,17 @@ export async function exerciseRelativeAdjustment(browser, baseUrl, snapshot, out
     await page.mouse.move(x + 20, y + 12);
     const connectorEnd = await connector.getAttribute("x2");
     assert(Number(connectorEnd) > 240, "the constraint connector did not follow the active drag");
+    assert.equal(await page.locator(".resize-readout .readout-value").textContent(), "Keeps relations");
     await page.keyboard.up("Shift");
+    await expectMode(page, true);
+    await page.keyboard.down("Alt");
     await expectMode(page, false);
     assert.equal(await target.evaluate((node) => node.classList.contains("is-dragging")), true,
-      "releasing Shift interrupted the active drag");
+      "pressing Option interrupted the active drag");
     await page.mouse.up();
+    await page.keyboard.up("Alt");
     assert.equal(await lastTranslationMode(page), "absolute",
-      "releasing Shift without another pointer move submitted a relative edit");
+      "pressing Option without another pointer move did not place from the page");
 
     await page.evaluate(() => {
       const request = globalThis.__messages.filter((message) => message.type === "translate").at(-1);
@@ -135,14 +139,11 @@ export async function exerciseRelativeAdjustment(browser, baseUrl, snapshot, out
     await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2);
     await page.mouse.down();
     await page.mouse.move(moved.x + moved.width / 2 + 10, moved.y + moved.height / 2 + 6);
-    await page.keyboard.down("Shift");
     await expectMode(page, true);
     await page.mouse.up();
     assert.equal(await lastTranslationMode(page), "relative",
-      "pressing Shift during a drag did not submit a relative edit");
-    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+      "a plain drag did not keep the placement's relations");
     await expectMode(page, false);
-    await page.keyboard.up("Shift");
     assert.equal(await workspace.count(), 1);
     assert.deepEqual(errors, []);
   } finally {

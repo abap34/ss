@@ -1610,6 +1610,11 @@ button {
   pointer-events: none;
   white-space: nowrap;
 }
+.resize-readout .readout-hint {
+  margin-left: 8px;
+  font-weight: 400;
+  opacity: 0.72;
+}
 .relation-details h2 {
   margin: 0;
   color: var(--text);

@@ -92,9 +92,12 @@ export async function exerciseSnapping(browser, baseUrl, snapshot, output) {
       assert.equal(await translationCount(page), 1, "pointer cancellation committed a snapped drag");
       await expectPosition(preview, original.x + 60 * scale, original.y + 21);
 
+      // An Option drag places from the page even where it snaps.
       const absoluteStart = await pressObject(page, target);
+      await page.keyboard.down("Alt");
       await page.mouse.move(absoluteStart.x + 3, absoluteStart.y + 15);
       await page.mouse.up();
+      await page.keyboard.up("Alt");
       const absolute = await lastTranslation(page);
       assert.equal(absolute.mode, "absolute");
       assert.equal(absolute.toBounds.x, 300);

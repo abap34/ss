@@ -27,9 +27,7 @@ export async function exerciseTranslationLifecycle(page, current) {
   );
   assert(initialPreviewBox, "movable object had no rendered preview bounds");
 
-  await page.keyboard.down("Shift");
   await drag(page, box, 32, 24);
-  await page.keyboard.up("Shift");
   const translate = await lastMessage(page, "translate");
   assert.equal(translate.snapshotId, current.snapshot_id);
   assert.equal(translate.nodeId, 202);

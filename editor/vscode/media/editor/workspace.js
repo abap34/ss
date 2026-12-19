@@ -287,7 +287,7 @@ export class WorkspaceView {
     const sheet = this.root?.querySelector(":scope > .object-sheet");
     const object = this.selectedObject();
     if (!sheet || !object || !this.root.isConnected) {
-      this.syncResizeReadout(null);
+      this.syncReadout(null);
       return;
     }
     const surface = this.viewport?.querySelector(
@@ -323,10 +323,12 @@ export class WorkspaceView {
     // shows the size it would apply instead.
     if (this.isPointerOperationActive()) {
       sheet.style.visibility = "hidden";
-      this.syncResizeReadout(resizeBounds, anchor, view);
+      this.syncReadout(resizeBounds
+        ? { text: `${formatNumber(resizeBounds.width)} × ${formatNumber(resizeBounds.height)}` }
+        : this.interaction.dragReadout(), anchor, view);
       return;
     }
-    this.syncResizeReadout(null);
+    this.syncReadout(null);
     const bar = sheet.querySelector(".sheet-heading");
     const placement = placeFloating(
       { width: bar.offsetWidth, height: bar.offsetHeight },
@@ -352,9 +354,13 @@ export class WorkspaceView {
     }, view, placement.side === "below" ? ["below", "above"] : ["above", "below"]);
   }
 
-  syncResizeReadout(bounds, anchor = null, view = null) {
+  /**
+   * The readout that stands in for the bar while the pointer resizes or moves
+   * the selection: the size a resize applies, or what a move writes.
+   */
+  syncReadout(content, anchor = null, view = null) {
     let readout = this.root?.querySelector(":scope > .resize-readout");
-    if (!bounds || !anchor || !view) {
+    if (!content || !anchor || !view) {
       readout?.remove();
       return;
     }
@@ -363,7 +369,14 @@ export class WorkspaceView {
       readout.setAttribute("aria-hidden", "true");
       this.root.append(readout);
     }
-    readout.textContent = `${formatNumber(bounds.width)} × ${formatNumber(bounds.height)}`;
+    const value = element("span", "readout-value");
+    value.textContent = content.text;
+    readout.replaceChildren(value);
+    if (content.hint) {
+      const hint = element("span", "readout-hint");
+      hint.textContent = content.hint;
+      readout.append(hint);
+    }
     const placement = placeFloating(
       { width: readout.offsetWidth, height: readout.offsetHeight },
       anchor,

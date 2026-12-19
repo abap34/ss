@@ -65,6 +65,10 @@ All notable changes to `ss` are recorded here.
 - The WYSIWYG editor's labels and messages speak of placements instead of
   objects and components, such as the `Placement width` field, the
   `Lock placement` button, and the messages after a resize or a deletion.
+- Dragging a placement in the WYSIWYG editor keeps its relations and rewrites
+  their offsets; hold Option to place it from the page instead. Arrow keys
+  move the selection by 1pt, or 10pt with Shift, in the same way, and a
+  readout beside a drag says what it writes.
 
 ### Fixed
 

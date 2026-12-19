@@ -95,7 +95,7 @@ export async function exerciseObjectDrag(browser, baseUrl, snapshot) {
       await page.mouse.up();
       const [edit] = await translations(page);
       assert(edit, "deliberate dragging did not send a source translation");
-      assert.equal(edit.mode, "absolute");
+      assert.equal(edit.mode, "relative", "a plain drag did not keep the placement's relations");
       assert(Math.abs(edit.toBounds.x - edit.fromBounds.x - 12 / scale) < 0.01 &&
         Math.abs(edit.toBounds.y - edit.fromBounds.y - 8 / scale) < 0.01,
       "dragging used screen pixels as document coordinates");
@@ -106,13 +106,15 @@ export async function exerciseObjectDrag(browser, baseUrl, snapshot) {
       await page.mouse.move(preciseStart.x + 2, preciseStart.y + 1);
       assert.equal(await target.evaluate((node) => node.classList.contains("is-dragging")), true,
         "returning inside the threshold canceled an active drag");
-      await page.keyboard.down("Shift");
+      await page.keyboard.down("Alt");
+      await page.waitForFunction(() =>
+        document.querySelector(".resize-readout .readout-value")?.textContent.startsWith("From page "));
       await page.mouse.up();
-      await page.keyboard.up("Shift");
+      await page.keyboard.up("Alt");
       const precise = (await translations(page)).at(-1);
       assert.equal((await translations(page)).length, 2,
         "an activated drag could not finish with a small adjustment");
-      assert.equal(precise.mode, "relative");
+      assert.equal(precise.mode, "absolute", "an Option drag did not place from the page");
       assert(Math.abs(precise.toBounds.x - precise.fromBounds.x - 2 / scale) < 0.01,
         "the activation threshold prevented a fine adjustment");
       await rejectTranslation(page, precise);

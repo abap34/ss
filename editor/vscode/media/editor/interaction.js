@@ -3,6 +3,7 @@ import { ComponentWidthInteraction } from "./component-width-interaction.js";
 import {
   clampPoint,
   editableAncestorNodeId,
+  formatNumber,
   previewFrame,
   subtreeNodeIds,
 } from "./geometry.js";
@@ -20,6 +21,15 @@ const minimumResizedShapeExtent = 4;
 const pointerMovementTolerance = 0.25;
 // Use CSS pixels so click jitter has the same tolerance at every preview zoom.
 const objectDragStartDistance = 5;
+const nudgeStep = 1;
+const nudgeLargeStep = 10;
+const nudgeDirections = Object.freeze({
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+});
+const pageKeyOffsets = Object.freeze({ ArrowUp: -1, ArrowDown: 1, PageUp: -1, PageDown: 1 });
 const defaultLineLength = 160;
 const lineSnapAngle = Math.PI / 12;
 const lineArrowMinimumSize = 8;
@@ -143,8 +153,13 @@ export class InteractionController {
       this.componentWidthInteraction.isActive();
   }
 
+  /**
+   * Whether the relations of the selection are on show for adjustment: while
+   * a drag keeps them, or while Shift previews what a drag would keep.
+   */
   isRelativeAdjustmentActive() {
-    return this.shiftPressed && this.state.pointerMode === "select" &&
+    const active = this.drag ? this.dragMode() === "relative" : this.shiftPressed;
+    return active && this.state.pointerMode === "select" &&
       this.state.shapeTool === "select" && !this.state.presentation?.active &&
       !this.placement && !this.lineEndpointDrag && !this.shapeResizeDrag &&
       !this.componentWidthInteraction.isActive() &&
@@ -152,8 +167,46 @@ export class InteractionController {
       this.isMovable(this.state.selectedObjectId);
   }
 
+  /**
+   * Whether a move can keep the placement's relations: a placement without a
+   * binding has none in source, so it is placed from the page instead.
+   */
+  canKeepRelations(nodeId) {
+    const target = this.state.snapshot?.editing.find((candidate) => candidate.node_id === nodeId);
+    return target != null && !target.binding_required;
+  }
+
+  /** How the drag in progress edits the source: "relative" keeps relations. */
+  dragMode() {
+    return this.drag ? this.dragModeOf(this.drag) : null;
+  }
+
+  dragModeOf(drag) {
+    return drag.placeFromPage || !this.canKeepRelations(drag.object.id) ? "absolute" : "relative";
+  }
+
+  /** What the drag in progress would write, for the readout beside it. */
+  dragReadout() {
+    const drag = this.drag;
+    if (!drag?.active) return null;
+    if (this.dragMode() === "relative") {
+      return { text: "Keeps relations", hint: "⌥ Place from page" };
+    }
+    return {
+      text: `From page ${formatNumber(drag.to.x)}, ${formatNumber(drag.to.y)}`,
+      hint: this.canKeepRelations(drag.object.id) ? "Release ⌥ to keep relations" : null,
+    };
+  }
+
+  setPlaceFromPage(pressed) {
+    const drag = this.drag;
+    if (!drag || drag.placeFromPage === pressed) return;
+    drag.placeFromPage = pressed;
+    this.refreshDragConstraints();
+    this.actions.relativeAdjustmentChanged?.();
+  }
+
   setShiftPressed(pressed) {
-    if (this.drag) this.drag.relative = pressed;
     if (this.shiftPressed === pressed) return;
     this.shiftPressed = pressed;
     if (pressed && this.drag) this.refreshDragConstraints();
@@ -161,6 +214,7 @@ export class InteractionController {
   }
 
   handleKeyup(event) {
+    if (event.key === "Alt") this.setPlaceFromPage(false);
     if (event.key === "Shift") this.shiftKeys.delete(event.code || event.key);
     this.setShiftPressed(event.shiftKey || this.shiftKeys.size > 0);
   }
@@ -259,6 +313,10 @@ export class InteractionController {
   }
 
   handleKeydown(event) {
+    if (event.key === "Alt" && this.drag) {
+      event.preventDefault();
+      this.setPlaceFromPage(true);
+    }
     if (event.key === "Shift") this.shiftKeys.add(event.code || event.key);
     this.setShiftPressed(event.shiftKey || this.shiftKeys.size > 0);
     if (event.key === "Escape") {
@@ -308,6 +366,7 @@ export class InteractionController {
       event.preventDefault();
       return;
     }
+    if (this.nudgeFromKey(event)) return;
     if (this.navigatePageFromKey(event)) return;
     // A presentation owns "l" (laser pointer) and marks the key as handled.
     if (event.key.toLowerCase() !== "l" || event.defaultPrevented || event.metaKey || event.ctrlKey ||
@@ -320,13 +379,49 @@ export class InteractionController {
     this.actions.shape.selectTool("line");
   }
 
+  /**
+   * Arrow keys move the selection by 1pt, or 10pt with Shift, keeping its
+   * relations like a drag. A selection takes the arrow keys even when it
+   * cannot move, so they never switch pages under it.
+   */
+  nudgeFromKey(event) {
+    const direction = nudgeDirections[event.key];
+    const nodeId = this.state.selectedObjectId;
+    if (!direction || nodeId == null || event.defaultPrevented || event.metaKey ||
+        event.ctrlKey || event.altKey || this.isPointerOperationActive() ||
+        this.state.pointerMode !== "select" || this.state.shapeTool !== "select" ||
+        isTypingTarget(event.target)) {
+      return false;
+    }
+    const object = this.state.snapshot?.layout.objects.find((candidate) => candidate.id === nodeId);
+    const page = object && this.state.snapshot.layout.pages.find((candidate) => candidate.id === object.page_id);
+    if (!page) return false;
+    event.preventDefault();
+    if (!this.isMovable(nodeId)) return true;
+    const step = event.shiftKey ? nudgeLargeStep : nudgeStep;
+    const from = this.actions.translation.frame(page, object);
+    const to = { ...from, x: from.x + direction.x * step, y: from.y + direction.y * step };
+    this.actions.translation.submit({
+      snapshotId: this.state.snapshot.snapshot_id,
+      nodeId,
+      pageId: object.page_id,
+      mode: this.canKeepRelations(nodeId) ? "relative" : "absolute",
+      fromBounds: from,
+      toBounds: to,
+    });
+    this.actions.render();
+    return true;
+  }
+
+  /**
+   * Up and down switch pages when nothing is selected; Page Up and Page Down
+   * always do.
+   */
   navigatePageFromKey(event) {
-    const offset = event.key === "ArrowUp"
-      ? -1
-      : event.key === "ArrowDown"
-      ? 1
-      : 0;
-    if (offset === 0 || event.defaultPrevented || event.metaKey ||
+    const offset = pageKeyOffsets[event.key] ?? 0;
+    const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
+    if (offset === 0 || (arrow && this.state.selectedObjectId != null) ||
+        event.defaultPrevented || event.metaKey ||
         event.ctrlKey || event.altKey || event.shiftKey || this.drag ||
         this.placement || this.lineEndpointDrag || this.shapeResizeDrag ||
         this.componentWidthInteraction.isActive() ||
@@ -854,7 +949,7 @@ export class InteractionController {
       from: frame,
       base: previewFrame(page, object),
       to: { ...frame },
-      relative: event.shiftKey,
+      placeFromPage: event.altKey,
       nodeIds: subtreeNodeIds(this.state.snapshot, object.id),
       snapTargets,
       snaps: {},
@@ -873,6 +968,7 @@ export class InteractionController {
     const drag = this.drag;
     if (!drag || event.pointerId !== drag.pointerId) return;
     this.setShiftPressed(event.shiftKey);
+    this.setPlaceFromPage(event.altKey);
     if (!drag.active) {
       const distance = Math.hypot(
         event.clientX - drag.startClient.x,
@@ -959,7 +1055,7 @@ export class InteractionController {
       snapshotId: this.state.snapshot.snapshot_id,
       nodeId: drag.object.id,
       pageId: drag.object.page_id,
-      mode: drag.relative ? "relative" : "absolute",
+      mode: this.dragModeOf(drag),
       fromBounds: drag.from,
       toBounds: drag.to,
     });

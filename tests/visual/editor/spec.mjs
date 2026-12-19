@@ -13,6 +13,7 @@ import { exerciseRelativeAdjustment } from "./relative-adjustment.mjs";
 import { exerciseObjectDrag } from "./drag.mjs";
 import { exerciseSnapping } from "./snapping.mjs";
 import { exerciseObjectDetails } from "./details.mjs";
+import { exerciseKeyboardEditing } from "./keyboard.mjs";
 import { exerciseRestart } from "./restart.mjs";
 import { exerciseThumbnails } from "./thumbnails.mjs";
 import { exercisePdfViewportLifecycle } from "./pdf-lifecycle.mjs";
@@ -113,6 +114,11 @@ await withBrowser(output, async (browser, baseUrl) => {
   await exerciseObjectDetails(browser, baseUrl, editorSnapshot(), output);
   if (process.argv.includes("--details-only")) {
     console.log("WYSIWYG compact object details checks passed.");
+    return;
+  }
+  await exerciseKeyboardEditing(browser, baseUrl, editorSnapshot());
+  if (process.argv.includes("--keyboard-only")) {
+    console.log("WYSIWYG keyboard editing checks passed.");
     return;
   }
   if (!process.argv.includes("--drag-only") && !process.argv.includes("--relative-adjustment-only")) {
