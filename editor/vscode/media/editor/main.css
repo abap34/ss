@@ -1249,6 +1249,9 @@ button {
   pointer-events: none;
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--accent) 55%, transparent));
 }
+.constraint-layer {
+  pointer-events: none;
+}
 .constraint {
   color: var(--absolute);
   pointer-events: none;
@@ -1279,6 +1282,34 @@ button {
 }
 /* Guide values keep one size on screen at every zoom; the overlay draws in
    page units, so the size is divided by the preview scale. */
+.constraint-offset--editable {
+  cursor: text;
+  pointer-events: bounding-box;
+}
+.constraint-offset--editable:hover,
+.constraint-offset--editable:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+.offset-editor {
+  position: absolute;
+  z-index: 25;
+  width: 64px;
+  height: 24px;
+  padding: 0 6px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--field-background);
+  color: var(--text-strong);
+  font: 600 12px var(--vscode-font-family, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-shadow: var(--sheet-shadow);
+}
+.offset-editor:focus {
+  outline: none;
+}
 .constraint-offset {
   fill: currentColor;
   font: 600 calc(11px / var(--preview-scale, 1)) var(--vscode-font-family, -apple-system, system-ui, sans-serif);

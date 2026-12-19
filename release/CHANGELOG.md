@@ -19,6 +19,8 @@ All notable changes to `ss` are recorded here.
 - A WYSIWYG drag that snaps to the page or to a named placement writes the
   snap as a relation, such as `~!~ item.left == guide.left`, instead of
   numbers.
+- Clicking an offset among the relations of the selected placement edits that
+  offset in place.
 
 ### Changed
 

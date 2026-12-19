@@ -6,7 +6,11 @@ import {
   signed,
 } from "./geometry.js";
 
-export function renderConstraints(snapshot, page, objectId, resolveFrame) {
+/**
+ * Draws the relations of a placement. With `editOffset`, each offset label is
+ * a control that asks to edit its relation's offset.
+ */
+export function renderConstraints(snapshot, page, objectId, resolveFrame, editOffset = null) {
   const group = svgElement("g", "constraint-layer");
   const references = new Set();
   for (
@@ -70,6 +74,22 @@ export function renderConstraints(snapshot, page, objectId, resolveFrame) {
       y: geometry.label.y,
     });
     label.textContent = signed(relation.offset);
+    if (editOffset) {
+      label.classList.add("constraint-offset--editable");
+      label.setAttribute("role", "button");
+      label.setAttribute("tabindex", "0");
+      label.setAttribute("aria-label", `Edit offset of ${relation.expression}`);
+      label.addEventListener("pointerdown", (event) => event.stopPropagation());
+      label.addEventListener("click", (event) => {
+        event.stopPropagation();
+        editOffset(relation, label);
+      });
+      label.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        editOffset(relation, label);
+      });
+    }
     relationGroup.append(label);
     group.append(relationGroup);
   }

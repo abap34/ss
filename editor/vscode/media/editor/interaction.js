@@ -122,6 +122,12 @@ export class InteractionController {
       .sort((left, right) =>
         right.width * right.height - left.width * left.height
       );
+    for (const object of objects) {
+      svg.append(this.hitTarget(page, object, previewRoot));
+    }
+    for (const pending of pendingShapes) {
+      svg.append(this.pendingShape(pending));
+    }
     if (
       selectedObjectBelongsToPage(
         this.state.snapshot,
@@ -130,12 +136,6 @@ export class InteractionController {
       )
     ) {
       this.refreshConstraints(svg, page, this.state.selectedObjectId);
-    }
-    for (const object of objects) {
-      svg.append(this.hitTarget(page, object, previewRoot));
-    }
-    for (const pending of pendingShapes) {
-      svg.append(this.pendingShape(pending));
     }
     if (this.state.shapeTool !== "select" &&
         this.canInsert(page.id)) {
@@ -1064,14 +1064,98 @@ export class InteractionController {
       current?.remove();
       return;
     }
+    const editable = !this.drag && this.isMovable(objectId);
+    // Focus changes ask for the layer too; rebuilding it under the pointer
+    // would split a click on an offset label between two elements.
+    const key = JSON.stringify([
+      this.state.snapshot.snapshot_id,
+      objectId,
+      editable,
+      this.frameByNode(page, objectId),
+    ]);
+    if (current?.dataset.key === key) return;
     const next = renderConstraints(
       this.state.snapshot,
       page,
       objectId,
       (nodeId) => this.frameByNode(page, nodeId),
+      editable ? (relation, label) => this.editOffset(page, objectId, relation, label) : null,
     );
+    next.dataset.key = key;
+    // Above the hit targets, so that offset labels take clicks; everything
+    // else in the layer lets them through.
     if (current) current.replaceWith(next);
-    else svg.insertBefore(next, svg.firstChild);
+    else svg.append(next);
+  }
+
+  /** Opens a field over an offset label; Enter or leaving it applies the value. */
+  editOffset(page, objectId, relation, label) {
+    const root = label.closest(".workspace");
+    if (!root) return;
+    root.querySelector(":scope > .offset-editor")?.remove();
+    const box = label.getBoundingClientRect();
+    const rootBox = root.getBoundingClientRect();
+    const input = document.createElement("input");
+    input.className = "offset-editor";
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.spellcheck = false;
+    input.value = formatNumber(relation.offset);
+    input.setAttribute("aria-label", `Offset of ${relation.expression}`);
+    input.style.left = `${box.left + box.width / 2 - rootBox.left}px`;
+    input.style.top = `${box.top + box.height / 2 - rootBox.top}px`;
+    root.append(input);
+    input.focus();
+    input.select();
+    let finished = false;
+    const finish = (apply) => {
+      if (finished) return;
+      finished = true;
+      const text = input.value;
+      input.remove();
+      if (apply) this.applyOffset(page, objectId, relation, text);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finish(true);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false);
+      }
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
+  /**
+   * Moves the placement so that the relation's offset becomes `text`. The move
+   * keeps relations, so the edit rewrites the offsets of that axis.
+   */
+  applyOffset(page, objectId, relation, text) {
+    const value = Number(text.trim().replace(/^\+/, ""));
+    if (!text.trim() || !Number.isFinite(value)) {
+      this.actions.reportError?.(`"${text.trim()}" is not a number.`);
+      return;
+    }
+    const change = value - relation.offset;
+    if (Math.abs(change) < pointerMovementTolerance / 100) return;
+    const object = this.state.snapshot?.layout.objects.find((candidate) => candidate.id === objectId);
+    if (!object || !this.isMovable(objectId)) return;
+    const from = this.actions.translation.frame(page, object);
+    // Offsets read upward on the vertical axis, as the source writes them.
+    const to = relation.axis === "horizontal"
+      ? { ...from, x: from.x + change }
+      : { ...from, y: from.y - change };
+    this.actions.translation.submit({
+      snapshotId: this.state.snapshot.snapshot_id,
+      nodeId: objectId,
+      pageId: object.page_id,
+      mode: this.canKeepRelations(objectId) ? "relative" : "absolute",
+      fromBounds: from,
+      toBounds: to,
+    });
+    this.actions.render();
   }
 
   finishDrag(event) {

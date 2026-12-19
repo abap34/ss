@@ -151,6 +151,7 @@ const actions = {
   },
   toggleSidebar,
   toggleTheme,
+  reportError: (message) => showError(message),
   previewMounted: (preview) => {
     void alignTextBaselines(preview).catch(() => {});
   },
