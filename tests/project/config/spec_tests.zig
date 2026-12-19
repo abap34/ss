@@ -55,6 +55,8 @@ test "project spec: settings reject incorrect TOML types and unsupported fields"
     const cases = [_]struct { suffix: []const u8, err: anyerror }{
         .{ .suffix = "editor.lsp.enabled = 'false'", .err = error.InvalidEditorSetting },
         .{ .suffix = "editor.wysiwyg.refresh.automatic = 0", .err = error.InvalidEditorSetting },
+        .{ .suffix = "editor.wysiwyg.problems.enabled = \"yes\"", .err = error.InvalidEditorSetting },
+        .{ .suffix = "editor.wysiwyg.problems.color = true", .err = error.UnknownConfigKey },
         .{ .suffix = "editor.page_guide = false", .err = error.InvalidConfigTable },
         .{ .suffix = "editor.lsp.unknown = false", .err = error.UnknownConfigKey },
         .{ .suffix = "unknown.value = true", .err = error.UnknownConfigKey },
@@ -175,6 +177,9 @@ test "project spec: editor settings parse from ss.toml" {
         \\[editor.wysiwyg.refresh]
         \\automatic = false
         \\
+        \\[editor.wysiwyg.problems]
+        \\enabled = true
+        \\
         \\[editor.page_guide]
         \\enabled = false
         \\
@@ -184,6 +189,7 @@ test "project spec: editor settings parse from ss.toml" {
     try testing.expect(!cfg.lsp.enabled);
     try testing.expect(!cfg.wysiwyg.enabled);
     try testing.expect(!cfg.wysiwyg.refresh_automatically);
+    try testing.expect(cfg.wysiwyg.show_problems);
     try testing.expect(!cfg.page_guide.enabled);
 }
 

@@ -325,6 +325,8 @@ export type BuildStatus =
 
 export type HostMessage =
   | { type: "serverRestarting"; revision: number }
+  /** The `[editor.wysiwyg]` settings the webview follows, sent on ready and when ss.toml changes. */
+  | { type: "settings"; showProblems: boolean }
   | { type: "revealPage"; snapshotId: string; revision: number; pageId: number }
   | {
     type: "snapshot";

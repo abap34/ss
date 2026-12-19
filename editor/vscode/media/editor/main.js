@@ -52,7 +52,9 @@ const state = {
   shapeTool: "select",
   shapeStyle: structuredClone(defaultShapeStyle),
   insertStyleSection: null,
-  /** Layout problems of the snapshot's placements, by node id. */
+  /** Whether ss.toml asks for layout problem markers. */
+  showProblems: false,
+  /** Layout problems of the snapshot's placements, by node id; empty unless shown. */
   problems: new Map(),
   iconPickerOpen: false,
   iconQuery: "",
@@ -246,6 +248,10 @@ window.addEventListener("message", (event) => {
     clearToast();
     if (state.presentation.active) presentation.exit();
     else render();
+  } else if (message.type === "settings") {
+    state.showProblems = message.showProblems === true;
+    state.problems = state.showProblems && state.snapshot ? problemsByNode(state.snapshot) : new Map();
+    render();
   } else if (message.type === "snapshot") {
     if (workspace.isPointerOperationActive()) deferSnapshot(message);
     else acceptSnapshot(message);
@@ -337,7 +343,7 @@ function acceptSnapshot(message) {
   if (!preservesDisplay) disposePdfItems(app);
   state.revision = message.revision;
   state.snapshot = snapshot;
-  state.problems = problemsByNode(snapshot);
+  state.problems = state.showProblems ? problemsByNode(snapshot) : new Map();
   state.documentVersion = message.documentVersion;
   const pendingEditsBeforeReconciliation = hasPendingEdits();
   const editOutcome = translation.reconcile(

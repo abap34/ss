@@ -23,7 +23,8 @@ All notable changes to `ss` are recorded here.
   offset in place.
 - The WYSIWYG editor marks placements with layout problems, such as overflow,
   frames too small for their content, and conflicting constraints, on the
-  canvas, in the selection bar, and on the page thumbnails.
+  canvas, in the selection bar, and on the page thumbnails, when ss.toml sets
+  `[editor.wysiwyg.problems] enabled = true`; the markers are off by default.
   `ss-layout-conflicts` version 4 reports them in `problems`.
 - The WYSIWYG page list adds, duplicates, deletes, and reorders pages from its
   context menu, the + button below it, and by dragging thumbnails.

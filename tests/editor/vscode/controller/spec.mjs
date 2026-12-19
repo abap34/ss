@@ -89,6 +89,7 @@ await testPageCodeLensOpensEntryAndRevealsFirstExpansion();
 await testRestartDiscardsUnacknowledgedRequestsAndQueuedEdits();
 await testRestartFailureIsVisibleAndRetryCanRebuild();
 await testUndoAndRedoReplayCanvasEdits();
+await testProblemSettingReachesTheWebview();
 setProjectSettingsProvider(undefined);
 
 async function testRevealSourceKeepsPreviewVisible() {
@@ -427,6 +428,23 @@ async function testOpeningManualPreviewBuildsInitialSnapshot() {
       initialBuildCount,
       "a later source edit ignored the manual-refresh setting",
     );
+  });
+}
+
+async function testProblemSettingReachesTheWebview() {
+  await withManualSession(async ({ controller, session, messages }) => {
+    const settingsMessages = () => messages.filter((message) => message.type === "settings");
+    session.ready = false;
+    await controller.handleMessage(session, { type: "ready" });
+    assert.deepEqual(settingsMessages(), [{ type: "settings", showProblems: false }],
+      "the webview did not learn on ready that problem markers are off");
+
+    const slide = session.document.uri.fsPath;
+    setProjectSettingsProvider(async () => settingsResponse(slide, true, true));
+    await controller.refreshAll(0);
+    await waitFor(() => settingsMessages().length >= 2);
+    assert.deepEqual(settingsMessages().at(-1), { type: "settings", showProblems: true },
+      "a changed ss.toml did not turn problem markers on in an open editor");
   });
 }
 
@@ -1642,14 +1660,14 @@ function configureSettings(entryPath, manual = false) {
   setProjectSettingsProvider(async () => settingsResponse(entryPath, manual));
 }
 
-function settingsResponse(entryPath, manual = false) {
+function settingsResponse(entryPath, manual = false, showProblems = false) {
   return {
     schema: 2,
     kind: "ss-project-settings",
     entry_path: entryPath,
     settings: {
       lsp: { enabled: true },
-      wysiwyg: { enabled: true, refresh_automatically: !manual },
+      wysiwyg: { enabled: true, refresh_automatically: !manual, show_problems: showProblems },
       page_guide: { enabled: true },
     },
   };

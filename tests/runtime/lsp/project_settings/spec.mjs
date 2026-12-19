@@ -23,6 +23,8 @@ try {
       for (const [key, value] of Object.entries(property.properties)) {
         if (key === "refresh") {
           assert.equal(target.refresh_automatically, value.properties.automatic.default);
+        } else if (key === "problems") {
+          assert.equal(target.show_problems, value.properties.enabled.default);
         } else {
           assert.equal(target[key], value.default, `default differs from the schema: ${section}.${key}`);
         }
@@ -31,7 +33,7 @@ try {
 
     const valid = `project.entry = "\\u006dain.ss"
 editor.lsp.enabled = false
-editor.wysiwyg = { enabled = false, refresh = { automatic = false } }
+editor.wysiwyg = { enabled = false, refresh = { automatic = false }, problems = { enabled = true } }
 editor.page_guide.enabled = false
 cli.jobs = 0b10
 `;
@@ -41,7 +43,7 @@ cli.jobs = 0b10
     assert.equal(normalized.error, undefined);
     assert.deepEqual(normalized.settings, {
       lsp: { enabled: false },
-      wysiwyg: { enabled: false, refresh_automatically: false },
+      wysiwyg: { enabled: false, refresh_automatically: false, show_problems: true },
       page_guide: { ...defaults.settings.page_guide, enabled: false },
       paste_image: defaults.settings.paste_image,
     });

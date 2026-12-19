@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 
-// Layout problems show where they are: a marker on the placement, a count in
-// the selection bar with the reasons, and a marker on the page thumbnail.
+// Layout problems show where they are, once ss.toml turns them on: a marker on
+// the placement, a count in the selection bar with the reasons, and a marker on
+// the page thumbnail.
 export async function exerciseLayoutProblems(browser, baseUrl, snapshot, output) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 760 } });
   const errors = [];
@@ -29,8 +30,13 @@ export async function exerciseLayoutProblems(browser, baseUrl, snapshot, output)
     await page.evaluate((snapshot) => window.dispatchEvent(new MessageEvent("message", {
       data: { type: "snapshot", revision: 100, snapshot, documentVersion: 1 },
     })), value);
+    const markers = page.locator(".problem-marker, .page-problem-marker");
+    await page.locator(".page-entry").nth(1).waitFor();
+    assert.equal(await markers.count(), 0, "problems showed before the setting enabled them");
 
+    await showProblems(page, true);
     const entries = page.locator(".page-entry");
+    await entries.nth(1).locator(".page-problem-marker").waitFor();
     assert.equal(await entries.nth(0).locator(".page-problem-marker").count(), 0);
     assert.equal(await entries.nth(1).locator(".page-problem-marker").count(), 1,
       "the page with problems has no marker in the page list");
@@ -64,8 +70,22 @@ export async function exerciseLayoutProblems(browser, baseUrl, snapshot, output)
     })), { ...snapshot, snapshot_id: "clean" });
     await page.waitForFunction(() => !document.querySelector(".problem-marker, .page-problem-marker"));
     assert.equal(await page.getByRole("button", { name: "Layout problems", exact: true }).count(), 0);
+
+    // Turning the setting off hides the problems of the snapshot on screen.
+    await page.evaluate((snapshot) => window.dispatchEvent(new MessageEvent("message", {
+      data: { type: "snapshot", revision: 102, snapshot, documentVersion: 3 },
+    })), { ...value, snapshot_id: "problems-again" });
+    await entries.nth(1).locator(".page-problem-marker").waitFor();
+    await showProblems(page, false);
+    await page.waitForFunction(() => !document.querySelector(".problem-marker, .page-problem-marker"));
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }
+}
+
+function showProblems(page, value) {
+  return page.evaluate((showProblems) => window.dispatchEvent(new MessageEvent("message", {
+    data: { type: "settings", showProblems },
+  })), value);
 }

@@ -424,6 +424,7 @@ export class EditorController implements vscode.Disposable {
     }
     if (message.type === "ready") {
       session.ready = true;
+      this.postSettings(session);
       this.schedule(session, immediateRefreshDelayMs);
       return;
     }
@@ -1051,6 +1052,7 @@ export class EditorController implements vscode.Disposable {
       const settings = (await projectSettings(session.document.uri))?.wysiwyg;
       if (!settings || session.disposed) return;
       session.settings = settings;
+      if (session.ready) this.postSettings(session);
       this.scheduleAutomatic(session, delayMs);
     }));
   }
@@ -1233,6 +1235,11 @@ export class EditorController implements vscode.Disposable {
         }
       }
     }
+  }
+
+  private postSettings(session: Session): void {
+    if (!session.settings) return;
+    void this.post(session, { type: "settings", showProblems: Boolean(session.settings.show_problems) });
   }
 
   private post(session: Session, message: HostMessage): Thenable<boolean> {

@@ -35,6 +35,8 @@ assert.strictEqual(wysiwyg.enabled.default, true);
 assert.strictEqual(editor.page_guide.properties.enabled.default, true);
 assert.strictEqual(wysiwyg.refresh.properties.automatic.type, "boolean");
 assert.strictEqual(wysiwyg.refresh.properties.automatic.default, true);
+assert.strictEqual(wysiwyg.problems.properties.enabled.type, "boolean");
+assert.strictEqual(wysiwyg.problems.properties.enabled.default, false);
 
 assert.deepStrictEqual(schema.anyOf, [{ required: ["project"] }, { required: ["package"] }]);
 assert.strictEqual(properties.package.properties.entry.default, "lib.ss");

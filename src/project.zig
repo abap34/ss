@@ -38,6 +38,8 @@ pub const LspConfig = struct {
 pub const WysiwygConfig = struct {
     enabled: bool = true,
     refresh_automatically: bool = true,
+    /// Mark layout problems on the canvas, the selection bar and the page list.
+    show_problems: bool = false,
 };
 
 pub const PageGuideConfig = struct {
@@ -396,12 +398,15 @@ fn parseFlatSettings(comptime T: type, document: *const toml.Document, table: to
 }
 
 fn parseWysiwygConfig(document: *const toml.Document, table: toml.Value) !WysiwygConfig {
-    try document.keys(table, &.{ "enabled", "refresh" }, error.UnknownConfigKey);
+    try document.keys(table, &.{ "enabled", "refresh", "problems" }, error.UnknownConfigKey);
     const refresh = try document.table(table, "refresh");
     try document.keys(refresh, &.{"automatic"}, error.UnknownConfigKey);
+    const problems = try document.table(table, "problems");
+    try document.keys(problems, &.{"enabled"}, error.UnknownConfigKey);
     var config = WysiwygConfig{};
     config.enabled = try document.boolean(table, "enabled", config.enabled, error.InvalidEditorSetting);
     config.refresh_automatically = try document.boolean(refresh, "automatic", config.refresh_automatically, error.InvalidEditorSetting);
+    config.show_problems = try document.boolean(problems, "enabled", config.show_problems, error.InvalidEditorSetting);
     return config;
 }
 

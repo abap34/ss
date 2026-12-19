@@ -17,6 +17,8 @@ export interface LspSettings {
 export interface WysiwygSettings {
   enabled: boolean;
   refresh_automatically: boolean;
+  /** Mark layout problems in the WYSIWYG editor; off unless `[editor.wysiwyg.problems]` enables it. */
+  show_problems: boolean;
 }
 
 export interface PageGuideSettings {

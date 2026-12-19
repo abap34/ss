@@ -108,6 +108,18 @@
                   "description": "Refresh the WYSIWYG preview automatically after source changes."
                 }
               }
+            },
+            "problems": {
+              "type": "object",
+              "description": "Layout problem markers in the WYSIWYG editor.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Mark overflow, frames too small for their content, and conflicting constraints on the canvas, in the selection bar, and in the page list."
+                }
+              }
             }
           }
         },
