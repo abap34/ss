@@ -1,7 +1,7 @@
 ;; Standalone LaTeX, typeset as an image. The style patch applies to the
 ;; page theme's latex style. Text typesets `$...$` and `$$...$$` itself.
-import std:internal/style
-import std:internal/style as { LatexConfig, LatexEngine }
+import std:internal/style using *
+import std:internal/style using { LatexConfig, LatexEngine }
 import std:internal/content as content
 
 type Latex {

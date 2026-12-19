@@ -63,16 +63,22 @@ module.exports = grammar({
     import_declaration: $ => seq(
       "import",
       field("spec", choice($.string, $.import_spec, $.identifier)),
-      optional(seq("as", choice(field("alias", choice($.identifier, "*")), $.selected_imports))),
+      optional(seq("as", field("alias", $.identifier))),
+      optional(seq("using", choice(field("all", "*"), $.selected_imports))),
       $._terminator,
     ),
 
     selected_imports: $ => seq(
       "{",
       repeat($._terminator),
-      commaSepNewline($, $.bare_callable_identifier),
+      commaSepNewline($, $.selected_import),
       repeat($._terminator),
       "}",
+    ),
+
+    selected_import: $ => seq(
+      field("name", $.bare_callable_identifier),
+      optional(seq("as", field("alias", $.bare_callable_identifier))),
     ),
 
     const_declaration: $ => seq(

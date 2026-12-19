@@ -12,7 +12,7 @@ const initial = 'import "arrows" as arrows\npage main\nend\n';
 try {
   await writeFile(path.join(project, "ss.toml"), '[project]\nentry = "slide.ss"\n');
   await writeFile(file, initial);
-  await writeFile(path.join(project, "arrows.ss"), 'import "implementation" as { curve }\nfn straight(length: Number = 100) -> Number = length\ntype Stroke { width: Number = 1 }\n');
+  await writeFile(path.join(project, "arrows.ss"), 'import "implementation" using { curve }\nfn straight(length: Number = 100) -> Number = length\ntype Stroke { width: Number = 1 }\n');
   await writeFile(path.join(project, "implementation.ss"), 'fn curve() -> Number = 1\nfn hidden() -> Number = 2\n');
   await writeFile(path.join(project, "notes.txt"), "Not a module\n");
   await mkdir(path.join(project, "components"));

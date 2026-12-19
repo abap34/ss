@@ -1,5 +1,5 @@
-import std:assets as { pdf!, PdfBox }
-import std:graphics as { BoxStyle }
+import std:assets using { pdf!, PdfBox }
+import std:graphics using { BoxStyle }
 
 page embedded_pdf
 let picture = pdf!("asset.pdf", 2, PdfBox.crop, style = with { scale = 0.72, box = BoxStyle {} })

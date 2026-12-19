@@ -121,19 +121,24 @@ const Printer = struct {
                     const decl = value.imports.items[i];
                     try self.text("import ");
                     try self.quoted(decl.spec);
-                    if (decl.mode.selected.len != 0) {
-                        try self.text(" as { ");
+                    if (decl.mode.alias) |alias| {
+                        try self.text(" as ");
+                        try self.text(alias);
+                    }
+                    if (decl.mode.unqualified) {
+                        try self.text(" using *");
+                    } else if (decl.mode.selected.len != 0) {
+                        try self.text(" using { ");
                         for (decl.mode.selected, 0..) |name, n| {
                             if (n != 0) try self.text(", ");
                             try self.text(name.name);
+                            if (name.alias) |alias| {
+                                try self.text(" as ");
+                                try self.text(alias);
+                            }
                         }
                         try self.text(" }");
-                    } else if (!decl.mode.unqualified) {
-                        if (decl.mode.alias) |alias| {
-                            try self.text(" as ");
-                            try self.text(alias);
-                        }
-                    } else if (decl.mode.alias == null) try self.text(" as *");
+                    }
                     try self.text("\n");
                 },
                 .enum_decl => |i| {

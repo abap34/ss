@@ -1,8 +1,7 @@
-import std:internal/kernel
-import std:internal/kernel as { path }
-import std:internal/style as { LineCap, LineJoin, FillRule, PaintSpace, GradientSpread, FillKind, Stroke, Fill, Pattern, GradientDirection, Marker, Rule, BoxStyle, ShapeStyle, PathVerb, PathCommand }
-import std:internal/content as { Shape }
-import std:internal/content as content
+import std:internal/kernel using *
+import std:internal/kernel using { path }
+import std:internal/style using { LineCap, LineJoin, FillRule, PaintSpace, GradientSpread, FillKind, Stroke, Fill, Pattern, GradientDirection, Marker, Rule, BoxStyle, ShapeStyle, PathVerb, PathCommand }
+import std:internal/content as content using { Shape }
 
 ;; Path commands. Coordinates span the unit square of the shape's box.
 

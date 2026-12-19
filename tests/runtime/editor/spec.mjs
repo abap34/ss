@@ -30,7 +30,7 @@ async function testSnapshotAndSourceEdits() {
     const position = path.join(project, "position.ss");
     const uri = pathToFileURL(slide).toString();
     const positionUri = pathToFileURL(position).toString();
-    const source = `import "./position" as *
+    const source = `import "./position" using *
 
 type Parts {
   root: Placed<Text>

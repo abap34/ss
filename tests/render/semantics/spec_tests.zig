@@ -253,7 +253,7 @@ test "standalone and fenced code emit the same selected rows and bottom rule" {
 
 test "typed headings and user displays preserve semantic attributes without role classes" {
     var state = try document(
-        \\import std:text as { TextSemantics, SemanticRole }
+        \\import std:text using { TextSemantics, SemanticRole }
         \\type Caption { content: String }
         \\fn display(self: Placed<Caption>) -> Text
         \\  return text(self.value.content) with {
@@ -297,7 +297,7 @@ test "typed headings and user displays preserve semantic attributes without role
 
 test "text semantic updates are immutable and preserved through typed groups" {
     var state = try document(
-        \\import std:text as { TextSemantics, SemanticRole }
+        \\import std:text using { TextSemantics, SemanticRole }
         \\page main
         \\  let caption = text("Same content") with { semantics = TextSemantics { role = SemanticRole.caption } }
         \\  let title = caption with { semantics = TextSemantics { role = SemanticRole.heading, heading_level = 4 } }
@@ -349,7 +349,7 @@ test "semantic meaning comes from display values rather than user type names" {
 
 test "semantic-only edits update cached rendering without changing paint" {
     var state = try document(
-        \\import std:text as { TextSemantics, SemanticRole }
+        \\import std:text using { TextSemantics, SemanticRole }
         \\page main
         \\  place!(text("Same paint") with { semantics = TextSemantics { role = SemanticRole.heading, heading_level = 1 } })
         \\end
@@ -378,7 +378,7 @@ test "semantic-only edits update cached rendering without changing paint" {
 
 test "semantic attribute types are checked statically and invalid levels are diagnosed during preparation" {
     var wrong_type = try document(
-        \\import std:text as { TextSemantics }
+        \\import std:text using { TextSemantics }
         \\page main
         \\  place!(text("Bad") with { semantics = TextSemantics { heading_level = "three" } })
         \\end
@@ -398,7 +398,7 @@ test "semantic attribute types are checked statically and invalid levels are dia
         .{ .fields = "role = SemanticRole.heading, heading_level = 2.5", .code = "InvalidHeadingLevel" },
         .{ .fields = "role = SemanticRole.caption, heading_level = 2", .code = "InvalidSemanticAttributes" },
     }) |case| {
-        const source = try std.fmt.allocPrint(testing.allocator, "import std:text as {{ TextSemantics, SemanticRole }}\npage main\n  place!(text(\"Bad\") with {{ semantics = TextSemantics {{ {s} }} }})\nend\n", .{case.fields});
+        const source = try std.fmt.allocPrint(testing.allocator, "import std:text using {{ TextSemantics, SemanticRole }}\npage main\n  place!(text(\"Bad\") with {{ semantics = TextSemantics {{ {s} }} }})\nend\n", .{case.fields});
         defer testing.allocator.free(source);
         var state = try document(source);
         defer state.deinit();

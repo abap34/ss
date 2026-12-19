@@ -3,7 +3,7 @@
 ;; patches of its input against the theme of the page, so the renderer only
 ;; reads whole styles. std:text, std:assets and std:graphics re-export Text,
 ;; Image and Shape.
-import std:internal/style as { CodeStyle, Fill, ImageStyle, LatexConfig, Marker, PdfBox, ShapeStyle, TextMarkup, TextStyle, HeadingStyles }
+import std:internal/style using { CodeStyle, Fill, ImageStyle, LatexConfig, Marker, PdfBox, ShapeStyle, TextMarkup, TextStyle, HeadingStyles }
 
 enum SemanticRole { auto paragraph heading code figure caption }
 

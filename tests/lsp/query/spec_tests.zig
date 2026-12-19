@@ -9,7 +9,7 @@ const testing = std.testing;
 test "analysis query spec: placement references navigate to a forward binding and its page" {
     const path = "stdlib/internal/placement-reference-query.ss";
     const source =
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\page reader
         \\  let target = text!("Local")
         \\  let ref = &other::target
@@ -40,7 +40,7 @@ test "analysis query spec: placement references navigate to a forward binding an
 test "analysis query spec: primitives are declarations of the kernel module" {
     const path = "kernel-query.ss";
     const source =
-        \\import std:string as { replace }
+        \\import std:string using { replace }
         \\page main
         \\  text!(to_string(count(pages())) ++ replace("a", "a", "b"))
         \\end
@@ -75,7 +75,7 @@ test "analysis query spec: primitives are declarations of the kernel module" {
 test "analysis query spec: document and page settings share value fields and their definitions" {
     const path = "stdlib/internal/settings-query-test.ss";
     const source =
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\type PageSettings { horizontal_center_offset: String = "Unrelated" }
         \\fn document_offset(doc: Document) -> Number = doc.horizontal_center_offset
         \\fn page_offset(page: Page) -> Number = page.horizontal_center_offset
@@ -417,7 +417,7 @@ test "analysis query spec: import alias completion respects path and keyword bou
         .{ .source = "import x aside", .alias = null },
         .{ .source = "import x ;; as ", .alias = null },
         .{ .source = "import x as ;; alias", .alias = null },
-        .{ .source = "import x as *", .alias = null },
+        .{ .source = "import x using *", .alias = null },
     };
     for (cases) |case| {
         var result = try lsp_snapshot.completeAt(testing.allocator, &snapshot, .{
@@ -945,7 +945,7 @@ test "analysis query spec: groups retain concrete types through unfinished place
     const path = "stdlib/internal/group-query-test.ss";
     const source =
         \\import std:text as text_api
-        \\import std:layout
+        \\import std:layout using *
         \\page main
         \\  let text = text_api::text("Child")
         \\  let content = group(text, group(text))

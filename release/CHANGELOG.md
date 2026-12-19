@@ -30,6 +30,12 @@ All notable changes to `ss` are recorded here.
 
 ### Changed
 
+- `as` in an import only names the module, and `using` selects the names an
+  import binds unqualified: `import std:graphics as g using { shape,
+  close_path as close }` binds `g`, `shape`, and `close`, and `using *` binds
+  every exported name. An import without either clause now binds only its
+  default alias, so write `using *` where it also opened the module. The
+  former `as { ... }` and `as *` forms are syntax errors.
 - Unified constraints into one typed model. `~ e` registers any `Constraints`
   expression, and `==` relates anchors to anchors and the new `Dimension`
   members `width` and `height` of placements and pages to dimensions or

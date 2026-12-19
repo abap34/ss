@@ -1,11 +1,11 @@
 ;; The names every project and package module sees without an import.
 ;; The prelude re-exports them by selection only: open imports do not
 ;; re-export, so each name below is chosen explicitly.
-import std:internal/kernel as {
+import std:internal/kernel using {
   min,
   max,
 }
-import std:text as {
+import std:text using {
   Text,
   TextStyle,
   Font,
@@ -18,7 +18,7 @@ import std:text as {
   text,
   text!,
 }
-import std:code as {
+import std:code using {
   Code,
   CodeStyle,
   code,
@@ -26,12 +26,12 @@ import std:code as {
   code_file,
   code_file!,
 }
-import std:latex as {
+import std:latex using {
   Latex,
   latex,
   latex!,
 }
-import std:assets as {
+import std:assets using {
   Image,
   ImageStyle,
   Pdf,
@@ -44,7 +44,7 @@ import std:assets as {
   icon,
   icon!,
 }
-import std:document as {
+import std:document using {
   current_page,
   current_document,
   current_scope,
@@ -61,13 +61,13 @@ import std:document as {
   page_number,
   page_number!,
 }
-import std:toc as {
+import std:toc using {
   Toc,
   TocStyle,
   toc,
   toc!,
 }
-import std:graphics as {
+import std:graphics using {
   Shape,
   ShapeStyle,
   Stroke,
@@ -97,7 +97,7 @@ import std:graphics as {
   dashed_stroke,
   dotted_stroke,
 }
-import std:layout as {
+import std:layout using {
   place!,
   group,
   enclose!,
@@ -111,11 +111,11 @@ import std:layout as {
   VerticalFlow,
   OverflowPolicy,
 }
-import std:theme as {
+import std:theme using {
   Theme,
   theme,
 }
-import std:query as {
+import std:query using {
   select,
   selection,
   filter,
@@ -132,6 +132,6 @@ import std:query as {
   page_index,
   page_count,
 }
-import std:string as {
+import std:string using {
   to_string,
 }

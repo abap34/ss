@@ -173,7 +173,7 @@ async function testDebugLayoutTracePreservesPreambleReadFailure() {
     await mkdir(preamblePath);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:assets as { read_text }
+      `import std:assets using { read_text }
 
 page formula
 text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex_config = LatexConfig { preamble = read_text("preamble.tex") })

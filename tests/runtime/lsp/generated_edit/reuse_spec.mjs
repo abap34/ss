@@ -32,7 +32,7 @@ async function testReuse(kind) {
     await writeFile(path.join(project, "fragment.tex"), String.raw`\rule{12pt}{10pt}`);
     const moduleSource = 'fn watched_item!() -> Placed<Text>\nreturn text!("Module input")\nend\n';
     await writeFile(path.join(project, "parts.ss"), moduleSource);
-    let source = `${kind === "module" ? 'import "./parts" as *\n' : ""}page first
+    let source = `${kind === "module" ? 'import "./parts" using *\n' : ""}page first
 let marker = "👋"
 let item = ${expression}
 ~!~ item.left == page.left + 20

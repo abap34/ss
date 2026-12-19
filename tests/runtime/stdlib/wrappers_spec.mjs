@@ -17,7 +17,7 @@ async function testPreludeLatexUsesLiteralPayload() {
     const source = "$x$";
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:prelude as *
+      `import std:prelude using *
 
 page latex
 let formula = latex!("${source}")

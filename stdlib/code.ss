@@ -1,9 +1,9 @@
 ;; Code blocks with syntax highlighting. The style patch applies to the page
 ;; theme's code style; the palettes below are patches of it, as in
 ;; `code(source, style = monokai)` or `theme(with { code with monokai })`.
-import std:internal/kernel
-import std:internal/style
-import std:internal/style as { CodeStyle, SyntaxColors }
+import std:internal/kernel using *
+import std:internal/style using *
+import std:internal/style using { CodeStyle, SyntaxColors }
 import std:internal/content as content
 
 type Code {

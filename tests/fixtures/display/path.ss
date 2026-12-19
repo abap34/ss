@@ -1,5 +1,5 @@
 import std:graphics as graphics
-import std:graphics as { path }
+import std:graphics using { path }
 import std:graphics as paths
 import std:text as text_api
 

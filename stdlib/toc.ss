@@ -1,11 +1,11 @@
 ;; A table of contents: the headings of the document that `include`
 ;; selects, with the pages `format` names.
-import std:internal/kernel
-import std:internal/style
-import std:internal/style as { TocStyle }
+import std:internal/kernel using *
+import std:internal/style using *
+import std:internal/style using { TocStyle }
 import std:internal/content as content
-import std:document
-import std:text
+import std:document using *
+import std:text using *
 
 ;; The title patches the style of a level 1 heading and the entries the text
 ;; style, after the theme's toc style and then `style`.

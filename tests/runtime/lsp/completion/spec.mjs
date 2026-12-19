@@ -70,7 +70,7 @@ async function testProjectCompletionLifecycle() {
     assertCompletionHas(globalCompletion, "module_label!", "global completion");
 
     const libraryValidSource = `import std:text as default
-import std:text as *
+import std:text using *
 
 fn module_label!(text_value: String, color_name: Color = c"0.07,0.08,0.10") -> Placed<Text>
   return text!(text_value, TextStyle {} with {
@@ -238,7 +238,7 @@ end
     assertTextInputCompletion(addedBrokenMemberCompletion, "added broken member completion");
 
     const memberValidSource = `import std:text as default
-import std:text as *
+import std:text using *
 
 page ok
   let t = text("body")
@@ -287,7 +287,7 @@ end
     );
 
     const memberBrokenSource = `import std:text as default
-import std:text as *
+import std:text using *
 
 page ok
   let t = text! "body"
@@ -307,7 +307,7 @@ end
     assertCompletionMissing(memberCompletion, ["text", "layout", "content"], "placed text completion");
     assertCompletionMissing(memberCompletion, ["Align"], "member completion");
 
-    const enumBrokenSource = `import std:text as *
+    const enumBrokenSource = `import std:text using *
 
 page ok
   let style = TextStyle {} with { math.align = Align. }
@@ -405,9 +405,9 @@ async function testDefinitionNameResolution() {
     const secondUri = pathToFileURL(secondModule).toString();
     const firstSource = `const answer: String = "first"\n`;
     const secondSource = `const answer: String = "second"\n`;
-    const localSource = `import "./first" as *
-import "./second" as *
-import "./second" as { answer }
+    const localSource = `import "./first" using *
+import "./second" using *
+import "./second" using { answer }
 
 page title
   let chosen = answer
@@ -446,7 +446,7 @@ async function testTypeAndImportDefinition() {
   try {
     const slide = path.join(project, "slide.ss");
     const localUri = pathToFileURL(slide).toString();
-    const localSource = `import std:text as *
+    const localSource = `import std:text using *
 
 fn themed(theme_value: Theme) -> Text
   let override = Theme {
@@ -566,7 +566,7 @@ end
 }
 
 async function testBrokenTypeNameCompletion() {
-  const brokenTypeSource = `import std:text as *
+  const brokenTypeSource = `import std:text using *
 
 enum LocalMode { alpha beta }
 type LocalCard {
@@ -601,7 +601,7 @@ end
 
 async function testMultilineEntryCompletion() {
   const multilineBrokenSource = `import std:text as default
-import std:text as *
+import std:text using *
 
 fn/! ultra_big(content: String) -> Text
   let t = default::text(content)

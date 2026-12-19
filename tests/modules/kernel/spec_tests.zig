@@ -80,7 +80,7 @@ test "each public primitive is re-exported under its kernel name by one public m
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
         const spec = kernel.facade(descriptor.op) orelse "std:prelude";
-        const source = try std.fmt.allocPrint(arena.allocator(), "import {s} as {{ {s} }}\n", .{ spec, descriptor.name });
+        const source = try std.fmt.allocPrint(arena.allocator(), "import {s} using {{ {s} }}\n", .{ spec, descriptor.name });
         try exercise(source, "", .{});
     }
 }
@@ -100,9 +100,9 @@ test "the prelude re-exports the common primitives and std:string the text opera
         \\page main
         \\  text!(replace("a-b", "-", "+"))
         \\end
-    , "", .{ .diagnostic = "UnknownFunction", .message = "import std:string as { replace }" });
+    , "", .{ .diagnostic = "UnknownFunction", .message = "import std:string using { replace }" });
     try exercise(
-        \\import std:string as { replace, contains }
+        \\import std:string using { replace, contains }
         \\page main
         \\  let found: Bool = contains("a-b", "-")
         \\  text!(replace("a-b", "-", "+"))
@@ -120,7 +120,7 @@ test "place_on! is internal to std:layout, which wraps it as place!" {
         \\  place_on!(current_page(), text("x"))
         \\end
     , "", .{ .diagnostic = "UnknownFunction", .message = "place!(value, target = page)" });
-    try exercise("import std:layout as { place_on! }\n", "", .{ .diagnostic = "UnknownImportedName" });
+    try exercise("import std:layout using { place_on! }\n", "", .{ .diagnostic = "UnknownImportedName" });
     try exercise(
         \\document
         \\  let target = new_page("extra")
@@ -162,15 +162,15 @@ test "elaborated syntax reaches primitives regardless of user bindings" {
 
 test "open imports of public modules agree on the primitives they re-export" {
     try exercise(
-        \\import std:query as *
-        \\import lib as *
+        \\import std:query using *
+        \\import lib using *
         \\page main
         \\  text!(to_string(count(pages())))
         \\end
-    , "import std:query as { count }\n", .{});
+    , "import std:query using { count }\n", .{});
     try exercise(
-        \\import std:query as *
-        \\import lib as *
+        \\import std:query using *
+        \\import lib using *
         \\page main
         \\  text!(to_string(count(pages())))
         \\end

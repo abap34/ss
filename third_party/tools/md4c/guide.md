@@ -87,7 +87,7 @@ background without changing the parsed text. The same property on a Markdown
 heading's text style controls highlights in that heading.
 
 ```ss
-import std:text as { text, default_text_style }
+import std:text using { text, default_text_style }
 
 page _
 text!("An ==important **detail**== and a ==[link](https://example.com)==")

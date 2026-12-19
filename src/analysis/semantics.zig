@@ -127,7 +127,7 @@ fn internalImportMessage(allocator: std.mem.Allocator, import_decl: ast.ImportDe
             if (!kernel.isPublic(descriptor.op))
                 return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; place values with place!(value, target = page) from std:layout instead", .{spec});
             if (kernel.facade(descriptor.op)) |facade|
-                return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; import {s} as {{ {s} }} instead", .{ spec, facade, name });
+                return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; import {s} using {{ {s} }} instead", .{ spec, facade, name });
             return std.fmt.allocPrint(allocator, "module '{s}' is internal to the standard library; '{s}' is available without an import", .{ spec, name });
         }
     };

@@ -1,4 +1,4 @@
-import std:text as { FontStyle }
+import std:text using { FontStyle }
 
 page ink_bounds
 let left = text!("j", TextStyle {} with {

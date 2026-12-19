@@ -212,7 +212,7 @@ test "analysis completion: composition members coexist with lexical bindings" {
 test "analysis completion: dot module and normal positions keep candidate kinds separate" {
     var case = try CompletionCase.init(
         \\import std:text
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  let t = text::text("body")
@@ -321,7 +321,7 @@ test "analysis completion: settings setters write the current scope" {
 
 test "analysis completion: visible function prefers imported module definitions over re-exported names" {
     var case = try CompletionCase.init(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  text!("body")
@@ -396,7 +396,7 @@ test "analysis completion: visible variables and definitions use shared scope re
 
 test "analysis completion: normal positions include builtin and source type names" {
     var case = try CompletionCase.init(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\end
@@ -405,7 +405,7 @@ test "analysis completion: normal positions include builtin and source type name
     defer case.deinit();
 
     const request_source =
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\enum SourceOnly { alpha beta }
         \\type SourceCard {
@@ -428,7 +428,7 @@ test "analysis completion: normal positions include builtin and source type name
 
 test "analysis completion: enum type dot completes cases" {
     var case = try CompletionCase.init(
-        \\import std:text as *
+        \\import std:text using *
         \\import std:layout as classes
         \\
         \\page title
@@ -440,7 +440,7 @@ test "analysis completion: enum type dot completes cases" {
     defer case.deinit();
 
     const request_source =
-        \\import std:text as *
+        \\import std:text using *
         \\import std:layout as classes
         \\
         \\page title
@@ -467,7 +467,7 @@ test "analysis completion: enum type dot completes cases" {
 
 test "analysis completion: source recovery sees preceding same-scope bindings" {
     var case = try CompletionCase.init(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  let t = text! "before"
@@ -481,7 +481,7 @@ test "analysis completion: source recovery sees preceding same-scope bindings" {
     defer case.deinit();
 
     const request_source =
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  let t = text! "before"
@@ -588,7 +588,7 @@ test "analysis completion: composition settings expose gap and placements stay r
 
 test "analysis completion: record update paths complete record fields" {
     var case = try CompletionCase.init(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  let local = Theme {} with {
@@ -601,7 +601,7 @@ test "analysis completion: record update paths complete record fields" {
     defer case.deinit();
 
     const request_source =
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  let local = Theme {} with {
@@ -665,7 +665,7 @@ test "analysis completion: record update paths complete record fields" {
 
     {
         const unindented_source =
-            \\import std:text as *
+            \\import std:text using *
             \\
             \\page title
             \\  let local = Theme {} with  {
@@ -815,7 +815,7 @@ test "analysis completion: missing closing delimiters cannot turn an update key 
 
 test "analysis completion: chevron blocks and comments do not create fake bindings or scopes" {
     var case = try CompletionCase.init(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  ;; let fake_comment = text! "comment"
@@ -830,7 +830,7 @@ test "analysis completion: chevron blocks and comments do not create fake bindin
     defer case.deinit();
 
     const request_source =
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page title
         \\  ;; let fake_comment = text! "comment"
@@ -1330,13 +1330,13 @@ test "selected imports: queries retain canonical declarations and export visibil
     const path = root ++ "/main.ss";
     const source =
         \\import "facade" as facade
-        \\import "facade" as { make, Item }
+        \\import "facade" using { make, Item }
         \\page main
         \\  let value = facade::make()
         \\  let field = value.value
         \\end
     ;
-    const facade_source = "import impl as { make, Item }\n";
+    const facade_source = "import impl using { make, Item }\n";
     const impl_source =
         \\type Item { value: Number = 12 }
         \\type Hidden { private: Number = 0 }
@@ -1384,14 +1384,14 @@ test "selected imports: queries retain canonical declarations and export visibil
         try expectMissing(result, "hidden");
         try expectMissing(result, "secret");
     }
-    inline for (.{ "as { make", "make, Item", "facade::make", "value.value" }) |needle| {
+    inline for (.{ "using { make", "make, Item", "facade::make", "value.value" }) |needle| {
         const targets = try snapshot_api.definitionAt(allocator, &snapshot, .{ .path = path, .source = source, .offset = offsetAfter(source, needle) - 1 }, .{ .budget_ms = 100 });
         defer allocator.free(targets);
         try testing.expectEqual(@as(usize, 1), targets.len);
         try testing.expect(std.mem.endsWith(u8, targets[0].path orelse "", "impl.ss"));
     }
     {
-        var hover = (try snapshot_api.hoverAt(allocator, &snapshot, .{ .path = path, .source = source, .offset = offsetAfter(source, "as { make") - 1 }, .{ .budget_ms = 100 })) orelse return error.MissingHover;
+        var hover = (try snapshot_api.hoverAt(allocator, &snapshot, .{ .path = path, .source = source, .offset = offsetAfter(source, "using { make") - 1 }, .{ .budget_ms = 100 })) orelse return error.MissingHover;
         defer hover.deinit(allocator);
         try testing.expect(std.mem.indexOf(u8, hover.markdown, binding.signature) != null);
     }
@@ -1691,7 +1691,7 @@ test "package completion retains explicit project configuration and releases eve
 
 test "analysis queries: unfilled parameters complete as named arguments" {
     var case = try CompletionCase.init(
-        \\import std:graphics as { path }
+        \\import std:graphics using { path }
         \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
         \\page main
         \\  text!(label("p", suffix = "x", b))
@@ -1721,7 +1721,7 @@ test "analysis queries: unfilled parameters complete as named arguments" {
 
 test "analysis queries: signature help follows positional and named arguments" {
     var case = try CompletionCase.init(
-        \\import std:string as { replace }
+        \\import std:string using { replace }
         \\fn label(prefix: String, body: String = "b", suffix: String = "s") -> String = prefix ++ body ++ suffix
         \\page main
         \\  text!(label("p", suffix = "x"))

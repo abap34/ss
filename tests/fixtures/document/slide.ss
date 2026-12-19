@@ -2,8 +2,8 @@ import std:text as text_api
 import std:assets as assets
 import std:code as code_api
 import std:document as document_api
-import std:theme as { Theme }
-import std:text as { TextStyle }
+import std:theme using { Theme }
+import std:text using { TextStyle }
 
 const theme: Theme = Theme {}
 const body_style: TextStyle = theme.text with {

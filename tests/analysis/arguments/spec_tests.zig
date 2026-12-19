@@ -129,7 +129,7 @@ test "named arguments: binding failures are reported at the argument" {
     try expectReported(functions ++ "page main\n  text!(label(\"a\", \"b\", \"c\"))\nend\n", "TooManyArguments", "'label' takes at most 2 arguments, got 3", "\"c\"");
     try expectReported("page main\n  text!(to_string(1, 2))\nend\n", "TooManyArguments", "'to_string' takes 1 argument, got 2", "2");
     try expectReported("page main\n  text!(to_string(number = 1))\nend\n", "UnknownArgument", "'to_string' has no parameter named 'number'", null);
-    try expectReported("import std:graphics as { path }\npage main\n  let shape = path(commands = 1)\nend\n", "VariadicArgumentByName", "'path' takes its 'commands' arguments by position only", "commands = 1");
+    try expectReported("import std:graphics using { path }\npage main\n  let shape = path(commands = 1)\nend\n", "VariadicArgumentByName", "'path' takes its 'commands' arguments by position only", "commands = 1");
     try expectReported(
         \\fn apply(f: (Number) -> Number) -> Number = f(value = 1)
         \\page main

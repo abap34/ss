@@ -152,7 +152,7 @@ fn/! ultra_big(content: String) -> Text
 end
 `;
     const filler = Array.from({ length: 8000 }, (_, index) => `;; filler ${index}`).join("\n");
-    const slideSource = `import "./theme" as *
+    const slideSource = `import "./theme" using *
 
 page title
   let t1 = ultra_big! "Title"
@@ -224,7 +224,7 @@ asset_base_dir = "."
 [editor.lsp]
 enabled = false
 `, "utf8");
-    const disabledSource = `import std:prelude as *
+    const disabledSource = `import std:prelude using *
 
 pag broken
 `;
@@ -649,7 +649,7 @@ async function testRandomizedLspOperationsAreStable() {
 entry = "slide.ss"
 asset_base_dir = "."
 `, "utf8");
-    const libSource = `import std:prelude as *
+    const libSource = `import std:prelude using *
 
 fn label!(value: String) -> Placed<Text>
   return text!(value)
@@ -681,7 +681,7 @@ end
           client.changeDocument({ uri: slideUri, version, text: slideSource });
           await wait;
         } else if (op === 1) {
-          slideSource = `import "./lib" as *
+          slideSource = `import "./lib" using *
 
 page random
 let title = label!("after hole")
@@ -817,7 +817,7 @@ async function testConstraintConflictDiagnosticMatchesCli() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = `import std:prelude as *
+    const source = `import std:prelude using *
 
 page broken
 let a = text!("A")
@@ -893,7 +893,7 @@ async function testDependencyQueryDiagnostic() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = `import std:prelude as *
+    const source = `import std:prelude using *
 
 page sample
 let t = text!("A")
@@ -949,7 +949,7 @@ async function testDirectUnknownImportDiagnosticLocation() {
   try {
     const slide = path.join(project, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = `import "./missing" as *
+    const source = `import "./missing" using *
 
 page main
 end
@@ -979,13 +979,13 @@ async function testImportedUnknownImportReportsBothFiles() {
     const imported = path.join(project, "a.ss");
     const slideUri = pathToFileURL(slide).toString();
     const importedUri = pathToFileURL(imported).toString();
-    const slideSource = `import "./a" as *
+    const slideSource = `import "./a" using *
 
 page main
 end
 `;
     await writeFile(slide, slideSource, "utf8");
-    await writeFile(imported, `import "./missing" as *\n`, "utf8");
+    await writeFile(imported, `import "./missing" using *\n`, "utf8");
 
     await withLspClient({ cwd: project }, async (client) => {
       await client.initialize();
@@ -1035,7 +1035,7 @@ asset_base_dir = "assets"
     await writeFile(path.join(slides, "parts.ss"), "fn helper() -> String\n  return \"loaded\"\nend\n", "utf8");
     const slide = path.join(slides, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    const source = `import "./parts" as *
+    const source = `import "./parts" using *
 
 page main
 end
@@ -1066,7 +1066,7 @@ async function testImportSymlinkLoopDiagnostic() {
     const loop = path.join(project, "loop.ss");
     const uri = pathToFileURL(slide).toString();
     const loopUri = pathToFileURL(loop).toString();
-    const source = `import "./loop" as *
+    const source = `import "./loop" using *
 
 page main
 end
@@ -1129,13 +1129,13 @@ async function testImportedModuleReadFailureReportsBothFiles() {
     const loop = path.join(project, "loop.ss");
     const slideUri = pathToFileURL(slide).toString();
     const importedUri = pathToFileURL(imported).toString();
-    const slideSource = `import "./a" as *
+    const slideSource = `import "./a" using *
 
 page main
 end
 `;
     await writeFile(slide, slideSource, "utf8");
-    await writeFile(imported, `import "./loop" as *\n`, "utf8");
+    await writeFile(imported, `import "./loop" using *\n`, "utf8");
     await symlink(loop, loop);
 
     await withLspClient({ cwd: project }, async (client) => {
@@ -1185,14 +1185,14 @@ async function testImportCycleDiagnosticLocation() {
     const b = path.join(project, "b.ss");
     const slideUri = pathToFileURL(slide).toString();
     const bUri = pathToFileURL(b).toString();
-    const slideSource = `import "./a" as *
+    const slideSource = `import "./a" using *
 
 page main
 end
 `;
     await writeFile(slide, slideSource, "utf8");
-    await writeFile(a, `import "./b" as *\n`, "utf8");
-    await writeFile(b, `import "./a" as *\n`, "utf8");
+    await writeFile(a, `import "./b" using *\n`, "utf8");
+    await writeFile(b, `import "./a" using *\n`, "utf8");
 
     await withLspClient({ cwd: project }, async (client) => {
       await client.initialize();
@@ -1214,7 +1214,7 @@ end
 }
 
 function featureSource(title, color) {
-  return `import std:prelude as *
+  return `import std:prelude using *
 
 fn themed!(theme: Theme) -> Placed<Text>
   return text!("typed", theme.text)
@@ -1247,7 +1247,7 @@ function typeDefinitionLocation(uri, text, keyword, name) {
 }
 
 function randomizedSource(title, color) {
-  return `import "./lib" as *
+  return `import "./lib" using *
 
 page random
 let title = label!("${title}")

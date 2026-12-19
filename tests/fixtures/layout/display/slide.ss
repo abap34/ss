@@ -1,5 +1,5 @@
-import std:prelude as *
-import std:text as { TextStyle }
+import std:prelude using *
+import std:text using { TextStyle }
 
 const body: TextStyle = TextStyle {} with {
   size = 28

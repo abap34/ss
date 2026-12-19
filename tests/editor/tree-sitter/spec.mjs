@@ -85,7 +85,7 @@ for (const { name, source, node, typeNames } of cases) {
 }
 
 const definitions = path.join(directory, "definitions.ss");
-await writeFile(definitions, "import std:text as *\nfn plain(value: Number) -> Number\n  return value\nend\nfn notify!() -> Void\n  return\nend\nfn/! label(value: String) -> Text\n  return text(value)\nend\n");
+await writeFile(definitions, "import std:text using *\nfn plain(value: Number) -> Number\n  return value\nend\nfn notify!() -> Void\n  return\nend\nfn/! label(value: String) -> Text\n  return text(value)\nend\n");
 const queries = [
   ["queries/locals.scm", "local.definition.function"],
   ["../helix/queries/ss/tags.scm", "name"],

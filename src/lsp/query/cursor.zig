@@ -99,6 +99,7 @@ pub fn sourceNameAt(budget: ?QueryBudget, program: *const ast.Module, offset: us
         for (import_decl.mode.selected) |item| {
             if (expired(budget)) return null;
             if (spanContainsOffset(item.span, offset)) return .{ .text = item.name, .kind = .identifier };
+            if (item.alias_span) |span| if (spanContainsOffset(span, offset)) return .{ .text = item.local(), .kind = .identifier };
         }
         if (import_decl.alias_span) |alias_span| {
             if (spanContainsOffset(alias_span, offset)) return .{

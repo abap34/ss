@@ -183,15 +183,16 @@ fn writeModuleSyntax(allocator: std.mem.Allocator, object: *json.Object, program
 }
 
 fn writeImportMode(object: *json.Object, mode: ast.ImportDecl.Mode) !void {
-    const mode_name = if (mode.alias != null and mode.unqualified)
-        "alias_and_unqualified"
-    else if (mode.alias != null)
-        "alias"
-    else
-        "unqualified";
-    try object.stringField("mode", mode_name);
     try object.optionalStringField("alias", mode.alias);
     try object.boolField("unqualified", mode.unqualified);
+    var selected = try object.arrayField("selected");
+    for (mode.selected) |item| {
+        var entry = try selected.objectItem();
+        try entry.stringField("name", item.name);
+        try entry.optionalStringField("alias", item.alias);
+        try entry.end();
+    }
+    try selected.end();
 }
 
 fn writeTypeDeclaration(allocator: std.mem.Allocator, types: *json.Array, type_decl: ast.TypeDecl) !void {

@@ -143,23 +143,39 @@
                   "value": "as"
                 },
                 {
+                  "type": "FIELD",
+                  "name": "alias",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "identifier"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "using"
+                },
+                {
                   "type": "CHOICE",
                   "members": [
                     {
                       "type": "FIELD",
-                      "name": "alias",
+                      "name": "all",
                       "content": {
-                        "type": "CHOICE",
-                        "members": [
-                          {
-                            "type": "SYMBOL",
-                            "name": "identifier"
-                          },
-                          {
-                            "type": "STRING",
-                            "value": "*"
-                          }
-                        ]
+                        "type": "STRING",
+                        "value": "*"
                       }
                     },
                     {
@@ -200,7 +216,7 @@
           "members": [
             {
               "type": "SYMBOL",
-              "name": "bare_callable_identifier"
+              "name": "selected_import"
             },
             {
               "type": "REPEAT",
@@ -227,7 +243,7 @@
                   },
                   {
                     "type": "SYMBOL",
-                    "name": "bare_callable_identifier"
+                    "name": "selected_import"
                   }
                 ]
               }
@@ -268,6 +284,44 @@
         {
           "type": "STRING",
           "value": "}"
+        }
+      ]
+    },
+    "selected_import": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "bare_callable_identifier"
+          }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "as"
+                },
+                {
+                  "type": "FIELD",
+                  "name": "alias",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "bare_callable_identifier"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },

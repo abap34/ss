@@ -1,6 +1,6 @@
 import std:text as content
-import std:text as { TextStyle }
-import std:layout as { WrapMode }
+import std:text using { TextStyle }
+import std:layout using { WrapMode }
 
 type Heading {
   title: String

@@ -485,7 +485,7 @@ test "errors in imported defaults and constants retain their defining source" {
     var sources = lsp_snapshot.SourceSet.init(testing.allocator, testing.io);
     defer sources.deinit();
     try sources.put(path,
-        \\import ./default-library as *
+        \\import ./default-library using *
         \\const early: String = label()
         \\page main
         \\  let s = label()

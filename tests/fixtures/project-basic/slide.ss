@@ -1,4 +1,4 @@
-import "./parts" as *
+import "./parts" using *
 
 page title
 let heading = module_label!("Project fixture", c"#334455")

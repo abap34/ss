@@ -1,5 +1,5 @@
-import std:prelude as *
-import std:assets as { ImageStyle }
+import std:prelude using *
+import std:assets using { ImageStyle }
 
 const plain: TextStyle = TextStyle {}
 const short: Text = text("Short", plain, TextMarkup.plain)

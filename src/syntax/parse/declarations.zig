@@ -452,26 +452,33 @@ pub fn parseImportSpec(self: *Parser) !ParsedImportSpec {
     };
 }
 
+/// `import m [as alias] [using * | using { name [as alias], ... }]`. Without
+/// either clause the module binds its default alias; with `using` alone it
+/// binds no alias.
 pub fn parseImportMode(self: *Parser, spec: []const u8) !ParsedImportMode {
+    var result = ParsedImportMode{ .mode = .{} };
+    errdefer result.mode.deinit(self.allocator);
     source.skipInlineSpaces(self.source, &self.pos);
     if (self.consumeKeywordNoTrivia("as")) {
         source.skipInlineSpaces(self.source, &self.pos);
+        const alias_start = self.pos;
+        result.mode.alias = (try self.parseBindingNameWithSpan()).text;
+        result.alias_span = .{ .start = alias_start, .end = self.pos };
+        source.skipInlineSpaces(self.source, &self.pos);
+    }
+    if (self.consumeKeywordNoTrivia("using")) {
+        source.skipInlineSpaces(self.source, &self.pos);
         if (!self.eof() and self.source[self.pos] == '*') {
             self.pos += 1;
-            return .{ .mode = .{ .unqualified = true } };
-        }
-        if (!self.eof() and self.source[self.pos] == '{') {
+            result.mode.unqualified = true;
+        } else if (!self.eof() and self.source[self.pos] == '{') {
             self.pos += 1;
-            return .{ .mode = .{ .selected = try self.parseSelectedImportNames() } };
-        }
-        const alias_start = self.pos;
-        const alias = (try self.parseBindingNameWithSpan()).text;
-        return .{
-            .mode = .{ .alias = alias },
-            .alias_span = .{ .start = alias_start, .end = self.pos },
-        };
+            result.mode.selected = try self.parseSelectedImportNames();
+        } else return self.fail(error.ExpectedImportedNames);
+        return result;
     }
-    return .{ .mode = .{ .alias = try self.defaultImportAlias(spec), .unqualified = true } };
+    if (result.mode.alias == null) result.mode.alias = try self.defaultImportAlias(spec);
+    return result;
 }
 
 pub fn parseSelectedImportNames(self: *Parser) ![]const ast.ImportDecl.SelectedName {
@@ -479,17 +486,28 @@ pub fn parseSelectedImportNames(self: *Parser) ![]const ast.ImportDecl.SelectedN
     var seen = std.StringHashMap(void).init(self.allocator);
     defer seen.deinit();
     errdefer {
-        for (selected.items) |item| self.allocator.free(item.name);
+        for (selected.items) |item| item.deinit(self.allocator);
         selected.deinit(self.allocator);
     }
     while (true) {
         try self.checkCanceled();
+        source.skipTriviaFrom(self.source, &self.pos);
         const item = try self.parseCallableDeclNameWithSpan();
+        var selection = ast.ImportDecl.SelectedName{ .name = item.text, .span = item.span };
         var moved = false;
-        errdefer if (!moved) self.allocator.free(item.text);
-        const entry = try seen.getOrPut(item.text);
-        if (entry.found_existing) return self.failAt(item.span.start, error.DuplicateImportedName);
-        try selected.append(self.allocator, .{ .name = item.text, .span = item.span });
+        errdefer if (!moved) selection.deinit(self.allocator);
+        source.skipInlineSpaces(self.source, &self.pos);
+        if (self.consumeKeywordNoTrivia("as")) {
+            source.skipInlineSpaces(self.source, &self.pos);
+            const alias = try self.parseCallableDeclNameWithSpan();
+            selection.alias = alias.text;
+            selection.alias_span = alias.span;
+            const placing = std.mem.endsWith(u8, item.text, "!");
+            if (placing != std.mem.endsWith(u8, alias.text, "!")) return self.failAt(alias.span.start, error.ImportRenameChangesPlacement);
+        }
+        const entry = try seen.getOrPut(selection.local());
+        if (entry.found_existing) return self.failAt((selection.alias_span orelse selection.span).start, error.DuplicateImportedName);
+        try selected.append(self.allocator, selection);
         moved = true;
         source.skipTriviaFrom(self.source, &self.pos);
         if (!self.eof() and self.source[self.pos] == '}') {

@@ -1,5 +1,5 @@
 import std:latex as formulas
-import std:assets as { read_text }
+import std:assets using { read_text }
 
 page algorithm
 current_page().background = solid_fill(c"0.88,0.94,1")

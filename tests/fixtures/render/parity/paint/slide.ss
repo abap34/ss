@@ -1,4 +1,4 @@
-import std:graphics as { pattern_fill, hatch_pattern, crosshatch_pattern, dot_pattern, checker_pattern, gradient_down, gradient_down_right, LineCap, LineJoin }
+import std:graphics using { pattern_fill, hatch_pattern, crosshatch_pattern, dot_pattern, checker_pattern, gradient_down, gradient_down_right, LineCap, LineJoin }
 
 ;; Shapes and boxes share one fill and stroke model: gradients, patterns,
 ;; translucent and dashed strokes look the same on a path and on a box.

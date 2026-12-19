@@ -32,7 +32,8 @@ pub fn selectedBindingAt(snapshot: anytype, context: *const context_query.Contex
         if (context.expired()) return null;
         for (import_fact.selected) |item| {
             if (context.expired()) return null;
-            if (spanContainsOffset(item.span, module.offset(context.offset))) return .{
+            const on_alias = if (item.alias_span) |span| spanContainsOffset(span, module.offset(context.offset)) else false;
+            if (on_alias or spanContainsOffset(item.span, module.offset(context.offset))) return .{
                 .module_id = import_fact.module_id orelse return null,
                 .name = item.name,
             };

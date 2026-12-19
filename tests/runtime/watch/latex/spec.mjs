@@ -27,7 +27,7 @@ const raceMarker = path.join(directory, "change-after-tex");
 const previousPath = process.env.PATH;
 let watch;
 const source = String.raw`import std:latex as formulas
-import std:assets as { read_text }
+import std:assets using { read_text }
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 page dependencies
 let formula = latex!("$\ProbeText$", ImageStyle {}, config)

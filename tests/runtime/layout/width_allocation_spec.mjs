@@ -102,7 +102,7 @@ try {
     ["zero-scale", `image!("${picturePath}", ImageStyle {} with { scale = 0 })`, "InvalidNativeDisplay"],
     ["negative-padding", `text!("Body", TextStyle {} with { box.padding_x = -1 })`, "InvalidNativeDisplay"],
   ]) {
-    await writeFile(path.join(output, `${name}.ss`), `import std:prelude as *\nimport std:text as { TextStyle }\nimport std:assets as { ImageStyle }\npage invalid\n  ${statements}\nend\n`);
+    await writeFile(path.join(output, `${name}.ss`), `import std:prelude using *\nimport std:text using { TextStyle }\nimport std:assets using { ImageStyle }\npage invalid\n  ${statements}\nend\n`);
     const result = spawnSync(ssBin, ["debug", "dump", "--quiet", `${name}.ss`], { cwd: output, encoding: "utf8", timeout: 60000 });
     assert.ifError(result.error);
     assert.notEqual(result.status, 0, name);
@@ -121,7 +121,7 @@ try {
       ["row_long", "A substantially longer paragraph changes the amount of prose preceding the formula.", true],
     ];
     const picture = path.join(root, "tests/fixtures/layout/width-allocation/diagram.svg");
-    const mathSource = "import std:prelude as *\ndocument\n  margin(with { left = 96, right = 96 })\nend\n" + cases.map(([name, prose, row]) => `
+    const mathSource = "import std:prelude using *\ndocument\n  margin(with { left = 96, right = 96 })\nend\n" + cases.map(([name, prose, row]) => `
 page ${name}
   let body = text(<<
 ${prose}

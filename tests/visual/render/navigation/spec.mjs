@@ -177,8 +177,8 @@ async function runStandalone() {
 }
 
 function navigationFixture() {
-  return `import std:assets as { pdf!, PdfBox }
-import std:graphics as { BoxStyle }
+  return `import std:assets using { pdf!, PdfBox }
+import std:graphics using { BoxStyle }
 
 page first
 let title = heading!("First page", 1, TextStyle {})

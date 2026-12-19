@@ -7,8 +7,10 @@ const std = @import("std");
 pub const Kind = enum {
     /// Never an identifier: names, members, aliases and fields reject it.
     reserved,
-    /// Introduces a top-level item and is an ordinary identifier elsewhere,
-    /// for example `page.left` or a parameter named `include`.
+    /// Has a meaning in one position and is an ordinary identifier
+    /// elsewhere: a word that introduces a top-level item, as in
+    /// `page.left` or a parameter named `include`, or `using` after an
+    /// import path.
     contextual,
     /// Spells a literal value. It never names a value, so `let true = 1`
     /// cannot shadow the literal, but it may name an enum case or a record
@@ -25,6 +27,7 @@ pub const all = [_]Keyword{
     .{ .spelling = "import", .kind = .reserved },
     .{ .spelling = "include", .kind = .contextual },
     .{ .spelling = "as", .kind = .reserved },
+    .{ .spelling = "using", .kind = .contextual },
     .{ .spelling = "with", .kind = .reserved },
     .{ .spelling = "const", .kind = .reserved },
     .{ .spelling = "document", .kind = .contextual },

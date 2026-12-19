@@ -506,7 +506,7 @@ fn ensureShapeImports(
                 if (!std.mem.eql(u8, import_decl.spec, group.spec)) continue;
                 if (import_decl.unqualified) break true;
                 for (import_decl.selected) |selected| {
-                    if (std.mem.eql(u8, selected.name, name)) break;
+                    if (selected.alias == null and std.mem.eql(u8, selected.name, name)) break;
                 } else continue;
                 break true;
             } else false;
@@ -514,7 +514,7 @@ fn ensureShapeImports(
             if (count == 0) {
                 try text.appendSlice(allocator, "import ");
                 try text.appendSlice(allocator, group.spec);
-                try text.appendSlice(allocator, " as { ");
+                try text.appendSlice(allocator, " using { ");
             } else try text.appendSlice(allocator, ", ");
             try text.appendSlice(allocator, name);
             count += 1;

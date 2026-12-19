@@ -1,6 +1,7 @@
-import std:text as *
+import std:text using *
 import std:text as text_module
-import std:text as { TextStyle }
+import std:text using { TextStyle }
+import std:graphics as graphics_module using { shape as figure }
 
 fn/! label(text_value: String) -> Text
   return text(text_value)

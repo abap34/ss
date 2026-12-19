@@ -161,7 +161,7 @@ try {
   assert.match(texts(await dump(practical)), /Second[\s\S]*Extra/);
   const assets = await repository("assets", {
     "ss.toml": '[package]\nname = "assets"\nentry = "parts/lib.ss"\n',
-    "parts/lib.ss": 'import std:assets as { asset_path, read_text }\nfn badge!() -> Placed<Image>\n  return image!(asset_path("badge.svg"))\nend\nfn caption() -> String\n  return read_text(asset_path("caption.txt"))\nend\n',
+    "parts/lib.ss": 'import std:assets using { asset_path, read_text }\nfn badge!() -> Placed<Image>\n  return image!(asset_path("badge.svg"))\nend\nfn caption() -> String\n  return read_text(asset_path("caption.txt"))\nend\n',
     "parts/caption.txt": "Packaged caption",
     "parts/badge.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="red"/></svg>',
   });

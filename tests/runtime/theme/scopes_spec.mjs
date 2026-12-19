@@ -83,7 +83,7 @@ fn footnote!(content: String) -> Placed<Text>
 end
 `);
   await writeFile(path.join(cwd, "theme.ss"), "fn footnote_style(t: Theme) -> TextStyle = t.text\n");
-  const components = 'import "./components" as { footnote! }\n';
+  const components = 'import "./components" using { footnote! }\n';
   const nested = await source(components + `fn setup!(t: Theme) -> Void
   theme(t)
   footnote!("Inside")

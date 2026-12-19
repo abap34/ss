@@ -60,8 +60,8 @@ end
 async function renderPdfAssetCases() {
   const project = await createProject("pdf-assets");
   await writeMinimalPdf(path.join(project, "asset.pdf"), 200, 100);
-  await writeFile(path.join(project, "slide.ss"), `import std:prelude as *
-import std:assets as { ImageStyle }
+  await writeFile(path.join(project, "slide.ss"), `import std:prelude using *
+import std:assets using { ImageStyle }
 
 page small
 let asset = pdf!("asset.pdf", style = ImageStyle {} with { scale = 0.3 })
@@ -94,7 +94,7 @@ end
 
 async function renderOffPageCase() {
   const project = await createProject("off-page");
-  await writeFile(path.join(project, "slide.ss"), `import std:prelude as *
+  await writeFile(path.join(project, "slide.ss"), `import std:prelude using *
 
 page offpage
 current_page().background = solid_fill(c"1,1,1")

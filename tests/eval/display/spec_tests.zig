@@ -1885,7 +1885,7 @@ test "latex constructor: unused bodies do not allocate placements or require ext
 test "native text display: public constructors preserve explicit TeX configuration and input independence" {
     var state = try documentWithModules(
         \\import std:text as words
-        \\import std:latex as { LatexEngine }
+        \\import std:latex using { LatexEngine }
         \\const config: LatexConfig = LatexConfig { engine = LatexEngine.lualatex, preamble = "explicit" }
         \\const original: words::Text = words::text("**Shared**", TextStyle {}, latex_config = config)
         \\const changed: words::Text = original with { content.latex_config.preamble = "changed", style = TextStyle {} with { size = 31 } }

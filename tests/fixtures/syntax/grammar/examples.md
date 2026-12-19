@@ -8,7 +8,7 @@ and is also available through `std:prelude`.
 
 <!-- syntax: accept module -->
 ```ss
-import std:text as { newline }
+import std:text using { newline }
 const formula: String = "$L \to L$"
 const lines: String = "First" ++ newline ++ "Second"
 ```
@@ -142,7 +142,7 @@ end
 
 <!-- syntax: accept module -->
 ```ss
-import std:prelude as { text, text!, place!, }
+import std:prelude using { text, text!, place!, }
 type Empty {}
 type Style { size: Number = 20; color: Color = c"black" }
 enum Align { left center right }
@@ -224,7 +224,7 @@ import std:prelude
 
 <!-- syntax: reject module ExpectedIdentifier -->
 ```ss
-import std:prelude as {}
+import std:prelude using {}
 ```
 
 <!-- syntax: reject module RequiredParameterAfterDefault -->

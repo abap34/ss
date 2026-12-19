@@ -2,6 +2,7 @@
   "import"
   "include"
   "as"
+  "using"
   "const"
   "document"
   "page"
@@ -81,8 +82,8 @@
 (member_expression member: (identifier) @property)
 (annotation name: (identifier) @attribute)
 
-(selected_imports (bare_callable_identifier) @variable)
-((selected_imports (bare_callable_identifier) @type)
+(selected_import (bare_callable_identifier) @variable)
+((selected_import (bare_callable_identifier) @type)
   (#match? @type "^[A-Z]"))
 
 (value_field name: (identifier) @property)

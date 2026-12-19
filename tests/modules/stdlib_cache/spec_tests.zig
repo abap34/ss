@@ -79,7 +79,7 @@ test "embedded syntax cache parses each module once when graphs load concurrentl
 }
 
 fn loadGraph(cache: *compiler.module_loader.EmbeddedSyntaxCache) !compiler.module_loader.ModuleGraph {
-    const source = "import std:theme as *\n";
+    const source = "import std:theme using *\n";
     var program = try compiler.syntax.parseWithSourceName(testing.allocator, source, "cache-test.ss");
     defer program.deinit(testing.allocator);
     return try compiler.module_loader.loadGraphWithOptions(testing.allocator, testing.io, ".", program, .{

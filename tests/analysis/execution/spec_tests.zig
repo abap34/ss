@@ -444,7 +444,7 @@ fn expectOwnedDiagnostic(source: []const u8, expected_code: []const u8, expected
 
 test "validation diagnostics own messages independently of analysis storage" {
     try expectOwnedDiagnostic(
-        \\import std:assets as { read_text }
+        \\import std:assets using { read_text }
         \\type Label {}
         \\fn display(self: Placed<Label>) -> Text = text(read_text("missing.txt"))
         \\page main

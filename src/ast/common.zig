@@ -91,22 +91,51 @@ pub const TopLevelItem = union(enum) {
 };
 
 pub const ImportDecl = struct {
+    /// One name of `import m using { x, y as z }`: `name` is the name
+    /// `m` exports, and `alias` the name it binds here when renamed.
     pub const SelectedName = struct {
         name: []const u8,
         span: Span,
+        alias: ?[]const u8 = null,
+        alias_span: ?Span = null,
+
+        /// The name the selection binds in the importing module.
+        pub fn local(self: SelectedName) []const u8 {
+            return self.alias orelse self.name;
+        }
+
+        pub fn deinit(self: SelectedName, allocator: Allocator) void {
+            allocator.free(self.name);
+            if (self.alias) |alias| allocator.free(alias);
+        }
+
+        pub fn clone(self: SelectedName, allocator: Allocator) !SelectedName {
+            const name = try allocator.dupe(u8, self.name);
+            errdefer allocator.free(name);
+            return .{
+                .name = name,
+                .span = self.span,
+                .alias = if (self.alias) |alias| try allocator.dupe(u8, alias) else null,
+                .alias_span = self.alias_span,
+            };
+        }
     };
 
+    /// `import m` binds the alias `m` only; `as` renames the module, and
+    /// `using` binds unqualified names: `using *` every export, `using { … }`
+    /// the listed ones.
     pub const Mode = struct {
         alias: ?[]const u8 = null,
+        /// `using *`: the exports of the module are visible unqualified.
         unqualified: bool = false,
-        /// The names of `import m as { x, y }`. They bind in the importing
+        /// The names of `import m using { x, y }`. They bind in the importing
         /// module after its own declarations; when two selected imports
-        /// select the same name, the later one wins without a diagnostic.
+        /// bind the same name, the later one wins without a diagnostic.
         selected: []const SelectedName = &.{},
 
         pub fn deinit(self: *Mode, allocator: Allocator) void {
             if (self.alias) |alias| allocator.free(alias);
-            for (self.selected) |item| allocator.free(item.name);
+            for (self.selected) |item| item.deinit(allocator);
             allocator.free(self.selected);
         }
 
@@ -116,14 +145,11 @@ pub const ImportDecl = struct {
             result.alias = if (self.alias) |alias| try allocator.dupe(u8, alias) else null;
             var selected = std.ArrayList(SelectedName).empty;
             errdefer {
-                for (selected.items) |item| allocator.free(item.name);
+                for (selected.items) |item| item.deinit(allocator);
                 selected.deinit(allocator);
             }
             try selected.ensureTotalCapacity(allocator, self.selected.len);
-            for (self.selected) |item| selected.appendAssumeCapacity(.{
-                .name = try allocator.dupe(u8, item.name),
-                .span = item.span,
-            });
+            for (self.selected) |item| selected.appendAssumeCapacity(try item.clone(allocator));
             result.selected = try selected.toOwnedSlice(allocator);
             return result;
         }

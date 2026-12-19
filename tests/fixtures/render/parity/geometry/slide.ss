@@ -1,4 +1,4 @@
-import std:graphics as { BoxStyle }
+import std:graphics using { BoxStyle }
 
 page geometry
 current_page().background = solid_fill(c"0.96,0.97,0.99")

@@ -95,7 +95,7 @@ async function mkdtempProject(prefix) {
 async function writeOffPageSlide(slide) {
   await writeFile(
     slide,
-    `import std:prelude as *
+    `import std:prelude using *
 
 page offpage
 current_page().background = solid_fill(c"1,1,1")

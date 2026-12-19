@@ -1,4 +1,4 @@
-import std:prelude as *
+import std:prelude using *
 
 page Blocks
   let g = (text << ;; Description

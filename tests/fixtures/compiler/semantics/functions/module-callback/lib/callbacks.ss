@@ -1,4 +1,4 @@
-import std:prelude as *
+import std:prelude using *
 
 fn make_body!(page_value: Page, label: String) -> Placed<Text>
   return place!(text(label), target = page_value)

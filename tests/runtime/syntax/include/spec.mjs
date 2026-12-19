@@ -19,7 +19,7 @@ page After
   text!(caption())
 end
 `;
-let body = `import ./helper as { suffix }
+let body = `import ./helper using { suffix }
 fn caption() -> String = title ++ suffix()
 page Body
   stages s { first second }
@@ -119,17 +119,17 @@ try {
   await writeFile(main, source);
   await writeFile(child, "page Broken\n  let value = missing_name\nend\n");
   assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /parts\/body\.ss:2:/);
-  await writeFile(child, 'import ./missing as *\n');
+  await writeFile(child, 'import ./missing using *\n');
   assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /parts\/body\.ss:1:/);
   await writeFile(child, 'page Broken\n  let value =\nend\n');
   const syntaxError = run(["debug", "dump", "--quiet", main], false).stderr;
   assert.match(syntaxError, /parts\/body\.ss:2:14: ExpectedExpression/);
   assert.doesNotMatch(syntaxError, /CommandFailed|operation failed/);
-  await writeFile(main, 'import ./library as *\npage Main\n  text!(caption())\nend\n');
+  await writeFile(main, 'import ./library using *\npage Main\n  text!(caption())\nend\n');
   await writeFile(path.join(directory, "library.ss"), 'const title: String = "Library"\ninclude "parts/body.ss"\n');
   await writeFile(child, 'fn caption() -> String = title\n');
   run(["debug", "dump", "--quiet", main]);
-  await writeFile(child, 'import ./missing as *\n');
+  await writeFile(child, 'import ./missing using *\n');
   assert.match(run(["debug", "dump", "--quiet", main], false).stderr, /parts\/body\.ss:1:/);
   await writeFile(main, source);
   await writeFile(child, "include \"../main.ss\"\n");

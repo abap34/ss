@@ -13,8 +13,8 @@ await testPathCommandOrderDiagnostic();
 async function testVectorShapes() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-shapes-"));
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics as *
+    await writeFile(path.join(project, "slide.ss"), `import std:graphics using *
+import std:graphics using *
 
 page vector
 let patterned = place!(rectangle(
@@ -133,7 +133,7 @@ async function testImmutableShapeConstructors() {
   ~ wrapped.left == page.left + 560
   ~ wrapped.top == page.top - 100
 end`).join("\n");
-    const header = `import std:graphics as *
+    const header = `import std:graphics using *
 import std:text as text_api
 fn duplicate<T>(value: T) -> Group<T, T> = value || value
 type Diagram { value: Shape }
@@ -199,8 +199,8 @@ async function testStdlibShapeCatalog() {
 
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-shape-catalog-"));
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics as *
+    await writeFile(path.join(project, "slide.ss"), `import std:graphics using *
+import std:graphics using *
 
 page shape-catalog
 ${declarations}
@@ -219,8 +219,8 @@ end
 async function testPathCommandOrderDiagnostic() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-vector-path-order-"));
   try {
-    await writeFile(path.join(project, "slide.ss"), `import std:graphics as *
-import std:graphics as *
+    await writeFile(path.join(project, "slide.ss"), `import std:graphics using *
+import std:graphics using *
 
 page invalid
 path(line_to(1, 1))

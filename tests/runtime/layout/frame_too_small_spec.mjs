@@ -199,7 +199,7 @@ async function testPdfShrinksIntoFixedFrame() {
     await writeFile(path.join(project, "asset.pdf"), singlePagePdfAsset(200, 100));
     await writeSlide(
       project,
-      `import std:assets as { ImageStyle }
+      `import std:assets using { ImageStyle }
 
 page shrunk
   let asset = pdf!("asset.pdf", style = ImageStyle {} with { scale = 1 })

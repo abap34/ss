@@ -1,8 +1,7 @@
 ;; Text: plain text, inline Markdown or Markdown blocks, and the styles of
 ;; text. The style patch applies to the page theme's text style.
-import std:internal/style as { Align, BoldStyle, Font, FontStretch, FontStyle, HeadingStyles, InlineCodeStyle, ItalicStyle, LatexConfig, LinkStyle, ListStyle, MarkdownStyle, MathFit, MathStyle, QuoteStyle, Rule, TableStyle, TextMarkup, TextStyle, WrapMode }
-import std:internal/content as { Text, TextSemantics, SemanticRole }
-import std:internal/content as content
+import std:internal/style using { Align, BoldStyle, Font, FontStretch, FontStyle, HeadingStyles, InlineCodeStyle, ItalicStyle, LatexConfig, LinkStyle, ListStyle, MarkdownStyle, MathFit, MathStyle, QuoteStyle, Rule, TableStyle, TextMarkup, TextStyle, WrapMode }
+import std:internal/content as content using { Text, TextSemantics, SemanticRole }
 
 ;; Exactly one line feed; quoted strings preserve their contents literally.
 const newline: String = "

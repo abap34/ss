@@ -1073,7 +1073,7 @@ end
   // stroke the editor cannot write, so it does not offer the shape.
   const paintedSlide = path.join(project, "painted-slide.ss");
   const paintedUri = pathToFileURL(paintedSlide).toString();
-  const paintedSource = `import std:graphics
+  const paintedSource = `import std:graphics using *
 
 page gradient
   theme(with { shape.fill = linear_fill(c"#dbeafe", c"#1e3a8a"), shape.stroke = dashed_stroke(c"#dc2626", 2) })

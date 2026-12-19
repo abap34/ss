@@ -1,5 +1,5 @@
 ;; Queries over placements and pages. The prelude re-exports each of them.
-import std:internal/kernel as {
+import std:internal/kernel using {
   select,
   selection,
   filter,
@@ -15,4 +15,4 @@ import std:internal/kernel as {
   page_index,
   page_count,
 }
-import std:internal/numbering as { index_of }
+import std:internal/numbering using { index_of }

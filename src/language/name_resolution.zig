@@ -56,12 +56,13 @@ pub const OpenImport = struct {
     selected: []const ast.ImportDecl.SelectedName = &.{},
     module_id: ?core.SourceModuleId,
 
-    fn selects(self: OpenImport, name: []const u8, resolver: anytype) bool {
+    /// The exported name a selection binds here as `name`, if any.
+    fn selectedSource(self: OpenImport, name: []const u8, resolver: anytype) ?[]const u8 {
         for (self.selected) |item| {
-            if (!shouldContinue(resolver)) return false;
-            if (std.mem.eql(u8, item.name, name)) return true;
+            if (!shouldContinue(resolver)) return null;
+            if (std.mem.eql(u8, item.local(), name)) return item.name;
         }
-        return false;
+        return null;
     }
 };
 
@@ -120,12 +121,12 @@ pub const Ambiguity = struct {
 /// declaration kind, in this order; the first that provides it decides:
 ///
 /// 1. the module's own declarations, then the names its imports select
-///    (`import m as { x }`). When several selected imports select the same
-///    name, the last of them in the source wins, and no diagnostic is
-///    reported: `import a as { x }` followed by `import b as { x }` binds
-///    `x` to `b::x`;
-/// 2. the exports of its open imports (`import m` and `import m as *`),
-///    which must agree on one declaration;
+///    (`import m using { x }`, or `import m using { y as x }` to rename).
+///    When several selected imports bind the same name, the last of them in
+///    the source wins, and no diagnostic is reported: `import a using { x }`
+///    followed by `import b using { x }` binds `x` to `b::x`;
+/// 2. the exports of its open imports (`import m using *`), which must
+///    agree on one declaration;
 /// 3. the exports of the implicit prelude.
 ///
 /// Open imports do not re-export: a module's exports are its declarations
@@ -231,9 +232,9 @@ fn resolveInModule(
         if (!shouldContinue(resolver)) return .unknown;
         index -= 1;
         const import_info = resolver.explicitImport(module_id, index) orelse continue;
-        if (!import_info.selects(name, resolver)) continue;
+        const source_name = import_info.selectedSource(name, resolver) orelse continue;
         const imported_id = import_info.module_id orelse continue;
-        switch (resolveInModule(Resolved, resolver, imported_id, name, stack)) {
+        switch (resolveInModule(Resolved, resolver, imported_id, source_name, stack)) {
             .found => |resolved| return .{ .found = resolved },
             else => {},
         }

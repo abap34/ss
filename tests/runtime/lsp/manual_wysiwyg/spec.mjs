@@ -513,7 +513,7 @@ async function testPageSpaceFillForcesFullDisplay() {
   try {
     const slide = path.join(fixture, "slide.ss");
     const uri = pathToFileURL(slide).toString();
-    let source = `import std:graphics as { gradient_down_right, GradientSpread, PaintSpace }
+    let source = `import std:graphics using { gradient_down_right, GradientSpread, PaintSpace }
 
 page demo
 let item = place!(rectangle(
@@ -610,7 +610,7 @@ async function testWatchedModuleChangeForcesFullDisplay() {
     const module = path.join(fixture, "parts.ss");
     const uri = pathToFileURL(slide).toString();
     const moduleUri = pathToFileURL(module).toString();
-    let source = `import "./parts" as *
+    let source = `import "./parts" using *
 
 page demo
 let item = watched_item!()

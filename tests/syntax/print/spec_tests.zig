@@ -41,7 +41,7 @@ test "print: stage expansion retains generated names calls and unfurled predicat
 
 test "print: declarations paired functions and every expanded expression retain their structure" {
     const source =
-        \\import "./labels" as { Label }
+        \\import "./labels" using { Label }
         \\enum Tone { soft strong }
         \\type Box<T> { value: T count: Number = 1 + 2 }
         \\const color: Color = c"#000000"
@@ -78,7 +78,7 @@ test "print: declarations paired functions and every expanded expression retain 
     const output = try syntax.printExpandedAlloc(testing.allocator, module);
     defer testing.allocator.free(output);
     for ([_][]const u8{
-        "import \"./labels\" as { Label }",
+        "import \"./labels\" using { Label }",
         "enum Tone { soft strong }",
         "count: Number = add(1, 2)",
         "const color: Color = c\"0,0,0\"",

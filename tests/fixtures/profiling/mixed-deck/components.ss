@@ -1,8 +1,8 @@
 import "./theme" as theme_api
 import std:text as native_text
-import std:text as { TextStyle }
-import std:text as { TextMarkup }
-import std:latex as { LatexConfig }
+import std:text using { TextStyle }
+import std:text using { TextMarkup }
+import std:latex using { LatexConfig }
 
 const pale: Color = c"#f3f7fa"
 const border: Color = c"#cadbe8"

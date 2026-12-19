@@ -128,7 +128,7 @@ test "typed queries: selected dynamic groups follow nested adoption origins" {
 
 test "typed queries: placing functions can read the children of their own groups" {
     var state = try document(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\fn make_pair!(target: Page) -> Placed<Group<Text, Text>>
         \\  let root = place!(group(text("First"), text("Second")), target = target)
         \\  let total = count(select<Text>(root))
@@ -170,7 +170,7 @@ test "typed queries: structural group reads compose through nested scopes and he
     };
     for (cases) |case| {
         const source = try std.fmt.allocPrint(testing.allocator,
-            \\import std:prelude as *
+            \\import std:prelude using *
             \\fn count_texts<T>(target: Placed<T>) -> Number = count(select<Text>(target))
             \\fn inspect!(target: Page) -> Placed<Text>
             \\  let root = place!(group(text("First"), group(text("Second"), text("Third"))), target = target)
@@ -195,7 +195,7 @@ test "typed queries: structural group reads compose through nested scopes and he
 
 test "typed queries: inline group registration supplies children before querying them" {
     var state = try document(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\fn count!(target: Page) -> Placed<Text>
         \\  return place!(text(to_string(count(select<Text>(place!(group(text("First"), text("Second")), target = target))))), target = target)
         \\end

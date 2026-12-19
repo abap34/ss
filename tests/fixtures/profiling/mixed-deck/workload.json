@@ -5,11 +5,11 @@
   "entry": "slide.ss",
   "inputs": {
     "assets.json": "50c8f2cc4efdc9bb367a44008071c7b7cee3e8932b237c80c4da689c4603bed0",
-    "components.ss": "703bcc70b6fbe7dd2a6a4b3e7f96fb9c13df8d6e7d0f3bea96b4894aedbb429c",
+    "components.ss": "d172fe94f3929c42fa48e3a36ecd14147467205f8f26765883509e58a1b4dc62",
     "preamble.tex": "310082f29229efab87da687ef5f9cac7d5b0b2ed86099b1b1852d31ef236f2d1",
-    "slide.ss": "9039c1c6e6480f2afe828dc8fe29f8da3014ec59ef3dad9ec0c04f8d1dd1242e",
+    "slide.ss": "b8ddc105a3f1f7cfb808a0790fc9feb9d9dc2bbd38116bd98498c9d6c27e2fe1",
     "ss.toml": "4b68ebbef95764fea5ab9b87e7478b6aef3e5fb369b34265be1b6737b7a7dac4",
-    "theme.ss": "09c1caab540b66f02e06b99ea9174d6e9f4d099abc10bff0a27e0547a8da78c0"
+    "theme.ss": "f3f2ecf0bb1e3ed6c44b2ce283e8e53d872c6e93849cee456c6bce9e53f15cab"
   },
   "assets": {
     "recipe": "assets.json"

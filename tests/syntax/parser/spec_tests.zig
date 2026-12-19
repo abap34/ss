@@ -264,7 +264,7 @@ test "syntax spec: line comment helpers recognize only double semicolons" {
 
 test "syntax spec: hash characters remain in paths names and text" {
     var parsed = try parse(
-        \\import ./parts#one as *
+        \\import ./parts#one using *
         \\page Part#one
         \\text("# Heading")
         \\text <<
@@ -350,8 +350,8 @@ test "syntax spec: import modes are explicit in the AST" {
     const source_text =
         \\import std:theme
         \\import std:theme as base
-        \\import std:theme as *
-        \\import seminar-theme as *
+        \\import std:theme using *
+        \\import seminar-theme using *
         \\import seminar-theme as seminar_theme
         \\
         \\page ok
@@ -362,7 +362,7 @@ test "syntax spec: import modes are explicit in the AST" {
     defer parsed.deinit();
 
     try testing.expectEqual(@as(usize, 5), parsed.module.imports.items.len);
-    try expectImportMode(parsed.module.imports.items[0], "theme", true);
+    try expectImportMode(parsed.module.imports.items[0], "theme", false);
     try expectImportMode(parsed.module.imports.items[1], "base", false);
     try expectImportMode(parsed.module.imports.items[2], null, true);
     try expectImportMode(parsed.module.imports.items[3], null, true);
@@ -374,6 +374,65 @@ test "syntax spec: import modes are explicit in the AST" {
     try testing.expect(parsed.module.imports.items[2].alias_span == null);
     try testing.expect(parsed.module.imports.items[3].alias_span == null);
     try expectSpanText(source_text, parsed.module.imports.items[4].alias_span.?, "seminar_theme");
+}
+
+test "syntax spec: using selects names that as may rename" {
+    const source_text =
+        \\import std:graphics as g using { shape, close_path as close }
+        \\import std:text using {
+        \\  text!,
+        \\  text as body, ;; a renamed selection
+        \\}
+        \\import std:theme as base using *
+        \\
+        \\page ok
+        \\end
+        \\
+    ;
+    var parsed = try parse(source_text);
+    defer parsed.deinit();
+
+    const imports = parsed.module.imports.items;
+    try testing.expectEqual(@as(usize, 3), imports.len);
+    try expectImportMode(imports[0], "g", false);
+    try expectSpanText(source_text, imports[0].alias_span.?, "g");
+    const graphics = imports[0].mode.selected;
+    try testing.expectEqual(@as(usize, 2), graphics.len);
+    try testing.expectEqualStrings("shape", graphics[0].local());
+    try testing.expect(graphics[0].alias == null);
+    try testing.expectEqualStrings("close_path", graphics[1].name);
+    try testing.expectEqualStrings("close", graphics[1].local());
+    try expectSpanText(source_text, graphics[1].span, "close_path");
+    try expectSpanText(source_text, graphics[1].alias_span.?, "close");
+
+    try expectImportMode(imports[1], null, false);
+    const text = imports[1].mode.selected;
+    try testing.expectEqual(@as(usize, 2), text.len);
+    try testing.expectEqualStrings("text!", text[0].local());
+    try testing.expectEqualStrings("text", text[1].name);
+    try testing.expectEqualStrings("body", text[1].local());
+
+    try expectImportMode(imports[2], "base", true);
+    try testing.expectEqual(@as(usize, 0), imports[2].mode.selected.len);
+}
+
+test "syntax spec: using needs a star or a name list" {
+    try expectParseError(error.ExpectedImportedNames, "import std:text using\n");
+    try expectParseError(error.ExpectedImportedNames, "import std:text as t using text\n");
+}
+
+test "syntax spec: a renamed selection keeps placement and binds each name once" {
+    try expectParseError(error.ImportRenameChangesPlacement, "import std:text using { text! as body }\n");
+    try expectParseError(error.ImportRenameChangesPlacement, "import std:text using { text as body! }\n");
+    try expectParseError(error.DuplicateImportedName, "import std:text using { text, code as text }\n");
+    var parsed = try parse("import std:text using { text, text as body, text! as body! }\n");
+    defer parsed.deinit();
+    try testing.expectEqual(@as(usize, 3), parsed.module.imports.items[0].mode.selected.len);
+}
+
+test "syntax spec: as names a module, not a selection" {
+    try expectParseError(error.ExpectedIdentifier, "import std:text as { text }\n");
+    try expectParseError(error.ExpectedIdentifier, "import std:text as *\n");
 }
 
 test "syntax spec: qualified callable names preserve source spans" {
@@ -450,7 +509,7 @@ test "syntax spec: imports must precede other top-level items" {
         \\page ok
         \\end
         \\
-        \\import std:theme as *
+        \\import std:theme using *
         \\
     );
 }
@@ -467,7 +526,7 @@ test "syntax spec: default import aliases must be identifiers" {
 
 test "syntax spec: import specs omit ss extension" {
     try expectParseError(error.InvalidImportSpec,
-        \\import seminar-theme.ss as *
+        \\import seminar-theme.ss using *
         \\
         \\page ok
         \\end
@@ -507,7 +566,7 @@ test "syntax spec: true, false and none never name a value" {
         .{ .source = "fn f(false: Number) -> Number = 1\n", .word = "false" },
         .{ .source = "page ok\n  let f = (none: Number) |-> 1\nend\n", .word = "none" },
         .{ .source = "import std:text as none\n", .word = "none" },
-        .{ .source = "import std:text as { true }\n", .word = "true" },
+        .{ .source = "import std:text using { true }\n", .word = "true" },
         .{ .source = "import \"./none\"\n", .word = "none" },
         .{ .source = "page ok\n  text!(\"a\", none = 1)\nend\n", .word = "none" },
         .{ .source = "page ok\n  let x = true.size\nend\n", .word = "true" },
@@ -2593,7 +2652,7 @@ test "syntax spec: recovering parse keeps type expression holes" {
 
 test "syntax spec: selected imports retain names and spans through cloning" {
     const source_text =
-        \\import "dep" as {
+        \\import "dep" using {
         \\  Item, make, make!, ;; placement is selected explicitly
         \\}
     ;
@@ -2620,12 +2679,12 @@ test "syntax spec: selected imports retain names and spans through cloning" {
 }
 
 test "syntax spec: malformed selected imports release ownership" {
-    try expectParseErrorWithoutLeaks(error.ExpectedIdentifier, "import dep as {}\n");
-    try expectParseErrorWithoutLeaks(error.ExpectedComma, "import dep as { first second }\n");
-    try expectParseErrorWithoutLeaks(error.ExpectedComma, "import dep as { first\n");
-    try expectParseErrorWithoutLeaks(error.DuplicateImportedName, "import dep as { first, first }\n");
-    try expectParseErrorWithoutLeaks(error.ExpectedComma, "import dep as { alias::first }\n");
-    try expectParseErrorWithoutLeaks(error.ExpectedIdentifier, "import dep as { first,, second }\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedIdentifier, "import dep using {}\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedComma, "import dep using { first second }\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedComma, "import dep using { first\n");
+    try expectParseErrorWithoutLeaks(error.DuplicateImportedName, "import dep using { first, first }\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedComma, "import dep using { alias::first }\n");
+    try expectParseErrorWithoutLeaks(error.ExpectedIdentifier, "import dep using { first,, second }\n");
 }
 
 test "recovering parser advances past stray expression delimiters" {

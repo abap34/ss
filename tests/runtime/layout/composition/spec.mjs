@@ -16,7 +16,7 @@ const groupSpacingAfter = 24;
 const constraintTolerance = 0.01;
 let caseCount = 0;
 
-const prelude = `import std:prelude as *
+const prelude = `import std:prelude using *
 
 type Box { label: String width: Number height: Number }
 fn box(label: String, width: Number, height: Number) -> Box
@@ -309,7 +309,7 @@ end
 `, "InvalidPlacementInput");
   }
 
-  await expectFailure("negative-split-gap", `import std:text as { Text }
+  await expectFailure("negative-split-gap", `import std:text using { Text }
 ${prelude}
 page invalid
 let a = text("A")
@@ -430,7 +430,7 @@ end
   await writeFile(asset, '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#2563eb"/></svg>');
   for (const policy of ["left", "center", "right"]) {
     for (const scale of [1, 0.02]) {
-      const { dump } = await dumpSource(`horizontal-inferred-${policy}-${scale}`, `import std:text as { Text }
+      const { dump } = await dumpSource(`horizontal-inferred-${policy}-${scale}`, `import std:text using { Text }
 page example
 hflow(HorizontalFlow.${policy})
 let pair = place!(text("Short") |=| image("${asset}", ImageStyle {} with { scale = ${scale} }))
@@ -749,7 +749,7 @@ end
 }
 
 async function testExplicitGap() {
-  const { dump } = await dumpSource("explicit-gap", `import std:text as { Text }
+  const { dump } = await dumpSource("explicit-gap", `import std:text using { Text }
 page gaps
 let a = text("A")
 let b = text("B")

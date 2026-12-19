@@ -24,7 +24,7 @@ for (const operator of operators) {
 const output = path.join(root, ".test-tmp/syntax/formatting");
 await mkdir(output, { recursive: true });
 const directory = await mkdtemp(path.join(output, "run-"));
-const prelude = `import std:prelude as *
+const prelude = `import std:prelude using *
 fn mark(label: String) -> Text
   return text(label)
 end

@@ -2,7 +2,7 @@
 ;; pages without their own. A page reads its own value, then the document's,
 ;; then the default below. The kernel reads every field but `theme`, which
 ;; only displays read.
-import std:internal/style
+import std:internal/style using *
 
 type PageSettings {
   theme: Theme = Theme {}

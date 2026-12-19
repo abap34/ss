@@ -1,4 +1,4 @@
-import std:assets as { read_text }
+import std:assets using { read_text }
 
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 

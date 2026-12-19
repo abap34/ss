@@ -307,10 +307,10 @@ fn appendModuleDeclarations(builder: *CandidateBuilder, snapshot: anytype, modul
             try builder.checkBudget();
             switch (namespace) {
                 .value => inline for (.{ core.DefinitionKind.function, core.DefinitionKind.constant }) |kind| {
-                    if (resolve_query.exportedValueBinding(builder.budget, snapshot, imported_id, item.name, kind)) |binding| try appendValueBinding(builder, binding);
+                    if (resolve_query.exportedValueBinding(builder.budget, snapshot, imported_id, item.name, kind)) |binding| try appendValueBindingAs(builder, binding, item.local());
                 },
                 .type => if (resolve_query.exportedTypeDefinition(builder.budget, snapshot, imported_id, item.name)) |definition| {
-                    try appendTypeDefinition(builder, definition);
+                    try appendTypeDefinitionAs(builder, definition, item.local());
                 },
             }
         }
@@ -318,17 +318,27 @@ fn appendModuleDeclarations(builder: *CandidateBuilder, snapshot: anytype, modul
 }
 
 fn appendTypeDefinition(builder: *CandidateBuilder, definition: anytype) !void {
+    try appendTypeDefinitionAs(builder, definition, definition.name);
+}
+
+/// A type under the name an import binds it, which a renaming selection
+/// may change.
+fn appendTypeDefinitionAs(builder: *CandidateBuilder, definition: anytype, label: []const u8) !void {
     try builder.add(.{
-        .label = definition.name,
+        .label = label,
         .kind = .type_decl,
         .detail = if (definition.kind == .record) "type" else "enum",
     });
 }
 
 fn appendValueBinding(builder: *CandidateBuilder, binding: anytype) !void {
+    try appendValueBindingAs(builder, binding, binding.name);
+}
+
+fn appendValueBindingAs(builder: *CandidateBuilder, binding: anytype, label: []const u8) !void {
     try builder.checkBudget();
     try builder.add(.{
-        .label = binding.name,
+        .label = label,
         .kind = if (binding.kind == .function) .function else .variable,
         .detail = binding.signature,
         .documentation = binding.documentation,

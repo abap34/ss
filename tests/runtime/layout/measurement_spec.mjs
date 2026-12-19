@@ -309,7 +309,7 @@ async function testPdfFactorScalesMeasuredAssetFrame() {
     await writeMinimalPdf(pdfPath, 200, 100);
     await writeFile(
       slide,
-      `import std:prelude as *
+      `import std:prelude using *
 
 page pdf_scale
   let small = pdf!("asset.pdf", style = ImageStyle {} with { scale = 0.3 })

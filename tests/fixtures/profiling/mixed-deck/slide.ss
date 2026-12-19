@@ -1,7 +1,7 @@
 ;; Synthetic Japanese prose preserves CJK font shaping and line-breaking costs.
 ;; Text, names, and links are anonymized; external figures are generated from recipes.
-import "./theme" as *
-import "./components" as *
+import "./theme" using *
+import "./components" using *
 document
 foreach(pages(), (target: Page) |-> item076!(target))
 end

@@ -14,7 +14,7 @@ for (const configured of [false, true]) {
     const firstUri = pathToFileURL(first).toString();
     const secondUri = pathToFileURL(second).toString();
     const sharedUri = pathToFileURL(shared).toString();
-    const source = (name, invalid) => `import ./shared as *\npage ${name}\n  let common: Number = value\n${invalid ? `  let bad = missing_${name}\n` : ""}end\n`;
+    const source = (name, invalid) => `import ./shared using *\npage ${name}\n  let common: Number = value\n${invalid ? `  let bad = missing_${name}\n` : ""}end\n`;
     if (configured) await writeFile(path.join(project, "ss.toml"), '[project]\nentry = "first.ss"\nasset_base_dir = "."\n');
     await writeFile(first, source("first", true));
     await writeFile(second, source("second", true));

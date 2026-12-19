@@ -86,7 +86,7 @@ async function testImportedModuleImportFailureReportsBothFiles() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import "./a" as *
+      `import "./a" using *
 
 page main
 end
@@ -96,8 +96,8 @@ end
     await writeFile(path.join(project, "ok.ss"), "fn ok() -> String\n  return \"ok\"\nend\n", "utf8");
     await writeFile(
       path.join(project, "a.ss"),
-      `import "./ok" as *
-import "./missing" as *
+      `import "./ok" using *
+import "./missing" using *
 `,
       "utf8",
     );
@@ -106,9 +106,9 @@ import "./missing" as *
     const output = combinedOutput(result);
     assert(result.code !== 0, "dump should fail for an imported missing module");
     assert(output.includes("a.ss:2:1: UnknownImport:"), `missing imported-module diagnostic:\n${output}`);
-    assert(output.includes('| import "./missing" as *'), `imported-module diagnostic omitted source excerpt:\n${output}`);
+    assert(output.includes('| import "./missing" using *'), `imported-module diagnostic omitted source excerpt:\n${output}`);
     assert(output.includes("slide.ss:1:1: ImportFailed:"), `missing importing-module diagnostic:\n${output}`);
-    assert(output.includes('| import "./a" as *'), `importing-module diagnostic omitted source excerpt:\n${output}`);
+    assert(output.includes('| import "./a" using *'), `importing-module diagnostic omitted source excerpt:\n${output}`);
   } finally {
     await rm(project, { recursive: true, force: true });
   }
@@ -119,7 +119,7 @@ async function testFunctionBodyUnknownIdentifierReportsFunctionSource() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import "./lib" as *
+      `import "./lib" using *
 
 page main
 f!()
@@ -464,7 +464,7 @@ async function testDirectoryImportReportsPath() {
     await mkdir(importedPath);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import "./parts" as *
+      `import "./parts" using *
 
 page main
 end
@@ -491,7 +491,7 @@ async function testImportSymlinkLoopReportsReason() {
     await symlink(loopPath, loopPath);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import "./loop" as *
+      `import "./loop" using *
 
 page main
 end
@@ -518,7 +518,7 @@ async function testReadTextSymlinkLoopReportsReason() {
     await symlink(loopPath, loopPath);
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:assets as { read_text }
+      `import std:assets using { read_text }
 page main
 let contents = read_text("loop.txt")
 end
@@ -655,7 +655,7 @@ end
     await writeFile(imported, importedSource, "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import "./parts" as *
+      `import "./parts" using *
 
 page main
 text!(helper())
@@ -719,7 +719,7 @@ end
     );
     await writeFile(
       path.join(slides, "slide.ss"),
-      `import "./parts" as *
+      `import "./parts" using *
 
 page main
 end
@@ -970,7 +970,7 @@ async function testFunctionRecordFieldDiagnosticIsUniqueAndPrecise() {
   try {
     await writeFile(
       path.join(project, "slide.ss"),
-      `import "./theme" as *
+      `import "./theme" using *
 
 page main
 end
@@ -1030,7 +1030,7 @@ let scalar = 4
 ~ scalar.left == 0
 `;
     for (const scope of ["page main", "fn content!() -> Void"]) {
-      await writeFile(path.join(project, "slide.ss"), `import "./theme" as *
+      await writeFile(path.join(project, "slide.ss"), `import "./theme" using *
 type Holder { child: Placed<Text> }
 ${scope}
 ${statements}end

@@ -1,7 +1,7 @@
 import std:text as native_text
-import std:text as { TextStyle }
-import std:latex as { LatexConfig }
-import std:assets as { read_text }
+import std:text using { TextStyle }
+import std:latex using { LatexConfig }
+import std:assets using { read_text }
 
 const accent: Color = c"#4682b4"
 const theme: Theme = item061()

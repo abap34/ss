@@ -67,17 +67,17 @@ fn exerciseAt(main_path: []const u8, main: []const u8, files: []const File, expe
 
 test "a project cannot import internal standard modules" {
     try exercise(
-        \\import std:internal/kernel as { replace }
+        \\import std:internal/kernel using { replace }
         \\page main
         \\end
-    , &.{}, .{ .file = "main.ss", .message = "import std:string as { replace } instead" });
+    , &.{}, .{ .file = "main.ss", .message = "import std:string using { replace } instead" });
     try exercise(
-        \\import std:internal/kernel as { max }
+        \\import std:internal/kernel using { max }
         \\page main
         \\end
     , &.{}, .{ .file = "main.ss", .message = "'max' is available without an import" });
     try exercise(
-        \\import std:internal/kernel as { place_on! }
+        \\import std:internal/kernel using { place_on! }
         \\page main
         \\end
     , &.{}, .{ .file = "main.ss", .message = "place!(value, target = page)" });
@@ -90,7 +90,7 @@ test "a project cannot import internal standard modules" {
 
 test "modules a project imports by path belong to the project" {
     try exercise(
-        \\import lib as *
+        \\import lib using *
         \\page main
         \\end
     , &.{.{ .path = "lib.ss", .source = "import std:internal/kernel\n" }}, .{ .file = "lib.ss", .message = "is internal to the standard library" });

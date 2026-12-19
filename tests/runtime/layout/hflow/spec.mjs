@@ -9,7 +9,7 @@ import { root, ssBin, withLspClient } from "../../harness.mjs";
 const outputRoot = path.join(root, ".test-tmp/layout/hflow");
 await mkdir(outputRoot, { recursive: true });
 const output = await mkdtemp(path.join(outputRoot, "run-"));
-const prelude = `import std:prelude as *
+const prelude = `import std:prelude using *
 type Box { label: String width: Number height: Number }
 fn box(label: String, width: Number, height: Number) -> Box
   return Box { label = label, width = width, height = height }

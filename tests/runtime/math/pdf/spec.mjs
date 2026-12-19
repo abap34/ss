@@ -67,7 +67,7 @@ async function testMarkdownMathUsesPreambleFallback() {
     await writeFile(path.join(project, "preamble.tex"), "\\newcommand{\\ArchiveMacro}{\\text{MacroToken42}}\n", "utf8");
     await writeFile(
       path.join(project, "slide.ss"),
-      `import std:assets as { read_text }
+      `import std:assets using { read_text }
 
 page formula
 text!("Inline $\\ArchiveMacro$ fallback", TextStyle {}, latex_config = LatexConfig { preamble = read_text("preamble.tex") })
@@ -151,7 +151,7 @@ async function testAlgorithm2eRemainsSelectable() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:latex as formulas
-import std:assets as { read_text }
+import std:assets using { read_text }
 
 page algorithm
 let source = <<
@@ -267,7 +267,7 @@ async function testLatexArtifactCacheIsReusedAndInvalidated() {
     await writeFile(
       path.join(project, "slide.ss"),
       `import std:latex as formulas
-import std:assets as { read_text }
+import std:assets using { read_text }
 
 const config: LatexConfig = LatexConfig { preamble = read_text("preamble.tex") }
 

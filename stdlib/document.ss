@@ -1,9 +1,9 @@
 ;; Pages, headings, page numbers and the settings of pages and documents.
-import std:internal/kernel
-import std:internal/kernel as { current_page, current_document, current_scope, new_page, report_error, report_warning }
-import std:internal/style
+import std:internal/kernel using *
+import std:internal/kernel using { current_page, current_document, current_scope, new_page, report_error, report_warning }
+import std:internal/style using *
 import std:internal/content as content
-import std:internal/settings
+import std:internal/settings using *
 
 ;; Speaker notes of a page, or of the document for pages without their own.
 fn speaker_notes(text: String, target: Scope = current_scope()) -> Void

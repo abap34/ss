@@ -33,7 +33,7 @@ fn moduleBindsPage(module: *const ast.Module) bool {
     for (module.constants.items) |constant| if (isKeyword(constant.name)) return true;
     for (module.functions.items) |func| if (isKeyword(func.name)) return true;
     for (module.imports.items) |import| for (import.mode.selected) |item| {
-        if (isKeyword(item.name)) return true;
+        if (isKeyword(item.local())) return true;
     };
     return false;
 }

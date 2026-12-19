@@ -81,7 +81,7 @@ try {
 
   // Compare ordinary values with one or several display expansions. Actual
   // Group returns must keep group allocation; leaf returns keep leaf alignment.
-  const prelude = `import std:prelude as *
+  const prelude = `import std:prelude using *
 type Wrapper<T> { content: T }
 fn wrap<T>(content: T) -> Wrapper<T> = Wrapper<T> { content = content }
 fn display<T>(self: Placed<Wrapper<T>>) -> T = self.value.content

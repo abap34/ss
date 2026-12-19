@@ -73,8 +73,8 @@ end
 Selected imports with explicit placement names
 ================================================================================
 
-import std:text as { text, text! }
-import "library" as {
+import std:text using { text, text! }
+import "library" using {
   Item,
   make, make!, ;; retained declaration names
 }
@@ -85,15 +85,45 @@ import "library" as {
   (import_declaration
     (import_spec)
     (selected_imports
-      (bare_callable_identifier (identifier))
-      (bare_callable_identifier (identifier))))
+      (selected_import (bare_callable_identifier (identifier)))
+      (selected_import (bare_callable_identifier (identifier)))))
   (import_declaration
     (string)
     (selected_imports
-      (bare_callable_identifier (identifier))
-      (bare_callable_identifier (identifier))
-      (bare_callable_identifier (identifier))
+      (selected_import (bare_callable_identifier (identifier)))
+      (selected_import (bare_callable_identifier (identifier)))
+      (selected_import (bare_callable_identifier (identifier)))
       (comment))))
+
+================================================================================
+Import aliases with renamed selections
+================================================================================
+
+import std:graphics as g using { shape, close_path as close, text! as label! }
+import std:theme as base using *
+import std:text as using
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (import_declaration
+    spec: (import_spec)
+    alias: (identifier)
+    (selected_imports
+      (selected_import
+        name: (bare_callable_identifier (identifier)))
+      (selected_import
+        name: (bare_callable_identifier (identifier))
+        alias: (bare_callable_identifier (identifier)))
+      (selected_import
+        name: (bare_callable_identifier (identifier))
+        alias: (bare_callable_identifier (identifier)))))
+  (import_declaration
+    spec: (import_spec)
+    alias: (identifier))
+  (import_declaration
+    spec: (import_spec)
+    alias: (identifier)))
 
 ================================================================================
 Ordinary type declarations

@@ -2,7 +2,7 @@
 Declarations and a page
 ================================================================================
 
-import std:text as *
+import std:text using *
 
 const gap: Number = 24
 

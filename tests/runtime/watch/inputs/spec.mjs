@@ -17,7 +17,7 @@ const second = path.join(outside, "second.data");
 let watch;
 
 function deck(name) {
-  return `import std:assets as { read_text }\npage main\ntext!(read_text("../outside/" ++ "${name}.data"))\nend\n`;
+  return `import std:assets using { read_text }\npage main\ntext!(read_text("../outside/" ++ "${name}.data"))\nend\n`;
 }
 
 try {

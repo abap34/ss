@@ -1554,12 +1554,18 @@
         "required": false,
         "types": [
           {
-            "type": "*",
-            "named": false
-          },
-          {
             "type": "identifier",
             "named": true
+          }
+        ]
+      },
+      "all": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "*",
+            "named": false
           }
         ]
       },
@@ -3029,6 +3035,32 @@
     }
   },
   {
+    "type": "selected_import",
+    "named": true,
+    "fields": {
+      "alias": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "bare_callable_identifier",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "bare_callable_identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "selected_imports",
     "named": true,
     "fields": {},
@@ -3037,7 +3069,7 @@
       "required": true,
       "types": [
         {
-          "type": "bare_callable_identifier",
+          "type": "selected_import",
           "named": true
         }
       ]
@@ -4420,6 +4452,10 @@
   {
     "type": "type_identifier",
     "named": true
+  },
+  {
+    "type": "using",
+    "named": false
   },
   {
     "type": "with",

@@ -193,7 +193,7 @@ end
 
   // In std:graphics `width` is a line thickness, as in Stroke; patterns
   // name the size of their cell `cell_width` and `cell_height`.
-  const patterns = await dump(`import std:graphics as { brick_pattern, wave_pattern, Pattern }
+  const patterns = await dump(`import std:graphics using { brick_pattern, wave_pattern, Pattern }
 fn describe(pattern: Pattern) -> String
   return to_string(pattern.cell_width) ++ "x" ++ to_string(pattern.cell_height) ++ "/" ++ to_string(pattern.stroke.width)
 end

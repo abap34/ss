@@ -1,5 +1,5 @@
 ;; std:internal/numbering: positions of placements in a selection.
-import std:internal/kernel
+import std:internal/kernel using *
 
 type NumberingState {
   count: Number = 0

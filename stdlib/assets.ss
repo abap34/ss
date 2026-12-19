@@ -1,9 +1,8 @@
 ;; Images, PDF pages and icons, and the files of a project. The style patch
 ;; applies to the page theme's image style.
-import std:internal/kernel as { read_text, asset_path }
-import std:internal/style as { ImageStyle, PdfBox }
-import std:internal/content as { Image }
-import std:internal/content as content
+import std:internal/kernel using { read_text, asset_path }
+import std:internal/style using { ImageStyle, PdfBox }
+import std:internal/content as content using { Image }
 
 type Pdf {
   path: String

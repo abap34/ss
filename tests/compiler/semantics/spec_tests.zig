@@ -404,7 +404,7 @@ test "compiler semantics: composition type diagnostics identify the operand" {
     const expected_origin = try std.fmt.allocPrint(allocator, "bytes:{d}-{d}", .{ start, start + 3 });
     try compiler_semantics.expectDiagnostic(testing.io, allocator, path, source, expected_origin, "InvalidGroupInput");
     const typed_source =
-        \\import std:text as { Text }
+        \\import std:text using { Text }
         \\page example
         \\  let a = text("A")
         \\  let row = a || (a // 123)
@@ -417,7 +417,7 @@ test "compiler semantics: composition type diagnostics identify the operand" {
 
 test "compiler semantics: imported function return inference diagnostics keep callee origin" {
     try expectOverlayDiagnostic(
-        \\import "lib/bad"
+        \\import "lib/bad" using { bad }
         \\
         \\page ok
         \\  text!(bad())
@@ -431,14 +431,42 @@ test "compiler semantics: imported function return inference diagnostics keep ca
     , "lib/bad.ss:bytes:", "MissingArgument: missing argument for parameter 'b' of 'min'");
 }
 
-test "compiler semantics: default import introduces an alias and bare names" {
+test "compiler semantics: a bare import binds only its default alias" {
     try buildSource(
         \\import std:text
         \\
         \\page ok
-        \\  text!("bare")
         \\  text::text!("qualified")
         \\end
+        \\
+    );
+    try expectOverlayDiagnostic(
+        \\import "lib/bad"
+        \\
+        \\page ok
+        \\  text!(bad::bad() ++ bad())
+        \\end
+        \\
+    ,
+        \\fn bad() -> String = "x"
+        \\
+    , "case.ss:bytes:", "UnknownFunction: unknown function: bad");
+}
+
+test "compiler semantics: a renamed selection binds the new name only" {
+    try buildSourceWithOverlay(
+        \\import "lib/types" as types using { overlay_value as value, Mode as Kind }
+        \\
+        \\fn keep(kind: Kind) -> Kind = kind
+        \\
+        \\page ok
+        \\  text!(value() ++ types::overlay_value())
+        \\  let kind = keep(Kind.beta)
+        \\end
+        \\
+    ,
+        \\enum Mode { alpha beta }
+        \\fn overlay_value() -> String = "ok"
         \\
     );
 }
@@ -506,7 +534,7 @@ test "compiler semantics: paired placement calls preserve nominal input types" {
 
 test "compiler semantics: core prelude is implicitly open" {
     try buildSource(
-        \\import std:text as { Text }
+        \\import std:text using { Text }
         \\page ok
         \\  place!(text("prelude"))
         \\end
@@ -705,7 +733,7 @@ test "compiler semantics: code_file reads source text from asset base" {
 
 test "compiler semantics: import as star introduces bare names" {
     try buildSource(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page ok
         \\  text!("open")
@@ -736,7 +764,7 @@ test "compiler semantics: import alias does not introduce bare names" {
 
 test "compiler semantics: import as star does not introduce an alias" {
     try expectDiagnostic(
-        \\import std:text as *
+        \\import std:text using *
         \\
         \\page bad
         \\  text::text!("qualified")
@@ -795,8 +823,8 @@ test "compiler semantics: repeated name resolution keeps module scope" {
 
 test "compiler semantics: implicit prelude does not propagate through bare-name imports" {
     try buildSourceWithTwoOverlays(
-        \\import "lib/a" as *
-        \\import "lib/b" as *
+        \\import "lib/a" using *
+        \\import "lib/b" using *
         \\
         \\page ok
         \\  place!(text("custom"))
@@ -815,9 +843,9 @@ test "compiler semantics: implicit prelude does not propagate through bare-name 
 
 test "compiler semantics: a selected import decides a name two open imports provide" {
     try expectObjectContentWithTwoOverlays(
-        \\import "lib/a" as *
-        \\import "lib/b" as *
-        \\import "lib/b" as { label }
+        \\import "lib/a" using *
+        \\import "lib/b" using *
+        \\import "lib/b" using { label }
         \\page ok
         \\  text!(label())
         \\end
@@ -845,7 +873,7 @@ test "compiler semantics: each alias qualifies the names of its own import" {
 test "compiler semantics: imported local definitions override their imports" {
     try expectObjectContentWithTwoOverlays(
         \\import "lib/a" as a
-        \\import "lib/b" as *
+        \\import "lib/b" using *
         \\
         \\page ok
         \\  h2!("later")
@@ -867,7 +895,7 @@ test "compiler semantics: imported local definitions override their imports" {
 
 test "compiler semantics: extensionless path imports can be aliased and opened together" {
     try buildSourceWithOverlay(
-        \\import "lib/types"
+        \\import "lib/types" as types using *
         \\
         \\page ok
         \\  text!(types::overlay_value() ++ overlay_value())
@@ -896,7 +924,7 @@ test "compiler semantics: branch-local let bindings do not escape their branch" 
 
 test "compiler semantics: string search primitives evaluate" {
     try expectDumpContains(
-        \\import std:string as { before, after, contains }
+        \\import std:string using { before, after, contains }
         \\
         \\page strings
         \\  let source = "abc target xyz"
@@ -981,7 +1009,7 @@ test "compiler semantics: lambda parameters can shadow outer bindings" {
 
 test "compiler semantics: singleton selections do not depend on placement collection writes" {
     try buildSource(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\fn wrap(item: Placed<Text>) -> Selection<Placed<Text>>
         \\  return select<Text>(item)
         \\end
@@ -1177,7 +1205,7 @@ test "compiler semantics: enum type names are not record constructors" {
     , "case.ss:bytes:", "InvalidTypeConstruction: Mode is an enum type; use Mode.<case>");
 
     try expectDiagnostic(
-        \\import std:text as { FontStyle }
+        \\import std:text using { FontStyle }
         \\
         \\page bad
         \\  let style = FontStyle {}
@@ -1216,7 +1244,7 @@ test "compiler semantics: enum type names do not depend on capitalization" {
 
 test "compiler semantics: enum types resolve through imported modules" {
     try buildSourceWithOverlay(
-        \\import "lib/types"
+        \\import "lib/types" using { Mode }
         \\
         \\fn keep_mode(mode: Mode) -> Mode
         \\  return mode
@@ -1350,7 +1378,7 @@ test "compiler semantics: type names share one namespace" {
     );
 
     try buildSourceWithOverlay(
-        \\import "lib/types"
+        \\import "lib/types" using *
         \\
         \\enum Mode { RemoteType local }
         \\
@@ -1503,7 +1531,7 @@ test "compiler semantics: image chrome and typed toc text accept explicit styles
 
 test "compiler semantics: nested style updates reach the placed text" {
     const source =
-        \\import std:text as { FontStyle, FontStretch }
+        \\import std:text using { FontStyle, FontStretch }
         \\
         \\page ok
         \\  let body = text!("style", TextStyle {} with {
@@ -1532,7 +1560,7 @@ test "compiler semantics: nested style updates reach the placed text" {
 
 test "compiler semantics: nested style updates preserve sibling leaves" {
     const source =
-        \\import std:text as { FontStyle }
+        \\import std:text using { FontStyle }
         \\
         \\page ok
         \\  let body = text!("style", TextStyle {} with {
@@ -1884,7 +1912,7 @@ test "compiler semantics: theme values customize imported defaults and local sty
     ;
 
     try expectObjectFieldPathWithThemeOverlay(
-        \\import "./theme" as *
+        \\import "./theme" using *
         \\
         \\page ok
         \\  text!("body", presentation.text)
@@ -1893,7 +1921,7 @@ test "compiler semantics: theme values customize imported defaults and local sty
     , theme_source, "size", &.{}, "22");
 
     try expectObjectFieldPathWithThemeOverlay(
-        \\import "./theme" as *
+        \\import "./theme" using *
         \\
         \\page ok
         \\  h1!("title")
@@ -1902,7 +1930,7 @@ test "compiler semantics: theme values customize imported defaults and local sty
     , theme_source, "size", &.{}, "44");
 
     try expectObjectFieldPathWithThemeOverlay(
-        \\import "./theme" as *
+        \\import "./theme" using *
         \\
         \\page ok
         \\  let local = presentation with {
@@ -3041,14 +3069,14 @@ test "compiler semantics: imported display helpers use their definition environm
         \\  place!(lib::Label {})
         \\end
     ,
-        \\import std:assets as { read_text }
+        \\import std:assets using { read_text }
         \\type Label {}
         \\fn helper() -> String = read_text("missing.txt")
         \\fn display(self: Placed<Label>) -> Text = text(helper())
     , "lib/bad.ss:bytes:", "ImpureDisplayFunction");
     try buildSourceWithOverlay(
         \\import "./lib/types" as lib
-        \\import std:assets as { read_text }
+        \\import std:assets using { read_text }
         \\fn helper() -> String = read_text("missing.txt")
         \\page main
         \\  place!(lib::Label {})
@@ -3103,7 +3131,7 @@ test "compiler semantics: displays cannot create pages or read external files" {
         \\end
     , "case.ss:bytes:", "ImpureDisplayFunction");
     try expectDiagnostic(
-        \\import std:assets as { read_text }
+        \\import std:assets using { read_text }
         \\type Label {}
         \\fn display(self: Placed<Label>) -> Text = text(read_text("unavailable.txt"))
         \\page main
@@ -6554,7 +6582,7 @@ test "compiler semantics: ordinary values reject overlapping writes in both orde
     for (definitions) |definition| {
         const source = try std.fmt.allocPrint(
             testing.allocator,
-            "import std:text as {{ MarkdownStyle }}\ntype Card {{ style: TextStyle = TextStyle {{}} font: Font = Font {{}} markdown: MarkdownStyle = MarkdownStyle {{}} }}\npage main\nlet a = Card {{}}\n{s}\nend\n",
+            "import std:text using {{ MarkdownStyle }}\ntype Card {{ style: TextStyle = TextStyle {{}} font: Font = Font {{}} markdown: MarkdownStyle = MarkdownStyle {{}} }}\npage main\nlet a = Card {{}}\n{s}\nend\n",
             .{definition},
         );
         defer testing.allocator.free(source);
@@ -7586,8 +7614,8 @@ test "compiler semantics: display declarations require an owned type and one uns
 
 test "compiler semantics: display names in different modules do not collide under imports" {
     try buildSourceWithTwoOverlays(
-        \\import "./lib/a" as *
-        \\import "./lib/b" as *
+        \\import "./lib/a" using *
+        \\import "./lib/b" using *
         \\page main
         \\end
     ,
@@ -7685,7 +7713,7 @@ test "compiler semantics: fold rejects accumulator input and output mismatches" 
 }
 
 test "compiler semantics: public display type names agree with constructors and typed queries" {
-    for ([_][]const u8{ "", "import std:text as *\n" }) |imports| {
+    for ([_][]const u8{ "", "import std:text using *\n" }) |imports| {
         const body =
             \\const words: Text = text("Unused")
             \\const program: Code = code("unused = 1", "python")
@@ -7712,7 +7740,7 @@ test "compiler semantics: public display type names agree with constructors and 
 
 test "compiler semantics: qualified constants preserve nominal values updates and shadowing" {
     try expectObjectContentWithTwoOverlays(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\import ./lib/a as styles
         \\page main
         \\  let defaults = "local"
@@ -7720,7 +7748,7 @@ test "compiler semantics: qualified constants preserve nominal values updates an
         \\  text!(defaults ++ ":" ++ to_string(styles::defaults.size) ++ ":" ++ to_string(changed.size))
         \\end
     ,
-        \\import ./b as { defaults }
+        \\import ./b using { defaults }
     ,
         \\type Style { size: Number = 18 }
         \\const defaults: Style = Style {}
@@ -7736,7 +7764,7 @@ test "compiler semantics: qualified constants preserve nominal values updates an
 
 test "compiler semantics: qualified function values and constants retain defining modules" {
     try expectObjectContentWithTwoOverlays(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\import ./lib/a as first
         \\import ./lib/b as second
         \\fn format(value: String) -> String = "local"
@@ -7757,7 +7785,7 @@ test "compiler semantics: qualified function values and constants retain definin
 
 test "compiler semantics: qualified constants preserve scheduled reads" {
     try expectObjectContentWithTwoOverlays(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\import ./lib/a as config
         \\page main
         \\  text!(config::caption)
@@ -7769,14 +7797,14 @@ test "compiler semantics: qualified constants preserve scheduled reads" {
         \\import ./b as values
         \\const caption: String = values::caption
     ,
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\const caption: String = to_string(current_document().horizontal_center_offset)
     , "42");
 }
 
 test "compiler semantics: qualified values cannot bypass display purity" {
     try expectOverlayDiagnostic(
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\import ./lib/bad as effects
         \\type Item { label: String }
         \\fn display(self: Placed<Item>) -> Text
@@ -7788,7 +7816,7 @@ test "compiler semantics: qualified values cannot bypass display purity" {
         \\  place!(Item { label = "Item" })
         \\end
     ,
-        \\import std:prelude as *
+        \\import std:prelude using *
         \\fn change() -> Void
         \\  current_document().horizontal_center_offset = 42
         \\end
@@ -8036,7 +8064,7 @@ test "compiler semantics: qualified nested constant fields keep defining modules
         \\  text!(read(theme))
         \\end
     ,
-        \\import ./b as { NestedSettings, Leaf }
+        \\import ./b using { NestedSettings, Leaf }
         \\const label: String = "remote"
         \\const theme: NestedSettings = NestedSettings { body = Leaf { label = label } }
     ,

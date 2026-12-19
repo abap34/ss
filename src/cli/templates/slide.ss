@@ -1,5 +1,5 @@
 import "./theme" as deck
-import "./components" as *
+import "./components" using *
 
 document
   theme(deck::theme)

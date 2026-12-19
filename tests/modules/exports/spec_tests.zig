@@ -19,7 +19,7 @@ const implementation =
     \\  return 99
     \\end
 ;
-const facade = "import a as { make, make!, Item, Choice, Card, suffix }\n";
+const facade = "import a using { make, make!, Item, Choice, Card, suffix }\n";
 
 const Options = struct {
     diagnostic: ?[]const u8 = null,
@@ -94,7 +94,7 @@ test "selected imports preserve declarations, default environments and placement
     try exercise(
         \\import a as a
         \\import b as b
-        \\import b as { make, make!, Item, Choice, Card, suffix }
+        \\import b using { make, make!, Item, Choice, Card, suffix }
         \\const suffix: String = "caller"
         \\fn default_item() -> String
         \\  return "caller"
@@ -111,13 +111,13 @@ test "selected imports preserve declarations, default environments and placement
 }
 
 test "selected imports reject missing names even without a use" {
-    try exercise("import b as { hidden }\n", implementation, facade, .{ .diagnostic = "UnknownImportedName:" });
-    try exercise("import a as { missing }\n", implementation, "", .{ .diagnostic = "UnknownImportedName:" });
+    try exercise("import b using { hidden }\n", implementation, facade, .{ .diagnostic = "UnknownImportedName:" });
+    try exercise("import a using { missing }\n", implementation, "", .{ .diagnostic = "UnknownImportedName:" });
 }
 
 test "selected imports do not turn open imports or the implicit prelude into exports" {
-    try exercise("import b as { make }\n", implementation, "import a as *\n", .{ .diagnostic = "UnknownImportedName:" });
-    try exercise("import b as { text }\n", implementation, "", .{ .diagnostic = "UnknownImportedName:" });
+    try exercise("import b using { make }\n", implementation, "import a using *\n", .{ .diagnostic = "UnknownImportedName:" });
+    try exercise("import b using { text }\n", implementation, "", .{ .diagnostic = "UnknownImportedName:" });
 }
 
 test "selected imports expose only the selected placement variant" {
@@ -126,13 +126,13 @@ test "selected imports expose only the selected placement variant" {
         \\page main
         \\  b::make!()
         \\end
-    , implementation, "import a as { make }\n", .{ .diagnostic = "UnknownFunction:" });
+    , implementation, "import a using { make }\n", .{ .diagnostic = "UnknownFunction:" });
 }
 
 test "selected bindings precede open imports and local declarations precede both" {
     const first = "const value: String = \"selected\"\n";
     const second = "const value: Number = 12\n";
-    inline for (.{ "import a as { value }\nimport b as *\n", "import b as *\nimport a as { value }\n" }) |imports| {
+    inline for (.{ "import a using { value }\nimport b using *\n", "import b using *\nimport a using { value }\n" }) |imports| {
         try exercise(imports ++ "page main\n  let s: String = value\nend\n", first, second, .{});
         try exercise(imports ++ "const value: Bool = true\npage main\n  let b: Bool = value\nend\n", first, second, .{});
     }
@@ -142,11 +142,11 @@ test "the last selected import of a name wins without a diagnostic" {
     const first = "const value: String = \"first\"\n";
     const second = "const value: Number = 2\n";
     // The later selection decides the binding, whichever module it names.
-    try exercise("import a as { value }\nimport b as { value }\npage main\n  let n: Number = value\nend\n", first, second, .{});
-    try exercise("import b as { value }\nimport a as { value }\npage main\n  let s: String = value\nend\n", first, second, .{});
-    try exercise("import a as { value }\nimport b as { value }\npage main\n  let s: String = value\nend\n", first, second, .{ .diagnostic = "TypeMismatch:" });
+    try exercise("import a using { value }\nimport b using { value }\npage main\n  let n: Number = value\nend\n", first, second, .{});
+    try exercise("import b using { value }\nimport a using { value }\npage main\n  let s: String = value\nend\n", first, second, .{});
+    try exercise("import a using { value }\nimport b using { value }\npage main\n  let s: String = value\nend\n", first, second, .{ .diagnostic = "TypeMismatch:" });
     // The module's own declaration precedes every selection.
-    try exercise("import a as { value }\nimport b as { value }\nconst value: Bool = true\npage main\n  let b: Bool = value\nend\n", first, second, .{});
+    try exercise("import a using { value }\nimport b using { value }\nconst value: Bool = true\npage main\n  let b: Bool = value\nend\n", first, second, .{});
 }
 
 test "prelude exports use the canonical parameters without forwarding functions" {
@@ -183,27 +183,27 @@ test "prelude exports use the canonical parameters without forwarding functions"
 
 test "open imports do not re-export what their module imports openly" {
     const first = "const value: String = \"first\"\n";
-    try exercise("import b as *\npage main\n  let s: String = value\nend\n", first, "import a as *\n", .{ .diagnostic = "UnknownIdentifier:" });
-    try exercise("import b as b\npage main\n  let s: String = b::value\nend\n", first, "import a as *\n", .{ .diagnostic = "UnknownIdentifier:" });
+    try exercise("import b using *\npage main\n  let s: String = value\nend\n", first, "import a using *\n", .{ .diagnostic = "UnknownIdentifier:" });
+    try exercise("import b as b\npage main\n  let s: String = b::value\nend\n", first, "import a using *\n", .{ .diagnostic = "UnknownIdentifier:" });
     // A selection re-exports the declaration through either access.
-    try exercise("import b as *\nimport b as b\npage main\n  let s: String = value ++ b::value\nend\n", first, "import a as { value }\n", .{});
+    try exercise("import b using *\nimport b as b\npage main\n  let s: String = value ++ b::value\nend\n", first, "import a using { value }\n", .{});
 }
 
 test "open imports that provide different declarations of a name are ambiguous at the use" {
     const first = "const value: String = \"first\"\n";
-    try exercise("import a as *\nimport b as *\npage main\n  let s: String = value\nend\n", first, "const value: String = \"second\"\n", .{ .diagnostic = "AmbiguousName:" });
-    try exercise("import a as *\nimport b as *\npage main\n  let s: String = value\nend\n", first, "fn value() -> String = \"second\"\n", .{ .diagnostic = "AmbiguousName:" });
-    try exercise("import a as *\nimport b as *\nimport a as a\npage main\n  let s: a::Item = Item {}\nend\n", "type Item { value: String = \"a\" }\n", "type Item { value: String = \"b\" }\n", .{ .diagnostic = "AmbiguousName:" });
+    try exercise("import a using *\nimport b using *\npage main\n  let s: String = value\nend\n", first, "const value: String = \"second\"\n", .{ .diagnostic = "AmbiguousName:" });
+    try exercise("import a using *\nimport b using *\npage main\n  let s: String = value\nend\n", first, "fn value() -> String = \"second\"\n", .{ .diagnostic = "AmbiguousName:" });
+    try exercise("import a using *\nimport b using *\nimport a as a\npage main\n  let s: a::Item = Item {}\nend\n", "type Item { value: String = \"a\" }\n", "type Item { value: String = \"b\" }\n", .{ .diagnostic = "AmbiguousName:" });
     // Unused conflicts are not errors, and qualification or selection resolves them.
-    try exercise("import a as *\nimport b as *\npage main\nend\n", first, "const value: String = \"second\"\n", .{});
-    try exercise("import a as *\nimport b as *\nimport b as { value }\npage main\n  let s: String = value\nend\n", first, "const value: String = \"second\"\n", .{});
+    try exercise("import a using *\nimport b using *\npage main\nend\n", first, "const value: String = \"second\"\n", .{});
+    try exercise("import a using *\nimport b using *\nimport b using { value }\npage main\n  let s: String = value\nend\n", first, "const value: String = \"second\"\n", .{});
     // The same declaration reached through two open imports is not ambiguous.
-    try exercise("import a as *\nimport b as *\npage main\n  let s: String = value\nend\n", first, "import a as { value }\n", .{});
+    try exercise("import a using *\nimport b using *\npage main\n  let s: String = value\nend\n", first, "import a using { value }\n", .{});
 }
 
 test "the prelude is the weakest open import and shadowing it is silent" {
     try exercise(
-        \\import a as *
+        \\import a using *
         \\page main
         \\  let n: Number = text(2)
         \\end
@@ -223,7 +223,7 @@ test "import aliases are distinct and share the qualifier namespace with page na
 }
 
 test "imported modules may not contain page or document blocks" {
-    try exercise("import a as *\n", "page extra\n  text!(\"extra\")\nend\n", "", .{ .diagnostic = "PageBlockInImportedModule:" });
+    try exercise("import a using *\n", "page extra\n  text!(\"extra\")\nend\n", "", .{ .diagnostic = "PageBlockInImportedModule:" });
     try exercise("import a as a\n", "document\n  hflow(HorizontalFlow.center)\nend\n", "", .{ .diagnostic = "PageBlockInImportedModule:" });
 }
 
@@ -239,7 +239,7 @@ test "the prelude is selected by module specification, not by the project path" 
     var overlay = compiler.module_loader.SourceOverlay.init(allocator);
     defer overlay.deinit();
     try overlay.put(try std.fs.path.join(allocator, &.{ root, "a.ss" }), "fn label() -> String = \"a\"\n");
-    var source_buf = try allocator.dupe(u8, "import a as *\npage main\n  text!(label())\nend\n");
+    var source_buf = try allocator.dupe(u8, "import a using *\npage main\n  text!(label())\nend\n");
     var syntax = try compiler.syntax.parseWithSourceName(allocator, source_buf, path);
     var modules = try compiler.analysis.loadModuleIndex(allocator, testing.io, root, syntax, .{ .overlay = &overlay });
     defer modules.deinit();
@@ -256,7 +256,7 @@ test "the prelude is selected by module specification, not by the project path" 
 }
 
 test "ambiguous type annotations are reported at the annotation" {
-    try exercise("import a as *\nimport b as *\nfn f(item: Item) -> Number = 1\n", "type Item { value: String = \"a\" }\n", "type Item { value: String = \"b\" }\n", .{ .diagnostic = "AmbiguousName:" });
+    try exercise("import a using *\nimport b using *\nfn f(item: Item) -> Number = 1\n", "type Item { value: String = \"a\" }\n", "type Item { value: String = \"b\" }\n", .{ .diagnostic = "AmbiguousName:" });
 }
 
 test "page names qualify placement references only" {

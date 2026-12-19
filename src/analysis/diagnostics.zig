@@ -39,7 +39,7 @@ pub fn reportAmbiguousName(
         const module = sink.moduleById(module_id);
         try modules.print(sink.allocator, "'{s}'", .{if (module) |value| value.spec else "?"});
     }
-    try addReport(state, origin, .AmbiguousName, "'{s}' is provided by more than one open import ({s}); select one with 'import m as {{ {s} }}' or qualify it as 'm::{s}'", .{ name, modules.items, name, name });
+    try addReport(state, origin, .AmbiguousName, "'{s}' is provided by more than one open import ({s}); select one with 'import m using {{ {s} }}' or qualify it as 'm::{s}'", .{ name, modules.items, name, name });
     return true;
 }
 

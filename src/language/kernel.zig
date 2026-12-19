@@ -3,7 +3,7 @@
 //! Its exports are the primitive operations of the registry; it declares
 //! nothing in ss source. Programs reach a primitive only through a module
 //! that exports it: the public modules re-export each primitive under its
-//! kernel name with `import std:internal/kernel as { … }`, and the prelude
+//! kernel name with `import std:internal/kernel using { … }`, and the prelude
 //! selects the common ones. Elaborated syntax reaches primitives
 //! intrinsically instead (see `registry.lookupSyntaxCall`).
 //!

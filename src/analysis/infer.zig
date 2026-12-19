@@ -1251,7 +1251,7 @@ fn reportCallResolutionFailure(
                 if (!kernel.isPublic(descriptor.op))
                     return addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}; use place!(value, target = page) to place a value on a page", .{name});
                 if (kernel.facade(descriptor.op)) |spec|
-                    return addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}; import it with 'import {s} as {{ {s} }}'", .{ name, spec, name });
+                    return addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}; import it with 'import {s} using {{ {s} }}'", .{ name, spec, name });
             };
             try addReportAtSpan(state, origin, span, .UnknownFunction, "unknown function: {s}", .{name});
         },
