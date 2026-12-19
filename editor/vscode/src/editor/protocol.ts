@@ -198,6 +198,9 @@ export interface EditingTarget {
 
 export interface PageEditingCapability {
   page_id: number;
+  /** Where the page's declaration starts; the stages of a page share it. */
+  declaration_start: number;
+  path: string;
   insert_shapes: boolean;
   insert_icons: boolean;
   insert_images?: boolean;
@@ -309,6 +312,7 @@ export interface WebviewSelection {
 }
 
 export type ComponentDeleteResult = LayoutEditResult;
+export type PageEditResult = LayoutEditResult;
 
 export type BuildStatus =
   "starting" |
@@ -430,6 +434,18 @@ export type HostMessage =
     documentVersion: number;
   }
   | {
+    type: "pageEditResult";
+    requestId: number;
+    status: "applied";
+    documentVersion: number;
+  }
+  | {
+    type: "pageEditResult";
+    requestId: number;
+    status: Exclude<PageEditResult["status"], "ok">;
+    message?: string;
+  }
+  | {
     type: "componentDeleteResult";
     requestId: number;
     status: Exclude<ComponentDeleteResult["status"], "ok">;
@@ -540,6 +556,16 @@ type IconInsertionMessage = {
   color: string;
 };
 
+type PageEditMessage = {
+  type: "editPage";
+  requestId: number;
+  snapshotId: string;
+  pageId: number;
+  operation: "add" | "duplicate" | "delete" | "move";
+  /** For "move": the page to move before; the end when absent. */
+  beforePageId?: number;
+};
+
 type ComponentDeleteMessage = {
   type: "deleteComponent";
   requestId: number;
@@ -588,6 +614,7 @@ export type WebviewMessage =
   | LineGeometryEditMessage
   | ShapeBoundsEditMessage
   | ComponentDeleteMessage
+  | PageEditMessage
   | ComponentWidthEditMessage
   | IconCatalogMessage
   | IconInsertionMessage

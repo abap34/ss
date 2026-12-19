@@ -752,6 +752,9 @@ fn pageEditingJson(allocator: std.mem.Allocator, targets: []const PageEditingTar
     for (targets) |target| {
         var item = try items.objectItem();
         try item.intField("page_id", target.page_id);
+        // Pages that share a declaration (its stages) move together.
+        try item.intField("declaration_start", target.page.start);
+        try item.stringField("path", target.path);
         try item.boolField("insert_shapes", true);
         try item.boolField("insert_icons", true);
         try item.boolField("insert_images", true);

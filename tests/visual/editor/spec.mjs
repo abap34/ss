@@ -16,6 +16,7 @@ import { exerciseObjectDetails } from "./details.mjs";
 import { exerciseKeyboardEditing } from "./keyboard.mjs";
 import { exerciseLayoutProblems } from "./problems.mjs";
 import { exerciseOffsetEditing } from "./offsets.mjs";
+import { exercisePageOperations } from "./pages.mjs";
 import { exerciseRestart } from "./restart.mjs";
 import { exerciseThumbnails } from "./thumbnails.mjs";
 import { exercisePdfViewportLifecycle } from "./pdf-lifecycle.mjs";
@@ -131,6 +132,11 @@ await withBrowser(output, async (browser, baseUrl) => {
   await exerciseOffsetEditing(browser, baseUrl, editorSnapshot());
   if (process.argv.includes("--offsets-only")) {
     console.log("WYSIWYG offset editing checks passed.");
+    return;
+  }
+  await exercisePageOperations(browser, baseUrl, editorSnapshot(), output);
+  if (process.argv.includes("--pages-only")) {
+    console.log("WYSIWYG page operation checks passed.");
     return;
   }
   if (!process.argv.includes("--drag-only") && !process.argv.includes("--relative-adjustment-only")) {

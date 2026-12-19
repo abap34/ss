@@ -26,6 +26,7 @@ import {
   syncSidebarLocks,
 } from "./sidebar.js";
 import { defaultShapeStyle, ShapeController } from "./shape-insertion.js";
+import { PageOperationsController } from "./page-operations.js";
 import { TranslationController } from "./translation.js";
 import { WorkspaceView } from "./workspace.js";
 
@@ -96,6 +97,10 @@ const componentDeletion = new ComponentDeletionController(state, {
     shape.cancelTarget(target);
   },
 });
+const pageOperations = new PageOperationsController(state, {
+  post: (message) => vscode.postMessage(message),
+  render,
+});
 const shape = new ShapeController(state, {
   post: (message) => vscode.postMessage(message),
   render,
@@ -142,6 +147,7 @@ const actions = {
   translation,
   componentWidth,
   componentDeletion,
+  pages: pageOperations,
   shape,
   icon,
   image,
@@ -226,6 +232,7 @@ window.addEventListener("message", (event) => {
     translation.cancel();
     componentWidth.cancel();
     componentDeletion.cancel();
+    pageOperations.cancel();
     shape.reset();
     icon.reset();
     image.reset();
@@ -278,6 +285,11 @@ window.addEventListener("message", (event) => {
     }
   } else if (message.type === "componentDeleteResult") {
     const editOutcome = acceptEditResult(componentDeletion, message);
+    if (editOutcome?.status === "failed") {
+      showError(editFailureMessage(editOutcome.message));
+    }
+  } else if (message.type === "pageEditResult") {
+    const editOutcome = acceptEditResult(pageOperations, message);
     if (editOutcome?.status === "failed") {
       showError(editFailureMessage(editOutcome.message));
     }
@@ -364,6 +376,7 @@ function acceptSnapshot(message) {
     state.snapshot,
     message.documentVersion,
   );
+  const pageOutcome = pageOperations.reconcile(state.snapshot, message.documentVersion);
   const reconciliationFailure = reconciliationFailureMessage([
     editOutcome,
     widthOutcome,
@@ -399,6 +412,9 @@ function acceptSnapshot(message) {
   } else if (!buildFailure && deletionOutcome?.status === "applied") {
     state.toast = { kind: "success", message: "Placement deleted from source." };
     toastDuration = successToastDuration;
+  } else if (!buildFailure && pageOutcome?.status === "applied") {
+    state.toast = { kind: "success", message: pageMessages[pageOutcome.operation] };
+    toastDuration = successToastDuration;
   }
   const retained = preservesDisplay &&
     reconcileSidebarSnapshot(app, state, previousSnapshot) &&
@@ -409,8 +425,16 @@ function acceptSnapshot(message) {
     );
   if (!retained) render();
   revealRequestedPage();
+  if (pageOutcome?.revealPageId != null) navigatePage(pageOutcome.revealPageId);
   if (toastDuration != null) scheduleToastClear(toastDuration);
 }
+
+const pageMessages = Object.freeze({
+  add: "Page added to source.",
+  duplicate: "Page duplicated in source.",
+  delete: "Page deleted from source.",
+  move: "Page moved in source.",
+});
 
 function hasPendingEdits() {
   return pendingEditCount() > 0;
@@ -418,7 +442,8 @@ function hasPendingEdits() {
 
 function pendingEditCount() {
   return translation.pending.size + componentWidth.pending.size +
-    componentDeletion.pending.size + Number(shape.isBusy()) + Number(icon.isBusy()) +
+    componentDeletion.pending.size + pageOperations.pending.size +
+    Number(shape.isBusy()) + Number(icon.isBusy()) +
     Number(image.isBusy());
 }
 

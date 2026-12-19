@@ -58,6 +58,7 @@ pub fn register(suite: Suite, exe: std.Build.LazyPath) void {
         .{ .path = "tests/runtime/editor/navigation/objects_spec.mjs", .name = "test-editor-object-navigation", .description = "Check object navigation to component call sites" },
         .{ .path = "tests/runtime/editor/outline/spec.mjs", .name = "test-editor-outline", .description = "Check source names, input types, and text excerpts in editor outlines" },
         .{ .path = "tests/runtime/editor/relations/spec.mjs" },
+        .{ .path = "tests/runtime/editor/pages/spec.mjs" },
         .{ .path = "tests/runtime/editor/shapes/spec.mjs", .name = "test-editor-shapes", .description = "Check shape insertion, editing, and the defaults of shape calls" },
         .{ .path = "tests/runtime/editor/staging/spec.mjs", .name = "test-editor-staging", .description = "Check staged previews, shared source edits, and diagnostics" },
         .{ .path = "tests/runtime/editor/spec.mjs" },

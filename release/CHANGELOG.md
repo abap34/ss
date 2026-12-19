@@ -25,6 +25,8 @@ All notable changes to `ss` are recorded here.
   frames too small for their content, and conflicting constraints, on the
   canvas, in the selection bar, and on the page thumbnails.
   `ss-layout-conflicts` version 4 reports them in `problems`.
+- The WYSIWYG page list adds, duplicates, deletes, and reorders pages from its
+  context menu, the + button below it, and by dragging thumbnails.
 
 ### Changed
 

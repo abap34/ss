@@ -4,6 +4,7 @@ import { LanguageClient } from "vscode-languageclient/node";
 import { onDidChangeProjectSettings, projectEntryUri, projectSettings, WysiwygSettings } from "../projectConfig";
 import {
   ComponentDeleteResult,
+  PageEditResult,
   EditSelection,
   EditorSnapshot,
   HostMessage,
@@ -481,6 +482,10 @@ export class EditorController implements vscode.Disposable {
       await this.applyComponentDelete(session, message);
       return;
     }
+    if (message.type === "editPage") {
+      await this.applyPageEdit(session, message);
+      return;
+    }
     if (message.type === "insertIcon") {
       await this.applyIconInsert(session, message);
       return;
@@ -601,6 +606,47 @@ export class EditorController implements vscode.Disposable {
       }
       : {
         type: "componentDeleteResult",
+        requestId: message.requestId,
+        status: outcome.status,
+        message: outcome.message,
+      });
+    if (outcome.refresh) this.scheduleEditorReconciliation(session);
+  }
+
+  private async applyPageEdit(
+    session: Session,
+    message: Extract<WebviewMessage, { type: "editPage" }>,
+  ): Promise<void> {
+    const outcome = await this.applySourceEdit<PageEditResult>(
+      session,
+      (client, token) => client.sendRequest<PageEditResult>(
+        "ss/pageEdit",
+        {
+          textDocument: { uri: session.document.uri.toString() },
+          snapshot_id: message.snapshotId,
+          page_id: message.pageId,
+          operation: message.operation,
+          ...(message.beforePageId != null ? { before_page_id: message.beforePageId } : {}),
+        },
+        token,
+      ),
+      {
+        ...commonSourceEditMessages,
+        failed: "The page could not be changed in the source.",
+        missingEdit: "The language server returned no page edit.",
+        logLabel: "page edit",
+      },
+    );
+    if (!outcome) return;
+    await this.post(session, outcome.status === "applied"
+      ? {
+        type: "pageEditResult",
+        requestId: message.requestId,
+        status: "applied",
+        documentVersion: outcome.documentVersion,
+      }
+      : {
+        type: "pageEditResult",
         requestId: message.requestId,
         status: outcome.status,
         message: outcome.message,

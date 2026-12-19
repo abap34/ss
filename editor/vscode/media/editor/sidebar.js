@@ -1,6 +1,7 @@
 import { element } from "./dom.js";
 import { renderPage } from "./document.js";
 import { problemsByPage, worstSeverity } from "./problems.js";
+import { toolIcon } from "./tool-icons.js";
 
 export function renderSidebar(state, actions) {
   const aside = element("aside", "sidebar");
@@ -99,9 +100,131 @@ function pagesPanel(state, actions) {
       row.setAttribute("aria-label", row.title);
     }
     row.addEventListener("click", () => actions.selectPage(page.id));
+    if (actions.pages?.isEditable(page.id)) {
+      row.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        openPageMenu(row, page, actions, event);
+      });
+      enablePageDrag(row, page, list, actions);
+    }
     list.append(row);
   }
+  const last = state.snapshot.layout.pages.at(-1);
+  if (last && actions.pages?.isEditable(last.id)) {
+    const add = element("button", "page-add");
+    add.type = "button";
+    add.title = "Add page";
+    add.setAttribute("aria-label", "Add page");
+    add.append(toolIcon("plus"));
+    add.addEventListener("click", () => actions.pages.add(last.id));
+    list.append(add);
+  }
   return list;
+}
+
+/** The page's menu, by the pointer or under the row when opened from the keyboard. */
+function openPageMenu(row, page, actions, event) {
+  document.querySelector(".page-menu")?.remove();
+  const menu = element("div", "page-menu");
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", `Page ${page.index}`);
+  const items = [
+    ["Add page after", () => actions.pages.add(page.id)],
+    ["Duplicate page", () => actions.pages.duplicate(page.id)],
+    ["Move up", () => actions.pages.step(page.id, -1)],
+    ["Move down", () => actions.pages.step(page.id, 1)],
+    ["Delete page", () => actions.pages.delete(page.id), "page-menu-item--danger"],
+  ];
+  const buttons = items.map(([label, run, extra]) => {
+    const item = element("button", `page-menu-item${extra ? ` ${extra}` : ""}`);
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.textContent = label;
+    item.addEventListener("click", () => {
+      close();
+      run();
+    });
+    return item;
+  });
+  menu.append(...buttons);
+  const close = () => {
+    menu.remove();
+    document.removeEventListener("pointerdown", outside, true);
+    if (row.isConnected) row.focus();
+  };
+  const outside = (pointer) => {
+    if (!menu.contains(pointer.target)) close();
+  };
+  menu.addEventListener("keydown", (key) => {
+    const index = buttons.indexOf(document.activeElement);
+    if (key.key === "Escape") {
+      key.preventDefault();
+      key.stopPropagation();
+      close();
+    } else if (key.key === "ArrowDown" || key.key === "ArrowUp") {
+      key.preventDefault();
+      key.stopPropagation();
+      const step = key.key === "ArrowDown" ? 1 : -1;
+      buttons[(index + step + buttons.length) % buttons.length].focus();
+    } else if (key.key === "Tab") {
+      close();
+    }
+  });
+  document.body.append(menu);
+  const box = row.getBoundingClientRect();
+  const fromPointer = event.clientX !== 0 || event.clientY !== 0;
+  const x = fromPointer ? event.clientX : box.left + 8;
+  const y = fromPointer ? event.clientY : box.bottom;
+  menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth - 4)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight - 4)}px`;
+  document.addEventListener("pointerdown", outside, true);
+  buttons[0].focus();
+}
+
+/** Dragging a page row moves its declaration before the row it is dropped on. */
+function enablePageDrag(row, page, list, actions) {
+  const type = "application/x-ss-page";
+  row.draggable = true;
+  const clear = () => {
+    for (const entry of list.querySelectorAll(".is-drop-before, .is-drop-after")) {
+      entry.classList.remove("is-drop-before", "is-drop-after");
+    }
+  };
+  row.addEventListener("dragstart", (event) => {
+    event.dataTransfer.setData(type, String(page.id));
+    event.dataTransfer.effectAllowed = "move";
+    row.classList.add("is-dragging");
+  });
+  row.addEventListener("dragend", () => {
+    row.classList.remove("is-dragging");
+    clear();
+  });
+  row.addEventListener("dragover", (event) => {
+    if (!event.dataTransfer.types.includes(type)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const box = row.getBoundingClientRect();
+    const after = event.clientY > box.top + box.height / 2;
+    clear();
+    row.classList.add(after ? "is-drop-after" : "is-drop-before");
+  });
+  row.addEventListener("dragleave", (event) => {
+    if (!row.contains(event.relatedTarget)) row.classList.remove("is-drop-before", "is-drop-after");
+  });
+  row.addEventListener("drop", (event) => {
+    const moved = Number(event.dataTransfer.getData(type));
+    if (!Number.isSafeInteger(moved)) return;
+    event.preventDefault();
+    const after = row.classList.contains("is-drop-after");
+    clear();
+    let before = page.id;
+    if (after) {
+      const next = row.nextElementSibling?.closest(".page-entry[data-page-id]");
+      before = next ? Number(next.dataset.pageId) : null;
+    }
+    if (before === moved) return;
+    actions.pages.move(moved, before);
+  });
 }
 
 function outlinePanel(state, actions) {
