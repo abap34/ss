@@ -8,7 +8,7 @@ conventions below.
 | `ss debug dump input.ss --output dump.json` | `ss-dump` | 6 |
 | `ss render input.ss out.pdf --diagnostics-json diagnostics.json` | `ss-diagnostics` | 3 |
 | `ss debug schedule input.ss --output schedule.json` | `ss-schedule-trace` | 1 |
-| `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 3 |
+| `ss debug layout conflicts input.ss --output conflicts.json` | `ss-layout-conflicts` | 4 |
 | `ss debug layout trace input.ss --output trace.json` | `ss-layout-trace` | 2 |
 
 The `debug` commands write their JSON to stdout when `--output` is omitted.
@@ -21,7 +21,7 @@ conventions:
 | `ss/editorSnapshot` | `ss-editor-snapshot` | 1 |
 | `ss/iconCatalog` | `ss-icon-catalog` | 1 |
 | `ss/layoutEdit`, `ss/deleteComponent`, `ss/insertShape`, `ss/insertIcon`, `ss/insertImage`, `ss/editLineGeometry`, `ss/editShapeBounds`, `ss/shapeStyleEdit` | `ss-edit-result` | 2 |
-| `ss/layoutConflicts` | `ss-layout-conflicts` | 3 |
+| `ss/layoutConflicts` | `ss-layout-conflicts` | 4 |
 | `ss/pageRanges` | `ss-page-ranges` | 1 |
 | `ss/projectSettings` | `ss-project-settings` | 2 |
 | `ss/projectInfo` | `ss-project-info` | 1 |

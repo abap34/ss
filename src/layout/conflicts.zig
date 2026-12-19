@@ -248,8 +248,9 @@ fn cloneLocation(allocator: std.mem.Allocator, state: anytype, origin: ?model.So
 
 /// Version 2 added `message` to failures and writes numbers with
 /// `utils.json.decimals` decimal places. Version 3 renamed a page's
-/// `notes` to `speaker_notes`.
-pub const schema_version = 3;
+/// `notes` to `speaker_notes`. Version 4 added `problems`, the layout
+/// diagnostics of placements other than constraint failures.
+pub const schema_version = 4;
 
 pub fn emptyJson(allocator: std.mem.Allocator) ![]u8 {
     return toJson(allocator, null, &.{});
@@ -361,9 +362,47 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
     }
     try failures.end();
 
+    var problems = try root.arrayField("problems");
+    if (comptime has_state) {
+        for (layouts.pages) |*solved_page| for (solved_page.diagnostics) |diagnostic| {
+            try appendProblem(&problems, solved_page.page_id, diagnostic);
+        };
+    }
+    try problems.end();
+
     try root.end();
     try json.appendNewline(&buffer, allocator);
     return buffer.toOwnedSlice(allocator);
+}
+
+/// A layout diagnostic of one placement, with the measures it reports. A
+/// constraint failure is in `failures` instead.
+fn appendProblem(problems: *json.Array, page_id: model.NodeId, diagnostic: model.Diagnostic) !void {
+    if (diagnostic.data == .constraint_failure) return;
+    const node_id = diagnostic.node_id orelse return;
+    var item = try problems.objectItem();
+    try item.stringField("code", diagnostic.code());
+    try item.enumTagField("severity", diagnostic.severity);
+    try item.intField("page_id", diagnostic.page_id orelse page_id);
+    try item.intField("node_id", node_id);
+    switch (diagnostic.data) {
+        .page_overflow => |data| {
+            try item.floatField("overflow_left", data.overflow_left);
+            try item.floatField("overflow_right", data.overflow_right);
+            try item.floatField("overflow_top", data.overflow_top);
+            try item.floatField("overflow_bottom", data.overflow_bottom);
+        },
+        .content_overflow => |data| {
+            try item.floatField("frame_width", data.frame_width);
+            try item.floatField("frame_height", data.frame_height);
+            try item.floatField("required_width", data.required_width);
+            try item.floatField("required_height", data.required_height);
+        },
+        .report => |data| try item.stringField("message", data.message),
+        .user_report => |data| try item.stringField("message", data.message),
+        else => {},
+    }
+    try item.end();
 }
 
 fn appendRelation(relations: *json.Array, state: anytype, index: usize, kind: []const u8, constraint: Constraint) !void {

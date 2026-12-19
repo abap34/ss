@@ -43,6 +43,7 @@
   --relative: #0078d4;
   --fallback: #8b8b8b;
   --error: #f48771;
+  --warning: #cca700;
   font-family: var(--vscode-font-family, -apple-system, system-ui, sans-serif);
   color: var(--text);
   background: var(--app-background);
@@ -83,6 +84,7 @@
   --relative: #005fb8;
   --fallback: #8b8b8b;
   --error: #c72e0f;
+  --warning: #bf8803;
 }
 * {
   box-sizing: border-box;
@@ -1640,6 +1642,73 @@ button {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   white-space: nowrap;
+}
+.problem-marker {
+  pointer-events: none;
+}
+.problem-marker circle {
+  fill: var(--warning);
+  stroke: var(--sheet-background);
+  stroke-width: 1.5px;
+}
+.problem-marker--error circle {
+  fill: var(--error);
+}
+.problem-marker text {
+  fill: var(--sheet-background);
+  font: 700 10px var(--vscode-font-family, system-ui, sans-serif);
+}
+.problem-count--warning svg {
+  color: var(--warning);
+}
+.problem-count--error svg {
+  color: var(--error);
+}
+.problem-panel h2 {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.problem-list {
+  display: grid;
+  gap: 6px;
+  max-width: 320px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.problem {
+  display: grid;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 2px solid var(--warning);
+}
+.problem--error {
+  border-left-color: var(--error);
+}
+.problem strong {
+  font-weight: 600;
+}
+.page-thumbnail {
+  position: relative;
+}
+.page-problem-marker {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--warning);
+  color: var(--sheet-background);
+  font: 700 10px/1 var(--vscode-font-family, system-ui, sans-serif);
+}
+.page-problem-marker--error {
+  background: var(--error);
 }
 .resize-readout .readout-hint {
   margin-left: 8px;

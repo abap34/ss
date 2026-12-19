@@ -14,6 +14,7 @@ import { exerciseObjectDrag } from "./drag.mjs";
 import { exerciseSnapping } from "./snapping.mjs";
 import { exerciseObjectDetails } from "./details.mjs";
 import { exerciseKeyboardEditing } from "./keyboard.mjs";
+import { exerciseLayoutProblems } from "./problems.mjs";
 import { exerciseOffsetEditing } from "./offsets.mjs";
 import { exerciseRestart } from "./restart.mjs";
 import { exerciseThumbnails } from "./thumbnails.mjs";
@@ -120,6 +121,11 @@ await withBrowser(output, async (browser, baseUrl) => {
   await exerciseKeyboardEditing(browser, baseUrl, editorSnapshot());
   if (process.argv.includes("--keyboard-only")) {
     console.log("WYSIWYG keyboard editing checks passed.");
+    return;
+  }
+  await exerciseLayoutProblems(browser, baseUrl, editorSnapshot(), output);
+  if (process.argv.includes("--problems-only")) {
+    console.log("WYSIWYG layout problem checks passed.");
     return;
   }
   await exerciseOffsetEditing(browser, baseUrl, editorSnapshot());

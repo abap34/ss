@@ -1,5 +1,6 @@
 import { element } from "./dom.js";
 import { renderPage } from "./document.js";
+import { problemsByPage, worstSeverity } from "./problems.js";
 
 export function renderSidebar(state, actions) {
   const aside = element("aside", "sidebar");
@@ -63,6 +64,7 @@ export function syncSidebarLocks(root, state, objectLocks) {
 
 function pagesPanel(state, actions) {
   const list = element("div", "page-list");
+  const pageProblems = problemsByPage(state.snapshot, state.problems || new Map());
   for (const page of state.snapshot.layout.pages) {
     const row = element(
       "button",
@@ -83,6 +85,19 @@ function pagesPanel(state, actions) {
     // The list shows thumbnails only; the number and name stay as its
     // accessible name and tooltip.
     row.title = `${page.index}. ${name.textContent}`;
+    const problems = pageProblems.get(page.id)?.length || 0;
+    if (problems > 0) {
+      const marker = element(
+        "span",
+        `page-problem-marker page-problem-marker--${worstSeverity(pageProblems.get(page.id))}`,
+      );
+      marker.textContent = "!";
+      const description = `${problems} layout problem${problems === 1 ? "" : "s"}`;
+      marker.title = description;
+      thumb.append(marker);
+      row.title += ` (${description})`;
+      row.setAttribute("aria-label", row.title);
+    }
     row.addEventListener("click", () => actions.selectPage(page.id));
     list.append(row);
   }

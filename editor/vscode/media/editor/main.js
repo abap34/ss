@@ -17,6 +17,7 @@ import { defaultIconDraft, IconController } from "./icon-insertion.js";
 import { ImageController } from "./image-insertion.js";
 import { EditorNavigation } from "./navigation.js";
 import { ObjectLockController } from "./object-locks.js";
+import { problemsByNode } from "./problems.js";
 import { disposePdfItems, disposePdfRuntime, refreshPdfItems, renderPdfItems } from "./pdf.js";
 import { PresentationController, createPresentationState } from "../../out/render/presentation.js";
 import {
@@ -50,6 +51,8 @@ const state = {
   shapeTool: "select",
   shapeStyle: structuredClone(defaultShapeStyle),
   insertStyleSection: null,
+  /** Layout problems of the snapshot's placements, by node id. */
+  problems: new Map(),
   iconPickerOpen: false,
   iconQuery: "",
   iconStyle: "all",
@@ -229,6 +232,7 @@ window.addEventListener("message", (event) => {
     if (state.snapshot) disposePages(state.snapshot);
     disposePdfItems(app);
     state.snapshot = null;
+    state.problems = new Map();
     state.documentVersion = undefined;
     state.revision = message.revision;
     setBuildStatus("restarting", message.revision);
@@ -321,6 +325,7 @@ function acceptSnapshot(message) {
   if (!preservesDisplay) disposePdfItems(app);
   state.revision = message.revision;
   state.snapshot = snapshot;
+  state.problems = problemsByNode(snapshot);
   state.documentVersion = message.documentVersion;
   const pendingEditsBeforeReconciliation = hasPendingEdits();
   const editOutcome = translation.reconcile(

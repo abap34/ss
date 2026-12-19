@@ -15,6 +15,7 @@ await testDebugLayoutTracePreservesPreambleReadFailure();
 await testDebugOutputWriteFailures();
 await testDebugLayoutConflictsJson();
 await testDebugLayoutConflictsDerivedCurrentPath();
+await testDebugLayoutConflictsReportPlacementProblems();
 await testDebugCommandsWriteStdoutWithoutOutput();
 
 async function testDebugDumpFormat() {
@@ -245,7 +246,7 @@ async function testDebugLayoutConflictsJson() {
     await runSs(["debug", "layout", "conflicts", "slide.ss", "--output", output], project);
 
     const payload = JSON.parse(await readFile(output, "utf8"));
-    assert(payload.schema === 3, `unexpected conflict schema: ${JSON.stringify(payload)}`);
+    assert(payload.schema === 4, `unexpected conflict schema: ${JSON.stringify(payload)}`);
     assert(payload.kind === "ss-layout-conflicts", `unexpected conflict kind: ${JSON.stringify(payload)}`);
     assert(Array.isArray(payload.pages), "conflict report should include pages");
     assert(payload.pages.every((page) => typeof page.speaker_notes === "string" && !("notes" in page)), `pages should name their notes speaker_notes: ${JSON.stringify(payload.pages)}`);
@@ -308,6 +309,36 @@ end
 `,
     "utf8",
   );
+}
+
+async function testDebugLayoutConflictsReportPlacementProblems() {
+  const project = await mkdtempProject("ss-debug-layout-problems-json-");
+  try {
+    await writeFile(
+      path.join(project, "slide.ss"),
+      `page one
+let item = text!("outside")
+~ item.left == page.left - 40
+end
+`,
+      "utf8",
+    );
+    const output = path.join(project, "layout-conflicts.json");
+    await runSs(["debug", "layout", "conflicts", "slide.ss", "--output", output], project);
+    const payload = JSON.parse(await readFile(output, "utf8"));
+    const item = payload.objects.find((object) => object.location?.line === 2);
+    assert(item, `the report omitted the placement: ${JSON.stringify(payload.objects)}`);
+    const overflow = payload.problems.find((problem) => problem.code === "PageOverflow");
+    assert(overflow, `the report omitted the page overflow: ${JSON.stringify(payload.problems)}`);
+    equal(overflow.node_id, item.id);
+    equal(overflow.page_id, item.page_id);
+    equal(overflow.severity, "warning");
+    assert(Math.abs(overflow.overflow_left - 40) < 0.01, `unexpected overflow: ${JSON.stringify(overflow)}`);
+    equal(overflow.overflow_right, 0);
+    assert(payload.failures.length === 0, "a page overflow is not a constraint failure");
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
 }
 
 async function writeConflictDeck(project) {

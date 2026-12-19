@@ -8,6 +8,7 @@ import {
   subtreeNodeIds,
 } from "./geometry.js";
 import { renderConstraints } from "./constraints.js";
+import { worstSeverity } from "./problems.js";
 import { collectSnapTargets, snapBounds } from "./snapping.js";
 import { updateSnapGuides } from "./snap-guides.js";
 import {
@@ -634,6 +635,8 @@ export class InteractionController {
       const rect = svgElement("rect", "object-hit-rect");
       setRect(rect, frame);
       group.append(rect);
+      const problems = this.state.problems?.get(object.id);
+      if (problems?.length) group.append(problemMarker(frame, problems));
       if (selected && shapeTarget?.resize) {
         const resizeEditable = !userLocked &&
           this.actions.shape.canEdit(shapeTarget);
@@ -1556,4 +1559,43 @@ export function selectedObjectBelongsToPage(snapshot, objectId, pageId) {
     snapshot.layout.objects.some((object) =>
       object.id === objectId && object.page_id === pageId
     );
+}
+
+/** A marker at the top-right corner of a placement with layout problems. */
+function problemMarker(frame, problems) {
+  const marker = svgElement("g", `problem-marker problem-marker--${worstSeverity(problems)}`);
+  marker.style.transform =
+    `translate(${frame.x + frame.width}px, ${frame.y}px) scale(calc(1 / var(--preview-scale, 1)))`;
+  const circle = svgElement("circle");
+  circle.setAttribute("r", "7");
+  const mark = svgElement("text");
+  mark.setAttribute("text-anchor", "middle");
+  mark.setAttribute("dominant-baseline", "central");
+  mark.textContent = "!";
+  const title = svgElement("title");
+  title.textContent = problems.map((problem) => problem.message).join("\n");
+  marker.append(title, circle, mark);
+  return marker;
+}
+
+/**
+ * Whether `nodeId`'s position on `axis` follows `dependencyId`'s through the
+ * snapshot's relations, so holding one to the other would form a cycle.
+ */
+function placedFrom(snapshot, nodeId, dependencyId, axis) {
+  const pending = [nodeId];
+  const visited = new Set();
+  while (pending.length) {
+    const current = pending.pop();
+    if (current === dependencyId) return true;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const relation of snapshot.layout.relations) {
+      if (relation.target?.node_id === current && relation.axis === axis &&
+          relation.source?.type === "node") {
+        pending.push(relation.source.node_id);
+      }
+    }
+  }
+  return false;
 }

@@ -2,6 +2,7 @@ import { element } from "./dom.js";
 import { toolIcon } from "./tool-icons.js";
 import { editingTargetByNode, editingTargetKey } from "./editing-target.js";
 import { separator, styleControls } from "./style-controls.js";
+import { problemsWithin, worstSeverity } from "./problems.js";
 
 // The selection bar: style controls of a shape or line, then its constraints,
 // lock, and source. Panels open from the bar one at a time. Geometry has no
@@ -40,6 +41,34 @@ export function renderObjectSheet(state, object, actions) {
       for (const item of items) item.title = "Unlock the placement to edit its style.";
     }
     bar.append(...items, separator());
+  }
+
+  const problems = problemsWithin(state.snapshot, state.problems || new Map(), object.id);
+  if (problems.length > 0) {
+    const severity = worstSeverity(problems);
+    const button = element("button", `sheet-action problem-count problem-count--${severity}`);
+    button.type = "button";
+    button.title = `${problems.length} layout problem${problems.length === 1 ? "" : "s"}`;
+    button.setAttribute("aria-label", "Layout problems");
+    const count = element("span", "pick-value");
+    count.textContent = String(problems.length);
+    button.append(toolIcon("alert"), count);
+    const panel = element("div", "sheet-panel problem-panel");
+    const title = element("h2");
+    title.textContent = "Layout problems";
+    const list = element("ul", "problem-list");
+    for (const problem of problems) {
+      const item = element("li", `problem problem--${problem.severity}`);
+      const code = element("strong");
+      code.textContent = problem.code;
+      const message = element("span");
+      message.textContent = problem.message;
+      item.append(code, message);
+      list.append(item);
+    }
+    panel.append(title, list);
+    sections.push(bindSection(state, object, "problems", button, panel, actions.detailsChanged));
+    bar.append(button);
   }
 
   const values = state.snapshot.layout.relations.filter((relation) =>

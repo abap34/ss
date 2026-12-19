@@ -21,6 +21,10 @@ All notable changes to `ss` are recorded here.
   numbers.
 - Clicking an offset among the relations of the selected placement edits that
   offset in place.
+- The WYSIWYG editor marks placements with layout problems, such as overflow,
+  frames too small for their content, and conflicting constraints, on the
+  canvas, in the selection bar, and on the page thumbnails.
+  `ss-layout-conflicts` version 4 reports them in `problems`.
 
 ### Changed
 

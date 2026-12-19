@@ -38,6 +38,26 @@ export interface LayoutData {
   objects: LayoutObject[];
   relations: LayoutRelation[];
   failures: unknown[];
+  /** Layout diagnostics of placements other than constraint failures. */
+  problems: LayoutProblem[];
+}
+
+export interface LayoutProblem {
+  code: string;
+  severity: "warning" | "error";
+  page_id: number;
+  node_id: number;
+  /** PageOverflow: how far the placement extends past each side. */
+  overflow_left?: number;
+  overflow_right?: number;
+  overflow_top?: number;
+  overflow_bottom?: number;
+  /** FrameTooSmall: the frame and the size its content needs. */
+  frame_width?: number;
+  frame_height?: number;
+  required_width?: number;
+  required_height?: number;
+  message?: string;
 }
 
 export interface LayoutPage {

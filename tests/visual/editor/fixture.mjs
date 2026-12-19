@@ -49,6 +49,7 @@ export function editorSnapshot() {
         relation(2, "fallback", "vertical", 130, "~!~ detail.top == page.top - 130", "page", null, "top", "top"),
       ],
       failures: [],
+      problems: [],
     },
     display: {
       schema: 2,
