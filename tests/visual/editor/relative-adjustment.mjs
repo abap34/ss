@@ -141,7 +141,8 @@ export async function exerciseRelativeAdjustment(browser, baseUrl, snapshot, out
     await page.mouse.move(moved.x + moved.width / 2 + 10, moved.y + moved.height / 2 + 6);
     await expectMode(page, true);
     await page.mouse.up();
-    assert.equal(await lastTranslationMode(page), "relative",
+    // The drag snaps to the page center, which it keeps as a relation too.
+    assert(["relative", "align"].includes(await lastTranslationMode(page)),
       "a plain drag did not keep the placement's relations");
     await expectMode(page, false);
     assert.equal(await workspace.count(), 1);

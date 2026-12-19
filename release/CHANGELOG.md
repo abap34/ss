@@ -16,6 +16,9 @@ All notable changes to `ss` are recorded here.
   queries and installation steps.
 - Command+Z and Shift+Command+Z (or Ctrl+Y) in the WYSIWYG editor undo and
   redo the source edits it applied, while the source has not changed since.
+- A WYSIWYG drag that snaps to the page or to a named placement writes the
+  snap as a relation, such as `~!~ item.left == guide.left`, instead of
+  numbers.
 
 ### Changed
 
