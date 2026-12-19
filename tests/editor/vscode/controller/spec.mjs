@@ -19,6 +19,7 @@ globalThis.__ssVscodeMock = mock;
 const output = await esbuild.build({
   stdin: {
     contents: `export { EditorController } from './editor/vscode/src/editor/controller';
+      export { EditHistory } from './editor/vscode/src/editor/history';
       export { setProjectSettingsProvider } from './editor/vscode/src/projectConfig';`,
     resolveDir: root,
     loader: "ts",
@@ -58,7 +59,7 @@ const output = await esbuild.build({
   }],
 });
 const source = output.outputFiles[0].text;
-const { EditorController, setProjectSettingsProvider } = await import(
+const { EditHistory, EditorController, setProjectSettingsProvider } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
 
@@ -87,6 +88,7 @@ await testPresentationDefersUntilFirstSnapshot();
 await testPageCodeLensOpensEntryAndRevealsFirstExpansion();
 await testRestartDiscardsUnacknowledgedRequestsAndQueuedEdits();
 await testRestartFailureIsVisibleAndRetryCanRebuild();
+await testUndoAndRedoReplayCanvasEdits();
 setProjectSettingsProvider(undefined);
 
 async function testRevealSourceKeepsPreviewVisible() {
@@ -490,6 +492,49 @@ async function testPreviewDiagnosticsPreserveEditorState() {
     assert.equal(outputLines.length, 1, "preview diagnostics were not logged exactly once");
     assert.deepEqual(JSON.parse(outputLines[0].slice(outputLines[0].indexOf("{"))), message,
       "preview diagnostics lost the original and failing PDF structures");
+  });
+}
+
+async function testUndoAndRedoReplayCanvasEdits() {
+  await withManualSession(async ({ controller, session, messages }) => {
+    const original = "page demo\nend\n";
+    const placed = "page demo\n~!~ item.left == page.left + 30\nend\n";
+    let text = original;
+    const document = session.document;
+    document.getText = () => text;
+    document.positionAt = (offset) => ({ offset });
+    let edits = 0;
+    mock.workspace.applyEdit = async (edit) => {
+      edits += 1;
+      if (edits === 1) {
+        text = placed;
+      } else {
+        const [{ range, newText }] = edit.edits;
+        const [start, end] = range.values;
+        text = text.slice(0, start.offset) + newText + text.slice(end.offset);
+      }
+      document.version += 1;
+      mock.change(document);
+      return true;
+    };
+    const lastHistoryResult = () =>
+      messages.filter((message) => message.type === "historyResult").at(-1);
+
+    await controller.applyTranslation(session, translationMessage(1));
+    assert.equal(text, placed);
+    await controller.handleMessage(session, { type: "undo" });
+    assert.equal(text, original, "undo did not restore the source");
+    assert.deepEqual(lastHistoryResult(), { type: "historyResult", direction: "undo", status: "applied" });
+    await controller.handleMessage(session, { type: "undo" });
+    assert.deepEqual(lastHistoryResult(), { type: "historyResult", direction: "undo", status: "empty" });
+    await controller.handleMessage(session, { type: "redo" });
+    assert.equal(text, placed, "redo did not reapply the edit");
+
+    // A change typed in the source ends the history instead of being undone.
+    text = "page demo\ntyped\nend\n";
+    await controller.handleMessage(session, { type: "undo" });
+    assert.equal(text, "page demo\ntyped\nend\n", "undo overwrote a source change");
+    assert.deepEqual(lastHistoryResult(), { type: "historyResult", direction: "undo", status: "diverged" });
   });
 }
 
@@ -1226,6 +1271,7 @@ automatic = false
       editorReconciliationPending: false,
       disposed: false,
       dependencyPaths: new Set([path.resolve(slide)]),
+      history: new EditHistory(),
       snapshotId: "initial",
       snapshotResponse: () => editorSnapshot("reconciled"),
     };

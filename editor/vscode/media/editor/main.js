@@ -187,6 +187,26 @@ document.addEventListener("paste", (event) => {
   }, (error) => showError(`The pasted image could not be read: ${String(error)}`));
 });
 
+// Undo and redo act on the source edits this editor applied. Text fields keep
+// their own undo.
+document.addEventListener("keydown", (event) => {
+  const direction = historyDirection(event);
+  if (!direction || isEditableTarget(event.target) || state.presentation.active ||
+      workspace.isPointerOperationActive()) return;
+  event.preventDefault();
+  vscode.postMessage({ type: direction });
+});
+
+/** @param {KeyboardEvent} event */
+function historyDirection(event) {
+  const command = event.metaKey || event.ctrlKey;
+  if (!command || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  if (key === "y" && event.ctrlKey && !event.metaKey && !event.shiftKey) return "redo";
+  return null;
+}
+
 function isEditableTarget(target) {
   return target instanceof HTMLElement &&
     (target.isContentEditable || target.closest("input, textarea, select") != null);
@@ -227,6 +247,18 @@ window.addEventListener("message", (event) => {
     state.revision = message.revision;
     setBuildStatus("failed", message.revision, message.buildDurationMs);
     showPersistentError(message.message || "WYSIWYG preview update failed.");
+  } else if (message.type === "historyResult") {
+    if (message.status === "empty") {
+      showNotice(message.direction === "undo"
+        ? "Nothing to undo from the canvas."
+        : "Nothing to redo from the canvas.");
+    } else if (message.status === "diverged") {
+      showError(`The source changed outside the canvas. ${
+        message.direction === "undo" ? "Undo" : "Redo"
+      } in the source editor.`);
+    } else if (message.status === "failed") {
+      showError(`VS Code rejected the ${message.direction}.`);
+    }
   } else if (message.type === "editResult") {
     const editOutcome = acceptEditResult(translation, message);
     if (editOutcome?.status === "applied") {
@@ -523,6 +555,13 @@ function setBuildStatus(status, revision, durationMs = null) {
 
 function validBuildDuration(value) {
   return Number.isFinite(value) && value >= 0;
+}
+
+function showNotice(message) {
+  if (state.buildStatus === "failed") return;
+  state.toast = { kind: "notice", message };
+  syncToast();
+  scheduleToastClear(successToastDuration);
 }
 
 function showSuccess(message) {

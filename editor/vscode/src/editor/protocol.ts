@@ -312,6 +312,11 @@ export type HostMessage =
     message: string;
   }
   | {
+    type: "historyResult";
+    direction: "undo" | "redo";
+    status: "applied" | "empty" | "diverged" | "failed";
+  }
+  | {
     type: "editResult";
     requestId: number;
     status: "applied";
@@ -532,6 +537,8 @@ export type WebviewMessage =
     retainedSnapshotIds: string[];
   }
   | { type: "revealSource"; path: string; start: number; end: number }
+  | { type: "undo" }
+  | { type: "redo" }
   | {
     type: "translate";
     requestId: number;

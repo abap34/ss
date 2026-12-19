@@ -15,6 +15,7 @@ import {
   WebviewMessage,
   WebviewSelection,
 } from "./protocol";
+import { EditHistory, FileRevision } from "./history";
 import { isRetryableSnapshotError, withRequestDeadline } from "./request";
 import {
   documentVersions,
@@ -43,7 +44,7 @@ import {
 type ClientProvider = () => LanguageClient | undefined;
 type SourceEditMessage = Exclude<
   WebviewMessage,
-  { type: "ready" | "restart" | "refreshFull" | "snapshotResources" | "revealSource" | "queryIcons" | "pdfPreviewError" | "pasteImage" }
+  { type: "ready" | "restart" | "refreshFull" | "snapshotResources" | "revealSource" | "queryIcons" | "pdfPreviewError" | "pasteImage" | "undo" | "redo" }
 >;
 
 const immediateRefreshDelayMs = 0;
@@ -108,6 +109,8 @@ interface Session {
   disposed: boolean;
   dependencyPaths: Set<string>;
   snapshotId?: string;
+  /** The source edits this editor applied, for undo and redo. */
+  history: EditHistory;
 }
 
 export class EditorController implements vscode.Disposable {
@@ -116,6 +119,7 @@ export class EditorController implements vscode.Disposable {
   private readonly view: ViewResources;
   private disposed = false;
   private restarting = false;
+  private nextHistoryKey = 1;
 
   constructor(
     context: vscode.ExtensionContext,
@@ -321,6 +325,7 @@ export class EditorController implements vscode.Disposable {
       editorReconciliationPending: false,
       disposed: false,
       dependencyPaths: new Set([normalizePath(document.uri.fsPath)]),
+      history: new EditHistory(),
     };
     this.sessions.set(key, session);
     panel.webview.html = this.view.html(panel.webview);
@@ -440,6 +445,11 @@ export class EditorController implements vscode.Disposable {
     }
     if (message.type === "queryIcons") {
       await this.queryIcons(session, message);
+      return;
+    }
+    if (message.type === "undo" || message.type === "redo") {
+      const direction = message.type;
+      await this.enqueueSourceEdit(session, () => this.applyHistory(session, direction));
       return;
     }
     if (message.type === "pasteImage") {
@@ -841,6 +851,7 @@ export class EditorController implements vscode.Disposable {
         token,
       ),
       messages,
+      `${mode}:${message.nodeId}`,
     );
   }
 
@@ -851,6 +862,7 @@ export class EditorController implements vscode.Disposable {
       token?: vscode.CancellationToken,
     ) => Promise<Result>,
     messages: SourceEditMessages,
+    historyKey?: string,
   ): Promise<SourceEditOutcome<Result> | undefined> {
     const client = this.clientProvider();
     if (!client) {
@@ -893,9 +905,19 @@ export class EditorController implements vscode.Disposable {
           message: result.message ?? messages.missingEdit,
         };
       }
+      const editedUris = Object.keys(result.workspace_edit.changes ?? {});
+      const before = await documentTexts(editedUris, session.document);
       const applied = await vscode.workspace.applyEdit(
         toWorkspaceEdit(result.workspace_edit),
       );
+      if (applied) {
+        const after = await documentTexts(editedUris, session.document);
+        session.history.record(
+          revisions(before, after),
+          historyKey ?? `${messages.logLabel}:${this.nextHistoryKey++}`,
+          Date.now(),
+        );
+      }
       if (session.disposed || epoch !== session.epoch || token.isCancellationRequested) return undefined;
       if (!applied) {
         return {
@@ -920,6 +942,36 @@ export class EditorController implements vscode.Disposable {
     } finally {
       if (ownsCancellation) cancellation.dispose();
     }
+  }
+
+  /** Undoes or redoes the latest source edit this editor applied. */
+  private async applyHistory(session: Session, direction: "undo" | "redo"): Promise<void> {
+    const texts = await documentTexts(session.history.nextUris(direction), session.document);
+    if (session.disposed) return;
+    const step = direction === "undo"
+      ? session.history.undo((uri) => texts.get(uri))
+      : session.history.redo((uri) => texts.get(uri));
+    if (step.status !== "ready") {
+      await this.post(session, { type: "historyResult", direction, status: step.status });
+      return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    for (const { uri, change } of step.changes) {
+      const document = await textDocument(uri, session.document);
+      edit.set(document.uri, [vscode.TextEdit.replace(
+        new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)),
+        change.text,
+      )]);
+    }
+    const applied = await vscode.workspace.applyEdit(edit);
+    if (!applied) session.history.clear();
+    if (session.disposed) return;
+    await this.post(session, {
+      type: "historyResult",
+      direction,
+      status: applied ? "applied" : "failed",
+    });
+    if (applied) this.scheduleEditorReconciliation(session);
   }
 
   private refreshAffected(uri: vscode.Uri, delayMs?: number): void {
@@ -1159,4 +1211,43 @@ function snapshotFailureMessage(error: unknown): string {
 /** The language server's selection as the webview reads it. */
 function webviewSelection(selection: EditSelection | undefined): WebviewSelection | undefined {
   return selection && { path: selection.path, pageId: selection.page_id, binding: selection.binding };
+}
+
+/** The current text of each document, by URI string. */
+async function documentTexts(
+  uris: readonly string[],
+  known: vscode.TextDocument,
+): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  await Promise.all(uris.map(async (uri) => {
+    try {
+      const document = await textDocument(uri, known);
+      texts.set(uri, document.getText());
+    } catch {
+      // A document that cannot be opened has no text to compare.
+    }
+  }));
+  return texts;
+}
+
+/** The open document of a URI string, opening it only when no editor has. */
+async function textDocument(uri: string, known: vscode.TextDocument): Promise<vscode.TextDocument> {
+  const parsed = vscode.Uri.parse(uri);
+  const key = parsed.toString();
+  if (known.uri.toString() === key) return known;
+  return vscode.workspace.textDocuments.find((document) =>
+    document.uri.toString() === key
+  ) ?? await vscode.workspace.openTextDocument(parsed);
+}
+
+function revisions(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+): FileRevision[] {
+  const files: FileRevision[] = [];
+  for (const [uri, text] of before) {
+    const edited = after.get(uri);
+    if (edited != null) files.push({ uri, before: text, after: edited });
+  }
+  return files;
 }

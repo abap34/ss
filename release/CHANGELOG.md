@@ -14,6 +14,8 @@ All notable changes to `ss` are recorded here.
 - Added Helix highlight, locals, and fold queries generated from the shared
   tree-sitter queries, and corrected the Helix textobject, rainbow, and indent
   queries and installation steps.
+- Command+Z and Shift+Command+Z (or Ctrl+Y) in the WYSIWYG editor undo and
+  redo the source edits it applied, while the source has not changed since.
 
 ### Changed
 

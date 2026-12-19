@@ -896,6 +896,10 @@ button {
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
   background: color-mix(in srgb, var(--accent) 17%, var(--panel-background));
 }
+.toast--notice {
+  border: 1px solid var(--border);
+  background: var(--panel-background);
+}
 .viewport {
   position: absolute;
   inset: var(--toolbar) 0 0;
