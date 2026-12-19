@@ -89,6 +89,12 @@ export async function exerciseObjectDetails(browser, baseUrl, snapshot, output) 
     assert.equal(await sheet.count(), 1, "closing a detail panel must retain the selection");
     await sheet.getByRole("button", { name: "Lock placement", exact: true }).click();
     await sheet.getByRole("button", { name: "Unlock placement", exact: true }).click();
+    assert.deepEqual(
+      await sheet.locator(".sheet-heading > button, .sheet-heading > .bar-separator").evaluateAll((items) =>
+        items.map((item) => item.getAttribute("aria-label") || "|")),
+      ["Open in Editor", "|", "Constraints", "Lock placement"],
+      "the selection bar did not lead with Open in Editor and keep the layout actions apart",
+    );
     await sheet.getByRole("button", { name: "Open in Editor" }).click();
     assert(await page.evaluate(() => globalThis.__messages.some((message) => message.type === "revealSource")));
     await page.locator(".viewport").evaluate((viewport) => { viewport.scrollTop -= 25; });

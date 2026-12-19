@@ -87,6 +87,8 @@ All notable changes to `ss` are recorded here.
   their offsets; hold Option to place it from the page instead. Arrow keys
   move the selection by 1pt, or 10pt with Shift, in the same way, and a
   readout beside a drag says what it writes.
+- The WYSIWYG selection bar leads with Open in Editor, then the style controls
+  of a shape or line, then the constraints, the lock, and the layout problems.
 
 ### Fixed
 

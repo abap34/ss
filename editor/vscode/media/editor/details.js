@@ -4,8 +4,9 @@ import { editingTargetByNode, editingTargetKey } from "./editing-target.js";
 import { separator, styleControls } from "./style-controls.js";
 import { problemsWithin, worstSeverity } from "./problems.js";
 
-// The selection bar: style controls of a shape or line, then its constraints,
-// lock, and source. Panels open from the bar one at a time. Geometry has no
+// The selection bar, in the order the actions are used: Open in Editor, the
+// style controls of a shape or line, then the constraints, the lock, and the
+// layout problems. Panels open from the bar one at a time. Geometry has no
 // fields here; placements move and resize on the page.
 export function renderObjectSheet(state, object, actions) {
   const target = editingTargetByNode(state.snapshot, object.id);
@@ -27,6 +28,14 @@ export function renderObjectSheet(state, object, actions) {
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", `Actions for ${name}`);
   const sections = [];
+  // Groups of actions, in bar order, with a separator between groups.
+  const groups = [];
+
+  if (object.location?.path) {
+    const source = iconButton("Open in Editor", toolIcon("source"), "sheet-source-button");
+    source.addEventListener("click", () => actions.revealSource(object));
+    groups.push([source]);
+  }
 
   if (shapeTarget && actions.shape.canEdit(shapeTarget)) {
     const { items, panels } = styleControls(targetStyle(shapeTarget), {
@@ -40,7 +49,38 @@ export function renderObjectSheet(state, object, actions) {
     if (locked) {
       for (const item of items) item.title = "Unlock the placement to edit its style.";
     }
-    bar.append(...items, separator());
+    groups.push(items);
+  }
+
+  const layout = [];
+  groups.push(layout);
+  const values = state.snapshot.layout.relations.filter((relation) =>
+    relation.target?.node_id === object.id
+  );
+  const constraints = element("button", "sheet-action constraint-count");
+  constraints.type = "button";
+  constraints.title = values.length === 0
+    ? "Positioned by automatic layout"
+    : `${values.length} constraint${values.length === 1 ? "" : "s"}`;
+  constraints.setAttribute("aria-label", "Constraints");
+  constraints.append(toolIcon("constraints"));
+  if (values.length > 0) {
+    const count = element("span", "pick-value");
+    count.textContent = String(values.length);
+    constraints.append(count);
+  }
+  const constraintPanel = element("div", "sheet-panel constraint-panel");
+  constraintPanel.append(relations(state, object, values, () => {
+    constraints.click();
+    constraints.focus();
+  }));
+  sections.push(bindSection(
+    state, object, "constraints", constraints, constraintPanel, actions.detailsChanged,
+  ));
+  layout.push(constraints);
+
+  if (actions.objectLocks?.canLock(object.id)) {
+    layout.push(objectLockButton(object, actions.objectLocks));
   }
 
   const problems = problemsWithin(state.snapshot, state.problems || new Map(), object.id);
@@ -68,41 +108,12 @@ export function renderObjectSheet(state, object, actions) {
     }
     panel.append(title, list);
     sections.push(bindSection(state, object, "problems", button, panel, actions.detailsChanged));
-    bar.append(button);
+    layout.push(button);
   }
 
-  const values = state.snapshot.layout.relations.filter((relation) =>
-    relation.target?.node_id === object.id
-  );
-  const constraints = element("button", "sheet-action constraint-count");
-  constraints.type = "button";
-  constraints.title = values.length === 0
-    ? "Positioned by automatic layout"
-    : `${values.length} constraint${values.length === 1 ? "" : "s"}`;
-  constraints.setAttribute("aria-label", "Constraints");
-  constraints.append(toolIcon("constraints"));
-  if (values.length > 0) {
-    const count = element("span", "pick-value");
-    count.textContent = String(values.length);
-    constraints.append(count);
-  }
-  const constraintPanel = element("div", "sheet-panel constraint-panel");
-  constraintPanel.append(relations(state, object, values, () => {
-    constraints.click();
-    constraints.focus();
-  }));
-  sections.push(bindSection(
-    state, object, "constraints", constraints, constraintPanel, actions.detailsChanged,
-  ));
-  bar.append(constraints);
-
-  if (actions.objectLocks?.canLock(object.id)) {
-    bar.append(objectLockButton(object, actions.objectLocks));
-  }
-  if (object.location?.path) {
-    const source = iconButton("Open in Editor", toolIcon("source"), "sheet-source-button");
-    source.addEventListener("click", () => actions.revealSource(object));
-    bar.append(source);
+  for (const [index, group] of groups.filter((items) => items.length > 0).entries()) {
+    if (index > 0) bar.append(separator());
+    bar.append(...group);
   }
 
   sheet.addEventListener("keydown", (event) => {
