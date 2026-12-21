@@ -314,10 +314,13 @@ end
 async function testDebugLayoutConflictsReportPlacementProblems() {
   const project = await mkdtempProject("ss-debug-layout-problems-json-");
   try {
+    // Text overflow is measured from glyph ink, which varies with the
+    // installed fonts; a filled shape without a stroke draws exactly its frame.
     await writeFile(
       path.join(project, "slide.ss"),
-      `page one
-let item = text!("outside")
+      `import std:graphics using { rectangle, solid_fill, no_stroke }
+page one
+let item = rectangle!(style = with { fill = solid_fill(c"#2563eb"), stroke = no_stroke() })
 ~ item.left == page.left - 40
 end
 `,
@@ -326,7 +329,7 @@ end
     const output = path.join(project, "layout-conflicts.json");
     await runSs(["debug", "layout", "conflicts", "slide.ss", "--output", output], project);
     const payload = JSON.parse(await readFile(output, "utf8"));
-    const item = payload.objects.find((object) => object.location?.line === 2);
+    const item = payload.objects.find((object) => object.location?.line === 3);
     assert(item, `the report omitted the placement: ${JSON.stringify(payload.objects)}`);
     const overflow = payload.problems.find((problem) => problem.code === "PageOverflow");
     assert(overflow, `the report omitted the page overflow: ${JSON.stringify(payload.problems)}`);
