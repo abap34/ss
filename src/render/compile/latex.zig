@@ -146,8 +146,8 @@ fn parseMetricField(fields: anytype) !i64 {
 
 fn latexFragment(allocator: Allocator, source: []const u8, kind: FragmentKind) ![]u8 {
     return switch (kind) {
-        .inline_math => std.fmt.allocPrint(allocator, "$\\mathstrut {s}$\n", .{source}),
-        .display_math => std.fmt.allocPrint(allocator, "$\\displaystyle\\mathstrut {s}$\n", .{source}),
+        .inline_math => std.fmt.allocPrint(allocator, "$\\mathstrut {s}$", .{source}),
+        .display_math => std.fmt.allocPrint(allocator, "$\\displaystyle\\mathstrut {s}$", .{source}),
         .body => allocator.dupe(u8, source),
     };
 }
