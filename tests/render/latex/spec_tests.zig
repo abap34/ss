@@ -15,8 +15,8 @@ test "render LaTeX spec: one document builder emits mixed fragments in order" {
     try testing.expectEqual(@as(usize, entries.len), std.mem.count(u8, source, "\\begin{preview}"));
     try testing.expectEqual(@as(usize, 1), std.mem.count(u8, source, "\\immediate\\write\\ssmetrics{body}"));
     try testing.expectEqual(@as(usize, 0), std.mem.count(u8, source, "{1,1,0,1,0}"));
-    try testing.expect(std.mem.indexOf(u8, source, "$\\mathstrut x + y$") != null);
-    try testing.expect(std.mem.indexOf(u8, source, "$\\displaystyle\\mathstrut a + b$") != null);
+    try testing.expect(std.mem.indexOf(u8, source, "\\hbox{$\\mathstrut x + y$}") != null);
+    try testing.expect(std.mem.indexOf(u8, source, "\\hbox{$\\displaystyle\\mathstrut a + b$}") != null);
 }
 
 test "render LaTeX spec: preamble comments end before generated commands" {
