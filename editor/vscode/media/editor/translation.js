@@ -27,7 +27,6 @@ export class TranslationController {
       if (existing.pageId !== edit.pageId) return false;
       existing.desired = { ...edit.toBounds };
       existing.mode = edit.mode;
-      existing.alignment = edit.alignment ?? null;
       return true;
     }
 
@@ -40,7 +39,6 @@ export class TranslationController {
       base: { ...edit.fromBounds },
       desired: { ...edit.toBounds },
       mode: edit.mode,
-      alignment: edit.alignment ?? null,
       phase: "queued",
       sent: null,
     };
@@ -228,7 +226,6 @@ export class TranslationController {
       mode: pending.mode,
       fromBounds: { ...pending.base },
       toBounds: { ...pending.desired },
-      ...(pending.alignment ? { alignment: structuredClone(pending.alignment) } : {}),
     };
     pending.phase = "requested";
     pending.sent = message;

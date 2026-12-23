@@ -59,7 +59,6 @@ export function requestEdit(
   toBounds,
   mode,
   pageId,
-  extra = {},
 ) {
   return client.request("ss/layoutEdit", {
     textDocument: { uri },
@@ -69,7 +68,6 @@ export function requestEdit(
     mode,
     from_bounds: fromBounds,
     to_bounds: toBounds,
-    ...extra,
   });
 }
 

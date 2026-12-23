@@ -19,7 +19,6 @@ await testInheritedRelativeEditAddsCallerUpdates();
 await testSymbolicRelativeEditKeepsExpressions();
 await testSymbolicRelativeEditPreservesComments();
 await testRelativeEditsCompleteMovedAxes();
-await testAlignEditsWriteSnapsAsRelations();
 
 async function testInheritedRelativeEditAddsCallerUpdates() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-relative-inherited-"));
@@ -348,102 +347,6 @@ end
           assertBounds(previewBounds(snapshot, editingTarget(snapshot, "item").node_id), to.x, to.y, `${scenario.name} step ${step}\n${updated}`);
           if (guideBefore) assertBounds(previewBounds(snapshot, editingTarget(snapshot, "guide").node_id), guideBefore.x, guideBefore.y, `${scenario.name}: reference moved`);
         }
-      }
-    });
-  } finally {
-    await rm(project, { recursive: true, force: true });
-  }
-}
-
-async function testAlignEditsWriteSnapsAsRelations() {
-  const guide = 'let guide = text!("Guide", TextStyle {} with { wrap = WrapMode.off })';
-  const item = 'let item = text!("Move me", TextStyle {} with { wrap = WrapMode.off })';
-  const fixed = "~ guide.left == page.left + 100\n~ guide.top == page.top - 100";
-  const cases = [
-    {
-      name: "object-edge",
-      body: `${fixed}\n~ item.left == page.left + 300\n~ item.top == page.top - 200`,
-      alignment: { horizontal: { anchor: "left", source: "guide", source_anchor: "left" } },
-      to: (from, frames) => ({ ...from, x: frames.guide.x, y: from.y + 30 }),
-      verify: (updated) => {
-        assert(updated.includes("~!~ item.left == guide.left\n"), updated);
-        assert(updated.includes("~ item.top == page.top - 230"), `the free axis did not keep its relation: ${updated}`);
-      },
-      // The aligned placement follows the placement it is aligned to.
-      follow: { from: "guide.left == page.left + 100", to: "guide.left == page.left + 160", x: 160 },
-    },
-    {
-      name: "existing-update",
-      body: `${fixed}\n~!~ item.left == page.left + 300 ;; placed\n~ item.top == page.top - 200`,
-      alignment: { horizontal: { anchor: "left", source: "guide", source_anchor: "right" } },
-      to: (from, frames) => ({ ...from, x: frames.guide.x + frames.guide.width }),
-      verify: (updated) => {
-        assert(updated.includes("~!~ item.left == guide.right ;; placed"), updated);
-        assert(!updated.includes("page.left + 300"), `the replaced update stayed: ${updated}`);
-        assert(updated.split("~!~").length === 2, `the alignment was written twice: ${updated}`);
-      },
-    },
-    {
-      name: "page-center",
-      body: `${fixed}\n~ item.left == page.left + 300\n~ item.top == page.top - 200`,
-      alignment: { horizontal: { anchor: "center_x", source: "page", source_anchor: "center_x" } },
-      to: (from, frames) => ({ ...from, x: frames.page.width / 2 - from.width / 2 }),
-      verify: (updated) => assert(updated.includes("~!~ item.center_x == page.center_x\n"), updated),
-    },
-    {
-      name: "dependent-source",
-      body: "~ item.left == page.left + 300\n~ item.top == page.top - 200\n~ guide.left == item.right + 20\n~ guide.top == page.top - 100",
-      alignment: { horizontal: { anchor: "left", source: "guide", source_anchor: "left" } },
-      to: (from, frames) => ({ ...from, x: frames.guide.x }),
-      rejected: /placed from this one/,
-    },
-  ];
-  const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-align-"));
-  try {
-    await withLspClient({ cwd: project }, async (client) => {
-      await client.initialize();
-      for (const [index, scenario] of cases.entries()) {
-        const slide = path.join(project, `align-${index}.ss`);
-        const uri = pathToFileURL(slide).toString();
-        const source = `page demo\nvflow(VerticalFlow.top)\n${guide}\n${item}\n${scenario.body}\nend\n`;
-        await writeFile(slide, source, "utf8");
-        let diagnostics = client.waitForDiagnostics(uri);
-        client.openDocument({ uri, text: source });
-        const initialProblems = (await diagnostics).params.diagnostics;
-        assert(initialProblems.length === 0, `${scenario.name}: initial diagnostics ${JSON.stringify(initialProblems)}`);
-        let snapshot = await editorSnapshot(client, uri);
-        const target = editingTarget(snapshot, "item");
-        const guideTarget = editingTarget(snapshot, "guide");
-        const from = previewBounds(snapshot, target.node_id);
-        const page = snapshot.layout.pages.find((candidate) => candidate.id === target.page_id);
-        const to = scenario.to(from, { guide: previewBounds(snapshot, guideTarget.node_id), page });
-        const alignment = Object.fromEntries(Object.entries(scenario.alignment).map(([axis, value]) => [axis, {
-          anchor: value.anchor,
-          source_anchor: value.source_anchor,
-          ...(value.source === "page" ? {} : { source_node_id: editingTarget(snapshot, value.source).node_id }),
-        }]));
-        const edit = await requestEdit(client, uri, snapshot, target, from, to, "align", target.page_id, { alignment });
-        if (scenario.rejected) {
-          assert(edit.status === "rejected" && scenario.rejected.test(edit.message), `${scenario.name}: ${JSON.stringify(edit)}`);
-          continue;
-        }
-        assert(edit.status === "ok", `${scenario.name}: ${JSON.stringify(edit)}`);
-        let updated = applyProtocolEdits(source, edit.workspace_edit?.changes?.[uri] ?? []);
-        scenario.verify(updated);
-        diagnostics = client.waitForDiagnostics(uri);
-        client.changeDocument({ uri, version: 2, text: updated });
-        let problems = (await diagnostics).params.diagnostics;
-        assert(problems.length === 0, `${scenario.name}: ${JSON.stringify(problems)}\n${updated}`);
-        snapshot = await editorSnapshot(client, uri);
-        assertBounds(previewBounds(snapshot, editingTarget(snapshot, "item").node_id), to.x, to.y, `${scenario.name}\n${updated}`);
-        if (!scenario.follow) continue;
-        updated = updated.replace(scenario.follow.from, scenario.follow.to);
-        diagnostics = client.waitForDiagnostics(uri);
-        client.changeDocument({ uri, version: 3, text: updated });
-        problems = (await diagnostics).params.diagnostics;
-        assert(problems.length === 0, `${scenario.name}: ${JSON.stringify(problems)}\n${updated}`);
-        snapshot = await editorSnapshot(client, uri);
-        assertBounds(previewBounds(snapshot, editingTarget(snapshot, "item").node_id), scenario.follow.x, to.y, `${scenario.name}: did not follow\n${updated}`);
       }
     });
   } finally {

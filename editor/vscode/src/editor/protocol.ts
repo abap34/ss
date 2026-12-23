@@ -101,18 +101,6 @@ export interface RelationEndpoint {
 
 export type Anchor = "left" | "right" | "top" | "bottom" | "center_x" | "center_y";
 
-export interface AxisAlignment {
-  anchor: Anchor;
-  source_anchor: Anchor;
-  /** The placement aligned to; the page when absent. */
-  source_node_id?: number;
-}
-
-export interface SnapAlignment {
-  horizontal?: AxisAlignment;
-  vertical?: AxisAlignment;
-}
-
 export interface SourceLocation {
   path: string;
   line: number;
@@ -605,11 +593,9 @@ export type WebviewMessage =
     snapshotId: string;
     nodeId: number;
     pageId: number;
-    mode: "absolute" | "relative" | "align";
+    mode: "absolute" | "relative";
     fromBounds: Rect;
     toBounds: Rect;
-    /** For "align": the anchors a snap holds, by axis. */
-    alignment?: SnapAlignment;
   }
   | ShapeInsertionMessage
   | ShapeStyleEditMessage

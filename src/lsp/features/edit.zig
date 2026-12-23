@@ -2,7 +2,6 @@ const std = @import("std");
 const core = @import("core");
 
 const editor_edit = @import("../../editor/edit.zig");
-const edit_alignment = @import("edit/alignment.zig");
 const edit_relations = @import("edit/relations.zig");
 const edit_response = @import("edit/response.zig");
 const edit_width = @import("edit/width.zig");
@@ -108,7 +107,6 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     const mode = protocol.stringField(request_object, "mode") orelse "absolute";
     if (!std.mem.eql(u8, mode, "absolute") and
         !std.mem.eql(u8, mode, "relative") and
-        !std.mem.eql(u8, mode, "align") and
         !std.mem.eql(u8, mode, "width"))
     {
         return try statusJson(ctx.allocator, .unsupported, "Unknown layout edit mode.");
@@ -148,48 +146,6 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             introduction,
         )) orelse
             return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
-    } else if (std.mem.eql(u8, mode, "align")) blk: {
-        if (binding_required) {
-            return try statusJson(ctx.allocator, .unsupported, "Set an absolute position before aligning this placement.");
-        }
-        const alignment = protocol.objectFieldObject(request_object, "alignment") orelse
-            return try statusJson(ctx.allocator, .unsupported, "Missing alignment.");
-        var axes: [2]?editor_edit.Alignment = .{ null, null };
-        for ([_]core.Axis{ .horizontal, .vertical }, 0..) |axis, index| {
-            const spec = protocol.objectFieldObject(alignment, @tagName(axis)) orelse continue;
-            axes[index] = switch (try edit_alignment.resolve(&layout.report, &editor.model, spec, axis, node_id, editing.page_id)) {
-                .aligned => |value| value,
-                .rejected => |message| return try statusJson(ctx.allocator, .rejected, message),
-            };
-        }
-        if (axes[0] == null and axes[1] == null) {
-            return try statusJson(ctx.allocator, .unsupported, "Missing alignment.");
-        }
-        const adjustments = try edit_relations.collect(
-            ctx.allocator,
-            &layout.report,
-            &editor.model,
-            path,
-            node_id,
-            binding,
-            page_span,
-            if (axes[0] != null) 0 else to_x - from_x,
-            if (axes[1] != null) 0 else to_y - from_y,
-        );
-        defer ctx.allocator.free(adjustments);
-        const updates = try edit_relations.existingUpdates(ctx.allocator, &layout.report, node_id, path, page_span);
-        defer ctx.allocator.free(updates);
-        break :blk (try editor_edit.alignedPosition(
-            ctx.allocator,
-            source,
-            page_span,
-            binding,
-            axes[0],
-            axes[1],
-            adjustments,
-            updates,
-        )) orelse
-            return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
     } else if (std.mem.eql(u8, mode, "relative")) blk: {
         if (binding_required) {
             return try statusJson(ctx.allocator, .unsupported, "Set an absolute position before keeping this placement's relations.");
@@ -221,7 +177,7 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     // twice for every pointer gesture.
     const edited_source = try editor_edit.applyEdits(ctx.allocator, source, edit_result.edits);
     defer ctx.allocator.free(edited_source);
-    const generated_mode: GeneratedEditMode = if (std.mem.eql(u8, mode, "absolute") or std.mem.eql(u8, mode, "align"))
+    const generated_mode: GeneratedEditMode = if (std.mem.eql(u8, mode, "absolute"))
         .absolute
     else if (std.mem.eql(u8, mode, "relative"))
         .relative

@@ -92,16 +92,6 @@ export async function exerciseSnapping(browser, baseUrl, snapshot, output) {
       assert.equal(await translationCount(page), 1, "pointer cancellation committed a snapped drag");
       await expectPosition(preview, original.x + 60 * scale, original.y + 21);
 
-      // A snap to a placement without a name keeps relations and writes numbers.
-      const plainStart = await pressObject(page, target);
-      await page.mouse.move(plainStart.x + 3, plainStart.y + 15);
-      await page.mouse.up();
-      const plain = await lastTranslation(page);
-      assert.equal(plain.mode, "relative");
-      assert.equal(plain.alignment, undefined);
-      assert.equal(plain.toBounds.x, 300);
-      await rejectTranslation(page, plain);
-
       // An Option drag places from the page even where it snaps.
       const absoluteStart = await pressObject(page, target);
       await page.keyboard.down("Alt");
@@ -110,29 +100,8 @@ export async function exerciseSnapping(browser, baseUrl, snapshot, output) {
       await page.keyboard.up("Alt");
       const absolute = await lastTranslation(page);
       assert.equal(absolute.mode, "absolute");
-      assert.equal(absolute.alignment, undefined);
       assert.equal(absolute.toBounds.x, 300);
       await rejectTranslation(page, absolute);
-
-      // A snap to a named placement holds the anchors as a relation.
-      const named = structuredClone(applied);
-      named.snapshot_id = "snapping-named";
-      named.editing.push({
-        ...named.editing.find((item) => item.node_id === 202),
-        node_id: 201, binding: "anchor_box", statement_start: 0, statement_end: 10,
-      });
-      await postSnapshot(page, named, 102, 3);
-      const alignStart = await pressObject(page, target);
-      await page.mouse.move(alignStart.x + 3, alignStart.y + 15);
-      await page.waitForFunction(() => document.querySelector(".resize-readout .readout-value")
-        ?.textContent.startsWith("Aligns left to anchor_box.left"));
-      await page.mouse.up();
-      const aligned = await lastTranslation(page);
-      assert.equal(aligned.mode, "align");
-      assert.deepEqual(aligned.alignment.horizontal,
-        { anchor: "left", source_anchor: "left", source_node_id: 201 });
-      assert.equal(aligned.toBounds.x, 300);
-      await rejectTranslation(page, aligned);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -147,7 +116,12 @@ function snappingSnapshot(source, x = 240, top = 130) {
   Object.assign(snapshot.layout.objects[0], { x: 300, y: 260, width: 200, height: 60 });
   Object.assign(snapshot.layout.objects[1], { x, y: 720 - top - 120, width: 200 });
   snapshot.outline = snapshot.outline.filter((item) => item.page_id === 22);
+  // Both placements have names: a snap to a named one moves the dragged one only.
   snapshot.editing = snapshot.editing.filter((item) => item.page_id === 22);
+  snapshot.editing.push({
+    ...snapshot.editing.find((item) => item.node_id === 202),
+    node_id: 201, binding: "anchor_box", statement_start: 0, statement_end: 10,
+  });
   snapshot.display.has_pdf = false;
   snapshot.display.html = `<section class="ss-page" data-ss-page-id="22" style="width:1280pt;height:720pt"><div class="ss-item ss-box" data-ss-node-id="201" style="left:300pt;top:400pt;width:200pt;height:60pt"></div><div class="ss-item ss-box" data-ss-node-id="202" style="left:${x}pt;top:${top}pt;width:200pt;height:120pt"></div></section>`;
   return snapshot;

@@ -26,14 +26,6 @@ pub const ExistingUpdate = struct {
     horizontal: bool,
 };
 
-/// An anchor of a placement held to an anchor of the page or of another
-/// placement, as a snap in the editor leaves them.
-pub const Alignment = struct {
-    target_anchor: []const u8,
-    source: []const u8,
-    source_anchor: []const u8,
-};
-
 pub const ExistingWidthUpdate = struct {
     value: ByteSpan,
     direct_dimension: bool,
@@ -147,74 +139,6 @@ pub fn componentWidth(
         });
     }
 
-    return .{ .edits = try edits.toOwnedSlice(allocator) };
-}
-
-/// Holds each aligned axis of a placement to its alignment and moves the
-/// other axes by `adjustments`. An update the page already makes on an
-/// aligned axis becomes the alignment; otherwise the alignment is a new
-/// update at the end of the page.
-pub fn alignedPosition(
-    allocator: std.mem.Allocator,
-    source: []const u8,
-    page_span: ByteSpan,
-    binding: []const u8,
-    horizontal: ?Alignment,
-    vertical: ?Alignment,
-    adjustments: []const relation.Adjustment,
-    existing_updates: []const ExistingUpdate,
-) !?Result {
-    var all = std.ArrayList(relation.Adjustment).empty;
-    defer all.deinit(allocator);
-    try all.appendSlice(allocator, adjustments);
-    var replacements = std.ArrayList(TextEdit).empty;
-    defer deinitEdits(allocator, &replacements);
-
-    const axes = [_]struct { alignment: ?Alignment, horizontal: bool }{
-        .{ .alignment = horizontal, .horizontal = true },
-        .{ .alignment = vertical, .horizontal = false },
-    };
-    for (axes) |axis| {
-        const alignment = axis.alignment orelse continue;
-        var replaced = false;
-        for (existing_updates) |update| {
-            if (update.horizontal != axis.horizontal) continue;
-            replaced = true;
-            try replacements.append(allocator, .{
-                .start = update.source.target.start,
-                .end = update.source.target.end,
-                .text = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ binding, alignment.target_anchor }),
-            });
-            try replacements.append(allocator, .{
-                .start = update.source.source.start,
-                .end = update.source.source.end,
-                .text = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ alignment.source, alignment.source_anchor }),
-            });
-            if (update.source.offset) |span| {
-                // Drop the offset with the space before it.
-                try replacements.append(allocator, .{ .start = update.source.source.end, .end = span.end, .text = try allocator.dupe(u8, "") });
-            }
-        }
-        if (replaced) continue;
-        try all.append(allocator, .{
-            .action = .{ .append_update = null },
-            .target = binding,
-            .target_anchor = alignment.target_anchor,
-            .source = alignment.source,
-            .source_anchor = alignment.source_anchor,
-            .evaluated_offset = 0,
-            .delta = 0,
-        });
-    }
-
-    var moved = (try relativePosition(allocator, source, page_span, all.items)) orelse return null;
-    errdefer moved.deinit(allocator);
-    if (replacements.items.len == 0) return moved;
-    var edits = std.ArrayList(TextEdit).fromOwnedSlice(moved.edits);
-    moved.edits = &.{};
-    errdefer deinitEdits(allocator, &edits);
-    try edits.appendSlice(allocator, replacements.items);
-    replacements.clearRetainingCapacity();
     return .{ .edits = try edits.toOwnedSlice(allocator) };
 }
 

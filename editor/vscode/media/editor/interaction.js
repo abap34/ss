@@ -31,11 +31,6 @@ const nudgeDirections = Object.freeze({
   ArrowDown: { x: 0, y: 1 },
 });
 const pageKeyOffsets = Object.freeze({ ArrowUp: -1, ArrowDown: 1, PageUp: -1, PageDown: 1 });
-// The anchors of an axis in the order snapping numbers them: start, center, end.
-const alignmentAnchors = Object.freeze({
-  horizontal: ["left", "center_x", "right"],
-  vertical: ["top", "center_y", "bottom"],
-});
 const defaultLineLength = 160;
 const lineSnapAngle = Math.PI / 12;
 const lineArrowMinimumSize = 8;
@@ -191,47 +186,12 @@ export class InteractionController {
     return drag.placeFromPage || !this.canKeepRelations(drag.object.id) ? "absolute" : "relative";
   }
 
-  /**
-   * The anchors a drag that keeps relations holds where it snaps: to the page,
-   * or to a named placement that is not placed from the dragged one.
-   */
-  dragAlignment(drag) {
-    if (this.dragModeOf(drag) !== "relative") return null;
-    const alignment = {};
-    const labels = {};
-    for (const [axis, name] of [["x", "horizontal"], ["y", "vertical"]]) {
-      const snap = drag.snaps?.[axis];
-      if (!snap) continue;
-      const anchors = alignmentAnchors[name];
-      const sourceId = snap.target.nodeId;
-      const page = sourceId === drag.page.id;
-      let label = "page";
-      if (!page) {
-        const source = this.state.snapshot.editing.find((candidate) => candidate.node_id === sourceId);
-        if (!source || source.binding_required ||
-            placedFrom(this.state.snapshot, sourceId, drag.object.id, name)) continue;
-        label = source.binding;
-      }
-      alignment[name] = {
-        anchor: anchors[snap.anchor],
-        source_anchor: anchors[snap.targetAnchor],
-        ...(page ? {} : { source_node_id: sourceId }),
-      };
-      labels[name] = `${anchors[snap.anchor]} to ${label}.${anchors[snap.targetAnchor]}`;
-    }
-    return Object.keys(alignment).length ? { alignment, labels } : null;
-  }
-
   /** What the drag in progress would write, for the readout beside it. */
   dragReadout() {
     const drag = this.drag;
     if (!drag?.active) return null;
     if (this.dragMode() === "relative") {
-      const aligned = this.dragAlignment(drag);
-      return {
-        text: aligned ? `Aligns ${Object.values(aligned.labels).join(", ")}` : "Keeps relations",
-        hint: "⌥ Place from page",
-      };
+      return { text: "Keeps relations", hint: "⌥ Place from page" };
     }
     return {
       text: `From page ${formatNumber(drag.to.x)}, ${formatNumber(drag.to.y)}`,
@@ -1178,15 +1138,13 @@ export class InteractionController {
       this.notifyPointerOperationFinished();
       return;
     }
-    const aligned = this.dragAlignment(drag);
     this.actions.translation.submit({
       snapshotId: this.state.snapshot.snapshot_id,
       nodeId: drag.object.id,
       pageId: drag.object.page_id,
-      mode: aligned ? "align" : this.dragModeOf(drag),
+      mode: this.dragModeOf(drag),
       fromBounds: drag.from,
       toBounds: drag.to,
-      ...(aligned ? { alignment: aligned.alignment } : {}),
     });
     this.notifyPointerOperationFinished();
   }

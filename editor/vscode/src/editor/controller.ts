@@ -13,7 +13,6 @@ import {
   PageSourceTarget,
   Rect,
   ShapeEditResult,
-  SnapAlignment,
   WebviewMessage,
   WebviewSelection,
 } from "./protocol";
@@ -68,7 +67,6 @@ interface LayoutSourceEditMessage {
   pageId: number;
   fromBounds: Rect;
   toBounds: Rect;
-  alignment?: SnapAlignment;
 }
 
 type SourceEditOutcome<Result extends LayoutEditResult = LayoutEditResult> =
@@ -881,7 +879,7 @@ export class EditorController implements vscode.Disposable {
   private applyLayoutSourceEdit(
     session: Session,
     message: LayoutSourceEditMessage,
-    mode: "absolute" | "relative" | "align" | "width",
+    mode: "absolute" | "relative" | "width",
     messages: SourceEditMessages,
   ): Promise<SourceEditOutcome | undefined> {
     return this.applySourceEdit(
@@ -896,7 +894,6 @@ export class EditorController implements vscode.Disposable {
           mode,
           from_bounds: message.fromBounds,
           to_bounds: message.toBounds,
-          ...(mode === "align" && message.alignment ? { alignment: message.alignment } : {}),
         },
         token,
       ),
