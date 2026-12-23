@@ -381,7 +381,7 @@ export class InteractionController {
         this.componentWidthInteraction.isActive() ||
         isTypingTarget(event.target) ||
         this.state.shapeTool === "icon" ||
-        !this.actions.shape.supportsInsertion(this.state.currentPageId)) return;
+        !this.actions.shape.canInsert(this.state.currentPageId)) return;
     event.preventDefault();
     this.actions.shape.selectTool("line");
   }

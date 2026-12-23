@@ -847,7 +847,7 @@ export class WorkspaceView {
           }`,
         );
         button.type = "button";
-        button.disabled = !this.actions.shape.supportsInsertion(
+        button.disabled = !this.actions.shape.canInsert(
           this.state.currentPageId,
         );
         button.setAttribute("aria-label", name);

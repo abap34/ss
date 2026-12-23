@@ -1,5 +1,5 @@
-import { EditQueue } from "./edit-queue.js";
-import { editingTargetByBinding } from "./snapshot.js";
+import { InsertionController, previewsOn } from "./insertion.js";
+import { pageById } from "./snapshot.js";
 
 export const imagePastePolicy = Object.freeze({
   /** Larger clipboard images are rejected before they are sent to the host. */
@@ -22,34 +22,24 @@ export const pastedImageMimeTypes = Object.freeze([
 /**
  * Pasting an image into the preview: the host asks where to save it and writes
  * the file, then the image is placed on the current page like an icon.
+ * @extends {InsertionController<import("./edit-types.js").ImageIntent, import("./edit-types.js").Applied>}
  */
-export class ImageController {
+export class ImageController extends InsertionController {
   /** @param {import("./edit-types.js").EditState} state
    * @param {import("./edit-types.js").EditActions} actions */
   constructor(state, actions) {
-    this.state = state;
-    this.actions = actions;
-    this.nextRequestId = 1;
-    /** @type {Map<number, import("./edit-types.js").PendingImagePaste>} */
-    this.pastes = new Map();
-    /** @type {EditQueue<import("./edit-types.js").ImageIntent, import("./edit-types.js").Applied>} */
-    this.edits = new EditQueue({
-      snapshot: () => this.state.snapshot,
-      post: actions.post,
-      render: actions.render,
-      nextRequestId: () => this.nextRequestId++,
-      rebase: (snapshot, intent) => supportsImages(snapshot, intent.preview.pageId) ? null : {
-        status: "failed",
-        message: "The target page no longer supports image insertion.",
-      },
-      applied: (snapshot, intent, version) => this.selectApplied(snapshot, intent, version),
-      discard: () => {},
+    super(state, actions, { name: "image", capability: "insert_images" }, {
+      applied: (snapshot, intent, version) =>
+        this.finishInsertion(snapshot, intent, version, this.edits.followups.length === 0),
       failureMessage: "The image could not be inserted.",
     });
+    this.state = state;
+    /** @type {Map<number, import("./edit-types.js").PendingImagePaste>} */
+    this.pastes = new Map();
   }
 
   isBusy() {
-    return this.pastes.size > 0 || this.edits.isBusy();
+    return this.pastes.size > 0 || super.isBusy();
   }
 
   /** The page a paste targets: the current page, else the first page. */
@@ -59,11 +49,6 @@ export class ImageController {
       return this.state.currentPageId;
     }
     return pages[0]?.id ?? null;
-  }
-
-  /** @param {number | null} pageId */
-  canInsert(pageId) {
-    return pageId != null && supportsImages(this.state.snapshot, pageId);
   }
 
   /** @param {DataTransfer | null} clipboard */
@@ -116,7 +101,7 @@ export class ImageController {
       this.actions.render();
       return { status: "failed", message: message.message || "The image could not be saved." };
     }
-    const page = this.state.snapshot?.layout.pages.find((candidate) => candidate.id === paste.pageId);
+    const page = pageById(this.state.snapshot, paste.pageId);
     if (!this.state.snapshot || !page || !this.canInsert(paste.pageId)) {
       this.actions.render();
       return {
@@ -140,62 +125,19 @@ export class ImageController {
     return null;
   }
 
-  /** @param {Extract<import("../../src/editor/protocol.js").HostMessage, {type: "imageEditResult"}>} message */
-  acceptResult(message) {
-    return this.edits.acceptResult(message);
-  }
-
-  /** @param {import("./edit-types.js").Snapshot} snapshot
-   * @param {number} [documentVersion] */
-  reconcile(snapshot, documentVersion) {
-    return this.edits.reconcile(snapshot, documentVersion);
-  }
-
-  /** @param {import("./edit-types.js").Snapshot} snapshot
-   * @param {import("./edit-types.js").ImageIntent} pending
-   * @param {number} [documentVersion]
-   * @returns {import("./edit-types.js").Applied | import("./edit-types.js").Failure | null} */
-  selectApplied(snapshot, pending, documentVersion) {
-    const selection = pending.selection;
-    const target = selection
-      ? editingTargetByBinding(snapshot, selection.pageId, selection.binding)
-      : null;
-    if (selection && !target) {
-      if (documentVersion != null ||
-          !snapshot.layout.pages.some((page) => page.id === selection.pageId)) {
-        return { status: "failed", message: "The inserted image is no longer present in the rebuilt page." };
-      }
-      return null;
-    }
-    if (target && this.edits.followups.length === 0) {
-      this.actions.selectObject(target.node_id, target.page_id, false);
-    }
-    return { status: "applied" };
-  }
-
   cancel() {
     return this.edits.cancelNewestQueued(() => true);
   }
 
   reset() {
-    this.edits.reset();
+    super.reset();
     this.pastes.clear();
   }
 
   /** @param {number} pageId */
   pendingInsertions(pageId) {
-    return this.edits.intents()
-      .filter((intent) => intent?.preview.pageId === pageId)
-      .map((intent) => intent.preview);
+    return previewsOn(this.edits.intents(), pageId);
   }
-}
-
-/** @param {import("./edit-types.js").Snapshot | null} snapshot
- * @param {number} pageId */
-function supportsImages(snapshot, pageId) {
-  return Boolean(snapshot?.page_editing?.some((target) =>
-    target.page_id === pageId && target.insert_images
-  ));
 }
 
 /**

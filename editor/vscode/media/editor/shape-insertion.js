@@ -1,4 +1,4 @@
-import { EditQueue } from "./edit-queue.js";
+import { InsertionController, previewsOn } from "./insertion.js";
 
 /** @type {import("./edit-types.js").ShapeDraft} */
 export const defaultShapeStyle = {
@@ -8,19 +8,12 @@ export const defaultShapeStyle = {
   arrowEnd: false,
 };
 
-export class ShapeController {
+/** @extends {InsertionController<import("./edit-types.js").ShapeIntent, import("./edit-types.js").ShapeApplied>} */
+export class ShapeController extends InsertionController {
   /** @param {import("./edit-types.js").ShapeState} state
    * @param {import("./edit-types.js").EditActions} actions */
   constructor(state, actions) {
-    this.state = state;
-    this.actions = actions;
-    this.nextRequestId = 1;
-    /** @type {EditQueue<import("./edit-types.js").ShapeIntent, import("./edit-types.js").ShapeApplied>} */
-    this.edits = new EditQueue({
-      snapshot: () => this.state.snapshot,
-      post: actions.post,
-      render: actions.render,
-      nextRequestId: () => this.nextRequestId++,
+    super(state, actions, { name: "shape", capability: "insert_shapes" }, {
       sameSlot: sameQueueSlot,
       rebase: (snapshot, intent) => this.rebaseQueued(snapshot, intent),
       applied: (snapshot, intent, version) => this.selectApplied(snapshot, intent, version),
@@ -29,10 +22,7 @@ export class ShapeController {
       },
       failureMessage: "The shape edit could not be applied.",
     });
-  }
-
-  isBusy() {
-    return this.edits.isBusy();
+    this.state = state;
   }
 
   /** @param {import("../../src/editor/protocol.js").ShapeEditingCapability} target */
@@ -44,23 +34,9 @@ export class ShapeController {
     ));
   }
 
-  /** @param {number | null} pageId */
-  supportsInsertion(pageId) {
-    return Boolean(
-      this.state.snapshot?.page_editing?.some((target) =>
-        target.page_id === pageId && target.insert_shapes
-      ),
-    );
-  }
-
-  /** @param {number | null} pageId */
-  canInsert(pageId) {
-    return this.supportsInsertion(pageId);
-  }
-
   /** @param {import("./edit-types.js").ShapeTool} tool */
   selectTool(tool) {
-    if (tool !== "select" && !this.supportsInsertion(this.state.currentPageId)) {
+    if (tool !== "select" && !this.canInsert(this.state.currentPageId)) {
       return;
     }
     this.state.pointerMode = "select";
@@ -197,15 +173,13 @@ export class ShapeController {
     });
   }
 
-  /** @param {Extract<import("../../src/editor/protocol.js").HostMessage, {type: "shapeEditResult"}>} message */
-  acceptResult(message) {
-    return this.edits.acceptResult(message);
-  }
-
   /** @param {import("./edit-types.js").Snapshot} snapshot
-   * @param {number} [documentVersion] */
-  reconcile(snapshot, documentVersion) {
-    return this.edits.reconcile(snapshot, documentVersion);
+   * @param {import("./edit-types.js").Selection} selection */
+  targetOf(snapshot, selection) {
+    return snapshot.shape_editing?.find((candidate) =>
+      candidate.page_id === selection.pageId &&
+      candidate.binding === selection.binding
+    );
   }
 
   /** @param {import("./edit-types.js").Snapshot} snapshot
@@ -213,31 +187,13 @@ export class ShapeController {
    * @param {number} [documentVersion]
    * @returns {import("./edit-types.js").ShapeApplied | import("./edit-types.js").Failure | null} */
   selectApplied(snapshot, pending, documentVersion) {
-    const selection = pending.selection;
-    let target = null;
-    if (selection) {
-      target = snapshot.shape_editing?.find((candidate) =>
-        candidate.page_id === selection.pageId &&
-        candidate.binding === selection.binding
-      );
-    }
-    if (pending.operation === "insert" && selection && !target) {
-      if (documentVersion != null ||
-          !snapshot.layout.pages.some((page) => page.id === selection.pageId)) {
-        return queuedFailure("The inserted shape is no longer present in the rebuilt page.");
-      }
-      return null;
-    }
-    const selectAppliedTarget = pending.operation !== "insert" ||
+    const select = pending.operation !== "insert" ||
       (!this.hasQueuedInsertion() &&
         this.state.shapeTool === pending.preview.kind);
-    if (target && selectAppliedTarget) {
-      this.actions.selectObject(target.node_id, target.page_id, false);
-    }
-    return {
-      status: "applied",
-      operation: pending.operation,
-    };
+    const outcome = this.finishInsertion(snapshot, pending, documentVersion, select);
+    // An edit of a shape that is gone since then has nothing left to select.
+    if (pending.operation === "insert" && outcome?.status !== "applied") return outcome;
+    return { status: "applied", operation: pending.operation };
   }
 
   cancel() {
@@ -250,10 +206,6 @@ export class ShapeController {
     this.state.shapeTool = "select";
     this.actions.render();
     return true;
-  }
-
-  reset() {
-    this.edits.reset();
   }
 
   /** @param {{page_id: number, binding: string}} target */
@@ -321,10 +273,10 @@ export class ShapeController {
 
   /** @param {number} pageId */
   pendingInsertions(pageId) {
-    return this.edits.intents()
-      .filter((intent) => intent.operation === "insert")
-      .filter((intent) => intent.preview.pageId === pageId)
-      .map((intent) => intent.preview);
+    return previewsOn(
+      this.edits.intents().filter((intent) => intent.operation === "insert"),
+      pageId,
+    );
   }
 
   /** @param {number} nodeId */
@@ -366,17 +318,9 @@ export class ShapeController {
    * @param {import("./edit-types.js").ShapeIntent} pending */
   rebaseQueued(snapshot, pending) {
     if (pending.operation === "insert") {
-      const editable = snapshot.page_editing?.some((target) =>
-        target.page_id === pending.preview.pageId && target.insert_shapes
-      );
-      return editable
-        ? null
-        : queuedFailure("The target page no longer supports shape insertion.");
+      return this.rebaseInsertion(snapshot, pending.preview.pageId);
     }
-    const target = snapshot.shape_editing?.find((candidate) =>
-      candidate.page_id === pending.selection?.pageId &&
-      candidate.binding === pending.selection?.binding
-    );
+    const target = pending.selection && this.targetOf(snapshot, pending.selection);
     const expectedKind = pending.operation === "geometry"
       ? "line"
       : pending.message.kind ?? target?.kind;

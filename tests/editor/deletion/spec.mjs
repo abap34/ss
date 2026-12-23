@@ -156,7 +156,7 @@ new InteractionController({
     },
   },
   objectLocks: { isLocked: () => false },
-  shape: { supportsInsertion: () => false },
+  shape: { canInsert: () => false },
 });
 const deleteEvent = keyboardEvent("Delete");
 keydown(deleteEvent);

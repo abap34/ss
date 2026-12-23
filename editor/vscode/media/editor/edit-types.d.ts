@@ -32,6 +32,15 @@ export interface QueuePolicy<Intent extends EditIntent, Outcome extends Applied>
   failureMessage: string;
 }
 
+/** What an insertion puts on a page, and the capability a page needs for it. */
+export interface InsertedKind {
+  name: string;
+  capability: "insert_shapes" | "insert_icons" | "insert_images";
+}
+export type InsertionPolicy<Intent extends EditIntent, Outcome extends Applied> =
+  & Pick<QueuePolicy<Intent, Outcome>, "applied" | "failureMessage">
+  & Partial<Pick<QueuePolicy<Intent, Outcome>, "sameSlot" | "rebase" | "discard">>;
+
 type Preview<Message> = Message extends unknown
   ? Omit<Message, "requestId" | "snapshotId" | "type"> : never;
 export type ShapePreview = Preview<Extract<ShapeRequest, { type: "insertShape" }>>;

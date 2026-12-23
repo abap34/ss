@@ -1,5 +1,4 @@
-import { EditQueue } from "./edit-queue.js";
-import { editingTargetByBinding } from "./snapshot.js";
+import { InsertionController, previewsOn } from "./insertion.js";
 
 export const iconCatalogPolicy = Object.freeze({
   queryMaxLength: 128,
@@ -19,54 +18,33 @@ export const defaultIconDraft = {
   color: defaultIconColor,
 };
 
-export class IconController {
+/** @extends {InsertionController<import("./edit-types.js").IconIntent, import("./edit-types.js").Applied>} */
+export class IconController extends InsertionController {
   /** @param {import("./edit-types.js").IconState} state
    * @param {import("./edit-types.js").EditActions} actions */
   constructor(state, actions) {
+    super(state, actions, { name: "icon", capability: "insert_icons" }, {
+      applied: (snapshot, intent, version) => this.finishInsertion(
+        snapshot,
+        intent,
+        version,
+        this.edits.followups.length === 0 && this.state.shapeTool === "icon",
+      ),
+      discard: () => this.finishInsertionTool(),
+      failureMessage: "The icon could not be inserted.",
+    });
     this.state = state;
-    this.actions = actions;
-    this.nextRequestId = 1;
     this.latestCatalogRequestId = 0;
     this.latestCatalogAppend = false;
     /** @type {ReturnType<typeof setTimeout> | null} */
     this.catalogTimer = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     this.catalogRequestTimer = null;
-    /** @type {EditQueue<import("./edit-types.js").IconIntent, import("./edit-types.js").Applied>} */
-    this.edits = new EditQueue({
-      snapshot: () => this.state.snapshot,
-      post: actions.post,
-      render: actions.render,
-      nextRequestId: () => this.nextRequestId++,
-      rebase: (snapshot, intent) => snapshot.page_editing?.some((target) =>
-        target.page_id === intent.preview.pageId && target.insert_icons
-      ) ? null : {
-        status: "failed",
-        message: "The target page no longer supports icon insertion.",
-      },
-      applied: (snapshot, intent, version) => this.selectApplied(snapshot, intent, version),
-      discard: () => this.finishInsertionTool(),
-      failureMessage: "The icon could not be inserted.",
-    });
-  }
-
-  isBusy() {
-    return this.edits.isBusy();
-  }
-
-  /** @param {number | null} pageId */
-  supportsInsertion(pageId) {
-    return Boolean(
-      this.state.snapshot && this.state.iconDraft.source &&
-        this.state.snapshot.page_editing?.some((target) =>
-          target.page_id === pageId && target.insert_icons
-        ),
-    );
   }
 
   /** @param {number | null} pageId */
   canInsert(pageId) {
-    return this.supportsInsertion(pageId);
+    return Boolean(this.state.iconDraft.source) && super.canInsert(pageId);
   }
 
   /** @param {boolean} open */
@@ -238,45 +216,6 @@ export class IconController {
     });
   }
 
-  /** @param {Extract<import("../../src/editor/protocol.js").HostMessage, {type: "iconEditResult"}>} message */
-  acceptResult(message) {
-    return this.edits.acceptResult(message);
-  }
-
-  /** @param {import("./edit-types.js").Snapshot} snapshot
-   * @param {number} [documentVersion] */
-  reconcile(snapshot, documentVersion) {
-    return this.edits.reconcile(snapshot, documentVersion);
-  }
-
-  /** @param {import("./edit-types.js").Snapshot} snapshot
-   * @param {import("./edit-types.js").IconIntent} pending
-   * @param {number} [documentVersion]
-   * @returns {import("./edit-types.js").Applied | import("./edit-types.js").Failure | null} */
-  selectApplied(snapshot, pending, documentVersion) {
-    const selection = pending.selection;
-    const target = selection
-      ? editingTargetByBinding(
-        snapshot,
-        selection.pageId,
-        selection.binding,
-      )
-      : null;
-    if (selection && !target) {
-      if (documentVersion != null ||
-          !snapshot.layout.pages.some((page) => page.id === selection.pageId)) {
-        return { status: "failed", message: "The inserted icon is no longer present in the rebuilt page." };
-      }
-      return null;
-    }
-    const selectInsertedTarget = this.edits.followups.length === 0 &&
-      this.state.shapeTool === "icon";
-    if (target && selectInsertedTarget) {
-      this.actions.selectObject(target.node_id, target.page_id, false);
-    }
-    return { status: "applied" };
-  }
-
   cancel() {
     if (this.edits.cancelNewestQueued(() => true)) return true;
     if (this.state.shapeTool !== "icon") return false;
@@ -286,7 +225,7 @@ export class IconController {
   }
 
   reset() {
-    this.edits.reset();
+    super.reset();
     if (this.catalogTimer != null) clearTimeout(this.catalogTimer);
     if (this.catalogRequestTimer != null) clearTimeout(this.catalogRequestTimer);
     this.catalogTimer = null;
@@ -303,9 +242,7 @@ export class IconController {
 
   /** @param {number} pageId */
   pendingInsertions(pageId) {
-    return this.edits.intents()
-      .filter((intent) => intent?.preview.pageId === pageId)
-      .map((intent) => intent.preview);
+    return previewsOn(this.edits.intents(), pageId);
   }
 
   finishInsertionTool() {
@@ -313,7 +250,6 @@ export class IconController {
       this.state.shapeTool = "select";
     }
   }
-
 }
 
 /** @param {Pick<Element, "scrollHeight" | "scrollTop" | "clientHeight"> | null} scroller */
