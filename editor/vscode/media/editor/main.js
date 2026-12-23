@@ -82,44 +82,36 @@ const sidebarScrollPositions = new Map();
 const successToastDuration = 2500;
 const errorToastDuration = 5000;
 
-const translation = new TranslationController(state, {
+const editActions = {
   post: (message) => vscode.postMessage(message),
+  reportError: showError,
   render,
-});
-const componentWidth = new ComponentWidthController(state, {
-  post: (message) => vscode.postMessage(message),
-  render,
-});
+  selectObject,
+};
+const translation = new TranslationController(state, editActions);
+const componentWidth = new ComponentWidthController(state, editActions);
 const componentDeletion = new ComponentDeletionController(state, {
-  post: (message) => vscode.postMessage(message),
-  render,
+  ...editActions,
   cancelEdits: (target) => {
     translation.cancelNode(target.node_id);
     componentWidth.cancelTarget(target);
     shape.cancelTarget(target);
   },
 });
-const pageOperations = new PageOperationsController(state, {
-  post: (message) => vscode.postMessage(message),
-  render,
-});
-const shape = new ShapeController(state, {
-  post: (message) => vscode.postMessage(message),
-  render,
-  selectObject,
-});
-const icon = new IconController(state, {
-  post: (message) => vscode.postMessage(message),
-  reportError: showError,
-  render,
-  selectObject,
-});
-const image = new ImageController(state, {
-  post: (message) => vscode.postMessage(message),
-  reportError: showError,
-  render,
-  selectObject,
-});
+const pageOperations = new PageOperationsController(state, editActions);
+const shape = new ShapeController(state, editActions);
+const icon = new IconController(state, editActions);
+const image = new ImageController(state, editActions);
+/** The controller that waits for each kind of reply from the source. */
+const editControllers = {
+  editResult: translation,
+  componentWidthEditResult: componentWidth,
+  shapeEditResult: shape,
+  iconEditResult: icon,
+  imageEditResult: image,
+  componentDeleteResult: componentDeletion,
+  pageEditResult: pageOperations,
+};
 const objectLocks = new ObjectLockController(state, {
   persist: (value) => persistWebviewState({ objectLocks: value }),
   changed: (nodeId) => {
@@ -277,46 +269,19 @@ window.addEventListener("message", (event) => {
     } else if (message.status === "failed") {
       showError(`VS Code rejected the ${message.direction}.`);
     }
-  } else if (message.type === "editResult") {
-    const editOutcome = acceptEditResult(translation, message);
-    if (editOutcome?.status === "applied") {
+  } else if (Object.hasOwn(editControllers, message.type)) {
+    const outcome = acceptEditResult(editControllers[message.type], message);
+    if (outcome?.status === "failed") showError(editFailureMessage(outcome.message));
+    else if (outcome?.status === "applied" && message.type === "editResult") {
       showSuccess("Constraint applied to source.");
-    } else if (editOutcome?.status === "failed") {
-      showError(editFailureMessage(editOutcome.message));
-    }
-  } else if (message.type === "shapeEditResult") {
-    const editOutcome = acceptEditResult(shape, message);
-    if (editOutcome?.status === "failed") {
-      showError(editFailureMessage(editOutcome.message));
-    }
-  } else if (message.type === "componentDeleteResult") {
-    const editOutcome = acceptEditResult(componentDeletion, message);
-    if (editOutcome?.status === "failed") {
-      showError(editFailureMessage(editOutcome.message));
-    }
-  } else if (message.type === "pageEditResult") {
-    const editOutcome = acceptEditResult(pageOperations, message);
-    if (editOutcome?.status === "failed") {
-      showError(editFailureMessage(editOutcome.message));
-    }
-  } else if (message.type === "componentWidthEditResult") {
-    const editOutcome = acceptEditResult(componentWidth, message);
-    if (editOutcome?.status === "failed") {
-      showError(editFailureMessage(editOutcome.message));
     }
   } else if (message.type === "iconCatalog" ||
       message.type === "iconCatalogError") {
     const outcome = icon.acceptCatalog(message);
     if (outcome?.status === "failed") showError(outcome.message);
-  } else if (message.type === "iconEditResult") {
-    const outcome = acceptEditResult(icon, message);
-    if (outcome?.status === "failed") showError(editFailureMessage(outcome.message));
   } else if (message.type === "imagePasteResult") {
     const outcome = image.acceptPasteResult(message);
     if (outcome?.status === "failed") showError(outcome.message);
-  } else if (message.type === "imageEditResult") {
-    const outcome = acceptEditResult(image, message);
-    if (outcome?.status === "failed") showError(editFailureMessage(outcome.message));
   } else if (message.type === "startPresentation") {
     presentation.start();
   } else if (message.type === "revealPage") {
@@ -346,14 +311,8 @@ function acceptSnapshot(message) {
   state.problems = state.showProblems ? problemsByNode(snapshot) : new Map();
   state.documentVersion = message.documentVersion;
   const pendingEditsBeforeReconciliation = hasPendingEdits();
-  const editOutcome = translation.reconcile(
-    snapshot,
-    message.documentVersion,
-  );
-  const widthOutcome = componentWidth.reconcile(
-    snapshot,
-    message.documentVersion,
-  );
+  const moved = translation.reconcile(snapshot, message.documentVersion);
+  const resized = componentWidth.reconcile(snapshot, message.documentVersion);
   const buildFailure = buildFailureMessage(snapshot);
   setBuildStatus(
     buildFailure ? "failed" : "complete",
@@ -375,52 +334,25 @@ function acceptSnapshot(message) {
   }
   navigation.reconcile(state.snapshot, previousSnapshot);
   objectLocks.reconcile(state.snapshot);
-  const shapeOutcome = shape.reconcile(state.snapshot, message.documentVersion);
-  const iconOutcome = icon.reconcile(state.snapshot, message.documentVersion);
-  const imageOutcome = image.reconcile(state.snapshot, message.documentVersion);
-  const deletionOutcome = componentDeletion.reconcile(
-    state.snapshot,
-    message.documentVersion,
-  );
-  const pageOutcome = pageOperations.reconcile(state.snapshot, message.documentVersion);
-  const reconciliationFailure = reconciliationFailureMessage([
-    editOutcome,
-    widthOutcome,
-    shapeOutcome,
-    iconOutcome,
-    imageOutcome,
-    deletionOutcome,
-  ]);
-  if (!buildFailure && reconciliationFailure) {
-    state.toast = { kind: "error", message: reconciliationFailure };
-    toastDuration = errorToastDuration;
-  } else if (!buildFailure && shapeOutcome?.status === "applied") {
-    state.toast = {
-      kind: "success",
-      message: shapeOutcome.operation === "insert"
-        ? "Shape inserted into source."
-        : shapeOutcome.operation === "geometry"
-        ? "Line geometry applied to source."
-        : shapeOutcome.operation === "resize"
-        ? "Shape size applied to source."
-        : "Shape style applied to source.",
-    };
-    toastDuration = successToastDuration;
-  } else if (!buildFailure && widthOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: "Placement width applied to source." };
-    toastDuration = successToastDuration;
-  } else if (!buildFailure && iconOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: "Icon inserted into source." };
-    toastDuration = successToastDuration;
-  } else if (!buildFailure && imageOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: "Image inserted into source." };
-    toastDuration = successToastDuration;
-  } else if (!buildFailure && deletionOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: "Placement deleted from source." };
-    toastDuration = successToastDuration;
-  } else if (!buildFailure && pageOutcome?.status === "applied") {
-    state.toast = { kind: "success", message: pageMessages[pageOutcome.operation] };
-    toastDuration = successToastDuration;
+  const outcomes = {
+    moved,
+    resized,
+    shape: shape.reconcile(snapshot, message.documentVersion),
+    icon: icon.reconcile(snapshot, message.documentVersion),
+    image: image.reconcile(snapshot, message.documentVersion),
+    deleted: componentDeletion.reconcile(snapshot, message.documentVersion),
+    page: pageOperations.reconcile(snapshot, message.documentVersion),
+  };
+  if (!buildFailure) {
+    const failure = reconciliationFailureMessage(Object.values(outcomes));
+    const applied = failure ? null : appliedMessage(outcomes);
+    if (failure) {
+      state.toast = { kind: "error", message: failure };
+      toastDuration = errorToastDuration;
+    } else if (applied) {
+      state.toast = { kind: "success", message: applied };
+      toastDuration = successToastDuration;
+    }
   }
   const retained = preservesDisplay &&
     reconcileSidebarSnapshot(app, state, previousSnapshot) &&
@@ -431,9 +363,28 @@ function acceptSnapshot(message) {
     );
   if (!retained) render();
   revealRequestedPage();
-  if (pageOutcome?.revealPageId != null) navigatePage(pageOutcome.revealPageId);
+  if (outcomes.page?.revealPageId != null) navigatePage(outcomes.page.revealPageId);
   if (toastDuration != null) scheduleToastClear(toastDuration);
 }
+
+/** What the snapshot shows of the edits it settled; the first kind speaks for the rest. */
+function appliedMessage(outcomes) {
+  const applied = (outcome) => outcome?.status === "applied";
+  if (applied(outcomes.shape)) return shapeMessages[outcomes.shape.operation];
+  if (applied(outcomes.resized)) return "Placement width applied to source.";
+  if (applied(outcomes.icon)) return "Icon inserted into source.";
+  if (applied(outcomes.image)) return "Image inserted into source.";
+  if (applied(outcomes.deleted)) return "Placement deleted from source.";
+  if (applied(outcomes.page)) return pageMessages[outcomes.page.operation];
+  return null;
+}
+
+const shapeMessages = Object.freeze({
+  insert: "Shape inserted into source.",
+  geometry: "Line geometry applied to source.",
+  resize: "Shape size applied to source.",
+  style: "Shape style applied to source.",
+});
 
 const pageMessages = Object.freeze({
   add: "Page added to source.",

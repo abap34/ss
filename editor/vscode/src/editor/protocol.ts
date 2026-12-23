@@ -273,12 +273,14 @@ export interface WorkspaceEditValue {
   }>>;
 }
 
-export interface LayoutEditResult {
+/** The language server's answer to a request for a source edit. */
+export interface SourceEditResult {
   schema: 2;
   kind: "ss-edit-result";
   status: "ok" | "stale" | "unsupported" | "rejected";
   message?: string;
   workspace_edit?: WorkspaceEditValue;
+  selection?: EditSelection;
 }
 
 /** The object an insertion or a shape edit leaves to select. */
@@ -288,10 +290,6 @@ export interface EditSelection {
   binding: string;
 }
 
-export interface ShapeEditResult extends LayoutEditResult {
-  selection?: EditSelection;
-}
-
 /** The selection as the webview names its fields. */
 export interface WebviewSelection {
   path: string;
@@ -299,8 +297,22 @@ export interface WebviewSelection {
   binding: string;
 }
 
-export type ComponentDeleteResult = LayoutEditResult;
-export type PageEditResult = LayoutEditResult;
+/** What became of a source edit that the webview asked for. */
+type EditReply<Type extends string> = { type: Type; requestId: number } & (
+  | { status: "applied"; documentVersion: number; selection?: WebviewSelection }
+  | { status: Exclude<SourceEditResult["status"], "ok">; message?: string }
+);
+
+export type ShapeEditOperation = "insert" | "style" | "geometry" | "resize";
+
+export type SourceEditReply =
+  | EditReply<"editResult">
+  | EditReply<"componentWidthEditResult">
+  | EditReply<"componentDeleteResult">
+  | EditReply<"pageEditResult">
+  | EditReply<"iconEditResult">
+  | EditReply<"imageEditResult">
+  | EditReply<"shapeEditResult"> & { operation: ShapeEditOperation };
 
 export type BuildStatus =
   "starting" |
@@ -312,6 +324,7 @@ export type BuildStatus =
   "unavailable";
 
 export type HostMessage =
+  | SourceEditReply
   | { type: "serverRestarting"; revision: number }
   /** The `[editor.wysiwyg]` settings the webview follows, sent on ready and when ss.toml changes. */
   | { type: "settings"; showProblems: boolean }
@@ -343,33 +356,6 @@ export type HostMessage =
     status: "applied" | "empty" | "diverged" | "failed";
   }
   | {
-    type: "editResult";
-    requestId: number;
-    status: "applied";
-    documentVersion: number;
-  }
-  | {
-    type: "editResult";
-    requestId: number;
-    status: Exclude<LayoutEditResult["status"], "ok">;
-    message?: string;
-  }
-  | {
-    type: "shapeEditResult";
-    requestId: number;
-    operation: "insert" | "style" | "geometry" | "resize";
-    status: "applied";
-    documentVersion: number;
-    selection?: WebviewSelection;
-  }
-  | {
-    type: "shapeEditResult";
-    requestId: number;
-    operation: "insert" | "style" | "geometry" | "resize";
-    status: Exclude<ShapeEditResult["status"], "ok">;
-    message?: string;
-  }
-  | {
     type: "iconCatalog";
     requestId: number;
     result: IconCatalogResult;
@@ -378,19 +364,6 @@ export type HostMessage =
     type: "iconCatalogError";
     requestId: number;
     message: string;
-  }
-  | {
-    type: "iconEditResult";
-    requestId: number;
-    status: "applied";
-    documentVersion: number;
-    selection?: WebviewSelection;
-  }
-  | {
-    type: "iconEditResult";
-    requestId: number;
-    status: Exclude<ShapeEditResult["status"], "ok">;
-    message?: string;
   }
   | {
     type: "imagePasteResult";
@@ -402,55 +375,6 @@ export type HostMessage =
     type: "imagePasteResult";
     requestId: number;
     status: "cancelled" | "failed";
-    message?: string;
-  }
-  | {
-    type: "imageEditResult";
-    requestId: number;
-    status: "applied";
-    documentVersion: number;
-    selection?: WebviewSelection;
-  }
-  | {
-    type: "imageEditResult";
-    requestId: number;
-    status: Exclude<ShapeEditResult["status"], "ok">;
-    message?: string;
-  }
-  | {
-    type: "componentDeleteResult";
-    requestId: number;
-    status: "applied";
-    documentVersion: number;
-  }
-  | {
-    type: "pageEditResult";
-    requestId: number;
-    status: "applied";
-    documentVersion: number;
-  }
-  | {
-    type: "pageEditResult";
-    requestId: number;
-    status: Exclude<PageEditResult["status"], "ok">;
-    message?: string;
-  }
-  | {
-    type: "componentDeleteResult";
-    requestId: number;
-    status: Exclude<ComponentDeleteResult["status"], "ok">;
-    message?: string;
-  }
-  | {
-    type: "componentWidthEditResult";
-    requestId: number;
-    status: "applied";
-    documentVersion: number;
-  }
-  | {
-    type: "componentWidthEditResult";
-    requestId: number;
-    status: Exclude<LayoutEditResult["status"], "ok">;
     message?: string;
   };
 
@@ -574,6 +498,30 @@ type ComponentWidthEditMessage = {
   toBounds: Rect;
 };
 
+type TranslationMessage = {
+  type: "translate";
+  requestId: number;
+  snapshotId: string;
+  nodeId: number;
+  pageId: number;
+  mode: "absolute" | "relative";
+  fromBounds: Rect;
+  toBounds: Rect;
+};
+
+/** The canvas edits that become an edit of the source. */
+export type SourceEditMessage =
+  | TranslationMessage
+  | ComponentWidthEditMessage
+  | ComponentDeleteMessage
+  | PageEditMessage
+  | ShapeInsertionMessage
+  | ShapeStyleEditMessage
+  | LineGeometryEditMessage
+  | ShapeBoundsEditMessage
+  | IconInsertionMessage
+  | ImageInsertionMessage;
+
 export type WebviewMessage =
   | { type: "ready" }
   | { type: "refreshFull" }
@@ -587,24 +535,6 @@ export type WebviewMessage =
   | { type: "revealSource"; path: string; start: number; end: number }
   | { type: "undo" }
   | { type: "redo" }
-  | {
-    type: "translate";
-    requestId: number;
-    snapshotId: string;
-    nodeId: number;
-    pageId: number;
-    mode: "absolute" | "relative";
-    fromBounds: Rect;
-    toBounds: Rect;
-  }
-  | ShapeInsertionMessage
-  | ShapeStyleEditMessage
-  | LineGeometryEditMessage
-  | ShapeBoundsEditMessage
-  | ComponentDeleteMessage
-  | PageEditMessage
-  | ComponentWidthEditMessage
+  | SourceEditMessage
   | IconCatalogMessage
-  | IconInsertionMessage
-  | ImagePasteMessage
-  | ImageInsertionMessage;
+  | ImagePasteMessage;

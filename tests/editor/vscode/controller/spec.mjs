@@ -540,7 +540,7 @@ async function testUndoAndRedoReplayCanvasEdits() {
     const lastHistoryResult = () =>
       messages.filter((message) => message.type === "historyResult").at(-1);
 
-    await controller.applyTranslation(session, translationMessage(1));
+    await controller.applySourceEdit(session, translationMessage(1));
     assert.equal(text, placed);
     await controller.handleMessage(session, { type: "undo" });
     assert.equal(text, original, "undo did not restore the source");
@@ -578,8 +578,8 @@ async function testMoveAndItsCorrectionUndoTogether() {
       mock.change(document);
       return true;
     };
-    await controller.applyTranslation(session, { ...translationMessage(1), mode: "relative" });
-    await controller.applyTranslation(session, { ...translationMessage(2), mode: "absolute" });
+    await controller.applySourceEdit(session, { ...translationMessage(1), mode: "relative" });
+    await controller.applySourceEdit(session, { ...translationMessage(2), mode: "absolute" });
     await controller.handleMessage(session, { type: "undo" });
     assert.equal(text, original, "undo kept the first half of a corrected move");
   });
@@ -590,7 +590,7 @@ async function testChangedDocumentLeavesSourceEditRetryable() {
     session.sourceEditResponse = () => {
       throw Object.assign(new Error("content modified"), { code: -32801 });
     };
-    await controller.applyTranslation(session, translationMessage(1));
+    await controller.applySourceEdit(session, translationMessage(1));
     const result = messages.find((message) => message.type === "editResult" && message.requestId === 1);
     assert.equal(result?.status, "stale", "a superseded edit request was reported as a failure");
     assert.doesNotMatch(result.message, /content modified/);
@@ -599,7 +599,7 @@ async function testChangedDocumentLeavesSourceEditRetryable() {
 
 async function testManualPositionEditRequestsReconciliation() {
   await withManualSession(async ({ controller, session, requests, messages }) => {
-    await controller.applyTranslation(session, translationMessage(1));
+    await controller.applySourceEdit(session, translationMessage(1));
     await waitFor(() => requests.some((request) =>
       request.method === "ss/editorSnapshot"
     ));
@@ -631,7 +631,7 @@ async function testNewSourceEditReschedulesReconciliation() {
       return editorSnapshot(`snapshot-${snapshotCount}`);
     };
 
-    await controller.applyTranslation(session, translationMessage(2));
+    await controller.applySourceEdit(session, translationMessage(2));
     await waitFor(() => snapshotCount === 1);
     const manualCount = messages.filter((message) =>
       message.type === "buildStatus" && message.status === "manual"
@@ -810,7 +810,7 @@ async function testSourceEditQueueContinuesAfterRejection() {
 
 async function testLineGeometryEditForwardsOrderedPagePoints() {
   await withManualSession(async ({ controller, session, requests, messages }) => {
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "editLineGeometry",
       requestId: 9,
       snapshotId: "initial",
@@ -840,7 +840,7 @@ async function testLineGeometryEditForwardsOrderedPagePoints() {
 
 async function testShapeInsertionAndStyleRequests() {
   await withManualSession(async ({ controller, session, requests }) => {
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "insertShape",
       requestId: 7,
       snapshotId: "initial",
@@ -850,7 +850,7 @@ async function testShapeInsertionAndStyleRequests() {
       fill: { enabled: true, color: "#334455", opacity: 0.8 },
       stroke: { enabled: true, color: "#112233", width: 2, style: "solid" },
     });
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "insertShape",
       requestId: 8,
       snapshotId: "initial",
@@ -862,7 +862,7 @@ async function testShapeInsertionAndStyleRequests() {
       arrowEnd: true,
       stroke: { enabled: true, color: "#556677", width: 3, style: "dashed" },
     });
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "editShapeStyle",
       requestId: 9,
       snapshotId: "initial",
@@ -872,7 +872,7 @@ async function testShapeInsertionAndStyleRequests() {
       fill: { enabled: false, color: "#778899", opacity: 1 },
       stroke: { enabled: true, color: "#223344", width: 1, style: "dotted" },
     });
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "editShapeStyle",
       requestId: 10,
       snapshotId: "initial",
@@ -941,14 +941,14 @@ async function testSourceEditFailuresPreserveServerMessages() {
       status: "rejected",
       message: `precise failure from ${method}`,
     });
-    await controller.applyComponentDelete(session, {
+    await controller.applySourceEdit(session, {
       type: "deleteComponent",
       requestId: 31,
       snapshotId: "initial",
       nodeId: 5,
       pageId: 1,
     });
-    await controller.applyComponentWidth(session, {
+    await controller.applySourceEdit(session, {
       type: "resizeComponentWidth",
       requestId: 32,
       snapshotId: "initial",
@@ -957,7 +957,7 @@ async function testSourceEditFailuresPreserveServerMessages() {
       fromBounds: { x: 20, y: 30, width: 100, height: 40 },
       toBounds: { x: 20, y: 30, width: 120, height: 40 },
     });
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "editShapeBounds",
       requestId: 33,
       snapshotId: "initial",
@@ -966,7 +966,7 @@ async function testSourceEditFailuresPreserveServerMessages() {
       kind: "rectangle",
       bounds: { x: 20, y: 30, width: 120, height: 40 },
     });
-    await controller.applyIconInsert(session, {
+    await controller.applySourceEdit(session, {
       type: "insertIcon",
       requestId: 34,
       snapshotId: "initial",
@@ -993,7 +993,7 @@ async function testSourceEditFailuresPreserveServerMessages() {
 
 async function testShapeBoundsEditForwardsPageBounds() {
   await withManualSession(async ({ controller, session, requests, messages }) => {
-    await controller.applyShapeEdit(session, {
+    await controller.applySourceEdit(session, {
       type: "editShapeBounds",
       requestId: 10,
       snapshotId: "initial",
@@ -1022,7 +1022,7 @@ async function testShapeBoundsEditForwardsPageBounds() {
 
 async function testComponentDeletionReachesTheWebview() {
   await withManualSession(async ({ controller, session, requests, messages }) => {
-    await controller.applyComponentDelete(session, {
+    await controller.applySourceEdit(session, {
       type: "deleteComponent",
       requestId: 11,
       snapshotId: "initial",
@@ -1060,7 +1060,7 @@ async function testComponentDeletionReachesTheWebview() {
 
 async function testComponentWidthEditReachesTheWebview() {
   await withManualSession(async ({ controller, session, requests, messages }) => {
-    await controller.applyComponentWidth(session, {
+    await controller.applySourceEdit(session, {
       type: "resizeComponentWidth",
       requestId: 12,
       snapshotId: "initial",
@@ -1129,7 +1129,7 @@ async function testIconCatalogAndInsertionReachTheWebview() {
       message.type === "iconCatalog" && message.requestId === 20
     ), "the icon catalog did not reach the webview");
 
-    await controller.applyIconInsert(session, {
+    await controller.applySourceEdit(session, {
       type: "insertIcon",
       requestId: 21,
       snapshotId: "initial",
@@ -1198,7 +1198,7 @@ async function testImagePasteSavesAndInsertsImage() {
     assert.match(await mock.inputBoxes.at(-1).validateInput("images/pasted.png"), /already exists/);
     assert.match(await mock.inputBoxes.at(-1).validateInput("images/pasted"), /already exists/);
 
-    await controller.applyImageInsert(session, {
+    await controller.applySourceEdit(session, {
       type: "insertImage",
       requestId: 43,
       snapshotId: "initial",

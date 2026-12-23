@@ -3,16 +3,13 @@ import * as vscode from "vscode";
 import { LanguageClient } from "vscode-languageclient/node";
 import { onDidChangeProjectSettings, projectEntryUri, projectSettings, WysiwygSettings } from "../projectConfig";
 import {
-  ComponentDeleteResult,
-  PageEditResult,
   EditSelection,
   EditorSnapshot,
   HostMessage,
   IconCatalogResult,
-  LayoutEditResult,
   PageSourceTarget,
-  Rect,
-  ShapeEditResult,
+  SourceEditMessage,
+  SourceEditResult,
   WebviewMessage,
   WebviewSelection,
 } from "./protocol";
@@ -24,11 +21,7 @@ import {
   toWorkspaceEdit,
   workspaceEditTargetsAreCurrent,
 } from "./source";
-import {
-  ShapeEditMessage,
-  shapeEditOperation,
-  shapeEditRequest,
-} from "./shape-edit-request";
+import { SourceEdit, sourceEdit } from "./source-edits";
 import {
   refreshTiming,
   shouldScheduleRefresh,
@@ -43,10 +36,6 @@ import {
 } from "../imagePaste";
 
 type ClientProvider = () => LanguageClient | undefined;
-type SourceEditMessage = Exclude<
-  WebviewMessage,
-  { type: "ready" | "restart" | "refreshFull" | "snapshotResources" | "revealSource" | "queryIcons" | "pdfPreviewError" | "pasteImage" | "undo" | "redo" }
->;
 
 const immediateRefreshDelayMs = 0;
 const previewRefreshDelayMs = 140;
@@ -55,40 +44,10 @@ const languageServerUnavailableMessage = "Language server is not running.";
 const sourceDocumentChangedMessage =
   "The document changed before the edit was applied.";
 const pageSourceChangedMessage = "The source changed. Use the updated Jump to slide action.";
-const commonSourceEditMessages = Object.freeze({
-  unavailable: languageServerUnavailableMessage,
-  stale: sourceDocumentChangedMessage,
-});
 
-interface LayoutSourceEditMessage {
-  requestId: number;
-  snapshotId: string;
-  nodeId: number;
-  pageId: number;
-  fromBounds: Rect;
-  toBounds: Rect;
-}
-
-type SourceEditOutcome<Result extends LayoutEditResult = LayoutEditResult> =
-  | {
-    status: "applied";
-    documentVersion: number;
-    result: Result;
-    refresh: true;
-  }
-  | {
-    status: Exclude<LayoutEditResult["status"], "ok">;
-    message?: string;
-    refresh?: true;
-  };
-
-interface SourceEditMessages {
-  unavailable: string;
-  stale: string;
-  failed: string;
-  missingEdit: string;
-  logLabel: string;
-}
+type SourceEditOutcome =
+  | { status: "applied"; documentVersion: number; selection?: WebviewSelection }
+  | { status: Exclude<SourceEditResult["status"], "ok">; message?: string };
 
 interface Session {
   settings?: WysiwygSettings;
@@ -112,6 +71,14 @@ interface Session {
   snapshotId?: string;
   /** The source edits this editor applied, for undo and redo. */
   history: EditHistory;
+}
+
+function stopSession(session: Session): void {
+  session.disposed = true;
+  if (session.timer) clearTimeout(session.timer);
+  session.requestCancellation?.cancel();
+  session.sourceEditCancellation?.cancel();
+  session.sourceEditCancellation = undefined;
 }
 
 export class EditorController implements vscode.Disposable {
@@ -147,11 +114,7 @@ export class EditorController implements vscode.Disposable {
   dispose(): void {
     this.disposed = true;
     for (const session of [...this.sessions.values()]) {
-      session.disposed = true;
-      if (session.timer) clearTimeout(session.timer);
-      session.requestCancellation?.cancel();
-      session.sourceEditCancellation?.cancel();
-      session.sourceEditCancellation = undefined;
+      stopSession(session);
       session.panel.dispose();
     }
     this.sessions.clear();
@@ -331,10 +294,7 @@ export class EditorController implements vscode.Disposable {
     this.sessions.set(key, session);
     panel.webview.html = this.view.html(panel.webview);
     panel.onDidDispose(() => {
-      session.disposed = true;
-      if (session.timer) clearTimeout(session.timer);
-      session.requestCancellation?.cancel();
-      session.sourceEditCancellation?.cancel();
+      stopSession(session);
       this.sessions.delete(key);
       this.clientProvider()?.sendNotification("ss/editorClose", {
         textDocument: { uri: document.uri.toString() },
@@ -460,43 +420,7 @@ export class EditorController implements vscode.Disposable {
       await this.savePastedImage(session, message);
       return;
     }
-    await this.enqueueSourceEdit(session, () =>
-      this.handleSourceEditMessage(session, message)
-    );
-  }
-
-  private async handleSourceEditMessage(
-    session: Session,
-    message: SourceEditMessage,
-  ): Promise<void> {
-    if (message.type === "translate") {
-      await this.applyTranslation(session, message);
-      return;
-    }
-    if (message.type === "resizeComponentWidth") {
-      await this.applyComponentWidth(session, message);
-      return;
-    }
-    if (message.type === "deleteComponent") {
-      await this.applyComponentDelete(session, message);
-      return;
-    }
-    if (message.type === "editPage") {
-      await this.applyPageEdit(session, message);
-      return;
-    }
-    if (message.type === "insertIcon") {
-      await this.applyIconInsert(session, message);
-      return;
-    }
-    if (message.type === "insertImage") {
-      await this.applyImageInsert(session, message);
-      return;
-    }
-    if (message.type === "insertShape" || message.type === "editShapeStyle" ||
-        message.type === "editLineGeometry" || message.type === "editShapeBounds") {
-      await this.applyShapeEdit(session, message);
-    }
+    await this.enqueueSourceEdit(session, () => this.applySourceEdit(session, message));
   }
 
   private enqueueSourceEdit(
@@ -572,132 +496,6 @@ export class EditorController implements vscode.Disposable {
     }
   }
 
-  private async applyComponentDelete(
-    session: Session,
-    message: Extract<WebviewMessage, { type: "deleteComponent" }>,
-  ): Promise<void> {
-    const outcome = await this.applySourceEdit<ComponentDeleteResult>(
-      session,
-      (client, token) => client.sendRequest<ComponentDeleteResult>(
-        "ss/deleteComponent",
-        {
-          textDocument: { uri: session.document.uri.toString() },
-          snapshot_id: message.snapshotId,
-          node_id: message.nodeId,
-          page_id: message.pageId,
-        },
-        token,
-      ),
-      {
-        ...commonSourceEditMessages,
-        failed: "The component could not be deleted.",
-        missingEdit: "The language server returned no component deletion edit.",
-        logLabel: "component deletion",
-      },
-    );
-    if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "componentDeleteResult",
-        requestId: message.requestId,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-      }
-      : {
-        type: "componentDeleteResult",
-        requestId: message.requestId,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) this.scheduleEditorReconciliation(session);
-  }
-
-  private async applyPageEdit(
-    session: Session,
-    message: Extract<WebviewMessage, { type: "editPage" }>,
-  ): Promise<void> {
-    const outcome = await this.applySourceEdit<PageEditResult>(
-      session,
-      (client, token) => client.sendRequest<PageEditResult>(
-        "ss/pageEdit",
-        {
-          textDocument: { uri: session.document.uri.toString() },
-          snapshot_id: message.snapshotId,
-          page_id: message.pageId,
-          operation: message.operation,
-          ...(message.beforePageId != null ? { before_page_id: message.beforePageId } : {}),
-        },
-        token,
-      ),
-      {
-        ...commonSourceEditMessages,
-        failed: "The page could not be changed in the source.",
-        missingEdit: "The language server returned no page edit.",
-        logLabel: "page edit",
-      },
-    );
-    if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "pageEditResult",
-        requestId: message.requestId,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-      }
-      : {
-        type: "pageEditResult",
-        requestId: message.requestId,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) this.scheduleEditorReconciliation(session);
-  }
-
-  private async applyIconInsert(
-    session: Session,
-    message: Extract<WebviewMessage, { type: "insertIcon" }>,
-  ): Promise<void> {
-    const outcome = await this.applySourceEdit<ShapeEditResult>(
-      session,
-      (client, token) => client.sendRequest<ShapeEditResult>(
-        "ss/insertIcon",
-        {
-          textDocument: { uri: session.document.uri.toString() },
-          snapshot_id: message.snapshotId,
-          page_id: message.pageId,
-          source: message.source,
-          bounds: message.bounds,
-          color: message.color,
-        },
-        token,
-      ),
-      {
-        ...commonSourceEditMessages,
-        failed: "The icon could not be inserted.",
-        missingEdit: "The language server returned no icon insertion edit.",
-        logLabel: "icon insertion",
-      },
-    );
-    if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "iconEditResult",
-        requestId: message.requestId,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-        selection: webviewSelection(outcome.result.selection),
-      }
-      : {
-        type: "iconEditResult",
-        requestId: message.requestId,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) {
-      this.scheduleAutomatic(session, immediateRefreshDelayMs);
-    }
-  }
-
   private async savePastedImage(
     session: Session,
     message: Extract<WebviewMessage, { type: "pasteImage" }>,
@@ -722,234 +520,52 @@ export class EditorController implements vscode.Disposable {
     }
   }
 
-  private async applyImageInsert(
-    session: Session,
-    message: Extract<WebviewMessage, { type: "insertImage" }>,
-  ): Promise<void> {
-    const outcome = await this.applySourceEdit<ShapeEditResult>(
-      session,
-      (client, token) => client.sendRequest<ShapeEditResult>(
-        "ss/insertImage",
-        {
-          textDocument: { uri: session.document.uri.toString() },
-          snapshot_id: message.snapshotId,
-          page_id: message.pageId,
-          source: message.source,
-          bounds: message.bounds,
-        },
-        token,
-      ),
-      {
-        ...commonSourceEditMessages,
-        failed: "The image could not be inserted.",
-        missingEdit: "The language server returned no image insertion edit.",
-        logLabel: "image insertion",
-      },
-    );
+  /** Applies a canvas edit to the source and tells the webview what became of it. */
+  private async applySourceEdit(session: Session, message: SourceEditMessage): Promise<void> {
+    const edit = sourceEdit(message);
+    const outcome = await this.requestSourceEdit(session, edit, {
+      textDocument: { uri: session.document.uri.toString() },
+      snapshot_id: message.snapshotId,
+      page_id: message.pageId,
+      ...edit.params,
+    });
     if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "imageEditResult",
-        requestId: message.requestId,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-        selection: webviewSelection(outcome.result.selection),
-      }
-      : {
-        type: "imageEditResult",
-        requestId: message.requestId,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) {
-      this.scheduleAutomatic(session, immediateRefreshDelayMs);
-    }
+    await this.post(session, { ...edit.reply, requestId: message.requestId, ...outcome });
+    if (outcome.status !== "applied" && outcome.status !== "stale") return;
+    if (edit.reconciles) this.scheduleEditorReconciliation(session);
+    else this.scheduleAutomatic(session, immediateRefreshDelayMs);
   }
 
-  private async applyShapeEdit(
+  /** The outcome of the edit, or nothing when the session has moved on. */
+  private async requestSourceEdit(
     session: Session,
-    message: ShapeEditMessage,
-  ): Promise<void> {
-    const operation = shapeEditOperation(message);
-    const request = shapeEditRequest(
-      session.document.uri.toString(),
-      message,
-    );
-    const outcome = await this.applySourceEdit<ShapeEditResult>(
-      session,
-      (client, token) => client.sendRequest<ShapeEditResult>(
-        request.method,
-        request.params,
-        token,
-      ),
-      {
-        ...commonSourceEditMessages,
-        failed: "The shape edit could not be applied.",
-        missingEdit: "The language server returned no shape source edit.",
-        logLabel: "shape edit",
-      },
-    );
-    if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "shapeEditResult",
-        requestId: message.requestId,
-        operation,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-        selection: webviewSelection(outcome.result.selection),
-      }
-      : {
-        type: "shapeEditResult",
-        requestId: message.requestId,
-        operation,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) {
-      this.scheduleAutomatic(session, immediateRefreshDelayMs);
-    }
-  }
-
-  private async applyTranslation(
-    session: Session,
-    message: Extract<WebviewMessage, { type: "translate" }>,
-  ): Promise<void> {
-    const outcome = await this.applyLayoutSourceEdit(
-      session,
-      message,
-      message.mode,
-      {
-        ...commonSourceEditMessages,
-        failed: "The edit could not be applied.",
-        missingEdit: "The language server returned no source edit.",
-        logLabel: "layout edit",
-      },
-    );
-    if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "editResult",
-        requestId: message.requestId,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-      }
-      : {
-        type: "editResult",
-        requestId: message.requestId,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) this.scheduleEditorReconciliation(session);
-  }
-
-  private async applyComponentWidth(
-    session: Session,
-    message: Extract<WebviewMessage, { type: "resizeComponentWidth" }>,
-  ): Promise<void> {
-    const outcome = await this.applyLayoutSourceEdit(
-      session,
-      message,
-      "width",
-      {
-        ...commonSourceEditMessages,
-        stale: "The document changed before the width edit was applied.",
-        failed: "The component width could not be applied.",
-        missingEdit: "The language server returned no component width edit.",
-        logLabel: "component width edit",
-      },
-    );
-    if (!outcome) return;
-    await this.post(session, outcome.status === "applied"
-      ? {
-        type: "componentWidthEditResult",
-        requestId: message.requestId,
-        status: "applied",
-        documentVersion: outcome.documentVersion,
-      }
-      : {
-        type: "componentWidthEditResult",
-        requestId: message.requestId,
-        status: outcome.status,
-        message: outcome.message,
-      });
-    if (outcome.refresh) this.scheduleEditorReconciliation(session);
-  }
-
-  private applyLayoutSourceEdit(
-    session: Session,
-    message: LayoutSourceEditMessage,
-    mode: "absolute" | "relative" | "width",
-    messages: SourceEditMessages,
+    edit: SourceEdit,
+    params: object,
   ): Promise<SourceEditOutcome | undefined> {
-    return this.applySourceEdit(
-      session,
-      (client, token) => client.sendRequest<LayoutEditResult>(
-        "ss/layoutEdit",
-        {
-          textDocument: { uri: session.document.uri.toString() },
-          snapshot_id: message.snapshotId,
-          node_id: message.nodeId,
-          page_id: message.pageId,
-          mode,
-          from_bounds: message.fromBounds,
-          to_bounds: message.toBounds,
-        },
-        token,
-      ),
-      messages,
-      `${mode === "width" ? "width" : "move"}:${message.nodeId}`,
-    );
-  }
-
-  private async applySourceEdit<Result extends LayoutEditResult>(
-    session: Session,
-    request: (
-      client: LanguageClient,
-      token?: vscode.CancellationToken,
-    ) => Promise<Result>,
-    messages: SourceEditMessages,
-    historyKey?: string,
-  ): Promise<SourceEditOutcome<Result> | undefined> {
     const client = this.clientProvider();
-    if (!client) {
-      return {
-        status: "unsupported",
-        message: messages.unavailable,
-      };
-    }
+    if (!client) return { status: "unsupported", message: languageServerUnavailableMessage };
     const versions = documentVersions();
     const cancellation = session.sourceEditCancellation ?? new vscode.CancellationTokenSource();
     const ownsCancellation = session.sourceEditCancellation !== cancellation;
     const token = cancellation.token;
     const epoch = session.epoch;
+    const abandoned = () => session.disposed || epoch !== session.epoch || token.isCancellationRequested;
     try {
-      const result = await withRequestDeadline(() => request(client, token), cancellation);
-      if (session.disposed || epoch !== session.epoch || token.isCancellationRequested) return undefined;
+      const result = await withRequestDeadline(
+        () => client.sendRequest<SourceEditResult>(edit.method, params, token),
+        cancellation,
+      );
+      if (abandoned()) return undefined;
       if (!workspaceEditTargetsAreCurrent(result.workspace_edit, versions)) {
-        return {
-          status: "stale",
-          message: messages.stale,
-          refresh: true,
-        };
+        return { status: "stale", message: sourceDocumentChangedMessage };
       }
       if (result.status !== "ok") {
-        if (result.status === "stale") {
-          return {
-            status: "stale",
-            message: result.message ?? messages.failed,
-            refresh: true,
-          };
-        }
-        return {
-          status: result.status,
-          message: result.message ?? messages.failed,
-        };
+        return { status: result.status, message: result.message ?? edit.failed };
       }
       if (!result.workspace_edit) {
         return {
           status: "rejected",
-          message: result.message ?? messages.missingEdit,
+          message: result.message ?? `The language server returned no edit for the ${edit.label}.`,
         };
       }
       const editedUris = Object.keys(result.workspace_edit.changes ?? {});
@@ -961,35 +577,26 @@ export class EditorController implements vscode.Disposable {
         const after = await documentTexts(editedUris, session.document);
         session.history.record(
           revisions(before, after),
-          historyKey ?? `${messages.logLabel}:${this.nextHistoryKey++}`,
+          edit.historyKey ?? `${edit.label}:${this.nextHistoryKey++}`,
           Date.now(),
         );
       }
-      if (session.disposed || epoch !== session.epoch || token.isCancellationRequested) return undefined;
-      if (!applied) {
-        return {
-          status: "rejected",
-          message: "VS Code rejected the source edit.",
-        };
-      }
+      if (abandoned()) return undefined;
+      if (!applied) return { status: "rejected", message: "VS Code rejected the source edit." };
       return {
         status: "applied",
         documentVersion: session.document.version,
-        result,
-        refresh: true,
+        ...(result.selection && { selection: webviewSelection(result.selection) }),
       };
     } catch (error) {
       if (session.disposed || epoch !== session.epoch ||
           (token.isCancellationRequested && isRetryableSnapshotError(error))) return undefined;
       if (isRetryableSnapshotError(error)) {
         // The document changed while the server worked on the edit.
-        return { status: "stale", message: messages.stale, refresh: true };
+        return { status: "stale", message: sourceDocumentChangedMessage };
       }
-      this.output.appendLine(`[editor] ${messages.logLabel} failed: ${String(error)}`);
-      return {
-        status: "rejected",
-        message: String(error),
-      };
+      this.output.appendLine(`[editor] ${edit.label} failed: ${String(error)}`);
+      return { status: "rejected", message: String(error) };
     } finally {
       if (ownsCancellation) cancellation.dispose();
     }
@@ -1266,8 +873,8 @@ function snapshotFailureMessage(error: unknown): string {
 }
 
 /** The language server's selection as the webview reads it. */
-function webviewSelection(selection: EditSelection | undefined): WebviewSelection | undefined {
-  return selection && { path: selection.path, pageId: selection.page_id, binding: selection.binding };
+function webviewSelection(selection: EditSelection): WebviewSelection {
+  return { path: selection.path, pageId: selection.page_id, binding: selection.binding };
 }
 
 /** The current text of each document, by URI string. */
