@@ -2,7 +2,6 @@ const std = @import("std");
 const core = @import("core");
 const render = @import("render");
 const lowering = @import("../lowering.zig");
-const app_layout = @import("layout.zig");
 const render_compile = @import("../render/compile.zig");
 const render_html = @import("../render/html.zig");
 const render_text = @import("render_text");
@@ -11,7 +10,6 @@ const dependency_queries = @import("../analysis/dependency_queries.zig");
 const utils = @import("utils");
 
 const app_output = @import("output.zig");
-const app_progress = @import("progress.zig");
 const pipeline = @import("pipeline.zig");
 const types = @import("types.zig");
 
@@ -72,8 +70,7 @@ pub fn writeScheduleTraceJson(io: std.Io, allocator: std.mem.Allocator, request:
         diagnostic_report.printDocumentStateDiagnosticsFrom(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state, first);
     }
     const json = lowering.scheduleTraceJsonFromGraph(allocator, &analyzed.state, analyzed.executionGraph()) catch |err| {
-        diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
-        if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
+        try pipeline.reportStateErrors(&analyzed.state);
         return err;
     };
     defer allocator.free(json);
@@ -98,11 +95,17 @@ pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: t
     defer trace_buffer.deinit(analyzed.state.allocator);
     const trace: core.layout.solver.TraceOutput = if (requested_output_path) |path| .{ .path = path } else .{ .buffer = &trace_buffer };
     var trace_failure = core.layout.graph.TraceFailure{};
-    var solved = pipeline.solveLayoutsWithTrace(io, &analyzed.state, &pages, trace, &trace_failure, progress, request.render_cache_dir, request.layout_jobs, request.highlight_languages);
+    var solved = pipeline.solveLayouts(io, &analyzed.state, &pages, progress, .{
+        .cache_dir = request.render_cache_dir,
+        .trace = trace,
+        .trace_failure = &trace_failure,
+        .jobs = request.layout_jobs,
+        .highlight_languages = request.highlight_languages,
+    });
     defer if (solved) |*layouts| layouts.deinit(analyzed.state.allocator) else |_| {};
     // A failed layout still leaves its trace, as it does in an output file.
     if (requested_output_path == null and trace_buffer.items.len != 0) try utils.io.writeStdoutAll(io, trace_buffer.items);
-    _ = solved catch |err| {
+    const layouts = solved catch |err| {
         if (err != error.LayoutTraceFailed or trace_failure.cause == null) return err;
         const cause = trace_failure.cause.?;
         return switch (trace_failure.kind) {
@@ -110,6 +113,7 @@ pub fn writeLayoutTraceJson(io: std.Io, allocator: std.mem.Allocator, request: t
             .materialization => app_output.layoutTraceMaterializationFailed(output_path, trace_failure.operation, cause),
         };
     };
+    try pipeline.validateLayouts(&analyzed.state, &layouts);
 }
 
 pub fn layoutConflictReportJson(
@@ -138,29 +142,12 @@ fn layoutConflictReportJsonWithProtectedOutput(
     try pipeline.evaluateDocument(io, &analyzed.state, analyzed.executionGraph(), progress);
     var pages = try pipeline.preparePages(&analyzed.state, progress);
     defer pages.deinit(analyzed.state.allocator);
-    const layout_progress = if (progress) |p| app_progress.layout(p) else null;
-    const artifact_progress = if (progress) |p| app_progress.render(p) else null;
-    if (progress) |p| p.begin("Solve layouts");
-    errdefer if (progress) |p| p.abort();
-    app_layout.preloadPreparedPageArtifacts(io, &analyzed.state, &pages, artifact_progress, request.render_cache_dir, request.layout_jobs, request.highlight_languages) catch |err| {
-        if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
-        if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
-        return err;
-    };
-    var layouts = app_layout.solvePreparedPages(io, &analyzed.state, &pages, .{
+    var layouts = try pipeline.solveUnreportedLayouts(io, &analyzed.state, &pages, progress, .{
         .cache_dir = request.render_cache_dir,
-        .progress = layout_progress,
         .jobs = request.layout_jobs,
         .highlight_languages = request.highlight_languages,
-    }) catch |err| {
-        if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(analyzed.state.projectPath(), analyzed.state.projectSource(), &analyzed.state);
-        if (diagnostic_report.hasDocumentStateErrors(&analyzed.state)) return error.DiagnosticsFailed;
-        return err;
-    };
+    });
     defer layouts.deinit(analyzed.state.allocator);
-    if (progress) |p| p.complete();
     const data = try core.layout.conflicts.toJson(allocator, &analyzed.state, &layouts);
     if (progress) |p| p.step("Serialize report");
     return data;
@@ -180,101 +167,75 @@ pub fn writeLayoutConflictReport(
 }
 
 pub fn writePdf(io: std.Io, allocator: std.mem.Allocator, request: types.PdfWriteRequest, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.source.render_cache_dir);
-    defer render_cache_lease.deinit();
-    var output_targets = [_]app_output.OutputTarget{
-        .{ .path = request.output_path, .kind = .pdf },
-        .{ .path = request.options.diagnostics_json_path orelse request.output_path, .kind = .diagnostics_json },
-    };
-    const output_target_count: usize = if (request.options.diagnostics_json_path == null) 1 else 2;
-    try app_output.validateOutputTargets(io, allocator, outputSources(request.source), output_targets[0..output_target_count]);
-    var compiled = try compileRendering(io, allocator, request.source, request.options.render, request.options.diagnostics_json_path, progress);
-    defer compiled.deinit();
-    try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.output_path, .pdf);
-    progress.begin("Render PDF");
-    errdefer progress.abort();
-    try app_output.writePdfOrPrintDiagnostics(allocator, io, &compiled.state, &compiled.layouts, &compiled.ir, request.output_path, request.options.render, request.source.render_cache_dir, progress, request.options.diagnostics_json_path);
-    try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path);
-    render_cache_lease.deinit();
-    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.source.render_cache_dir, request.options.render.cache);
-    progress.complete();
+    try writeRendering(io, allocator, request.source, request.options, .{ .pdf_path = request.output_path }, progress);
 }
 
 pub fn writeHtml(io: std.Io, allocator: std.mem.Allocator, request: types.HtmlWriteRequest, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.source.render_cache_dir);
-    defer render_cache_lease.deinit();
-    var output_targets = [_]app_output.OutputTarget{
-        .{ .path = request.output_path, .kind = .html },
-        .{ .path = request.options.diagnostics_json_path orelse request.output_path, .kind = .diagnostics_json },
-    };
-    const output_target_count: usize = if (request.options.diagnostics_json_path == null) 1 else 2;
-    try app_output.validateOutputTargets(io, allocator, outputSources(request.source), output_targets[0..output_target_count]);
-    var compiled = try compileRendering(io, allocator, request.source, request.options.render, request.options.diagnostics_json_path, progress);
-    defer compiled.deinit();
-    try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.output_path, .html);
-    progress.begin("Write HTML");
-    errdefer progress.abort();
-    var html_failure = render_html.WriteFailure{};
-    render_html.writeWithFailure(allocator, io, &compiled.ir, request.output_path, .{
+    try writeRendering(io, allocator, request.source, request.options, .{
+        .html_path = request.output_path,
         .start_presentation = request.start_presentation,
-    }, &html_failure) catch |err| {
-        const cause = html_failure.cause orelse err;
-        const failure = switch (html_failure.kind) {
-            .output => app_output.outputWriteFailed(.html, request.output_path, cause),
-            .materialization => app_output.htmlMaterializationFailed(request.output_path, html_failure.operation, cause),
-        };
-        app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path) catch {};
-        return failure;
-    };
-    try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path);
-    render_cache_lease.deinit();
-    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.source.render_cache_dir, request.options.render.cache);
-    progress.complete();
+    }, progress);
 }
 
 pub fn writePdfAndHtml(io: std.Io, allocator: std.mem.Allocator, request: types.PdfAndHtmlWriteRequest, progress: *Progress) !void {
-    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, request.source.render_cache_dir);
+    try writeRendering(io, allocator, request.source, request.options, .{
+        .pdf_path = request.pdf_output_path,
+        .html_path = request.html_output_path,
+    }, progress);
+}
+
+const RenderingOutputs = struct {
+    pdf_path: ?[]const u8 = null,
+    html_path: ?[]const u8 = null,
+    start_presentation: bool = false,
+};
+
+fn writeRendering(
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    source: types.SourceRequest,
+    options: types.WriteOptions,
+    outputs: RenderingOutputs,
+    progress: *Progress,
+) !void {
+    var render_cache_lease = try app_output.acquireRenderCacheLeaseOrPrintDiagnostic(io, source.render_cache_dir);
     defer render_cache_lease.deinit();
-    var output_targets = [_]app_output.OutputTarget{
-        .{ .path = request.pdf_output_path, .kind = .pdf },
-        .{ .path = request.html_output_path, .kind = .html },
-        .{ .path = request.options.diagnostics_json_path orelse request.pdf_output_path, .kind = .diagnostics_json },
-    };
-    const output_target_count: usize = if (request.options.diagnostics_json_path == null) 2 else 3;
-    try app_output.validateOutputTargets(io, allocator, outputSources(request.source), output_targets[0..output_target_count]);
-    var compiled = try compileRendering(io, allocator, request.source, request.options.render, request.options.diagnostics_json_path, progress);
+    var target_buffer: [3]app_output.OutputTarget = undefined;
+    var targets = std.ArrayList(app_output.OutputTarget).initBuffer(&target_buffer);
+    if (outputs.pdf_path) |path| targets.appendAssumeCapacity(.{ .path = path, .kind = .pdf });
+    if (outputs.html_path) |path| targets.appendAssumeCapacity(.{ .path = path, .kind = .html });
+    const rendered_count = targets.items.len;
+    if (options.diagnostics_json_path) |path| targets.appendAssumeCapacity(.{ .path = path, .kind = .diagnostics_json });
+    try app_output.validateOutputTargets(io, allocator, outputSources(source), targets.items);
+    var compiled = try compileRendering(io, allocator, source, options.render, options.diagnostics_json_path, progress);
     defer compiled.deinit();
-    try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.pdf_output_path, .pdf);
-    try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, request.html_output_path, .html);
-    progress.begin("Render PDF");
+    for (targets.items[0..rendered_count]) |target| {
+        try app_output.validateOutputPathAgainstSources(io, allocator, &compiled.state, target.path, target.kind);
+    }
     errdefer progress.abort();
-    try app_output.writePdfOrPrintDiagnostics(
-        allocator,
-        io,
-        &compiled.state,
-        &compiled.layouts,
-        &compiled.ir,
-        request.pdf_output_path,
-        request.options.render,
-        request.source.render_cache_dir,
-        progress,
-        request.options.diagnostics_json_path,
-    );
-    progress.complete();
-    progress.begin("Write HTML");
-    var html_failure = render_html.WriteFailure{};
-    render_html.writeWithFailure(allocator, io, &compiled.ir, request.html_output_path, .{}, &html_failure) catch |err| {
-        const cause = html_failure.cause orelse err;
-        const failure = switch (html_failure.kind) {
-            .output => app_output.outputWriteFailed(.html, request.html_output_path, cause),
-            .materialization => app_output.htmlMaterializationFailed(request.html_output_path, html_failure.operation, cause),
+    if (outputs.pdf_path) |path| {
+        progress.begin("Render PDF");
+        try app_output.writePdfOrPrintDiagnostics(allocator, io, &compiled.state, &compiled.layouts, &compiled.ir, path, options.render, source.render_cache_dir, progress, options.diagnostics_json_path);
+        if (outputs.html_path != null) progress.complete();
+    }
+    if (outputs.html_path) |path| {
+        progress.begin("Write HTML");
+        var html_failure = render_html.WriteFailure{};
+        render_html.writeWithFailure(allocator, io, &compiled.ir, path, .{
+            .start_presentation = outputs.start_presentation,
+        }, &html_failure) catch |err| {
+            const cause = html_failure.cause orelse err;
+            const failure = switch (html_failure.kind) {
+                .output => app_output.outputWriteFailed(.html, path, cause),
+                .materialization => app_output.htmlMaterializationFailed(path, html_failure.operation, cause),
+            };
+            app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, options.diagnostics_json_path) catch {};
+            return failure;
         };
-        app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path) catch {};
-        return failure;
-    };
-    try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, request.options.diagnostics_json_path);
+    }
+    try app_output.writeDiagnosticsJsonIfRequested(io, allocator, &compiled.state, &compiled.layouts, options.diagnostics_json_path);
     render_cache_lease.deinit();
-    app_output.pruneRenderCacheOrPrintWarning(io, allocator, request.source.render_cache_dir, request.options.render.cache);
+    app_output.pruneRenderCacheOrPrintWarning(io, allocator, source.render_cache_dir, options.render.cache);
     progress.complete();
 }
 

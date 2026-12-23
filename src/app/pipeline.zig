@@ -130,16 +130,7 @@ pub fn analyzeFile(
             return error.DiagnosticsFailed;
         }
         if (err == error.DiagnosticsFailed or err == error.Canceled) return err;
-        var message_buf: [320]u8 = undefined;
-        diagnostic_report.print(.{
-            .path = request.input_path,
-            .source = source,
-            .severity = .@"error",
-            .code = core.catalog.name(.BuildFailed),
-            .message = error_report.formatBuildFailure(&message_buf, err),
-            .span = null,
-        });
-        return error.DiagnosticsFailed;
+        return buildFailure(request.input_path, source, err);
     };
     app_diagnostics.clearParseHoles(&parsed, allocator);
     errdefer state.deinit();
@@ -147,28 +138,12 @@ pub fn analyzeFile(
 
     var execution_graph = analysis.analyzeDocumentStateWithMode(allocator, &state, mode) catch |err| {
         if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), &state);
-        if (diagnostic_report.hasDocumentStateErrors(&state)) return error.DiagnosticsFailed;
-        if (err == error.Canceled) return err;
-        var message_buf: [320]u8 = undefined;
-        diagnostic_report.print(.{
-            .path = state.projectPath(),
-            .source = state.projectSource(),
-            .severity = .@"error",
-            .code = core.catalog.name(.BuildFailed),
-            .message = error_report.formatBuildFailure(&message_buf, err),
-            .span = null,
-        });
-        return error.DiagnosticsFailed;
+        return stageFailure(&state, err);
     };
     errdefer if (execution_graph) |*graph| graph.deinit();
     if (progress) |p| p.complete();
 
-    if (diagnostic_report.hasDocumentStateErrors(&state)) {
-        if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), &state);
-        return error.DiagnosticsFailed;
-    }
+    if (diagnostic_report.hasDocumentStateErrors(&state)) try reportStateErrors(&state);
     return .{ .state = state, .execution_graph = execution_graph };
 }
 
@@ -179,26 +154,38 @@ pub fn evaluateDocument(io: std.Io, state: *core.DocumentState, graph: *const an
     errdefer if (progress) |p| p.abort();
     lowering.evaluateDocument(state, graph, .{ .io = io }) catch |err| {
         if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
-        if (err == error.Canceled) return err;
-        var message_buf: [320]u8 = undefined;
-        diagnostic_report.print(.{
-            .path = state.projectPath(),
-            .source = state.projectSource(),
-            .severity = .@"error",
-            .code = core.catalog.name(.BuildFailed),
-            .message = error_report.formatBuildFailure(&message_buf, err),
-            .span = null,
-        });
-        return error.DiagnosticsFailed;
+        return stageFailure(state, err);
     };
     if (progress) |p| p.complete();
-    if (diagnostic_report.hasDocumentStateErrors(state)) {
-        if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        return error.DiagnosticsFailed;
-    }
+    if (diagnostic_report.hasDocumentStateErrors(state)) try reportStateErrors(state);
+}
+
+/// Reports a stage that stopped with `err`: the errors it recorded in the
+/// state, or else the error itself.
+fn stageFailure(state: *core.DocumentState, err: anyerror) error{ DiagnosticsFailed, Canceled } {
+    reportStateErrors(state) catch |failure| return failure;
+    if (err == error.Canceled) return error.Canceled;
+    return buildFailure(state.projectPath(), state.projectSource(), err);
+}
+
+fn buildFailure(path: []const u8, source: []const u8, err: anyerror) error{DiagnosticsFailed} {
+    var message_buf: [320]u8 = undefined;
+    diagnostic_report.print(.{
+        .path = path,
+        .source = source,
+        .severity = .@"error",
+        .code = core.catalog.name(.BuildFailed),
+        .message = error_report.formatBuildFailure(&message_buf, err),
+        .span = null,
+    });
+    return error.DiagnosticsFailed;
+}
+
+/// Prints the diagnostics of the state, and fails when an error is among
+/// them.
+pub fn reportStateErrors(state: *core.DocumentState) error{DiagnosticsFailed}!void {
+    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
+    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
 }
 
 pub fn preparePages(state: *core.DocumentState, progress: ?*Progress) !core.prepared.PreparedPages {
@@ -208,19 +195,7 @@ pub fn preparePages(state: *core.DocumentState, progress: ?*Progress) !core.prep
     errdefer if (progress) |p| p.abort();
     var pages = core.prepared.prepare(state.allocator, state) catch |err| {
         if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
-        if (err == error.Canceled) return err;
-        var message_buf: [320]u8 = undefined;
-        diagnostic_report.print(.{
-            .path = state.projectPath(),
-            .source = state.projectSource(),
-            .severity = .@"error",
-            .code = core.catalog.name(.BuildFailed),
-            .message = error_report.formatBuildFailure(&message_buf, err),
-            .span = null,
-        });
-        return error.DiagnosticsFailed;
+        return stageFailure(state, err);
     };
     errdefer pages.deinit(state.allocator);
     if (progress) |p| {
@@ -238,62 +213,39 @@ pub fn solveLayouts(
     progress: ?*Progress,
     options: app_layout.Options,
 ) !core.layout.Document {
-    const profile_zone = utils.profile.zone(@src());
-    defer profile_zone.end();
-    const layout_progress = if (progress) |p| app_progress.layout(p) else null;
-    if (progress) |p| p.begin("Solve layouts");
-    errdefer if (progress) |p| p.abort();
-    try preloadLayoutArtifacts(io, state, pages, progress, options.cache_dir, options.jobs, options.highlight_languages);
-    var solve_options = options;
-    solve_options.progress = layout_progress;
-    var layouts = app_layout.solvePreparedPages(io, state, pages, solve_options) catch |err| {
-        if (progress) |p| p.abort();
-        try reportLayoutFailure(state);
-        return err;
-    };
+    var layouts = try solveUnreportedLayouts(io, state, pages, progress, options);
     errdefer layouts.deinit(state.allocator);
     diagnostic_report.printLayoutDiagnostics(state.projectPath(), state.projectSource(), state, &layouts);
-    if (progress) |p| p.complete();
-    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
+    try reportStateErrors(state);
     return layouts;
 }
 
-pub fn solveLayoutsWithTrace(
+/// Solves the layouts without printing the diagnostics they carry.
+pub fn solveUnreportedLayouts(
     io: std.Io,
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
-    trace: core.layout.solver.TraceOutput,
-    trace_failure: *core.layout.graph.TraceFailure,
     progress: ?*Progress,
-    cache_dir: []const u8,
-    jobs: ?usize,
-    highlight_languages: []const utils.highlight.Language,
+    options: app_layout.Options,
 ) !core.layout.Document {
     const profile_zone = utils.profile.zone(@src());
     defer profile_zone.end();
-    const layout_progress = if (progress) |p| app_progress.layout(p) else null;
     if (progress) |p| p.begin("Solve layouts");
     errdefer if (progress) |p| p.abort();
-    try preloadLayoutArtifacts(io, state, pages, progress, cache_dir, jobs, highlight_languages);
-    var layouts = app_layout.solvePreparedPages(io, state, pages, .{
-        .cache_dir = cache_dir,
-        .trace = trace,
-        .trace_failure = trace_failure,
-        .progress = layout_progress,
-        .jobs = jobs,
-        .highlight_languages = highlight_languages,
-    }) catch |err| {
+    const artifact_progress = if (progress) |p| app_progress.render(p) else null;
+    app_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, options.cache_dir, options.jobs, options.highlight_languages) catch |err| {
         if (progress) |p| p.abort();
-        try reportLayoutFailure(state);
+        try reportStateErrors(state);
         return err;
     };
-    errdefer layouts.deinit(state.allocator);
-    diagnostic_report.printLayoutDiagnostics(state.projectPath(), state.projectSource(), state, &layouts);
-    try validateLayouts(state, &layouts);
+    var solve_options = options;
+    solve_options.progress = if (progress) |p| app_progress.layout(p) else null;
+    const layouts = app_layout.solvePreparedPages(io, state, pages, solve_options) catch |err| {
+        if (progress) |p| p.abort();
+        try reportStateErrors(state);
+        return err;
+    };
     if (progress) |p| p.complete();
-    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
     return layouts;
 }
 
@@ -309,24 +261,6 @@ pub fn validateLayouts(state: *core.DocumentState, layouts: *const core.layout.D
 fn layoutHasErrorDiagnostics(layouts: *const core.layout.Document) bool {
     for (layouts.pages) |page| for (page.diagnostics) |diagnostic| if (diagnostic.severity == .@"error") return true;
     return false;
-}
-
-fn preloadLayoutArtifacts(
-    io: std.Io,
-    state: *core.DocumentState,
-    pages: *const core.prepared.PreparedPages,
-    progress: ?*Progress,
-    cache_dir: []const u8,
-    jobs: ?usize,
-    highlight_languages: []const utils.highlight.Language,
-) !void {
-    const artifact_progress = if (progress) |p| app_progress.render(p) else null;
-    app_layout.preloadPreparedPageArtifacts(io, state, pages, artifact_progress, cache_dir, jobs, highlight_languages) catch |err| {
-        if (progress) |p| p.abort();
-        diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-        if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
-        return err;
-    };
 }
 
 fn readSource(io: std.Io, allocator: std.mem.Allocator, request: types.SourceRequest) ![]u8 {
@@ -379,9 +313,4 @@ fn printImportReadFailureDiagnostic(
         .message = report.message,
         .span = location.span,
     });
-}
-
-fn reportLayoutFailure(state: *core.DocumentState) !void {
-    diagnostic_report.printDocumentStateDiagnostics(state.projectPath(), state.projectSource(), state);
-    if (diagnostic_report.hasDocumentStateErrors(state)) return error.DiagnosticsFailed;
 }

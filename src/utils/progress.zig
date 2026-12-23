@@ -67,22 +67,7 @@ pub const Progress = struct {
         std.debug.assert(self.active_label == null);
         std.debug.assert(self.current < self.total);
         self.active_label = label;
-        if (!self.enabled or !self.interactive) return;
-        const now = monotonicNowNs();
-        const stage_elapsed_ns = now - self.last_step_at_ns;
-        const total_elapsed_ns = now - self.started_at_ns;
-        self.status_active = true;
-        std.debug.print("\r", .{});
-        printProgressStatus(
-            @min(self.current + 1, self.total),
-            self.total,
-            label,
-            null,
-            0,
-            0,
-            @intCast(@divTrunc(stage_elapsed_ns, std.time.ns_per_ms)),
-            @intCast(@divTrunc(total_elapsed_ns, std.time.ns_per_ms)),
-        );
+        self.showStatus(label, null);
     }
 
     pub fn detail(self: *Progress, label: []const u8, detail_current: usize, detail_total: usize) void {
@@ -90,22 +75,21 @@ pub const Progress = struct {
             std.debug.assert(false);
             return;
         };
+        self.showStatus(stage_label, .{ .label = label, .current = detail_current, .total = detail_total });
+    }
+
+    fn showStatus(self: *Progress, label: []const u8, stage_detail: ?ProgressDetail) void {
         if (!self.enabled or !self.interactive) return;
         const now = monotonicNowNs();
-        const stage_elapsed_ns = now - self.last_step_at_ns;
-        const total_elapsed_ns = now - self.started_at_ns;
         self.status_active = true;
         std.debug.print("\r", .{});
-        printProgressStatus(
-            @min(self.current + 1, self.total),
-            self.total,
-            stage_label,
-            label,
-            detail_current,
-            detail_total,
-            @intCast(@divTrunc(stage_elapsed_ns, std.time.ns_per_ms)),
-            @intCast(@divTrunc(total_elapsed_ns, std.time.ns_per_ms)),
+        printProgressBar(@min(self.current + 1, self.total), self.total, label);
+        printElapsed(
+            stage_detail,
+            @intCast(@divTrunc(now - self.last_step_at_ns, std.time.ns_per_ms)),
+            @intCast(@divTrunc(now - self.started_at_ns, std.time.ns_per_ms)),
         );
+        std.debug.print("\x1b[K", .{});
     }
 
     pub fn abort(self: *Progress) void {
@@ -119,80 +103,35 @@ pub const Progress = struct {
 const monotonicNowNs = @import("time.zig").monotonicNowNs;
 
 fn printProgress(current: usize, total: usize, label: []const u8, stage_elapsed_ms: i64, total_elapsed_ms: i64, clear_eol: bool) void {
-    const width: usize = 18;
-    const filled = if (total == 0) width else @min(width, (current * width) / total);
-    var stage_buf: [32]u8 = undefined;
-    var total_buf: [32]u8 = undefined;
-    const stage_text = formatDurationMsText(stage_elapsed_ms, &stage_buf) catch "<?>";
-    const total_text = formatDurationMsText(total_elapsed_ms, &total_buf) catch "<?>";
-    std.debug.print("[", .{});
-    var i: usize = 0;
-    while (i < width) : (i += 1) {
-        if (i < filled) {
-            if (i + 1 == filled and filled < width) {
-                std.debug.print(">", .{});
-            } else {
-                std.debug.print("=", .{});
-            }
-        } else {
-            std.debug.print(" ", .{});
-        }
-    }
-    std.debug.print("] {d}/{d} {s:<19}  ({s:>8}, total {s:>8})", .{
-        current,
-        total,
-        label,
-        stage_text,
-        total_text,
-    });
+    printProgressBar(current, total, label);
+    printElapsed(null, stage_elapsed_ms, total_elapsed_ms);
     if (clear_eol) std.debug.print("\x1b[K", .{});
     std.debug.print("\n", .{});
 }
 
-fn printProgressStatus(
+const ProgressDetail = struct {
+    label: []const u8,
     current: usize,
     total: usize,
-    label: []const u8,
-    detail_label: ?[]const u8,
-    detail_current: usize,
-    detail_total: usize,
-    stage_elapsed_ms: i64,
-    total_elapsed_ms: i64,
-) void {
+};
+
+fn printProgressBar(current: usize, total: usize, label: []const u8) void {
     const width: usize = 18;
     const filled = if (total == 0) width else @min(width, (current * width) / total);
+    var bar: [width]u8 = @splat(' ');
+    @memset(bar[0..filled], '=');
+    if (filled > 0 and filled < width) bar[filled - 1] = '>';
+    std.debug.print("[{s}] {d}/{d} {s:<19}", .{ bar, current, total, label });
+}
+
+fn printElapsed(detail: ?ProgressDetail, stage_elapsed_ms: i64, total_elapsed_ms: i64) void {
     var stage_buf: [32]u8 = undefined;
     var total_buf: [32]u8 = undefined;
     const stage_text = formatDurationMsText(stage_elapsed_ms, &stage_buf) catch "<?>";
     const total_text = formatDurationMsText(total_elapsed_ms, &total_buf) catch "<?>";
-    std.debug.print("[", .{});
-    var i: usize = 0;
-    while (i < width) : (i += 1) {
-        if (i < filled) {
-            if (i + 1 == filled and filled < width) {
-                std.debug.print(">", .{});
-            } else {
-                std.debug.print("=", .{});
-            }
-        } else {
-            std.debug.print(" ", .{});
-        }
-    }
-    std.debug.print("] {d}/{d} {s:<19}", .{ current, total, label });
-    if (detail_label) |name| {
-        std.debug.print("  ({s} {d}/{d}, {s:>8}, total {s:>8})\x1b[K", .{
-            name,
-            detail_current,
-            detail_total,
-            stage_text,
-            total_text,
-        });
-    } else {
-        std.debug.print("  ({s:>8}, total {s:>8})\x1b[K", .{
-            stage_text,
-            total_text,
-        });
-    }
+    std.debug.print("  (", .{});
+    if (detail) |value| std.debug.print("{s} {d}/{d}, ", .{ value.label, value.current, value.total });
+    std.debug.print("{s:>8}, total {s:>8})", .{ stage_text, total_text });
 }
 
 fn formatDurationMsText(value: i64, buf: []u8) ![]const u8 {
