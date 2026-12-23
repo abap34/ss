@@ -21,7 +21,7 @@ fn record(ty: Type, names: []const []const u8, values: []const core.Value) !core
     for (names, values) |name, item| {
         var owned = try item.clone(allocator);
         errdefer owned.deinit(allocator);
-        try value.record.fields.append(allocator, .{ .name = name, .value = owned });
+        try value.record.append(allocator, .{ .name = name, .value = owned });
     }
     return value;
 }

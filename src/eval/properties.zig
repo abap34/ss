@@ -92,12 +92,8 @@ fn writePropertyPathToNode(
     var record = core.Value{ .record = try materializePropertyRecord(evaluation, page_id, scope, origin, node, property_name, field_type) };
     defer record.deinit(state.allocator);
 
-    var value_copy = try value.clone(state.allocator);
-    var value_moved = false;
-    defer if (!value_moved) value_copy.deinit(state.allocator);
     // Checking admits only paths through record-typed settings fields.
-    try updateRecordFieldPath(state.allocator, &record, path[1..], value_copy);
-    value_moved = true;
+    try updateRecordFieldPath(state.allocator, &record, path[1..], try value.clone(state.allocator));
     state.defineNodeFieldPath(node_id, property_name, path_text, record, evaluation.frames.depth, origin) catch |err| switch (err) {
         error.DuplicatePropertyDefinition => {
             try reportDuplicatePropertyDefinition(state, origin, node_id, path_text);
@@ -119,7 +115,7 @@ pub fn addValueObjectSources(
     switch (value) {
         .object => |node_id| try state.addObjectSource(node_id, page_id, module_id, path, binding_base, span),
         .record => |record| {
-            for (record.fields.items) |field| {
+            for (record.items()) |field| {
                 const field_path = if (path.len == 0)
                     try std.fmt.allocPrint(state.allocator, ".{s}", .{field.name})
                 else

@@ -137,8 +137,8 @@ fn placementInput(allocator: std.mem.Allocator) !core.Value {
     const ty = try ast.Type.recordType("Labeled").inModule(7).withArguments(allocator, &.{ast.Type.number});
     var record = core.RecordValue.init(ty);
     errdefer record.deinit(allocator);
-    try record.fields.append(allocator, .{ .name = "label", .value = .{ .string = "Count" } });
-    try record.fields.append(allocator, .{ .name = "value", .value = .{ .number = 3 } });
+    try record.append(allocator, .{ .name = "label", .value = .{ .string = "Count" } });
+    try record.append(allocator, .{ .name = "value", .value = .{ .number = 3 } });
     return .{ .record = record };
 }
 
@@ -1178,9 +1178,9 @@ fn exercisePropertyPathDefinitions(allocator: std.mem.Allocator) !void {
     const object = try document_testing.group(&state, try state.addPage("Page"), &.{}, null);
     var record = core.RecordValue.init(ast.Type.recordType("LayoutStyle"));
     defer record.deinit(allocator);
-    try record.fields.append(allocator, .{ .name = "x", .value = .{ .number = 12 } });
+    try record.append(allocator, .{ .name = "x", .value = .{ .number = 12 } });
     try state.defineNodeFieldPath(object, "layout", "layout.x", .{ .record = record }, 0, null);
-    try record.fields.append(allocator, .{ .name = "right_inset", .value = .{ .number = 99 } });
+    try record.append(allocator, .{ .name = "right_inset", .value = .{ .number = 99 } });
     state.defineNodeFieldPath(object, "layout", "layout.right_inset", .{ .record = record }, 0, null) catch |err| {
         const original = state.getNodeField(object, "layout").?.record;
         try testing.expectEqual(@as(f32, 12), original.field("x").?.number);
@@ -1336,7 +1336,40 @@ fn exerciseGroupClone(allocator: std.mem.Allocator) !void {
     try testing.expect(ast.Type.eql(copy.group.ty, group.group.ty));
     try testing.expectEqual(@as(usize, 2), copy.group.children.items.len);
     try testing.expect(copy.group.children.items.ptr != group.group.children.items.ptr);
-    try testing.expect(copy.group.children.items[0].record.fields.items.ptr != copy.group.children.items[1].record.fields.items.ptr);
+    try copy.group.children.items[0].record.put(allocator, "value", .{ .number = 4 }, null);
+    try testing.expectEqual(@as(f32, 4), copy.group.children.items[0].record.field("value").?.number);
+    for ([_]core.Value{ copy.group.children.items[1], group.group.children.items[0], input }) |other| {
+        try testing.expectEqual(@as(f32, 3), other.record.field("value").?.number);
+    }
+}
+
+fn exerciseRecordSharing(allocator: std.mem.Allocator) !void {
+    var inner = try placementInput(allocator);
+    var outer = core.RecordValue.init(ast.Type.recordType("Outer"));
+    defer outer.deinit(allocator);
+    try outer.put(allocator, "inner", inner, true);
+    inner = undefined;
+    var copy = try outer.clone(allocator);
+    defer copy.deinit(allocator);
+    // Copies share their fields until one of them changes.
+    try testing.expectEqual(outer.items().ptr, copy.items().ptr);
+    const nested = &(try copy.mutableItems(allocator))[0].value.record;
+    try testing.expect(outer.items().ptr != copy.items().ptr);
+    try nested.append(allocator, .{ .name = "added", .value = .{ .boolean = true } });
+    try testing.expect(outer.field("inner").?.record.field("added") == null);
+    try testing.expect(copy.field("inner").?.record.field("added").?.boolean);
+    try outer.put(allocator, "inner", .{ .number = 1 }, false);
+    try testing.expect(!outer.items()[0].explicit);
+    try testing.expect(copy.items()[0].explicit);
+    // A copy in another allocator owns its storage.
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const separate = try copy.clone(arena.allocator());
+    try testing.expect(separate.items().ptr != copy.items().ptr);
+}
+
+test "document state spec: record copies share fields until one of them changes" {
+    try allocation_testing.checkAllAllocationFailures(testing.allocator, exerciseRecordSharing, .{});
 }
 
 test "document state spec: group values clone independently under allocation failure" {

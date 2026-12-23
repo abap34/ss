@@ -45,13 +45,13 @@ pub fn evalRecord(
         // Checking requires a value for every field without a default.
         const default_expr = field.default_value orelse return error.InvalidValueTag;
         const field_value = try evalExpr(evaluation, page_id, scope, &default_env, current_origin, default_expr.*);
-        try putRecordFieldValue(state.allocator, &value, field.name, field_value, false);
+        try value.put(state.allocator, field.name, field_value, false);
     }
 
     evaluation.module_id = caller_module_id;
     for (record.fields.items) |field| {
         const field_value = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
-        try putRecordFieldValue(state.allocator, &value, field.name, field_value, true);
+        try value.put(state.allocator, field.name, field_value, true);
     }
     return .{ .record = value };
 }
@@ -77,7 +77,7 @@ fn evalRecordDefaults(
     for (resolved.decl.fields.items) |field| {
         const default_expr = field.default_value orelse continue;
         const field_value = try evalExpr(evaluation, page_id, scope, &default_env, current_origin, default_expr.*);
-        try putRecordFieldValue(state.allocator, &value, field.name, field_value, false);
+        try value.put(state.allocator, field.name, field_value, false);
     }
     return value;
 }
@@ -96,11 +96,8 @@ pub fn evalRecordUpdate(
         // Checking admits only `gap` on a Group.
         errdefer target.deinit(state.allocator);
         for (update.fields.items) |field| {
-            var field_value = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
-            var field_value_moved = false;
-            errdefer if (!field_value_moved) field_value.deinit(state.allocator);
+            const field_value = try evalExpr(evaluation, page_id, scope, env, current_origin, field.value);
             try updateRecordFieldPath(state.allocator, &target, field.path.items, field_value);
-            field_value_moved = true;
         }
         return target;
     }
@@ -148,12 +145,16 @@ pub fn evalPatchBody(
     return core.patch.literalValue(state.allocator, layout, ops, values);
 }
 
+/// Sets the field at `path`; the value is consumed even on failure.
 pub fn updateRecordFieldPath(
     allocator: std.mem.Allocator,
     target: *core.Value,
     path: []const ast.RecordPathSegment,
     value: core.Value,
 ) !void {
+    if (path.len == 1 and target.* == .record) return target.record.put(allocator, path[0].name, value, true);
+    var owned = value;
+    errdefer owned.deinit(allocator);
     if (path.len == 0) return error.UnknownField;
     if (target.* == .group) {
         if (!std.mem.eql(u8, path[0].name, "gap")) return error.UnknownField;
@@ -162,37 +163,16 @@ pub fn updateRecordFieldPath(
         return;
     }
     if (target.* != .record) return error.InvalidValueTag;
-    if (path.len == 1) {
-        try putRecordFieldValue(allocator, &target.record, path[0].name, value, true);
-        return;
-    }
-    for (target.record.fields.items) |*field| {
-        if (!std.mem.eql(u8, field.name, path[0].name)) continue;
-        try updateRecordFieldPath(allocator, &field.value, path[1..], value);
-        return;
-    }
-    return error.UnknownField;
+    const field = for (try target.record.mutableItems(allocator)) |*field| {
+        if (std.mem.eql(u8, field.name, path[0].name)) break field;
+    } else return error.UnknownField;
+    const moved = owned;
+    owned = .{ .none = {} };
+    try updateRecordFieldPath(allocator, &field.value, path[1..], moved);
 }
 
 fn findRecordDecl(state: *const core.DocumentState, module_id: ?core.SourceModuleId, type_name: []const u8) ?declarations.RecordDescriptor {
     return state.declaration_index.record(.{ .module_id = module_id orelse return null, .name = type_name });
-}
-
-fn putRecordFieldValue(allocator: std.mem.Allocator, record: *core.RecordValue, name: []const u8, value: core.Value, explicit: bool) !void {
-    var owned = value;
-    errdefer owned.deinit(allocator);
-    for (record.fields.items) |*field| {
-        if (!std.mem.eql(u8, field.name, name)) continue;
-        field.value.deinit(allocator);
-        field.value = owned;
-        field.explicit = explicit;
-        return;
-    }
-    try record.fields.append(allocator, .{
-        .name = name,
-        .value = owned,
-        .explicit = explicit,
-    });
 }
 
 pub fn materializePropertyRecord(

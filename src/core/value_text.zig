@@ -61,7 +61,7 @@ fn appendTaggedValueJson(allocator: std.mem.Allocator, out: *std.ArrayList(u8), 
             try out.appendSlice(allocator, "{\"kind\":\"record\",\"type\":");
             try type_json.append(allocator, out, record.ty);
             try out.appendSlice(allocator, ",\"fields\":[");
-            for (record.fields.items, 0..) |field, index| {
+            for (record.items(), 0..) |field, index| {
                 if (index > 0) try out.append(allocator, ',');
                 try out.appendSlice(allocator, "{\"name\":");
                 try json.appendString(allocator, out, field.name);

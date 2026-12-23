@@ -42,7 +42,7 @@ fn register(state: *core.DocumentState, page: core.NodeId, ty: Type, field_name:
     var value = core.Value{ .record = .init(try ty.clone(state.allocator)) };
     defer value.deinit(state.allocator);
     var cloned = try field.clone(state.allocator);
-    value.record.fields.append(state.allocator, .{ .name = field_name, .value = cloned }) catch |err| {
+    value.record.append(state.allocator, .{ .name = field_name, .value = cloned }) catch |err| {
         cloned.deinit(state.allocator);
         return err;
     };
@@ -99,7 +99,7 @@ test "display evaluation: concrete generic results retain input type and placeme
     defer text.deinit(testing.allocator);
     try testing.expect(Type.eql(Type.string, text.record.ty.arguments[0]));
     try testing.expectEqualStrings("Second", text.record.field("value").?.string);
-    try testing.expectEqual(@as(usize, 1), state.getNode(first).?.placement.?.value.record.fields.items.len);
+    try testing.expectEqual(@as(usize, 1), state.getNode(first).?.placement.?.value.record.items().len);
 }
 
 test "display evaluation: captured functions survive between displays in one evaluation context" {
@@ -365,13 +365,13 @@ test "native display: exactly three kinds validate structured text and image inp
         var value = try node.placement.?.renderValue().clone(testing.allocator);
         defer value.deinit(testing.allocator);
         try core.native_display.validateValue(&state, value, kind);
-        for (value.record.fields.items) |*field| {
+        for (try value.record.mutableItems(testing.allocator)) |*field| {
             if (!std.mem.eql(u8, field.name, if (kind == .text) "content" else "source")) continue;
             const saved = field.value;
             field.value = .{ .string = "Not a structured input" };
             try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, kind));
             field.value = saved;
-            for (field.value.record.fields.items) |*nested| {
+            for (try field.value.record.mutableItems(testing.allocator)) |*nested| {
                 if (!std.mem.eql(u8, nested.name, "source") and !std.mem.eql(u8, nested.name, "kind")) continue;
                 const original = nested.value;
                 nested.value = .{ .number = 1 };
@@ -605,9 +605,9 @@ test "native code display: nominal identity and language input are required" {
     try testing.expect((try prepareTarget(&state, native_type)) == .function);
     var value = core.Value{ .record = .init(native_type) };
     defer value.deinit(testing.allocator);
-    try value.record.fields.append(testing.allocator, .{ .name = "source", .value = .{ .string = "Source" } });
+    try value.record.append(testing.allocator, .{ .name = "source", .value = .{ .string = "Source" } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .text));
-    try value.record.fields.append(testing.allocator, .{ .name = "language", .value = .{ .number = 1 } });
+    try value.record.append(testing.allocator, .{ .name = "language", .value = .{ .number = 1 } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .text));
 }
 
@@ -636,9 +636,9 @@ test "native asset display: local names and incomplete inputs cannot impersonate
         } else try testing.expect(target == .function);
         var value = core.Value{ .record = .init(native_type) };
         defer value.deinit(testing.allocator);
-        try value.record.fields.append(testing.allocator, .{ .name = if (std.mem.eql(u8, case.name, "Icon")) "name" else "path", .value = .{ .string = "Missing style" } });
+        try value.record.append(testing.allocator, .{ .name = if (std.mem.eql(u8, case.name, "Icon")) "name" else "path", .value = .{ .string = "Missing style" } });
         try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, case.kind));
-        try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("ImageStyle").inModule(0)) } });
+        try value.record.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("ImageStyle").inModule(0)) } });
         try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, case.kind));
     }
 }
@@ -680,9 +680,9 @@ test "native text display: nominal identity and complete input are required" {
     try testing.expectEqual(core.native_display.Kind.text, (try prepareTarget(&state, native_type)).native.kind);
     var value = core.Value{ .record = .init(native_type) };
     defer value.deinit(testing.allocator);
-    try value.record.fields.append(testing.allocator, .{ .name = "content", .value = .{ .string = "Missing style" } });
+    try value.record.append(testing.allocator, .{ .name = "content", .value = .{ .string = "Missing style" } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .text));
-    try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("TextStyle").inModule(0)) } });
+    try value.record.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(Type.recordType("TextStyle").inModule(0)) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .text));
 }
 
@@ -1379,11 +1379,11 @@ test "native latex display: configuration must have the declared nominal type" {
     try testing.expect((try prepareTarget(&state, native_type)) == .function);
     var value = core.Value{ .record = .init(native_type) };
     defer value.deinit(testing.allocator);
-    try value.record.fields.append(testing.allocator, .{ .name = "source", .value = .{ .string = "Body" } });
+    try value.record.append(testing.allocator, .{ .name = "source", .value = .{ .string = "Body" } });
     const style_type = Type.recordType("ImageStyle").inModule(state.moduleByPathOrSpec("std:internal/style").?.id);
-    try value.record.fields.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(style_type) } });
+    try value.record.append(testing.allocator, .{ .name = "style", .value = .{ .record = .init(style_type) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .image));
-    try value.record.fields.append(testing.allocator, .{ .name = "latex_config", .value = .{ .record = .init(Type.recordType("LatexConfig").inModule(0)) } });
+    try value.record.append(testing.allocator, .{ .name = "latex_config", .value = .{ .record = .init(Type.recordType("LatexConfig").inModule(0)) } });
     try testing.expectError(error.InvalidNativeDisplay, core.native_display.validateValue(&state, value, .image));
 }
 
@@ -1718,7 +1718,7 @@ test "native path display: nominal contracts and finite positive dimensions are 
     const node = state.getNode(state.placementRootsOf(state.graph.page_order.items[0])[0]).?;
     var value = try node.placement.?.renderValue().clone(testing.allocator);
     defer value.deinit(testing.allocator);
-    for (value.record.fields.items) |*field| {
+    for (try value.record.mutableItems(testing.allocator)) |*field| {
         if (std.mem.eql(u8, field.name, "width") or std.mem.eql(u8, field.name, "height")) {
             const saved = field.value;
             for ([_]f32{ 0, -1, std.math.inf(f32), std.math.nan(f32) }) |invalid| {

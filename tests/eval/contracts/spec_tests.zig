@@ -90,8 +90,8 @@ test "runtime contracts: placement references validate the complete registered i
     var read = try eval_value.placementMember(&state, placed.object, "value");
     defer read.deinit(storage);
     try testing.expect(Type.eql(input_type, read.record.ty));
-    try read.record.fields.append(storage, .{ .name = "new", .value = .{ .number = 4 } });
-    try testing.expectEqual(@as(usize, 0), state.getNode(placed.object).?.placement.?.value.record.fields.items.len);
+    try read.record.append(storage, .{ .name = "new", .value = .{ .number = 4 } });
+    try testing.expectEqual(@as(usize, 0), state.getNode(placed.object).?.placement.?.value.record.items().len);
     const owner = try eval_value.placementMember(&state, placed.object, "page");
     try testing.expectEqual(page, owner.page);
     const document = try eval_value.placementMember(&state, placed.object, "document");

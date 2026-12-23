@@ -17,14 +17,14 @@ pub fn native(state: *core.DocumentState, page: core.NodeId, name: []const u8, k
     defer source.deinit(state.allocator);
     const owned = try state.copyString(content);
     try state.setStringProvenance(owned, state.stringProvenance(content));
-    try source.record.fields.append(state.allocator, .{ .name = "source", .value = .{ .string = owned } });
+    try source.record.append(state.allocator, .{ .name = "source", .value = .{ .string = owned } });
     try put(state.allocator, &source.record, "kind", .{ .enum_case = .{ .enum_name = if (native_kind == .text) "TextContentKind" else "ImageSourceKind", .case_name = if (kind == .image) "file" else @tagName(kind) } });
     if (native_kind == .image) {
         try put(state.allocator, &source.record, "pdf_page", .{ .number = 1 });
         try put(state.allocator, &source.record, "pdf_box", .{ .enum_case = .{ .enum_name = "PdfBox", .case_name = "crop" } });
         try put(state.allocator, &source.record, "min_height", .{ .number = 30 });
     }
-    try input.record.fields.append(state.allocator, .{ .name = "style", .value = .{ .record = .init(ast.Type.recordType(if (native_kind == .text) "TextStyle" else "ImageStyle")) } });
+    try input.record.append(state.allocator, .{ .name = "style", .value = .{ .record = .init(ast.Type.recordType(if (native_kind == .text) "TextStyle" else "ImageStyle")) } });
     if (native_kind == .text) {
         var code_style = core.Value{ .record = .init(ast.Type.recordType("CodeStyle")) };
         defer code_style.deinit(state.allocator);
@@ -89,19 +89,11 @@ pub fn setPath(state: *core.DocumentState, id: core.NodeId, root: []const u8, pa
 }
 
 fn ensureRecord(allocator: std.mem.Allocator, record: *core.RecordValue, key: []const u8) !*core.RecordValue {
-    for (record.fields.items) |*field| if (std.mem.eql(u8, field.name, key)) return &field.value.record;
-    try record.fields.append(allocator, .{ .name = key, .value = .{ .record = .init(ast.Type.recordType("Style")) } });
-    return &record.fields.items[record.fields.items.len - 1].value.record;
+    if (record.field(key) == null) try record.append(allocator, .{ .name = key, .value = .{ .record = .init(ast.Type.recordType("Style")) } });
+    for (try record.mutableItems(allocator)) |*field| if (std.mem.eql(u8, field.name, key)) return &field.value.record;
+    unreachable;
 }
 
 fn put(allocator: std.mem.Allocator, record: *core.RecordValue, key: []const u8, value: core.Value) !void {
-    var copy = try value.clone(allocator);
-    errdefer copy.deinit(allocator);
-    for (record.fields.items) |*field| if (std.mem.eql(u8, field.name, key)) {
-        field.value.deinit(allocator);
-        field.value = copy;
-        field.explicit = true;
-        return;
-    };
-    try record.fields.append(allocator, .{ .name = key, .value = copy, .explicit = true });
+    try record.put(allocator, key, try value.clone(allocator), true);
 }

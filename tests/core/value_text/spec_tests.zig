@@ -146,10 +146,10 @@ fn initDocumentStateWithTaggedRecordDefault() !core.DocumentState {
 fn styleValue(allocator: std.mem.Allocator) !core.Value {
     var font = core.RecordValue.init(ast.Type.recordType("Font"));
     errdefer font.deinit(allocator);
-    try font.fields.append(allocator, .{ .name = "family", .value = .{ .string = "Helvetica" }, .explicit = true });
+    try font.append(allocator, .{ .name = "family", .value = .{ .string = "Helvetica" }, .explicit = true });
     var style = core.RecordValue.init(ast.Type.recordType("TextStyle"));
     errdefer style.deinit(allocator);
-    try style.fields.append(allocator, .{ .name = "font", .value = .{ .record = font }, .explicit = true });
+    try style.append(allocator, .{ .name = "font", .value = .{ .record = font }, .explicit = true });
     return .{ .record = style };
 }
 
@@ -169,7 +169,7 @@ fn exerciseAppliedRecordTypes(allocator: std.mem.Allocator) !void {
     defer selected.deinit(allocator);
     var record = core.RecordValue.init(try Type.recordType("Box").inModule(2).withArguments(allocator, &.{ action, selected, placed }));
     defer record.deinit(allocator);
-    try record.fields.append(allocator, .{ .name = "count", .value = .{ .number = 3 } });
+    try record.append(allocator, .{ .name = "count", .value = .{ .number = 3 } });
     var copy = try record.clone(allocator);
     defer copy.deinit(allocator);
     try testing.expect(Type.eql(record.ty, copy.ty));

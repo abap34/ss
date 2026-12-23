@@ -801,40 +801,119 @@ pub const RecordFieldValue = struct {
 };
 
 /// Owns type structure, fields and their values; nominal and field names are borrowed.
+/// Clones share the fields until one of them changes.
 pub const RecordValue = struct {
     ty: Type,
-    fields: std.ArrayList(RecordFieldValue),
+    storage: ?*Storage = null,
+
+    const Storage = struct {
+        allocator: Allocator,
+        references: std.atomic.Value(usize) = .init(1),
+        fields: std.ArrayList(RecordFieldValue) = .empty,
+
+        fn create(allocator: Allocator, capacity: usize) !*Storage {
+            const storage = try allocator.create(Storage);
+            errdefer allocator.destroy(storage);
+            storage.* = .{ .allocator = allocator };
+            try storage.fields.ensureTotalCapacity(allocator, capacity);
+            return storage;
+        }
+
+        /// A storage of its own whose fields are clones of these.
+        fn copy(self: *const Storage, allocator: Allocator, capacity: usize) !*Storage {
+            const result = try create(allocator, @max(capacity, self.fields.items.len));
+            errdefer result.release();
+            for (self.fields.items) |item| result.fields.appendAssumeCapacity(try item.clone(allocator));
+            return result;
+        }
+
+        fn release(self: *Storage) void {
+            if (self.references.fetchSub(1, .acq_rel) != 1) return;
+            const allocator = self.allocator;
+            for (self.fields.items) |*item| item.deinit(allocator);
+            self.fields.deinit(allocator);
+            allocator.destroy(self);
+        }
+
+        fn sharesWith(self: *const Storage, allocator: Allocator) bool {
+            if (self.allocator.vtable != allocator.vtable) return false;
+            // The global allocator has no state, and its pointer is undefined.
+            return allocator.vtable == std.heap.smp_allocator.vtable or self.allocator.ptr == allocator.ptr;
+        }
+    };
 
     /// Takes ownership of the type's structural storage.
     pub fn init(ty: Type) RecordValue {
         std.debug.assert(ty.kind == .record);
-        return .{
-            .ty = ty,
-            .fields = .empty,
-        };
+        return .{ .ty = ty };
     }
 
     pub fn deinit(self: *RecordValue, allocator: Allocator) void {
         self.ty.deinit(allocator);
-        for (self.fields.items) |*item| item.deinit(allocator);
-        self.fields.deinit(allocator);
+        if (self.storage) |storage| storage.release();
+        self.storage = null;
     }
 
     pub fn clone(self: RecordValue, allocator: Allocator) anyerror!RecordValue {
         var copied = RecordValue.init(try self.ty.clone(allocator));
         errdefer copied.deinit(allocator);
-        try copied.fields.ensureTotalCapacity(allocator, self.fields.items.len);
-        for (self.fields.items) |item| {
-            copied.fields.appendAssumeCapacity(try item.clone(allocator));
-        }
+        const storage = self.storage orelse return copied;
+        if (storage.sharesWith(allocator)) {
+            _ = storage.references.fetchAdd(1, .monotonic);
+            copied.storage = storage;
+        } else copied.storage = try storage.copy(allocator, 0);
         return copied;
     }
 
+    pub fn items(self: RecordValue) []const RecordFieldValue {
+        return if (self.storage) |storage| storage.fields.items else &.{};
+    }
+
+    /// The fields for changing them in place, no longer shared with clones.
+    pub fn mutableItems(self: *RecordValue, allocator: Allocator) ![]RecordFieldValue {
+        if (self.storage == null) return &.{};
+        return (try self.ownStorage(allocator, 0)).fields.items;
+    }
+
+    fn ownStorage(self: *RecordValue, allocator: Allocator, extra: usize) !*Storage {
+        const shared = self.storage orelse {
+            self.storage = try Storage.create(allocator, extra);
+            return self.storage.?;
+        };
+        if (shared.references.load(.acquire) == 1) return shared;
+        const own = try shared.copy(allocator, shared.fields.items.len + extra);
+        shared.release();
+        self.storage = own;
+        return own;
+    }
+
     pub fn field(self: RecordValue, name: []const u8) ?Value {
-        for (self.fields.items) |item| {
+        for (self.items()) |item| {
             if (std.mem.eql(u8, item.name, name)) return item.value;
         }
         return null;
+    }
+
+    /// Adds a field the record does not have. Takes ownership of its value on success.
+    pub fn append(self: *RecordValue, allocator: Allocator, added: RecordFieldValue) !void {
+        const storage = try self.ownStorage(allocator, 1);
+        try storage.fields.append(allocator, added);
+    }
+
+    /// Sets or adds a field; the value is consumed even on failure. A null
+    /// `explicit` keeps whether an existing field was written explicitly.
+    pub fn put(self: *RecordValue, allocator: Allocator, name: []const u8, value: Value, explicit: ?bool) !void {
+        var owned = value;
+        errdefer owned.deinit(allocator);
+        for (self.items(), 0..) |existing, index| {
+            if (!std.mem.eql(u8, existing.name, name)) continue;
+            const slot = &(try self.mutableItems(allocator))[index];
+            slot.value.deinit(allocator);
+            slot.value = owned;
+            if (explicit) |flag| slot.explicit = flag;
+            return;
+        }
+        try self.append(allocator, .{ .name = name, .value = owned, .explicit = explicit orelse true });
     }
 };
 
@@ -864,7 +943,7 @@ pub const GroupValue = struct {
 /// Runtime values own selections, record fields, group children, paths and constraints.
 /// Strings, nominal names and function identities are borrowed from module syntax,
 /// document strings/content, or the evaluator's closure store. Those owners must
-/// outlive every copy: clone duplicates owned storage without extending borrows.
+/// outlive every copy: clone copies or shares owned storage without extending borrows.
 pub const Value = union(ValueTag) {
     none: void,
     document: NodeId,

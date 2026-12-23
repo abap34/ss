@@ -390,23 +390,18 @@ pub const Concrete = struct {
     }
 
     pub fn putField(self: Concrete, record: *Value, entry: Ops.Entry, value: Value) !void {
-        var owned_value = value;
-        errdefer owned_value.deinit(self.gpa);
-        if (record.* == .group) {
-            if (!std.mem.eql(u8, entry.field, "gap") or owned_value != .number) return error.InvalidPatch;
-            record.group.gap = owned_value.number;
-            return;
-        }
-        if (record.* != .record) return error.InvalidPatch;
-        for (record.record.fields.items) |*item| {
-            if (!std.mem.eql(u8, item.name, entry.field)) continue;
-            item.value.deinit(self.gpa);
-            item.value = owned_value;
+        switch (record.*) {
             // A nested patch keeps whether the field itself was written.
-            if (entry.set != null) item.explicit = true;
-            return;
+            .record => |*target| return target.put(self.gpa, entry.field, value, if (entry.set != null) true else null),
+            .group => |*group| if (value == .number and std.mem.eql(u8, entry.field, "gap")) {
+                group.gap = value.number;
+                return;
+            },
+            else => {},
         }
-        try record.record.fields.append(self.gpa, .{ .name = entry.field, .value = owned_value });
+        var rejected = value;
+        rejected.deinit(self.gpa);
+        return error.InvalidPatch;
     }
 
     pub fn wrap(self: Concrete, like: Value, trie: Ops.T) !Value {
@@ -507,13 +502,13 @@ pub fn hash(hasher: anytype, value: model.Value) void {
         },
         .record => |record| {
             hashType(hasher, record.ty);
-            hashInt(hasher, record.fields.items.len);
+            hashInt(hasher, record.items().len);
             var previous: ?[]const u8 = null;
             // Visit fields by name without allocating: repeatedly take the
             // least name greater than the previous one.
-            for (record.fields.items) |_| {
+            for (record.items()) |_| {
                 var next: ?*const model.RecordFieldValue = null;
-                for (record.fields.items) |*item| {
+                for (record.items()) |*item| {
                     if (previous) |name| if (!std.mem.lessThan(u8, name, item.name)) continue;
                     if (next == null or std.mem.lessThan(u8, item.name, next.?.name)) next = item;
                 }

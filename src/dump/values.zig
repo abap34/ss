@@ -31,7 +31,7 @@ fn write(object: *json.Object, value: core.Value) anyerror!void {
         .record => |record| {
             try core.type_json.writeField(object, "type", record.ty);
             var fields = try object.arrayField("fields");
-            for (record.fields.items) |field| {
+            for (record.items()) |field| {
                 var item = try fields.objectItem();
                 try item.stringField("name", field.name);
                 try item.boolField("explicit", field.explicit);

@@ -2627,7 +2627,7 @@ test "compiler semantics: ordinary field defaults evaluate with their declared t
     try testing.expectEqualStrings("beta", inner.field("mode").?.enum_case.case_name);
     try testing.expectEqual(@as(f32, 3), card.field("calculated").?.number);
     try testing.expectEqualStrings("ab", card.field("joined").?.string);
-    for (card.fields.items) |field| try testing.expect(!field.explicit);
+    for (card.items()) |field| try testing.expect(!field.explicit);
 
     try expectBodyTextDefaults(
         \\page main

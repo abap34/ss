@@ -224,7 +224,7 @@ test "nominal values: tagged defaults and clones retain nested identities" {
     const allocator = testing.allocator;
     var record = core.RecordValue.init(Type.recordType("Style").inModule(1));
     defer record.deinit(allocator);
-    try record.fields.append(allocator, .{
+    try record.append(allocator, .{
         .name = "mode",
         .value = .{ .enum_case = .{ .enum_name = "Mode", .module_id = 2, .case_name = "first" } },
     });
