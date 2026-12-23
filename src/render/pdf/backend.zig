@@ -669,25 +669,11 @@ pub const ResourceFiles = struct {
         try std.Io.Dir.cwd().createDirPath(io, directory);
         errdefer std.Io.Dir.cwd().deleteTree(io, directory) catch {};
 
-        const entries = try allocator.alloc(Entry, graph.entries.len);
-        var initialized: usize = 0;
-        errdefer {
-            for (entries[0..initialized]) |entry| allocator.free(entry.path);
-            allocator.free(entries);
-        }
-        for (graph.entries, 0..) |*resource, index| {
-            const hex = std.fmt.bytesToHex(resource.id, .lower);
-            const path = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}.{s}", .{ directory, hex, resource.extension() }, 0);
-            errdefer allocator.free(path);
-            try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = resource.bytes, .flags = .{ .truncate = true } });
-            entries[index] = .{ .id = resource.id, .kind = resource.kind, .path = path };
-            initialized += 1;
-        }
         return .{
             .allocator = allocator,
             .io = io,
             .directory = directory,
-            .entries = entries,
+            .entries = try writeEntries(allocator, io, graph, directory, writeTemporaryResource),
             .cleanup_directory = true,
         };
     }
@@ -702,6 +688,22 @@ pub const ResourceFiles = struct {
         errdefer allocator.free(directory);
         try std.Io.Dir.cwd().createDirPath(io, directory);
 
+        return .{
+            .allocator = allocator,
+            .io = io,
+            .directory = directory,
+            .entries = try writeEntries(allocator, io, graph, directory, materializeCachedResource),
+            .cleanup_directory = false,
+        };
+    }
+
+    fn writeEntries(
+        allocator: Allocator,
+        io: std.Io,
+        graph: *const render_ir.ResourceGraph,
+        directory: []const u8,
+        comptime write: fn (std.Io, []const u8, []const u8) anyerror!void,
+    ) ![]Entry {
         const entries = try allocator.alloc(Entry, graph.entries.len);
         var initialized: usize = 0;
         errdefer {
@@ -712,17 +714,11 @@ pub const ResourceFiles = struct {
             const hex = std.fmt.bytesToHex(resource.id, .lower);
             const path = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}.{s}", .{ directory, hex, resource.extension() }, 0);
             errdefer allocator.free(path);
-            try materializeCachedResource(io, path, resource.bytes);
+            try write(io, path, resource.bytes);
             entries[index] = .{ .id = resource.id, .kind = resource.kind, .path = path };
             initialized += 1;
         }
-        return .{
-            .allocator = allocator,
-            .io = io,
-            .directory = directory,
-            .entries = entries,
-            .cleanup_directory = false,
-        };
+        return entries;
     }
 
     pub fn deinit(self: *ResourceFiles) void {
@@ -740,11 +736,11 @@ pub const ResourceFiles = struct {
     }
 };
 
-fn materializeCachedResource(
-    io: std.Io,
-    path: []const u8,
-    bytes: []const u8,
-) !void {
+fn writeTemporaryResource(io: std.Io, path: []const u8, bytes: []const u8) anyerror!void {
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = bytes, .flags = .{ .truncate = true } });
+}
+
+fn materializeCachedResource(io: std.Io, path: []const u8, bytes: []const u8) anyerror!void {
     if (cachedResourceFileAvailable(io, path, bytes)) return;
     utils.fs.writeFile(io, path, bytes) catch |err| {
         // Another renderer may have published the same bytes first.

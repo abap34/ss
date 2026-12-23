@@ -195,7 +195,6 @@ pub const ObjectCommand = struct {
     asset_deps: []const core.prepared.AssetDependency = &.{},
     latex_preamble: []const u8,
     latex_engine: LatexEngine,
-    latex_kind: LatexFragmentKind = .body,
     origin: ?core.SourceOrigin = null,
 };
 
@@ -433,7 +432,6 @@ fn initObjectCommand(
         .asset_deps = object.asset_deps,
         .latex_preamble = object.latex_preamble,
         .latex_engine = object.latex_engine,
-        .latex_kind = .body,
         .origin = object.origin,
     };
 }

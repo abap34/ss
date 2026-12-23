@@ -213,16 +213,18 @@ fn collectPreparedPagePreloadTasks(ctx: *DrawContext, pages: *const core.prepare
             if (!object.attached or object.asset_deps.len == 0) continue;
             deps.clearRetainingCapacity();
             const target = preparedObjectDiagnosticTarget(page.page_id, object);
-            try collectPreparedObjectPreloads(ctx, object, target, &tasks, &seen, &deps);
+            try collectDependencyPreloads(ctx, object, target, &tasks, &seen, &deps);
         }
     }
 
     return try tasks.toOwnedSlice(ctx.allocator);
 }
 
-fn collectPreparedObjectPreloads(
+/// Collects the artifacts of the asset dependencies of a prepared object or
+/// of a drawing command.
+fn collectDependencyPreloads(
     ctx: *DrawContext,
-    object: *const core.prepared.PreparedObject,
+    object: anytype,
     target: RenderDiagnosticTarget,
     tasks: *std.ArrayList(PreloadTask),
     seen: *std.StringHashMap(usize),
@@ -231,25 +233,17 @@ fn collectPreparedObjectPreloads(
     for (object.asset_deps) |dep| {
         const dep_target = targetWithContentSpan(target, dep.content_start, dep.content_end);
         switch (dep.kind) {
-            .inline_math, .display_math => {
-                const kind: LatexFragmentKind = if (dep.kind == .display_math) .display_math else .inline_math;
-                try registerPlanPreloadTask(ctx, tasks, seen, deps, .{ .latex = try (LatexPreload{
-                    .source = dep.source,
-                    .preamble = object.latex_preamble,
-                    .engine = object.latex_engine,
-                    .kind = kind,
-                    .target = dep_target,
-                }).clone(ctx.allocator) });
-            },
-            .latex_body => {
-                try registerPlanPreloadTask(ctx, tasks, seen, deps, .{ .latex = try (LatexPreload{
-                    .source = dep.source,
-                    .preamble = object.latex_preamble,
-                    .engine = object.latex_engine,
-                    .kind = .body,
-                    .target = dep_target,
-                }).clone(ctx.allocator) });
-            },
+            .inline_math, .display_math, .latex_body => try registerPlanPreloadTask(ctx, tasks, seen, deps, .{ .latex = try (LatexPreload{
+                .source = dep.source,
+                .preamble = object.latex_preamble,
+                .engine = object.latex_engine,
+                .kind = switch (dep.kind) {
+                    .inline_math => .inline_math,
+                    .display_math => .display_math,
+                    else => .body,
+                },
+                .target = dep_target,
+            }).clone(ctx.allocator) }),
             .icon => try registerPlanPreloadTask(ctx, tasks, seen, deps, .{ .icon = .{
                 .source = try ctx.allocator.dupe(u8, dep.source),
                 .target = dep_target,
@@ -275,7 +269,7 @@ pub fn collectObjectPreloads(
 ) !void {
     const target = objectDiagnosticTarget(command);
     if (command.asset_deps.len != 0) {
-        try collectAssetDepsForPlan(ctx, command, target, tasks, seen, page_deps);
+        try collectDependencyPreloads(ctx, command, target, tasks, seen, page_deps);
         if (command.render.kind() == .text or command.render.kind() == .latex or command.render.kind() == .vector_asset) return;
     } else if (command.render.kind() == .text) {
         return;
@@ -283,11 +277,11 @@ pub fn collectObjectPreloads(
     switch (command.render.kind()) {
         .text => {},
         .latex => {
-            if (command.latex_kind == .body) try registerPlanPreloadTask(ctx, tasks, seen, page_deps, .{ .latex = try (LatexPreload{
+            try registerPlanPreloadTask(ctx, tasks, seen, page_deps, .{ .latex = try (LatexPreload{
                 .source = command.content,
                 .preamble = command.latex_preamble,
                 .engine = command.latex_engine,
-                .kind = command.latex_kind,
+                .kind = .body,
                 .target = targetWithContentSpan(target, 0, command.content.len),
             }).clone(ctx.allocator) });
         },
@@ -314,52 +308,6 @@ pub fn collectObjectPreloads(
             }
         },
         .code, .vector_path, .chrome_only => {},
-    }
-}
-
-fn collectAssetDepsForPlan(
-    ctx: *DrawContext,
-    command: *const ObjectCommand,
-    target: RenderDiagnosticTarget,
-    tasks: *std.ArrayList(PreloadTask),
-    seen: *std.StringHashMap(usize),
-    page_deps: *std.ArrayList(usize),
-) !void {
-    for (command.asset_deps) |dep| {
-        const dep_target = targetWithContentSpan(target, dep.content_start, dep.content_end);
-        switch (dep.kind) {
-            .inline_math, .display_math => {
-                const kind: LatexFragmentKind = if (dep.kind == .display_math) .display_math else .inline_math;
-                try registerPlanPreloadTask(ctx, tasks, seen, page_deps, .{ .latex = try (LatexPreload{
-                    .source = dep.source,
-                    .preamble = command.latex_preamble,
-                    .engine = command.latex_engine,
-                    .kind = kind,
-                    .target = dep_target,
-                }).clone(ctx.allocator) });
-            },
-            .latex_body => {
-                if (command.latex_kind == .body) try registerPlanPreloadTask(ctx, tasks, seen, page_deps, .{ .latex = try (LatexPreload{
-                    .source = dep.source,
-                    .preamble = command.latex_preamble,
-                    .engine = command.latex_engine,
-                    .kind = command.latex_kind,
-                    .target = dep_target,
-                }).clone(ctx.allocator) });
-            },
-            .icon => try registerPlanPreloadTask(ctx, tasks, seen, page_deps, .{ .icon = .{
-                .source = try ctx.allocator.dupe(u8, dep.source),
-                .target = dep_target,
-            } }),
-            .vector_pdf => {
-                const source = try artifacts.resolveAssetPath(artifactContext(ctx), dep.source);
-                try registerPlanPreloadTask(ctx, tasks, seen, page_deps, .{ .vector_pdf = .{
-                    .source = source,
-                    .target = dep_target,
-                } });
-            },
-            .raster_asset => {},
-        }
     }
 }
 

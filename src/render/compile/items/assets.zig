@@ -30,7 +30,7 @@ pub fn pdfAssetPlacement(ctx: *DrawContext, command: *const ObjectCommand, sourc
 }
 
 pub fn drawLatexCommand(ctx: *DrawContext, command: *const ObjectCommand, frame: Frame, latex: LatexPaint) !void {
-    const asset = try artifacts.renderLatexToPdf(artifactContext(ctx), command.content, command.latex_preamble, command.latex_engine, command.latex_kind);
+    const asset = try artifacts.renderLatexToPdf(artifactContext(ctx), command.content, command.latex_preamble, command.latex_engine, .body);
     defer ctx.allocator.free(asset.path);
     const scale = @max(@as(f32, 1), latex.min_height / asset.height) * latex.scale;
     const draw_frame = content_placement.fittedFrame(frame, .{ .width = asset.width * scale, .height = asset.height * scale }, latex.horizontal_align);

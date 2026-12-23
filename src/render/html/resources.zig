@@ -354,8 +354,7 @@ fn add(
     };
     try assets.ensureUnusedCapacity(allocator, 1);
     try asset_index.ensureUnusedCapacity(1);
-    const hex = std.fmt.bytesToHex(digest, .lower);
-    const relative_path = try std.fmt.allocPrint(allocator, "assets/{s}.{s}", .{ hex, resource.extension() });
+    const relative_path = try assetPath(allocator, digest, resource.extension());
     assets.appendAssumeCapacity(.{
         .kind = kind,
         .resource = id,
@@ -392,26 +391,18 @@ fn addFont(
             else => return err,
         };
         if (cached) |cached_font| switch (cached_font.*) {
-            .local => {
-                try local_fonts.ensureUnusedCapacity(allocator, 1);
-                try local_font_index.ensureUnusedCapacity(1);
-                const owned_family = try allocator.dupe(u8, family);
-                local_fonts.appendAssumeCapacity(.{ .resource = id, .face_index = face_index, .family = owned_family });
-                local_font_index.putAssumeCapacityNoClobber(local_key, local_fonts.items.len - 1);
-                return;
-            },
+            .local => return addLocalFont(allocator, local_fonts, local_font_index, local_key, family),
             .resource => |face| {
                 try assets.ensureUnusedCapacity(allocator, 1);
                 try asset_index.ensureUnusedCapacity(1);
-                const hex = std.fmt.bytesToHex(face.digest, .lower);
-                const relative_path = try std.fmt.allocPrint(allocator, "assets/{s}.{s}", .{ hex, face.extension });
+                const relative_path = try assetPath(allocator, face.digest, face.extension);
                 face.bytes.retain();
                 assets.appendAssumeCapacity(.{
                     .kind = .font,
                     .resource = id,
                     .font_index = face_index,
                     .digest = face.digest,
-                    .media_type = if (std.mem.eql(u8, face.extension, "otf")) "font/otf" else "font/ttf",
+                    .media_type = fontMediaType(face.extension),
                     .relative_path = relative_path,
                     .bytes = face.bytes.bytes,
                     .owns_bytes = false,
@@ -423,14 +414,7 @@ fn addFont(
         };
     };
     const face = font_tools.extractFace(allocator, resource.bytes, face_index) catch |err| switch (err) {
-        error.FontEmbeddingRestricted => {
-            try local_fonts.ensureUnusedCapacity(allocator, 1);
-            try local_font_index.ensureUnusedCapacity(1);
-            const owned_family = try allocator.dupe(u8, family);
-            local_fonts.appendAssumeCapacity(.{ .resource = id, .face_index = face_index, .family = owned_family });
-            local_font_index.putAssumeCapacityNoClobber(local_key, local_fonts.items.len - 1);
-            return;
-        },
+        error.FontEmbeddingRestricted => return addLocalFont(allocator, local_fonts, local_font_index, local_key, family),
         else => return err,
     };
     errdefer allocator.free(face.bytes);
@@ -443,11 +427,26 @@ fn addFont(
         .resource = id,
         .font_index = face_index,
         .digest = identity.digest,
-        .media_type = if (std.mem.eql(u8, face.extension, "otf")) "font/otf" else "font/ttf",
+        .media_type = fontMediaType(face.extension),
         .relative_path = identity.relative_path,
         .bytes = face.bytes,
     });
     asset_index.putAssumeCapacityNoClobber(asset_key, assets.items.len - 1);
+}
+
+/// A font that may not be embedded is named by its family instead.
+fn addLocalFont(
+    allocator: std.mem.Allocator,
+    local_fonts: *std.ArrayList(LocalFont),
+    local_font_index: *std.AutoHashMap(LocalFontKey, usize),
+    key: LocalFontKey,
+    family: []const u8,
+) !void {
+    try local_fonts.ensureUnusedCapacity(allocator, 1);
+    try local_font_index.ensureUnusedCapacity(1);
+    const owned_family = try allocator.dupe(u8, family);
+    local_fonts.appendAssumeCapacity(.{ .resource = key.resource, .face_index = key.face_index, .family = owned_family });
+    local_font_index.putAssumeCapacityNoClobber(key, local_fonts.items.len - 1);
 }
 
 const Identity = struct {
@@ -458,8 +457,15 @@ const Identity = struct {
 fn identify(allocator: std.mem.Allocator, bytes: []const u8, extension: []const u8) !Identity {
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
-    const hex = std.fmt.bytesToHex(digest, .lower);
-    return .{ .digest = digest, .relative_path = try std.fmt.allocPrint(allocator, "assets/{s}.{s}", .{ hex, extension }) };
+    return .{ .digest = digest, .relative_path = try assetPath(allocator, digest, extension) };
+}
+
+fn assetPath(allocator: std.mem.Allocator, digest: [32]u8, extension: []const u8) ![]u8 {
+    return std.fmt.allocPrint(allocator, "assets/{s}.{s}", .{ std.fmt.bytesToHex(digest, .lower), extension });
+}
+
+fn fontMediaType(extension: []const u8) []const u8 {
+    return if (std.mem.eql(u8, extension, "otf")) "font/otf" else "font/ttf";
 }
 
 pub fn dataUrl(allocator: std.mem.Allocator, media_type: []const u8, bytes: []const u8) ![]u8 {

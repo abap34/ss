@@ -29,7 +29,6 @@ pub const Command = struct {
     render: core.render_paint.ResolvedRender,
     latex_preamble: []const u8,
     latex_engine: core.latex_config.LatexEngine,
-    latex_kind: []const u8,
     asset_deps: []const core.prepared.AssetDependency = &.{},
 };
 
@@ -87,7 +86,6 @@ pub fn renderPageKey(
             .render = command.render,
             .latex_preamble = command.latex_preamble,
             .latex_engine = command.latex_engine,
-            .latex_kind = @tagName(command.latex_kind),
             .asset_deps = command.asset_deps,
         });
     }
@@ -141,11 +139,10 @@ fn hashCommand(ctx: Context, hasher: *std.hash.Wyhash, command: Command) !void {
         }
     }
     if (command.render.kind() == .latex and command.asset_deps.len == 0) {
-        try hashLatexInputs(ctx, hasher, command.content, command.latex_preamble, command.latex_engine, command.latex_kind);
+        try hashLatexInputs(ctx, hasher, command.content, command.latex_preamble, command.latex_engine, "body");
     }
     hashPaint(hasher, command.render);
     switch (command.render.kind()) {
-        .latex => hashString(hasher, command.latex_kind),
         .vector_asset, .raster_asset => {
             if (core.fontawesome.parseSource(command.content) != null) {
                 hashString(hasher, core.fontawesome.cache_namespace);

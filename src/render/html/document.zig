@@ -197,24 +197,29 @@ fn writeBase64(out: *std.Io.Writer, bytes: []const u8) !void {
     }
 }
 
-fn writeText(out: *std.Io.Writer, value: []const u8) !void {
-    for (value) |byte| switch (byte) {
-        '&' => try out.writeAll("&amp;"),
-        '<' => try out.writeAll("&lt;"),
-        '>' => try out.writeAll("&gt;"),
-        else => try out.writeByte(byte),
+fn textEntity(byte: u8) ?[]const u8 {
+    return switch (byte) {
+        '&' => "&amp;",
+        '<' => "&lt;",
+        '>' => "&gt;",
+        else => null,
     };
 }
 
-fn writeAttribute(out: *std.Io.Writer, value: []const u8) !void {
-    for (value) |byte| switch (byte) {
-        '&' => try out.writeAll("&amp;"),
-        '<' => try out.writeAll("&lt;"),
-        '>' => try out.writeAll("&gt;"),
-        '"' => try out.writeAll("&quot;"),
-        '\'' => try out.writeAll("&#39;"),
-        else => try out.writeByte(byte),
+fn attributeEntity(byte: u8) ?[]const u8 {
+    return switch (byte) {
+        '"' => "&quot;",
+        '\'' => "&#39;",
+        else => textEntity(byte),
     };
+}
+
+fn writeText(out: *std.Io.Writer, value: []const u8) !void {
+    for (value) |byte| if (textEntity(byte)) |entity| try out.writeAll(entity) else try out.writeByte(byte);
+}
+
+fn writeAttribute(out: *std.Io.Writer, value: []const u8) !void {
+    for (value) |byte| if (attributeEntity(byte)) |entity| try out.writeAll(entity) else try out.writeByte(byte);
 }
 
 pub fn fragment(allocator: std.mem.Allocator, ir: *const render.Ir, assets: resources.References) ![]u8 {
@@ -770,23 +775,11 @@ fn appendRectStyle(allocator: std.mem.Allocator, out: *FragmentOutput, rect: ren
 }
 
 fn appendText(allocator: std.mem.Allocator, out: *FragmentOutput, value: []const u8) !void {
-    for (value) |byte| switch (byte) {
-        '&' => try out.appendSlice(allocator, "&amp;"),
-        '<' => try out.appendSlice(allocator, "&lt;"),
-        '>' => try out.appendSlice(allocator, "&gt;"),
-        else => try out.append(allocator, byte),
-    };
+    for (value) |byte| if (textEntity(byte)) |entity| try out.appendSlice(allocator, entity) else try out.append(allocator, byte);
 }
 
 fn appendAttribute(allocator: std.mem.Allocator, out: *FragmentOutput, value: []const u8) !void {
-    for (value) |byte| switch (byte) {
-        '&' => try out.appendSlice(allocator, "&amp;"),
-        '<' => try out.appendSlice(allocator, "&lt;"),
-        '>' => try out.appendSlice(allocator, "&gt;"),
-        '"' => try out.appendSlice(allocator, "&quot;"),
-        '\'' => try out.appendSlice(allocator, "&#39;"),
-        else => try out.append(allocator, byte),
-    };
+    for (value) |byte| if (attributeEntity(byte)) |entity| try out.appendSlice(allocator, entity) else try out.append(allocator, byte);
 }
 
 fn appendCssString(allocator: std.mem.Allocator, out: *FragmentOutput, value: []const u8) !void {

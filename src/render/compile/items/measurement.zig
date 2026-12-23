@@ -248,7 +248,6 @@ pub const LayoutMeasurementScope = struct {
                 .render = command.render,
                 .latex_preamble = command.latex_preamble,
                 .latex_engine = command.latex_engine,
-                .latex_kind = @tagName(command.latex_kind),
                 .asset_deps = command.asset_deps,
             },
         );
@@ -292,7 +291,6 @@ pub const LayoutMeasurementScope = struct {
             .asset_deps = object.asset_deps,
             .latex_preamble = object.latex_preamble,
             .latex_engine = object.latex_engine,
-            .latex_kind = .body,
             .origin = object.origin,
         };
     }
@@ -639,7 +637,7 @@ fn measureCodeIntrinsic(ctx: *DrawContext, command: *const ObjectCommand, width:
 }
 
 fn measureLatexIntrinsic(ctx: *DrawContext, command: *const ObjectCommand, width: f32, height: f32, mode: core.LayoutMeasurementMode) !core.LayoutMeasurement {
-    const latex = try artifacts.renderLatexToPdf(artifactContext(ctx), command.content, command.latex_preamble, command.latex_engine, command.latex_kind);
+    const latex = try artifacts.renderLatexToPdf(artifactContext(ctx), command.content, command.latex_preamble, command.latex_engine, .body);
     defer ctx.allocator.free(latex.path);
     const paint = command.render.content.latex;
     const styled_scale = @max(@as(f32, 1), paint.min_height / latex.height) * paint.scale;
