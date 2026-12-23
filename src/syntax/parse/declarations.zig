@@ -375,19 +375,11 @@ pub fn parsePageNameWithSpan(self: *Parser) !ParsedName {
     }
     if (!self.eof() and self.source[self.pos] == '#') return self.fail(error.ReservedPageNamePrefix);
 
-    const start = self.pos;
-    while (!self.eof()) {
-        const ch = self.source[self.pos];
-        if (source.isInlineSpace(ch) or ch == '\n') break;
-        if (ch == ';' and self.pos + 1 < self.source.len and self.source[self.pos + 1] == ';') break;
-        if (ch == '/' and self.pos + 1 < self.source.len and self.source[self.pos + 1] == '/') break;
-        self.pos += 1;
-    }
-    if (start == self.pos) return self.fail(error.ExpectedString);
-    const name = try self.allocator.dupe(u8, self.source[start..self.pos]);
+    const word = try unquotedWord(self);
+    const name = try self.allocator.dupe(u8, self.source[word.start..word.end]);
     return .{
-        .text = try self.resolvePageName(name, start),
-        .span = .{ .start = start, .end = self.pos },
+        .text = try self.resolvePageName(name, word.start),
+        .span = word,
     };
 }
 
@@ -431,12 +423,9 @@ pub const ParsedImportMode = struct {
     alias_span: ?ast.Span = null,
 };
 
-pub fn parseImportSpec(self: *Parser) !ParsedImportSpec {
-    source.skipInlineSpaces(self.source, &self.pos);
-    if (!self.eof() and self.source[self.pos] == '"') {
-        const literal = try self.parseStringLiteral();
-        return .{ .text = literal.text, .span = literal.source_span.? };
-    }
+/// A page name or import written without quotes: up to a space, the end of
+/// the line or a comment.
+fn unquotedWord(self: *Parser) !ast.Span {
     const start = self.pos;
     while (!self.eof()) {
         const ch = self.source[self.pos];
@@ -446,9 +435,19 @@ pub fn parseImportSpec(self: *Parser) !ParsedImportSpec {
         self.pos += 1;
     }
     if (start == self.pos) return self.fail(error.ExpectedString);
+    return .{ .start = start, .end = self.pos };
+}
+
+pub fn parseImportSpec(self: *Parser) !ParsedImportSpec {
+    source.skipInlineSpaces(self.source, &self.pos);
+    if (!self.eof() and self.source[self.pos] == '"') {
+        const literal = try self.parseStringLiteral();
+        return .{ .text = literal.text, .span = literal.source_span.? };
+    }
+    const word = try unquotedWord(self);
     return .{
-        .text = try self.allocator.dupe(u8, self.source[start..self.pos]),
-        .span = .{ .start = start, .end = self.pos },
+        .text = try self.allocator.dupe(u8, self.source[word.start..word.end]),
+        .span = word,
     };
 }
 

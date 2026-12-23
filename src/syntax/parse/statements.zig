@@ -23,35 +23,8 @@ pub fn parseBodyStatements(self: *Parser) !std.ArrayList(Statement) {
     return try self.parseStatementsUntilEnd(null);
 }
 
-pub fn parseStatementsUntilEnd(self: *Parser, stages: ?*?ast.StagesDecl) !std.ArrayList(Statement) {
-    var statements = std.ArrayList(Statement).empty;
-    errdefer {
-        for (statements.items) |*stmt| stmt.deinit(self.allocator);
-        statements.deinit(self.allocator);
-    }
-
-    source.skipTriviaFrom(self.source, &self.pos);
-    while (!self.eof()) {
-        if (self.peekStandaloneKeyword("end")) {
-            try self.consumeStandaloneKeyword("end");
-            return statements;
-        }
-        const statement_start = self.pos;
-        self.appendParsedStatement(&statements, stages) catch |err| {
-            if (!self.recovering or err == error.OutOfMemory or err == error.Canceled) return err;
-            var hole_statement = try self.makeHoleStatementForError(err, statement_start);
-            var hole_statement_moved = false;
-            errdefer if (!hole_statement_moved) hole_statement.deinit(self.allocator);
-            try statements.append(self.allocator, hole_statement);
-            hole_statement_moved = true;
-            self.synchronizeStatement(statement_start);
-            source.skipTriviaFrom(self.source, &self.pos);
-            continue;
-        };
-        source.skipTriviaFrom(self.source, &self.pos);
-    }
-    if (self.recovering and self.unterminated_block_string) return statements;
-    return self.fail(error.ExpectedEnd);
+pub fn parseStatementsUntilEnd(self: *Parser, stages: ?*?ast.StagesDecl) anyerror!std.ArrayList(Statement) {
+    return (try self.parseStatementBlock(stages, .end)).statements;
 }
 
 pub const StatementTerminator = enum {
@@ -64,7 +37,8 @@ pub const StatementBlock = struct {
     terminator: StatementTerminator,
 };
 
-pub fn parseStatementsUntilElseOrEnd(self: *Parser) anyerror!StatementBlock {
+/// Reads statements up to `end`, or up to `else` where one may follow.
+pub fn parseStatementBlock(self: *Parser, stages: ?*?ast.StagesDecl, last: StatementTerminator) anyerror!StatementBlock {
     var statements = std.ArrayList(Statement).empty;
     errdefer {
         for (statements.items) |*stmt| stmt.deinit(self.allocator);
@@ -73,7 +47,7 @@ pub fn parseStatementsUntilElseOrEnd(self: *Parser) anyerror!StatementBlock {
 
     source.skipTriviaFrom(self.source, &self.pos);
     while (!self.eof()) {
-        if (self.peekStandaloneKeyword("else")) {
+        if (last == .@"else" and self.peekStandaloneKeyword("else")) {
             try self.consumeStandaloneKeyword("else");
             return .{ .statements = statements, .terminator = .@"else" };
         }
@@ -82,7 +56,7 @@ pub fn parseStatementsUntilElseOrEnd(self: *Parser) anyerror!StatementBlock {
             return .{ .statements = statements, .terminator = .end };
         }
         const statement_start = self.pos;
-        self.appendParsedStatement(&statements, null) catch |err| {
+        self.appendParsedStatement(&statements, stages) catch |err| {
             if (!self.recovering or err == error.OutOfMemory or err == error.Canceled) return err;
             var hole_statement = try self.makeHoleStatementForError(err, statement_start);
             var hole_statement_moved = false;
@@ -139,7 +113,7 @@ pub fn parseStatement(self: *Parser) anyerror!Statement {
         errdefer condition.deinit(self.allocator);
         source.skipInlineSpaces(self.source, &self.pos);
         try self.expectLineBreakAfterHeader();
-        var then_block = try self.parseStatementsUntilElseOrEnd();
+        var then_block = try self.parseStatementBlock(null, .@"else");
         errdefer {
             for (then_block.statements.items) |*statement| statement.deinit(self.allocator);
             then_block.statements.deinit(self.allocator);
@@ -150,7 +124,7 @@ pub fn parseStatement(self: *Parser) anyerror!Statement {
             else_statements.deinit(self.allocator);
         }
         if (then_block.terminator == .@"else") {
-            const else_block = try self.parseStatementsUntilElseOrEnd();
+            const else_block = try self.parseStatementBlock(null, .@"else");
             else_statements = else_block.statements;
             if (else_block.terminator == .@"else") return self.fail(error.ExpectedEnd);
         }
@@ -426,10 +400,7 @@ pub fn parseConstraintUpdate(self: *Parser) !ConstraintDecl {
     try self.expectEqualityOperator();
     source.skipInlineSpaces(self.source, &self.pos);
     const replacement_start = self.pos;
-    var replacement = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
-        if (!self.recovering) return self.fail(error.ExpectedExpression);
-        break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-    } else try self.parseConcatExpr();
+    var replacement = try self.parseOperand(Parser.parseConcatExpr);
     errdefer replacement.deinit(self.allocator);
     const replacement_span = self.trimExpressionSpan(replacement_start, self.pos);
     return .{

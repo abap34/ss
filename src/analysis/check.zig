@@ -151,7 +151,7 @@ pub fn checkPageStatements(
         try seedScheduledTypes(inference_context, &env, program.document_statements.items);
         for (program.document_statements.items) |stmt| {
             const diagnostic_count = state.diagnostics.entries.items.len;
-            checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &env, stmt) catch |err| {
+            checkStatement(inference_context, allocator, state, sema, origin_path, &env, null, stmt) catch |err| {
                 try continueAfterDiagnostic(state, diagnostic_count, err);
                 had_diagnostics = true;
             };
@@ -164,7 +164,7 @@ pub fn checkPageStatements(
 
         for (page.statements.items) |stmt| {
             const diagnostic_count = state.diagnostics.entries.items.len;
-            checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &env, stmt) catch |err| {
+            checkStatement(inference_context, allocator, state, sema, origin_path, &env, null, stmt) catch |err| {
                 try continueAfterDiagnostic(state, diagnostic_count, err);
                 had_diagnostics = true;
             };
@@ -183,30 +183,34 @@ fn seedScheduledTypes(context: *infer.Context, env: *TypeEnv, statements: []cons
     };
 }
 
-fn checkTopLevelStatement(
+/// `result_type` is the result type of the enclosing function, or null for a
+/// statement of the document or a page.
+fn checkStatement(
     inference_context: *infer.Context,
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
     origin_path: []const u8,
     env: *TypeEnv,
+    result_type: ?Type,
     stmt: ast.Statement,
 ) anyerror!void {
     const before = state.diagnostics.entries.items.len;
-    checkTopLevelStatementInner(inference_context, allocator, state, sema, origin_path, env, stmt) catch |err| {
+    checkStatementInner(inference_context, allocator, state, sema, origin_path, env, result_type, stmt) catch |err| {
         try continueAfterDiagnostic(state, before, err);
         try retainFailedBinding(state, sema, env, stmt);
         return err;
     };
 }
 
-fn checkTopLevelStatementInner(
+fn checkStatementInner(
     inference_context: *infer.Context,
     allocator: std.mem.Allocator,
     state: *core.DocumentState,
     sema: *const SemanticEnv,
     origin_path: []const u8,
     env: *TypeEnv,
+    result_type: ?Type,
     stmt: ast.Statement,
 ) !void {
     const origin = core.SourceOrigin.at(origin_path, stmt.span);
@@ -238,13 +242,17 @@ fn checkTopLevelStatementInner(
             try env.put(binding.name, info);
             if (sema.record_source_facts) try recordBindingType(state, sema.module_id, binding.name_span, info);
         },
-        .return_expr => {
-            try addReport(state, origin, .ReturnOutsideFunction, "return is only valid inside a function", .{});
-            return error.ReturnOutsideFunction;
+        .return_expr => |expr| {
+            const expected = result_type orelse return rejectReturn(state, origin);
+            if (expected.kind == .void) {
+                try addReport(state, origin, .VoidReturnValue, "a function returning 'Void' must use 'return' without an expression", .{});
+                return error.InvalidType;
+            }
+            _ = try infer.checkExprWithContext(inference_context, allocator, state, sema, env, expr, expected, origin);
         },
         .return_void => {
-            try addReport(state, origin, .ReturnOutsideFunction, "return is only valid inside a function", .{});
-            return error.ReturnOutsideFunction;
+            const expected = result_type orelse return rejectReturn(state, origin);
+            if (expected.kind != .void) try ensureType(state, allocator, infoFromType(.{ .kind = .void }), expected, origin);
         },
         .property_set => |property_set| {
             try validatePropertySetStatement(inference_context, allocator, state, sema, env, property_set.target, property_set.path.items, property_set.value, origin);
@@ -255,12 +263,12 @@ fn checkTopLevelStatementInner(
             var then_env = try env.clone();
             defer then_env.deinit();
             for (if_stmt.then_statements.items) |nested| {
-                try checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &then_env, nested);
+                try checkStatement(inference_context, allocator, state, sema, origin_path, &then_env, result_type, nested);
             }
             var else_env = try env.clone();
             defer else_env.deinit();
             for (if_stmt.else_statements.items) |nested| {
-                try checkTopLevelStatement(inference_context, allocator, state, sema, origin_path, &else_env, nested);
+                try checkStatement(inference_context, allocator, state, sema, origin_path, &else_env, result_type, nested);
             }
         },
         .expr_stmt => |expr| {
@@ -269,6 +277,11 @@ fn checkTopLevelStatementInner(
         },
         .constrain => |decl| try checkConstraint(inference_context, allocator, state, sema, env, decl, origin),
     }
+}
+
+fn rejectReturn(state: *core.DocumentState, origin: core.SourceOrigin) anyerror {
+    try addReport(state, origin, .ReturnOutsideFunction, "return is only valid inside a function", .{});
+    return error.ReturnOutsideFunction;
 }
 
 fn recordBindingType(state: *core.DocumentState, module_id: core.SourceModuleId, span: ?ast.Span, info: semantic_types.TypeInfo) !void {
@@ -327,84 +340,5 @@ fn checkConstraint(
             return error.InvalidType;
         },
         .mismatched_elements, .none => try ensureType(state, allocator, source, if (target.ty.kind == .anchor) Type.anchor else Type.number, origin),
-    }
-}
-
-fn checkStatement(
-    inference_context: *infer.Context,
-    allocator: std.mem.Allocator,
-    state: *core.DocumentState,
-    sema: *const SemanticEnv,
-    origin_path: []const u8,
-    env: *TypeEnv,
-    result_type: Type,
-    stmt: ast.Statement,
-) anyerror!void {
-    const before = state.diagnostics.entries.items.len;
-    checkStatementInner(inference_context, allocator, state, sema, origin_path, env, result_type, stmt) catch |err| {
-        try continueAfterDiagnostic(state, before, err);
-        try retainFailedBinding(state, sema, env, stmt);
-        return err;
-    };
-}
-
-fn checkStatementInner(
-    inference_context: *infer.Context,
-    allocator: std.mem.Allocator,
-    state: *core.DocumentState,
-    sema: *const SemanticEnv,
-    origin_path: []const u8,
-    env: *TypeEnv,
-    result_type: Type,
-    stmt: ast.Statement,
-) !void {
-    const origin = core.SourceOrigin.at(origin_path, stmt.span);
-
-    switch (stmt.kind) {
-        .hole => return,
-        .let_binding => |binding| {
-            const binds_name = !language_names.isDiscardBindingName(binding.name);
-            if (binds_name) try rejectDuplicateBinding(state, env, binding.name, origin);
-            const inferred = try bindingInfo(inference_context, allocator, state, sema, env, binding.expr, binding.type_annotation, origin);
-            const info = try semantic_types.checkedAnnotation(allocator, state, inferred, binding.type_annotation, origin);
-            try rejectVoidValue(state, info, origin);
-            if (!binds_name) return;
-            try env.put(binding.name, info);
-            if (sema.record_source_facts) try recordBindingType(state, sema.module_id, binding.name_span, info);
-        },
-        .return_expr => |expr| {
-            if (result_type.kind == .void) {
-                try addReport(state, origin, .VoidReturnValue, "a function returning 'Void' must use 'return' without an expression", .{});
-                return error.InvalidType;
-            }
-            _ = try infer.checkExprWithContext(inference_context, allocator, state, sema, env, expr, result_type, origin);
-        },
-        .return_void => {
-            if (result_type.kind != .void) {
-                try ensureType(state, allocator, infoFromType(.{ .kind = .void }), result_type, origin);
-            }
-        },
-        .property_set => |property_set| {
-            try validatePropertySetStatement(inference_context, allocator, state, sema, env, property_set.target, property_set.path.items, property_set.value, origin);
-        },
-        .if_stmt => |if_stmt| {
-            const condition = try inferExprInfo(inference_context, allocator, state, sema, env, if_stmt.condition, origin);
-            try ensureType(state, allocator, condition, Type.boolean, origin);
-            var then_env = try env.clone();
-            defer then_env.deinit();
-            for (if_stmt.then_statements.items) |nested| {
-                try checkStatement(inference_context, allocator, state, sema, origin_path, &then_env, result_type, nested);
-            }
-            var else_env = try env.clone();
-            defer else_env.deinit();
-            for (if_stmt.else_statements.items) |nested| {
-                try checkStatement(inference_context, allocator, state, sema, origin_path, &else_env, result_type, nested);
-            }
-        },
-        .expr_stmt => |expr| {
-            const info = try inferExprInfo(inference_context, allocator, state, sema, env, expr, origin);
-            try rejectUnregisteredConstraint(state, info, origin);
-        },
-        .constrain => |decl| try checkConstraint(inference_context, allocator, state, sema, env, decl, origin),
     }
 }

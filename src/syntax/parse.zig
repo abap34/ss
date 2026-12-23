@@ -365,7 +365,7 @@ pub const Parser = struct {
 
     pub const parseBodyStatements = statement_parser.parseBodyStatements;
     pub const parseStatementsUntilEnd = statement_parser.parseStatementsUntilEnd;
-    pub const parseStatementsUntilElseOrEnd = statement_parser.parseStatementsUntilElseOrEnd;
+    pub const parseStatementBlock = statement_parser.parseStatementBlock;
     pub const appendParsedStatement = statement_parser.appendParsedStatement;
     pub const parseStatement = statement_parser.parseStatement;
     pub const parseCallSugarStatement = statement_parser.parseCallSugarStatement;
@@ -388,6 +388,7 @@ pub const Parser = struct {
     pub const parseCompositionOperand = expression_parser.parseCompositionOperand;
     pub const startsKeyword = expression_parser.startsKeyword;
     pub const startsPatchLiteral = expression_parser.startsPatchLiteral;
+    pub const parseOperand = expression_parser.parseOperand;
     pub const parseOrExpr = expression_parser.parseOrExpr;
     pub const parseAndExpr = expression_parser.parseAndExpr;
     pub const parseLogicalExpr = expression_parser.parseLogicalExpr;

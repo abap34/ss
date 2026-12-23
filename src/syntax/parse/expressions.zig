@@ -156,6 +156,14 @@ pub fn startsPatchLiteral(self: *const Parser) bool {
     return probe < self.source.len and self.source[probe] == '{';
 }
 
+/// The operand after an operator. A line that ends instead leaves a hole
+/// while recovering.
+pub fn parseOperand(self: *Parser, comptime parse: fn (*Parser) anyerror!Expr) anyerror!Expr {
+    if (!self.atStatementBoundary() and source.lineCommentMarkerLength(self.source, self.pos) == null) return parse(self);
+    if (!self.recovering) return self.fail(error.ExpectedExpression);
+    return self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
+}
+
 /// Logical operators bind weaker than selections and comparisons and
 /// stronger than composition: `or` < `and` < `not` < `|`.
 pub fn parseOrExpr(self: *Parser) anyerror!Expr {
@@ -174,10 +182,7 @@ pub fn parseLogicalExpr(self: *Parser, comptime keyword: []const u8, comptime op
         const operator_start = self.pos;
         if (!self.consumeKeywordNoTrivia(keyword)) return left;
         source.skipInlineSpaces(self.source, &self.pos);
-        var right = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
-            if (!self.recovering) return self.fail(error.ExpectedExpression);
-            break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-        } else if (operation == .logical_or) try self.parseAndExpr() else try self.parseNotExpr();
+        var right = try self.parseOperand(if (operation == .logical_or) parseAndExpr else parseNotExpr);
         errdefer right.deinit(self.allocator);
         left = try self.makeOperation(operation, &.{ left, right }, .{ .start = operator_start, .end = operator_start + keyword.len });
     }
@@ -189,10 +194,7 @@ pub fn parseNotExpr(self: *Parser) anyerror!Expr {
     const operator_start = self.pos;
     if (!self.consumeKeywordNoTrivia("not")) return self.parseSelectionUnionExpr();
     source.skipInlineSpaces(self.source, &self.pos);
-    var operand = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
-        if (!self.recovering) return self.fail(error.ExpectedExpression);
-        break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-    } else try self.parseNotExpr();
+    var operand = try self.parseOperand(parseNotExpr);
     errdefer operand.deinit(self.allocator);
     return self.makeOperation(.logical_not, &.{operand}, .{ .start = operator_start, .end = operator_start + "not".len });
 }
@@ -238,10 +240,7 @@ pub fn parseSelectionExpr(self: *Parser, comptime operator: u8, comptime operati
         const operator_start = self.pos;
         self.pos += 1;
         source.skipInlineSpaces(self.source, &self.pos);
-        var right = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
-            if (!self.recovering) return self.fail(error.ExpectedExpression);
-            break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-        } else if (operator == '|') try self.parseSelectionIntersectionExpr() else try self.parseComparisonExpr();
+        var right = try self.parseOperand(if (operator == '|') parseSelectionIntersectionExpr else parseComparisonExpr);
         errdefer right.deinit(self.allocator);
         left = try self.makeOperation(operation, &.{ left, right }, .{ .start = operator_start, .end = operator_start + 1 });
     }
@@ -264,10 +263,7 @@ pub fn parseComparisonExpr(self: *Parser) anyerror!Expr {
                 self.pos += operator.len;
                 source.skipInlineSpaces(self.source, &self.pos);
                 const right_start = self.pos;
-                var right = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
-                    if (!self.recovering) return self.fail(error.ExpectedExpression);
-                    break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-                } else try self.parseCoalesceExpr();
+                var right = try self.parseOperand(parseCoalesceExpr);
                 errdefer right.deinit(self.allocator);
                 // Operand spans let a constraint statement locate the
                 // sides of its relation, including inside parentheses.
@@ -294,10 +290,7 @@ pub fn parseCoalesceExpr(self: *Parser) anyerror!Expr {
     if (!source.startsWithAt(self.source, self.pos, "??")) return left;
     self.pos += 2;
     source.skipInlineSpaces(self.source, &self.pos);
-    var fallback = if (self.atStatementBoundary() or source.lineCommentMarkerLength(self.source, self.pos) != null) blk: {
-        if (!self.recovering) return self.fail(error.ExpectedExpression);
-        break :blk try self.makeHoleExpr(.expr, .expression, pointSpan(self.pos), error.ExpectedExpression, diagnostics.foundToken(self.source, self.pos));
-    } else try self.parseCoalesceExpr();
+    var fallback = try self.parseOperand(parseCoalesceExpr);
     errdefer fallback.deinit(self.allocator);
     return self.makeCoalesceExpr(left, fallback);
 }
