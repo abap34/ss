@@ -1358,3 +1358,47 @@ test "binding an anonymous composition preserves its complete expression" {
     defer allocator.free(updated);
     try std.testing.expect(std.mem.indexOf(u8, updated, "let group_item = (text!(\"Alpha\") || text!(\"Beta\")) // text!(\"Gamma\")") != null);
 }
+
+test "a held width joins the lines a move adds" {
+    const allocator = std.testing.allocator;
+    const source = "page Example\n  let item = text!(\"Body\")\nend\n";
+    const page = edit.ByteSpan{ .start = 0, .end = source.len };
+    var result = (try edit.absolutePosition(allocator, source, page, "item", 120, 140, &.{}, null)).?;
+    defer result.deinit(allocator);
+    try std.testing.expect(try edit.holdWidth(allocator, source, page, "item", 1088, &result));
+    try std.testing.expectEqual(1, result.edits.len);
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        \\page Example
+        \\  let item = text!("Body")
+        \\  ~!~ item.left == page.left + 120
+        \\  ~!~ item.top == page.top - 140
+        \\  ~!~ item.width == 1088
+        \\end
+        \\
+    , updated);
+}
+
+test "a held width adds its own line to a move that only replaces offsets" {
+    const allocator = std.testing.allocator;
+    const source = "page Example\n  let item = text!(\"Body\")\n  ~!~ item.left == page.left + 40\n  ~!~ item.top == page.top - 80\nend\n";
+    const page = edit.ByteSpan{ .start = 0, .end = source.len };
+    var result = (try edit.absolutePosition(allocator, source, page, "item", 120, 140, &.{
+        existingUpdate(source, "item.left", "page.left", "+ 40", true),
+        existingUpdate(source, "item.top", "page.top", "- 80", false),
+    }, null)).?;
+    defer result.deinit(allocator);
+    try std.testing.expect(try edit.holdWidth(allocator, source, page, "item", 410.5, &result));
+    const updated = try edit.applyEdits(allocator, source, result.edits);
+    defer allocator.free(updated);
+    try std.testing.expectEqualStrings(
+        \\page Example
+        \\  let item = text!("Body")
+        \\  ~!~ item.left == page.left + 120
+        \\  ~!~ item.top == page.top - 140
+        \\  ~!~ item.width == 410.5
+        \\end
+        \\
+    , updated);
+}

@@ -113,8 +113,10 @@ pub fn allocateHorizontalWidths(state: *Workspace, workspace: *graph.AxisWorkspa
         const input = inputs[index];
         const mode = @import("../core/group_composition.zig").settings(node).mode;
         const available = availableRootWidth(state, workspace, id);
-        const width = graph.explicitAxisSize(workspace, id) orelse
-            (if (input.grows or mode.equal() or input.unresolved_overlay) available else input.reserved);
+        const explicit = graph.explicitAxisSize(workspace, id);
+        const fills = input.grows or mode.equal() or input.unresolved_overlay;
+        state.geometry.getPtr(id).?.width_follows_position = explicit == null and fills;
+        const width = explicit orelse if (fills) available else input.reserved;
         try allocation.assign(id, width, false);
     }
     return allocation.changed or relative_sizes_changed;

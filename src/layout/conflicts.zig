@@ -39,6 +39,10 @@ pub const Object = struct {
     y: f32,
     width: f32,
     height: f32,
+    /// See `ObjectFrame.width_follows_position`.
+    width_follows_position: bool = false,
+    /// What the object draws, from its top-left corner.
+    ink_bounds: ?model.LayoutBounds = null,
 };
 
 pub const Relation = struct {
@@ -57,6 +61,19 @@ pub const Relation = struct {
     location: ?Location,
     syntax: ?ConstraintSyntax,
 };
+
+/// The ink of an object, or of the single object its display expands to.
+fn inkBounds(state: anytype, layouts: *const Document, node_id: NodeId) ?model.LayoutBounds {
+    var current = node_id;
+    while (true) {
+        if (layouts.measurementOf(current)) |measurement| if (measurement.ink_bounds) |ink| return ink;
+        const node = state.getNode(current) orelse return null;
+        const placed = node.placement orelse return null;
+        const children = state.childrenOf(current) orelse return null;
+        if (placed.display != .expanded or children.len != 1) return null;
+        current = children[0];
+    }
+}
 
 pub const Report = struct {
     allocator: std.mem.Allocator,
@@ -94,6 +111,8 @@ pub const Report = struct {
                 .y = frame.y,
                 .width = frame.width,
                 .height = frame.height,
+                .width_follows_position = layouts.widthFollowsPosition(node.id),
+                .ink_bounds = inkBounds(state, layouts, node.id),
             });
         }
 

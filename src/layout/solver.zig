@@ -453,6 +453,7 @@ fn collectPage(
             .node_id = child_id,
             .frame = state.frame(node.id).*,
             .measurement = state.measurement(node.id).*,
+            .width_follows_position = state.geometry.getPtr(node.id).?.width_follows_position,
         });
     }
     for (state.diagnostics.entries.items[diagnostic_start..]) |diagnostic| {

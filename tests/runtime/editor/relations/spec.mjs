@@ -19,6 +19,7 @@ await testInheritedRelativeEditAddsCallerUpdates();
 await testSymbolicRelativeEditKeepsExpressions();
 await testSymbolicRelativeEditPreservesComments();
 await testRelativeEditsCompleteMovedAxes();
+await testMovesOfFillingTextLandWhereDropped();
 
 async function testInheritedRelativeEditAddsCallerUpdates() {
   const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-relative-inherited-"));
@@ -347,6 +348,65 @@ end
           assertBounds(previewBounds(snapshot, editingTarget(snapshot, "item").node_id), to.x, to.y, `${scenario.name} step ${step}\n${updated}`);
           if (guideBefore) assertBounds(previewBounds(snapshot, editingTarget(snapshot, "guide").node_id), guideBefore.x, guideBefore.y, `${scenario.name}: reference moved`);
         }
+      }
+    });
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+}
+
+// Text without a width fills the space its position leaves inside the margins,
+// so a horizontal move changes its width and may wrap it again. It must land
+// where it was dropped all the same, with a fixed width where that takes one.
+async function testMovesOfFillingTextLandWhereDropped() {
+  const long = "A paragraph that is long enough to fill several lines of the page, so that any change of its width moves words between the lines and changes how tall it is. ".repeat(2).trim();
+  const topLeft = "~ item.left == page.left + 120\n~ item.top == page.top - 200";
+  const both = ["relative", "absolute"];
+  // `held`: the modes that fix the width.
+  const cases = [
+    { name: "left", text: long, body: topLeft, dx: 300, held: [] },
+    { name: "left-outward", text: long, body: topLeft, dx: -60, held: [] },
+    { name: "left-to-the-edge", text: long, body: topLeft, dx: 900, held: both },
+    { name: "left-bottom", text: long, body: "~ item.left == page.left + 120\n~ item.bottom == page.bottom + 200", dx: 300, held: ["relative"] },
+    { name: "center", text: long, body: "~ item.center_x == page.center_x\n~ item.center_y == page.center_y", dx: 300, held: ["relative"] },
+    { name: "right", text: long, body: "~ item.right == page.right - 120\n~ item.bottom == page.bottom + 100", dx: 40, held: ["relative"] },
+    { name: "right-of-neighbor", text: long, body: "~ guide.left == page.left + 200\n~ guide.top == page.top - 600\n~ guide.width == 900\n~ item.right == guide.right\n~ item.bottom == guide.top + 20", dx: -70, held: ["relative"] },
+    { name: "automatic-row", text: long, flow: "vflow(VerticalFlow.center)", body: "", dx: 300, dy: 0, held: ["relative"] },
+    { name: "vertical", text: long, body: topLeft, dx: 0, held: [] },
+    { name: "centered-text", text: "Centered", style: ", TextStyle {} with { align = Align.center }", body: topLeft, dx: 200, held: both },
+    { name: "short", text: "Short", body: topLeft, dx: 40, held: [] },
+    { name: "short-at-the-edge", text: "Short", body: "~ item.left == page.left + 800\n~ item.top == page.top - 200", dx: 420, held: both },
+  ];
+  const project = await mkdtemp(path.join(os.tmpdir(), "ss-lsp-filling-text-"));
+  try {
+    await withLspClient({ cwd: project }, async (client) => {
+      await client.initialize();
+      for (const mode of both) for (const scenario of cases) {
+        const label = `${mode} ${scenario.name}`;
+        const slide = path.join(project, `${mode}-${scenario.name}.ss`);
+        const uri = pathToFileURL(slide).toString();
+        const source = `page demo\n${scenario.flow ?? "vflow(VerticalFlow.top)"}\nlet guide = text!("Guide")\nlet item = text!("${scenario.text}"${scenario.style ?? ""})\n${scenario.body}\nend\n`;
+        await writeFile(slide, source, "utf8");
+        client.openDocument({ uri, text: source });
+        let snapshot = await editorSnapshot(client, uri);
+        let updated = source;
+        const held = scenario.held.includes(mode);
+        // The second move starts from what the first one wrote.
+        for (const [step, dx] of [scenario.dx, scenario.dx / 10].entries()) {
+          const target = editingTarget(snapshot, "item");
+          const from = previewBounds(snapshot, target.node_id);
+          const to = { ...from, x: from.x + dx, y: from.y + (scenario.dy ?? 15) };
+          const edit = await requestEdit(client, uri, snapshot, target, from, to, mode, target.page_id);
+          assert(edit.status === "ok", `${label}: ${JSON.stringify(edit)}`);
+          updated = applyProtocolEdits(updated, edit.workspace_edit?.changes?.[uri] ?? []);
+          client.changeDocument({ uri, version: step + 2, text: updated });
+          snapshot = await editorSnapshot(client, uri);
+          const moved = previewBounds(snapshot, editingTarget(snapshot, "item").node_id);
+          assertBounds(moved, to.x, to.y, `${label} step ${step}\n${updated}`);
+          assert(!held || (Math.abs(moved.width - from.width) < 0.1 && Math.abs(moved.height - from.height) < 0.1),
+            `${label} step ${step} changed its size\n${updated}`);
+        }
+        assert(updated.split("~!~ item.width == ").length === (held ? 2 : 1), `${label} wrote unexpected widths\n${updated}`);
       }
     });
   } finally {

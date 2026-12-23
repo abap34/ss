@@ -126,20 +126,46 @@ pub fn componentWidth(
     } else {
         const insertion = pageEndLineStart(source, page_span) orelse return null;
         const indent = pageBodyIndent(source, page_span, insertion);
-        const literal = try relation.numericLiteral(allocator, width);
-        defer allocator.free(literal);
+        var text = std.ArrayList(u8).empty;
+        defer text.deinit(allocator);
+        try appendWidth(allocator, &text, indent, binding, width);
         try edits.append(allocator, .{
             .start = insertion,
             .end = insertion,
-            .text = try std.fmt.allocPrint(
-                allocator,
-                "{s}~!~ {s}.width == {s}\n",
-                .{ indent, binding, literal },
-            ),
+            .text = try text.toOwnedSlice(allocator),
         });
     }
 
     return .{ .edits = try edits.toOwnedSlice(allocator) };
+}
+
+/// Adds the line that fixes the width of `binding` to the edits of a move that
+/// would otherwise change it. Returns false when the page has no end to insert
+/// the line before.
+pub fn holdWidth(
+    allocator: std.mem.Allocator,
+    source: []const u8,
+    page_span: ByteSpan,
+    binding: []const u8,
+    width: f64,
+    move: *Result,
+) !bool {
+    const insertion = pageEndLineStart(source, page_span) orelse return false;
+    var text = std.ArrayList(u8).empty;
+    defer text.deinit(allocator);
+    try appendWidth(allocator, &text, pageBodyIndent(source, page_span, insertion), binding, width);
+    for (move.edits) |*edit| if (edit.start == insertion and edit.end == insertion) {
+        const joined = try std.mem.concat(allocator, u8, &.{ edit.text, text.items });
+        allocator.free(edit.text);
+        edit.text = joined;
+        return true;
+    };
+    const line = try text.toOwnedSlice(allocator);
+    errdefer allocator.free(line);
+    const edits = try allocator.realloc(move.edits, move.edits.len + 1);
+    edits[edits.len - 1] = .{ .start = insertion, .end = insertion, .text = line };
+    move.edits = edits;
+    return true;
 }
 
 pub fn relativePosition(
@@ -247,6 +273,18 @@ fn appendConstraint(
 ) !void {
     try relation.appendNumeric(allocator, out, update, indent, target, target_anchor, source, source_anchor, offset);
     try out.append(allocator, '\n');
+}
+
+fn appendWidth(
+    allocator: std.mem.Allocator,
+    out: *std.ArrayList(u8),
+    indent: []const u8,
+    binding: []const u8,
+    width: f64,
+) !void {
+    const literal = try relation.numericLiteral(allocator, width);
+    defer allocator.free(literal);
+    try out.print(allocator, "{s}~!~ {s}.width == {s}\n", .{ indent, binding, literal });
 }
 
 fn appendBindingIntroduction(

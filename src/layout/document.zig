@@ -15,6 +15,9 @@ pub const ObjectFrame = struct {
     node_id: model.NodeId,
     frame: model.Frame,
     measurement: ?model.LayoutMeasurement = null,
+    /// The width is the space the horizontal position leaves inside the page
+    /// margins, so moving the object also resizes it.
+    width_follows_position: bool = false,
 };
 
 /// Owns geometry and diagnostics; constraint origins borrow the evaluated source generation.
@@ -129,6 +132,13 @@ pub const Document = struct {
     pub fn nodeFrame(self: *const Document, node_id: model.NodeId) ?model.Frame {
         for (self.pages) |*page| if (page.frameOf(node_id)) |frame| return frame;
         return null;
+    }
+
+    pub fn widthFollowsPosition(self: *const Document, node_id: model.NodeId) bool {
+        for (self.pages) |*page| for (page.object_frames) |*entry| {
+            if (entry.node_id == node_id) return entry.width_follows_position;
+        };
+        return false;
     }
 
     pub fn deinit(self: *Document, allocator: std.mem.Allocator) void {

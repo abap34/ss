@@ -171,6 +171,13 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
     };
     defer edit_result.deinit(ctx.allocator);
+    if (!std.mem.eql(u8, mode, "width")) {
+        const keeps_relations = std.mem.eql(u8, mode, "relative");
+        if (edit_width.heldByMove(&layout.report, node_id, to_x - from_x, to_y - from_y, keeps_relations)) |held| {
+            if (!try editor_edit.holdWidth(ctx.allocator, source, page_span, binding, held, &edit_result))
+                return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
+        }
+    }
 
     // Applying the generated edit triggers the authoritative analysis and
     // layout pass. Running it here as a preflight would evaluate the document
