@@ -1,6 +1,6 @@
 import { element } from "./dom.js";
 import { toolIcon } from "./tool-icons.js";
-import { editingTargetByNode, editingTargetKey } from "./editing-target.js";
+import { editingTargetByNode, editingTargetKey, pageById } from "./snapshot.js";
 import { separator, styleControls } from "./style-controls.js";
 import { problemsWithin, worstSeverity } from "./problems.js";
 
@@ -230,9 +230,7 @@ function relations(state, object, values, close) {
     container.append(automatic);
     return container;
   }
-  const page = state.snapshot.layout.pages.find((candidate) =>
-    candidate.id === object.page_id
-  );
+  const page = pageById(state.snapshot, object.page_id);
   for (const relation of values) {
     container.append(relationRow(relation, page, state.snapshot.entry_path));
   }

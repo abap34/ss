@@ -1,4 +1,5 @@
-import { formatNumber, subtreeNodeIds } from "./geometry.js";
+import { formatNumber } from "./geometry.js";
+import { subtreeNodeIds } from "./snapshot.js";
 
 // Layout problems of placements: the snapshot's layout diagnostics (overflow,
 // a frame too small for its content) and the constraints the solver could

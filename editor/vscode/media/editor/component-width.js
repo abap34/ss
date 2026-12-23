@@ -3,7 +3,7 @@ import {
   editingTargetByBinding,
   editingTargetByNode,
   editingTargetKey,
-} from "./editing-target.js";
+} from "./snapshot.js";
 
 export const componentWidthPolicy = Object.freeze({
   changeTolerance: 0.25,

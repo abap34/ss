@@ -1,6 +1,7 @@
 import { element } from "./dom.js";
 import { disposePdfItems, refreshPdfItems, renderPdfItems } from "./pdf.js";
 import { thumbnailPage } from "./thumbnails.js";
+import { pageById } from "./snapshot.js";
 
 const templates = new WeakMap();
 const previews = new WeakMap();
@@ -41,9 +42,7 @@ export function renderPage(snapshot, pageId, thumbnail = false) {
   clone.classList.add("preview-page");
   applyDisplayTranslations(clone, snapshot.display.translations || []);
   if (thumbnail) {
-    const layout = snapshot.layout.pages.find((candidate) =>
-      candidate.id === pageId
-    );
+    const layout = pageById(snapshot, pageId);
     if (layout) {
       const observer = new ResizeObserver(([entry]) => {
         preview.style.setProperty("--preview-scale", String(entry.contentRect.width / layout.width));

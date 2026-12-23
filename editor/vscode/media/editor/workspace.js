@@ -10,6 +10,7 @@ import { placeFloating } from "./floating-placement.js";
 import { formatNumber } from "./geometry.js";
 import { colorControls, styleControls } from "./style-controls.js";
 import { toolIcon } from "./tool-icons.js";
+import { objectById, pageById } from "./snapshot.js";
 
 const rulerSize = 26;
 const rulerInterval = 100;
@@ -257,9 +258,7 @@ export class WorkspaceView {
   syncObjectLocks(nodeId) {
     if (!this.root?.isConnected || this.isPointerOperationActive()) return false;
     const target = this.actions.objectLocks.target(nodeId);
-    const page = this.state.snapshot?.layout.pages.find((item) =>
-      item.id === target?.page_id
-    );
+    const page = pageById(this.state.snapshot, target?.page_id);
     const surface = page && this.viewport?.querySelector(
       `.page-shell[data-page-id="${page.id}"] > .page-surface`,
     );
@@ -294,7 +293,7 @@ export class WorkspaceView {
       `.page-shell[data-page-id="${object.page_id}"] > .page-surface`,
     );
     if (!surface) return;
-    const page = this.state.snapshot.layout.pages.find((item) => item.id === object.page_id);
+    const page = pageById(this.state.snapshot, object.page_id);
     const line = this.interaction.lineEndpointDrag;
     const lineFrame = line && {
       x: Math.min(line.start.x, line.end.x),
@@ -486,9 +485,7 @@ export class WorkspaceView {
       this.interaction.isRelativeAdjustmentActive(),
     );
     const object = this.selectedObject();
-    const page = this.state.snapshot?.layout.pages.find((candidate) =>
-      candidate.id === object?.page_id
-    );
+    const page = pageById(this.state.snapshot, object?.page_id);
     const layer = page && this.viewport?.querySelector(
       `.page-shell[data-page-id="${page.id}"] .interaction-layer`,
     );
@@ -524,9 +521,7 @@ export class WorkspaceView {
       if (Number.isSafeInteger(selectedPageId)) pageIds.add(selectedPageId);
     }
     for (const selectedPageId of pageIds) {
-      const page = this.state.snapshot?.layout.pages.find((candidate) =>
-        candidate.id === selectedPageId
-      );
+      const page = pageById(this.state.snapshot, selectedPageId);
       const shell = this.viewport.querySelector(
         `.page-shell[data-page-id="${selectedPageId}"]`,
       );
@@ -567,7 +562,7 @@ export class WorkspaceView {
       let source = currentSource;
       if (!source) {
         source = sourceButton(page, () => {
-          const current = this.state.snapshot?.layout.pages.find((item) => item.id === page.id);
+          const current = pageById(this.state.snapshot, page.id);
           if (current) this.actions.revealSource(current);
         });
         source.classList.add("page-source-button");
@@ -1161,9 +1156,7 @@ export class WorkspaceView {
   }
 
   selectedObject() {
-    return this.state.snapshot?.layout.objects.find(
-      (object) => object.id === this.state.selectedObjectId,
-    ) || null;
+    return objectById(this.state.snapshot, this.state.selectedObjectId);
   }
 }
 

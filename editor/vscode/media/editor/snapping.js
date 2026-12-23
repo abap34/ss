@@ -1,4 +1,4 @@
-import { subtreeNodeIds } from "./geometry.js";
+import { subtreeNodeIds } from "./snapshot.js";
 
 const captureDistance = 4;
 const releaseDistance = 6;

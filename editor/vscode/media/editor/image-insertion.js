@@ -1,5 +1,5 @@
 import { EditQueue } from "./edit-queue.js";
-import { editingTargetByBinding } from "./editing-target.js";
+import { editingTargetByBinding } from "./snapshot.js";
 
 export const imagePastePolicy = Object.freeze({
   /** Larger clipboard images are rejected before they are sent to the host. */

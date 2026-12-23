@@ -1,12 +1,13 @@
 import { setRect, svgElement, svgPoint } from "./dom.js";
 import { ComponentWidthInteraction } from "./component-width-interaction.js";
+import { clampPoint, formatNumber, previewFrame } from "./geometry.js";
 import {
-  clampPoint,
   editableAncestorNodeId,
-  formatNumber,
-  previewFrame,
+  editingTargetByNode,
+  objectById,
+  pageById,
   subtreeNodeIds,
-} from "./geometry.js";
+} from "./snapshot.js";
 import { renderConstraints } from "./constraints.js";
 import { worstSeverity } from "./problems.js";
 import { collectSnapTargets, snapBounds } from "./snapping.js";
@@ -173,7 +174,7 @@ export class InteractionController {
    * binding has none in source, so it is placed from the page instead.
    */
   canKeepRelations(nodeId) {
-    const target = this.state.snapshot?.editing.find((candidate) => candidate.node_id === nodeId);
+    const target = editingTargetByNode(this.state.snapshot, nodeId);
     return target != null && !target.binding_required;
   }
 
@@ -394,8 +395,8 @@ export class InteractionController {
         isTypingTarget(event.target)) {
       return false;
     }
-    const object = this.state.snapshot?.layout.objects.find((candidate) => candidate.id === nodeId);
-    const page = object && this.state.snapshot.layout.pages.find((candidate) => candidate.id === object.page_id);
+    const object = objectById(this.state.snapshot, nodeId);
+    const page = pageById(this.state.snapshot, object?.page_id);
     if (!page) return false;
     event.preventDefault();
     if (!this.isMovable(nodeId)) return true;
@@ -487,12 +488,8 @@ export class InteractionController {
   }
 
   isMovable(nodeId) {
-    return Boolean(
-      !this.actions.objectLocks.isLocked(nodeId) &&
-        this.state.snapshot?.editing.some((target) =>
-          target.node_id === nodeId
-        ),
-    );
+    return editingTargetByNode(this.state.snapshot, nodeId) != null &&
+      !this.actions.objectLocks.isLocked(nodeId);
   }
 
   hitTarget(page, object, previewRoot) {
@@ -500,11 +497,7 @@ export class InteractionController {
       this.state.snapshot,
       object.id,
     );
-    const editableObject = editableNodeId == null
-      ? null
-      : this.state.snapshot.layout.objects.find((candidate) =>
-        candidate.id === editableNodeId
-      );
+    const editableObject = objectById(this.state.snapshot, editableNodeId);
     const target = editableObject || object;
     const translatedFrame = this.actions.translation.frame(page, object);
     const directTarget = target.id === object.id;
@@ -633,10 +626,7 @@ export class InteractionController {
       this.actions.selectObject(target.id, target.page_id);
     });
     group.addEventListener("dblclick", () => {
-      const current = this.state.snapshot?.layout.objects.find((candidate) =>
-        candidate.id === target.id
-      );
-      this.actions.revealSource(current || target);
+      this.actions.revealSource(objectById(this.state.snapshot, target.id) || target);
     });
     group.addEventListener(
       "pointerdown",
@@ -1103,7 +1093,7 @@ export class InteractionController {
     }
     const change = value - relation.offset;
     if (Math.abs(change) < pointerMovementTolerance / 100) return;
-    const object = this.state.snapshot?.layout.objects.find((candidate) => candidate.id === objectId);
+    const object = objectById(this.state.snapshot, objectId);
     if (!object || !this.isMovable(objectId)) return;
     const from = this.actions.translation.frame(page, object);
     // Offsets read upward on the vertical axis, as the source writes them.
@@ -1175,9 +1165,7 @@ export class InteractionController {
     if (nodeId === page.id) {
       return { x: 0, y: 0, width: page.width, height: page.height };
     }
-    const object = this.state.snapshot.layout.objects.find((candidate) =>
-      candidate.id === nodeId
-    );
+    const object = objectById(this.state.snapshot, nodeId);
     if (!object) return null;
     const translated = this.actions.translation.frame(page, object);
     const frame = this.actions.componentWidth.frame(page, object, translated);
@@ -1514,9 +1502,7 @@ function isTypingTarget(target) {
 
 export function selectedObjectBelongsToPage(snapshot, objectId, pageId) {
   return objectId != null &&
-    snapshot.layout.objects.some((object) =>
-      object.id === objectId && object.page_id === pageId
-    );
+    objectById(snapshot, objectId)?.page_id === pageId;
 }
 
 /** A marker at the top-right corner of a placement with layout problems. */

@@ -1,5 +1,4 @@
-import { editableAncestorNodeId } from "./geometry.js";
-import { editingTargetByNode } from "./editing-target.js";
+import { editableAncestorNodeId, editingTargetByNode } from "./snapshot.js";
 
 const schema = 1;
 

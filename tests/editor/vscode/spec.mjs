@@ -2,15 +2,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as geometry from "../../../editor/vscode/media/editor/geometry.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const geometrySource = await readFile(
-  path.join(root, "editor", "vscode", "media", "editor", "geometry.js"),
-  "utf8",
-);
-const geometry = await import(
-  `data:text/javascript;base64,${Buffer.from(geometrySource).toString("base64")}`
-);
 
 testHorizontalConstraintGeometry();
 testVerticalConstraintGeometry();

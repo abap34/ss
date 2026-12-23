@@ -1,9 +1,9 @@
-import { subtreeNodeIds } from "./geometry.js";
 import {
   editingTargetByBinding,
   editingTargetByNode,
   editingTargetKey,
-} from "./editing-target.js";
+  subtreeNodeIds,
+} from "./snapshot.js";
 
 export class ComponentDeletionController {
   constructor(state, actions) {

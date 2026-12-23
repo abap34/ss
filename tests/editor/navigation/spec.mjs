@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { strict as assert } from "node:assert";
 import { selectedObjectBelongsToPage } from "../../../editor/vscode/media/editor/interaction.js";
-import { editableAncestorNodeId } from "../../../editor/vscode/media/editor/geometry.js";
+import { editableAncestorNodeId } from "../../../editor/vscode/media/editor/snapshot.js";
 import { EditorNavigation } from "../../../editor/vscode/media/editor/navigation.js";
 
 const firstPage = { id: 11 };

@@ -1,5 +1,10 @@
-import { previewFrame, subtreeNodeIds } from "./geometry.js";
-import { editingTargetByBinding, editingTargetByNode, editingTargetKey } from "./editing-target.js";
+import { previewFrame } from "./geometry.js";
+import {
+  editingTargetByBinding,
+  editingTargetByNode,
+  editingTargetKey,
+  subtreeNodeIds,
+} from "./snapshot.js";
 
 const positionTolerance = 0.25;
 

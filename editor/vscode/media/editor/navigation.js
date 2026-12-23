@@ -1,4 +1,4 @@
-import { editingTargetByBinding, editingTargetByNode } from "./editing-target.js";
+import { editingTargetByBinding, editingTargetByNode, objectById, pageById } from "./snapshot.js";
 
 export class EditorNavigation {
   constructor(state) {
@@ -23,17 +23,14 @@ export class EditorNavigation {
 
   reconcile(snapshot, previousSnapshot = null) {
     const pages = snapshot.layout.pages || [];
-    const objects = snapshot.layout.objects || [];
     const previousTarget = editingTargetByNode(previousSnapshot, this.state.selectedObjectId);
     if (previousTarget) {
       const target = editingTargetByBinding(snapshot, previousTarget.page_id, previousTarget.binding);
       this.state.selectedObjectId = target?.node_id ?? null;
     }
-    const selected = objects.find((object) =>
-      object.id === this.state.selectedObjectId
-    );
+    const selected = objectById(snapshot, this.state.selectedObjectId);
     if (!selected) this.state.selectedObjectId = null;
-    if (!pages.some((page) => page.id === this.state.currentPageId)) {
+    if (!pageById(snapshot, this.state.currentPageId)) {
       this.state.currentPageId = selected?.page_id ?? pages[0]?.id ?? null;
     }
   }
@@ -45,9 +42,7 @@ export class EditorNavigation {
   }
 
   selectObject(objectId, pageId) {
-    const object = this.state.snapshot?.layout.objects.find((candidate) =>
-      candidate.id === objectId
-    );
+    const object = objectById(this.state.snapshot, objectId);
     if (!object || object.page_id !== pageId || !this.hasPage(pageId)) {
       return { selected: false, pageChanged: false };
     }
@@ -70,8 +65,6 @@ export class EditorNavigation {
   }
 
   hasPage(pageId) {
-    return Boolean(
-      this.state.snapshot?.layout.pages.some((page) => page.id === pageId),
-    );
+    return pageById(this.state.snapshot, pageId) != null;
   }
 }
