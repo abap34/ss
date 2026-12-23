@@ -4,7 +4,7 @@ import {
   defaultShapeStyle,
   ShapeController,
 } from "../../../editor/vscode/media/editor/shape-insertion.js";
-import { resizedBounds } from "../../../editor/vscode/media/editor/interaction.js";
+import { resizedBounds } from "../../../editor/vscode/media/editor/shape-geometry.js";
 
 const state = {
   snapshot: snapshot("initial", []),

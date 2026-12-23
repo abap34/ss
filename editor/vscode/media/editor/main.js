@@ -1,4 +1,4 @@
-import { element } from "./dom.js";
+import { element, isTypingTarget } from "./dom.js";
 import { alignTextBaselines } from "../../out/render/text.js";
 import {
   buildFailureMessage,
@@ -182,7 +182,7 @@ app.addEventListener("ss-pdf-error", (event) => {
 // Pasting an image saves it into the project (the host asks where) and places
 // it on the current page. Text fields such as the icon search keep normal paste.
 document.addEventListener("paste", (event) => {
-  if (isEditableTarget(event.target) || state.presentation.active) return;
+  if (isTypingTarget(event.target) || state.presentation.active) return;
   const file = ImageController.imageFile(event.clipboardData);
   if (!file) return;
   event.preventDefault();
@@ -195,7 +195,7 @@ document.addEventListener("paste", (event) => {
 // their own undo.
 document.addEventListener("keydown", (event) => {
   const direction = historyDirection(event);
-  if (!direction || isEditableTarget(event.target) || state.presentation.active ||
+  if (!direction || isTypingTarget(event.target) || state.presentation.active ||
       workspace.isPointerOperationActive()) return;
   event.preventDefault();
   vscode.postMessage({ type: direction });
@@ -209,11 +209,6 @@ function historyDirection(event) {
   if (key === "z") return event.shiftKey ? "redo" : "undo";
   if (key === "y" && event.ctrlKey && !event.metaKey && !event.shiftKey) return "redo";
   return null;
-}
-
-function isEditableTarget(target) {
-  return target instanceof HTMLElement &&
-    (target.isContentEditable || target.closest("input, textarea, select") != null);
 }
 
 window.addEventListener("message", (event) => {
