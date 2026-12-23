@@ -94,6 +94,17 @@ pub const SourceModule = struct {
         return ast.SourceFile.locate(self.syntax.source_files.items, self.originPath(), self.original_source orelse self.source, span);
     }
 
+    /// The line and column at `offset`, counted in the file that holds it.
+    pub fn lineAndColumn(self: *const SourceModule, offset: usize) utils.source.Location {
+        var position = self.line_index.locationAt(offset);
+        for (self.syntax.source_files.items) |file| {
+            if (offset < file.offset or offset > file.offset + file.source.len) continue;
+            position.line -= self.line_index.locationAt(file.offset).line - 1;
+            break;
+        }
+        return position;
+    }
+
     pub fn expandedSource(allocator: Allocator, root: []u8, syntax: ast.Module) ![]u8 {
         if (syntax.source_files.items.len == 0) return root;
         const last = syntax.source_files.items[syntax.source_files.items.len - 1];

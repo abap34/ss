@@ -1,4 +1,5 @@
-const Document = @import("document.zig").Document;
+const document = @import("document.zig");
+const Document = document.Document;
 const std = @import("std");
 const model = @import("model");
 const utils = @import("utils");
@@ -63,10 +64,10 @@ pub const Relation = struct {
 };
 
 /// The ink of an object, or of the single object its display expands to.
-fn inkBounds(state: anytype, layouts: *const Document, node_id: NodeId) ?model.LayoutBounds {
+fn inkBounds(state: anytype, frames: *const document.ObjectFrames, node_id: NodeId) ?model.LayoutBounds {
     var current = node_id;
     while (true) {
-        if (layouts.measurementOf(current)) |measurement| if (measurement.ink_bounds) |ink| return ink;
+        if (frames.get(current)) |solved| if (solved.measurement) |measurement| if (measurement.ink_bounds) |ink| return ink;
         const node = state.getNode(current) orelse return null;
         const placed = node.placement orelse return null;
         const children = state.childrenOf(current) orelse return null;
@@ -88,31 +89,32 @@ pub const Report = struct {
         var pages = std.ArrayList(Page).empty;
         errdefer pages.deinit(allocator);
         for (state.graph.page_order.items) |page_id| {
-            const page = state.getNode(page_id) orelse continue;
-            const frame = layouts.nodeFrame(page_id) orelse continue;
+            const solved = layouts.pageById(page_id) orelse continue;
             try pages.append(allocator, .{
-                .id = page.id,
-                .width = frame.width,
-                .height = frame.height,
+                .id = page_id,
+                .width = solved.frame.width,
+                .height = solved.frame.height,
             });
         }
 
+        var frames = try layouts.objectFrames(allocator);
+        defer frames.deinit(allocator);
         var objects = std.ArrayList(Object).empty;
         errdefer objects.deinit(allocator);
         for (state.graph.nodes.items) |node| {
             if (node.kind != .object) continue;
             const page_id = state.parentPageOf(node.id) orelse continue;
-            const frame = layouts.nodeFrame(node.id) orelse continue;
+            const solved = frames.get(node.id) orelse continue;
             try objects.append(allocator, .{
                 .id = node.id,
                 .page_id = page_id,
                 .drawn = state.isDrawn(node.id),
-                .x = frame.x,
-                .y = frame.y,
-                .width = frame.width,
-                .height = frame.height,
-                .width_follows_position = layouts.widthFollowsPosition(node.id),
-                .ink_bounds = inkBounds(state, layouts, node.id),
+                .x = solved.frame.x,
+                .y = solved.frame.y,
+                .width = solved.frame.width,
+                .height = solved.frame.height,
+                .width_follows_position = solved.width_follows_position,
+                .ink_bounds = inkBounds(state, &frames, node.id),
             });
         }
 
@@ -289,19 +291,18 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
     if (comptime has_state) {
         for (state.graph.page_order.items, 0..) |page_id, index| {
             const page = state.getNode(page_id) orelse continue;
-            const frame = layouts.nodeFrame(page_id) orelse continue;
+            const solved = layouts.pageById(page_id) orelse continue;
             var item = try pages.objectItem();
             try item.intField("id", page.id);
             try item.intField("index", index + 1);
             try item.stringField("name", page.name);
             const notes = model.nodeField(page, "speaker_notes");
             try item.stringField("speaker_notes", if (notes != null and notes.? == .string) notes.?.string else "");
-            const solved = layouts.pageById(page.id).?;
             try item.boolField("converged", solved.converged);
             const failure: ?[]const u8 = if (solved.validate()) |_| null else |err| @errorName(err);
             try item.optionalStringField("error", failure);
-            try item.floatField("width", frame.width);
-            try item.floatField("height", frame.height);
+            try item.floatField("width", solved.frame.width);
+            try item.floatField("height", solved.frame.height);
             try appendOriginObject(&item, "location", state, page.origin);
             try item.end();
         }
@@ -310,10 +311,12 @@ pub fn toJson(allocator: std.mem.Allocator, state: anytype, layouts: *const Docu
 
     var objects = try root.arrayField("objects");
     if (comptime has_state) {
+        var frames = try layouts.objectFrames(allocator);
+        defer frames.deinit(allocator);
         for (state.graph.nodes.items) |*node| {
             if (node.kind != .object) continue;
             const page_id = state.parentPageOf(node.id) orelse continue;
-            const frame = layouts.nodeFrame(node.id) orelse continue;
+            const frame = (frames.get(node.id) orelse continue).frame;
             var item = try objects.objectItem();
             try item.intField("id", node.id);
             try item.intField("page_id", page_id);
@@ -523,25 +526,17 @@ fn appendOriginObject(object: *json.Object, field_name: []const u8, state: anyty
         return;
     };
     var path = state.projectPath();
-    var text: []const u8 = state.projectSource();
     var span = located.span;
-    if (located.path) |origin_path| {
-        if (state.moduleByPathOrSpec(origin_path)) |module| {
-            const physical = module.location(located.span);
-            path = physical.path;
-            text = physical.source;
-            span = physical.span;
-        } else {
-            path = origin_path;
-        }
-    } else {
-        const module = state.projectModule();
-        const physical = module.location(located.span);
+    const module = if (located.path) |origin_path| state.moduleByPathOrSpec(origin_path) else state.projectModule();
+    const loc = if (module) |value| blk: {
+        const physical = value.location(located.span);
         path = physical.path;
-        text = physical.source;
         span = physical.span;
-    }
-    const loc = utils.source.locationAt(text, span.start);
+        break :blk value.lineAndColumn(located.span.start);
+    } else blk: {
+        path = located.path.?;
+        break :blk utils.source.locationAt(state.projectSource(), span.start);
+    };
 
     var child = try object.objectField(field_name);
     try child.stringField("path", path);

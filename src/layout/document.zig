@@ -20,6 +20,8 @@ pub const ObjectFrame = struct {
     width_follows_position: bool = false,
 };
 
+pub const ObjectFrames = std.AutoHashMapUnmanaged(model.NodeId, *const ObjectFrame);
+
 /// Owns geometry and diagnostics; constraint origins borrow the evaluated source generation.
 pub const Page = struct {
     page_id: model.NodeId,
@@ -45,11 +47,6 @@ pub const Page = struct {
 
     pub fn constraintFailures(self: *const Page) ConstraintFailures {
         return .{ .diagnostics = self.diagnostics };
-    }
-
-    pub fn measurementOf(self: *const Page, node_id: model.NodeId) ?model.LayoutMeasurement {
-        for (self.object_frames) |entry| if (entry.node_id == node_id) return entry.measurement;
-        return null;
     }
 
     pub fn deinit(self: *Page, allocator: std.mem.Allocator) void {
@@ -103,9 +100,18 @@ pub const Document = struct {
         return count;
     }
 
-    pub fn measurementOf(self: *const Document, node_id: model.NodeId) ?model.LayoutMeasurement {
-        for (self.pages) |*page| if (page.measurementOf(node_id)) |measurement| return measurement;
-        return null;
+    /// The solved object frames by node, for looking up many of them.
+    pub fn objectFrames(self: *const Document, allocator: std.mem.Allocator) !ObjectFrames {
+        var frames: ObjectFrames = .empty;
+        errdefer frames.deinit(allocator);
+        for (self.pages) |*page| {
+            try frames.ensureUnusedCapacity(allocator, @intCast(page.object_frames.len));
+            for (page.object_frames) |*entry| {
+                const found = frames.getOrPutAssumeCapacity(entry.node_id);
+                if (!found.found_existing) found.value_ptr.* = entry;
+            }
+        }
+        return frames;
     }
 
     /// Transfer selected results into this generation, preserving all other pages.
@@ -132,13 +138,6 @@ pub const Document = struct {
     pub fn nodeFrame(self: *const Document, node_id: model.NodeId) ?model.Frame {
         for (self.pages) |*page| if (page.frameOf(node_id)) |frame| return frame;
         return null;
-    }
-
-    pub fn widthFollowsPosition(self: *const Document, node_id: model.NodeId) bool {
-        for (self.pages) |*page| for (page.object_frames) |*entry| {
-            if (entry.node_id == node_id) return entry.width_follows_position;
-        };
-        return false;
     }
 
     pub fn deinit(self: *Document, allocator: std.mem.Allocator) void {

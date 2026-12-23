@@ -1930,7 +1930,9 @@ test "layout diagnostics preserve the direction of ink outside the page" {
         try state.constraints.addAnchor(state.allocator, object, .top, .{ .page = .top }, 0, .{ .label = "top" });
         var measurement = InkMeasurement{ .ink = case.ink };
         try solveDocumentStateWithOptions(&state_layout, null, .{ .measurement_provider = .{ .context = &measurement, .measure = InkMeasurement.measure } });
-        const retained = state_layout.result.measurementOf(object).?;
+        const retained = for (state_layout.result.pages[0].object_frames) |entry| {
+            if (entry.node_id == object) break entry.measurement.?;
+        } else return error.TestUnexpectedResult;
         try testing.expectEqualDeep(case.ink, retained.ink_bounds.?);
         try testing.expectEqual(@as(f32, 26), retained.first_baseline.?);
         var found = false;

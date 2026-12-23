@@ -6,15 +6,19 @@ const json = utils.json;
 const values = @import("values.zig");
 
 pub fn writeNodesField(allocator: std.mem.Allocator, root: *json.Object, state: *core.DocumentState, layouts: *const core.layout.Document) !void {
+    var frames = try layouts.objectFrames(allocator);
+    defer frames.deinit(allocator);
     var nodes = try root.arrayField("nodes");
     for (state.graph.nodes.items) |node| {
         if (node.kind == .object and !node.attached) continue;
-        try writeNode(allocator, &nodes, state, node, layouts);
+        const page = if (node.kind == .page) layouts.pageById(node.id) else null;
+        const solved = frames.get(node.id) orelse &core.layout.ObjectFrame{ .node_id = node.id, .frame = if (page) |value| value.frame else .{} };
+        try writeNode(allocator, &nodes, state, node, solved);
     }
     try nodes.end();
 }
 
-fn writeNode(allocator: std.mem.Allocator, nodes: *json.Array, state: *core.DocumentState, node: core.Node, layouts: *const core.layout.Document) !void {
+fn writeNode(allocator: std.mem.Allocator, nodes: *json.Array, state: *core.DocumentState, node: core.Node, solved: *const core.layout.ObjectFrame) !void {
     const render = core.render_policy.resolve(state, &node);
     const display_content = core.nodeDisplayContent(&node);
     const content = core.nodeContent(&node);
@@ -63,12 +67,12 @@ fn writeNode(allocator: std.mem.Allocator, nodes: *json.Array, state: *core.Docu
     try writeFields(allocator, &item, node.fields.items);
     try item.optionalIntField("page_index", node.page_index);
     try core.SourceOrigin.writeJsonField(&item, "origin", node.origin);
-    const frame = layouts.nodeFrame(node.id) orelse core.Frame{};
+    const frame = solved.frame;
     try item.floatField("x", frame.x);
     try item.floatField("y", frame.y);
     try item.floatField("width", frame.width);
     try item.floatField("height", frame.height);
-    if (layouts.measurementOf(node.id)) |measured| {
+    if (solved.measurement) |measured| {
         var measurement = try item.objectField("measurement");
         try writeMeasurementBounds(&measurement, "logical_bounds", measured.logicalBounds(), measured.height);
         if (measured.ink_bounds) |ink| {
