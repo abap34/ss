@@ -676,16 +676,17 @@ function persistWebviewState(update) {
 function selectPage(pageId) {
   if (!navigation.selectPage(pageId)) return;
   render();
-  requestAnimationFrame(() => {
-    app.querySelector(`.page-shell[data-page-id="${pageId}"]`)
-      ?.scrollIntoView({ block: "center", inline: "nearest" });
-  });
+  scrollToPage(pageId);
 }
 
 function navigatePage(pageId) {
   if (!navigation.selectPage(pageId)) return;
   state.selectedObjectId = null;
   render();
+  scrollToPage(pageId);
+}
+
+function scrollToPage(pageId) {
   requestAnimationFrame(() => {
     app.querySelector(`.page-shell[data-page-id="${pageId}"]`)
       ?.scrollIntoView({ block: "center", inline: "nearest" });

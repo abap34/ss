@@ -1,3 +1,4 @@
+import { followPointer } from "./follow-pointer.js";
 import { isTypingTarget, setRect, svgElement, svgPoint } from "./dom.js";
 import { ComponentWidthInteraction } from "./component-width-interaction.js";
 import { clampPoint, formatNumber, previewFrame } from "./geometry.js";
@@ -74,18 +75,6 @@ export class InteractionController {
         geometryChanged: () => this.actions.selectionGeometryChanged?.(),
       },
     );
-    this.updateDrag = this.updateDrag.bind(this);
-    this.finishDrag = this.finishDrag.bind(this);
-    this.cancelDrag = this.cancelDrag.bind(this);
-    this.updatePlacement = this.updatePlacement.bind(this);
-    this.finishPlacement = this.finishPlacement.bind(this);
-    this.cancelPlacement = this.cancelPlacement.bind(this);
-    this.updateLineEndpoint = this.updateLineEndpoint.bind(this);
-    this.finishLineEndpoint = this.finishLineEndpoint.bind(this);
-    this.cancelLineEndpoint = this.cancelLineEndpoint.bind(this);
-    this.updateShapeResize = this.updateShapeResize.bind(this);
-    this.finishShapeResize = this.finishShapeResize.bind(this);
-    this.cancelShapeResize = this.cancelShapeResize.bind(this);
     this.handleKeydown = this.handleKeydown.bind(this);
     this.handleKeyup = this.handleKeyup.bind(this);
     this.handleBlur = this.handleBlur.bind(this);
@@ -168,9 +157,8 @@ export class InteractionController {
     const active = this.drag ? this.dragMode() === "relative" : this.shiftPressed;
     return active && this.state.pointerMode === "select" &&
       this.state.shapeTool === "select" && !this.state.presentation?.active &&
-      !this.placement && !this.lineEndpointDrag && !this.shapeResizeDrag &&
-      !this.componentWidthInteraction.isActive() &&
-      (this.drag != null || !isTypingTarget(document.activeElement)) &&
+      (this.drag != null ||
+        (!this.isPointerOperationActive() && !isTypingTarget(document.activeElement))) &&
       this.isMovable(this.state.selectedObjectId);
   }
 
@@ -259,7 +247,6 @@ export class InteractionController {
     }
     svg.insertBefore(ghost, target);
     this.placement = {
-      pointerId: event.pointerId,
       page,
       target,
       svg,
@@ -267,24 +254,25 @@ export class InteractionController {
       current: start,
       ghost,
       kind: this.state.shapeTool,
+      stopFollowing: followPointer(target, event, {
+        move: (next) => this.updatePlacement(next),
+        finish: (next) => this.finishPlacement(next),
+        cancel: () => this.cancelPlacement(),
+      }),
     };
-    target.setPointerCapture(event.pointerId);
-    target.addEventListener("pointermove", this.updatePlacement);
-    target.addEventListener("pointerup", this.finishPlacement);
-    target.addEventListener("pointercancel", this.cancelPlacement);
     this.updatePlacementGhost();
   }
 
   updatePlacement(event) {
     const placement = this.placement;
-    if (!placement || event.pointerId !== placement.pointerId) return;
+    if (!placement) return;
     placement.current = placementPoint(placement, event);
     this.updatePlacementGhost();
   }
 
   finishPlacement(event) {
     const placement = this.placement;
-    if (!placement || event.pointerId !== placement.pointerId) return;
+    if (!placement) return;
     placement.current = placementPoint(placement, event);
     const geometry = isLineKind(placement.kind)
       ? lineGeometry(placement.start, placement.current, placement.page)
@@ -312,9 +300,7 @@ export class InteractionController {
   cleanupPlacement() {
     const placement = this.placement;
     if (!placement) return;
-    placement.target.removeEventListener("pointermove", this.updatePlacement);
-    placement.target.removeEventListener("pointerup", this.finishPlacement);
-    placement.target.removeEventListener("pointercancel", this.cancelPlacement);
+    placement.stopFollowing();
     placement.ghost.remove();
     this.placement = null;
   }
@@ -364,9 +350,7 @@ export class InteractionController {
     }
     if ((event.key === "Delete" || event.key === "Backspace") &&
         !event.defaultPrevented && !event.metaKey && !event.ctrlKey &&
-        !event.altKey && !event.shiftKey && !this.drag && !this.placement &&
-        !this.lineEndpointDrag && !this.shapeResizeDrag &&
-        !this.componentWidthInteraction.isActive() &&
+        !event.altKey && !event.shiftKey && !this.isPointerOperationActive() &&
         !isTypingTarget(event.target) &&
         !this.actions.objectLocks.isLocked(this.state.selectedObjectId) &&
         this.actions.componentDeletion.deleteSelected()) {
@@ -377,8 +361,7 @@ export class InteractionController {
     if (this.navigatePageFromKey(event)) return;
     // A presentation owns "l" (laser pointer) and marks the key as handled.
     if (event.key.toLowerCase() !== "l" || event.defaultPrevented || event.metaKey || event.ctrlKey ||
-        event.altKey || this.placement || this.lineEndpointDrag ||
-        this.componentWidthInteraction.isActive() ||
+        event.altKey || this.isPointerOperationActive() ||
         isTypingTarget(event.target) ||
         this.state.shapeTool === "icon" ||
         !this.actions.shape.canInsert(this.state.currentPageId)) return;
@@ -419,10 +402,8 @@ export class InteractionController {
     const arrow = event.key === "ArrowUp" || event.key === "ArrowDown";
     if (offset === 0 || (arrow && this.state.selectedObjectId != null) ||
         event.defaultPrevented || event.metaKey ||
-        event.ctrlKey || event.altKey || event.shiftKey || this.drag ||
-        this.placement || this.lineEndpointDrag || this.shapeResizeDrag ||
-        this.componentWidthInteraction.isActive() ||
-        isTypingTarget(event.target)) {
+        event.ctrlKey || event.altKey || event.shiftKey ||
+        this.isPointerOperationActive() || isTypingTarget(event.target)) {
       return false;
     }
     const pages = this.state.snapshot?.layout.pages || [];
@@ -737,7 +718,6 @@ export class InteractionController {
     setShapeGeometry(ghost, target.kind, { bounds });
     group.insertBefore(ghost, outline);
     this.shapeResizeDrag = {
-      pointerId: event.pointerId,
       direction,
       page,
       target,
@@ -748,22 +728,19 @@ export class InteractionController {
       ghost,
       original: { ...bounds },
       bounds: { ...bounds },
+      stopFollowing: followPointer(handle, event, {
+        move: (next) => this.updateShapeResize(next),
+        finish: (next) => this.finishShapeResize(next),
+        cancel: () => this.cancelShapeResize(),
+      }),
     };
     group.classList.add("is-editing-shape-bounds");
-    try {
-      handle.setPointerCapture(event.pointerId);
-    } catch {
-      // Window listeners below keep the drag active when SVG capture is absent.
-    }
-    window.addEventListener("pointermove", this.updateShapeResize);
-    window.addEventListener("pointerup", this.finishShapeResize);
-    window.addEventListener("pointercancel", this.cancelShapeResize);
     this.actions.relativeAdjustmentChanged?.();
   }
 
   updateShapeResize(event) {
     const drag = this.shapeResizeDrag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     drag.bounds = resizedBounds(
       drag.original,
       drag.direction,
@@ -780,7 +757,7 @@ export class InteractionController {
 
   finishShapeResize(event) {
     const drag = this.shapeResizeDrag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     this.updateShapeResize(event);
     const changed = boundsDistance(drag.original, drag.bounds) >=
       pointerMovementTolerance;
@@ -803,9 +780,7 @@ export class InteractionController {
     if (!drag) return;
     drag.group.classList.remove("is-editing-shape-bounds");
     drag.ghost.remove();
-    window.removeEventListener("pointermove", this.updateShapeResize);
-    window.removeEventListener("pointerup", this.finishShapeResize);
-    window.removeEventListener("pointercancel", this.cancelShapeResize);
+    drag.stopFollowing();
     this.shapeResizeDrag = null;
   }
 
@@ -823,7 +798,6 @@ export class InteractionController {
     const svg = handle.ownerSVGElement;
     const group = handle.parentElement;
     this.lineEndpointDrag = {
-      pointerId: event.pointerId,
       endpoint,
       page,
       target,
@@ -835,22 +809,19 @@ export class InteractionController {
       original: endpoint === "start" ? { ...segment.start } : { ...segment.end },
       start: { ...segment.start },
       end: { ...segment.end },
+      stopFollowing: followPointer(handle, event, {
+        move: (next) => this.updateLineEndpoint(next),
+        finish: (next) => this.finishLineEndpoint(next),
+        cancel: () => this.cancelLineEndpoint(),
+      }),
     };
     group.classList.add("is-editing-line-geometry");
-    try {
-      handle.setPointerCapture(event.pointerId);
-    } catch {
-      // Window listeners below keep the drag active when SVG capture is absent.
-    }
-    window.addEventListener("pointermove", this.updateLineEndpoint);
-    window.addEventListener("pointerup", this.finishLineEndpoint);
-    window.addEventListener("pointercancel", this.cancelLineEndpoint);
     this.actions.relativeAdjustmentChanged?.();
   }
 
   updateLineEndpoint(event) {
     const drag = this.lineEndpointDrag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     const fixed = drag.endpoint === "start" ? drag.end : drag.start;
     let current = clampPoint(svgPoint(drag.svg, event), drag.page);
     if (event.shiftKey) current = snapLineEnd(fixed, current, drag.page);
@@ -866,7 +837,7 @@ export class InteractionController {
 
   finishLineEndpoint(event) {
     const drag = this.lineEndpointDrag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     this.updateLineEndpoint(event);
     const current = drag.endpoint === "start" ? drag.start : drag.end;
     const moved = Math.hypot(
@@ -900,9 +871,7 @@ export class InteractionController {
     const drag = this.lineEndpointDrag;
     if (!drag) return;
     drag.group.classList.remove("is-editing-line-geometry");
-    window.removeEventListener("pointermove", this.updateLineEndpoint);
-    window.removeEventListener("pointerup", this.finishLineEndpoint);
-    window.removeEventListener("pointercancel", this.cancelLineEndpoint);
+    drag.stopFollowing();
     this.lineEndpointDrag = null;
   }
 
@@ -925,7 +894,6 @@ export class InteractionController {
     const guideLayer = svgElement("g", "snap-guide-layer");
     svg.append(guideLayer);
     this.drag = {
-      pointerId: event.pointerId,
       page,
       object,
       group,
@@ -942,11 +910,12 @@ export class InteractionController {
       snapTargets,
       snaps: {},
       guideLayer,
+      stopFollowing: followPointer(group, event, {
+        move: (next) => this.updateDrag(next),
+        finish: (next) => this.finishDrag(next),
+        cancel: () => this.cancelDrag(),
+      }),
     };
-    group.setPointerCapture(event.pointerId);
-    group.addEventListener("pointermove", this.updateDrag);
-    group.addEventListener("pointerup", this.finishDrag);
-    group.addEventListener("pointercancel", this.cancelDrag);
     this.setShiftPressed(event.shiftKey);
     this.refreshDragConstraints();
     this.actions.relativeAdjustmentChanged?.();
@@ -954,7 +923,7 @@ export class InteractionController {
 
   updateDrag(event) {
     const drag = this.drag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     this.setShiftPressed(event.shiftKey);
     this.setPlaceFromPage(event.altKey);
     if (!drag.active) {
@@ -1110,7 +1079,7 @@ export class InteractionController {
 
   finishDrag(event) {
     const drag = this.drag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     this.updateDrag(event);
     this.cleanup();
     if (!drag.active) {
@@ -1150,9 +1119,7 @@ export class InteractionController {
     const drag = this.drag;
     if (!drag) return;
     drag.group.classList.remove("is-dragging");
-    drag.group.removeEventListener("pointermove", this.updateDrag);
-    drag.group.removeEventListener("pointerup", this.finishDrag);
-    drag.group.removeEventListener("pointercancel", this.cancelDrag);
+    drag.stopFollowing();
     drag.guideLayer.remove();
     this.drag = null;
   }

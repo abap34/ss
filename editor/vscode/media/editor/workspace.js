@@ -7,6 +7,7 @@ import {
 import { InteractionController } from "./interaction.js";
 import { releasePage, renderPage } from "./document.js";
 import { placeFloating } from "./floating-placement.js";
+import { followPointer } from "./follow-pointer.js";
 import { formatNumber } from "./geometry.js";
 import { colorControls, styleControls } from "./style-controls.js";
 import { toolIcon } from "./tool-icons.js";
@@ -50,8 +51,6 @@ export class WorkspaceView {
     this.pageWindowFrame = null;
     this.handlePinch = this.handlePinch.bind(this);
     this.beginPan = this.beginPan.bind(this);
-    this.updatePan = this.updatePan.bind(this);
-    this.finishPan = this.finishPan.bind(this);
     this.interaction = new InteractionController(state, {
       ...actions,
       relativeAdjustmentChanged: () => this.syncRelativeAdjustment(),
@@ -339,15 +338,8 @@ export class WorkspaceView {
     sheet.style.top = `${placement.y}px`;
     sheet.style.setProperty("--sheet-panel-max-width", `${view.right - view.left - 2 * inset}px`);
     sheet.style.setProperty("--sheet-panel-max-height", `${view.bottom - view.top - 2 * inset}px`);
-    const panel = sheet.querySelector(".sheet-panel:not([hidden])");
-    if (!panel) return;
-    const button = sheet.querySelector(`[aria-controls="${panel.id}"]`) || bar;
-    placePanel(panel, button, root, {
-      left: placement.x,
-      top: placement.y,
-      right: placement.x + bar.offsetWidth,
-      bottom: placement.y + bar.offsetHeight,
-    }, view, placement.side === "below" ? ["below", "above"] : ["above", "below"]);
+    placeOpenPanel(sheet, bar, placement, root, view,
+      placement.side === "below" ? ["below", "above"] : ["above", "below"]);
   }
 
   /**
@@ -463,15 +455,7 @@ export class WorkspaceView {
     if (!placement) return;
     bar.style.left = `${placement.x}px`;
     bar.style.top = `${placement.y}px`;
-    const panel = bar.querySelector(".sheet-panel:not([hidden])");
-    if (!panel) return;
-    const button = bar.querySelector(`[aria-controls="${panel.id}"]`);
-    placePanel(panel, button, root, {
-      left: placement.x,
-      top: placement.y,
-      right: placement.x + bar.offsetWidth,
-      bottom: placement.y + bar.offsetHeight,
-    }, view, ["below"]);
+    placeOpenPanel(bar, bar, placement, root, view, ["below"]);
   }
 
   syncRelativeAdjustment() {
@@ -762,24 +746,25 @@ export class WorkspaceView {
       startY: event.clientY,
       scrollLeft: viewport.scrollLeft,
       scrollTop: viewport.scrollTop,
+      stopFollowing: followPointer(viewport, event, {
+        move: (next) => this.updatePan(next),
+        finish: (next) => this.finishPan(next),
+        cancel: (next) => this.finishPan(next),
+      }),
     };
     viewport.classList.add("viewport--panning");
-    viewport.setPointerCapture(event.pointerId);
-    viewport.addEventListener("pointermove", this.updatePan);
-    viewport.addEventListener("pointerup", this.finishPan);
-    viewport.addEventListener("pointercancel", this.finishPan);
   }
 
   updatePan(event) {
     const pan = this.pan;
-    if (!pan || event.pointerId !== pan.pointerId) return;
+    if (!pan) return;
     event.preventDefault();
     pan.viewport.scrollLeft = pan.scrollLeft - (event.clientX - pan.startX);
     pan.viewport.scrollTop = pan.scrollTop - (event.clientY - pan.startY);
   }
 
   finishPan(event) {
-    if (!this.pan || event.pointerId !== this.pan.pointerId) return;
+    if (!this.pan) return;
     event.preventDefault();
     this.cleanupPan();
     this.actions.pointerOperationFinished?.();
@@ -789,9 +774,7 @@ export class WorkspaceView {
     const pan = this.pan;
     if (!pan) return;
     const viewport = pan.viewport;
-    viewport.removeEventListener("pointermove", this.updatePan);
-    viewport.removeEventListener("pointerup", this.finishPan);
-    viewport.removeEventListener("pointercancel", this.finishPan);
+    pan.stopFollowing();
     if (viewport.hasPointerCapture?.(pan.pointerId)) {
       viewport.releasePointerCapture(pan.pointerId);
     }
@@ -1333,6 +1316,19 @@ function guideLabelBoxes(surface, root) {
   return [...surface.querySelectorAll(".constraint-offset")]
     .map((label) => relativeBox(label.getBoundingClientRect(), root))
     .filter((box) => box.right > box.left && box.bottom > box.top);
+}
+
+/** Places the panel that a button of a floating bar has open, clear of the bar. */
+function placeOpenPanel(host, bar, placement, root, view, sides) {
+  const panel = host.querySelector(".sheet-panel:not([hidden])");
+  if (!panel) return;
+  const button = host.querySelector(`[aria-controls="${panel.id}"]`) || bar;
+  placePanel(panel, button, root, {
+    left: placement.x,
+    top: placement.y,
+    right: placement.x + bar.offsetWidth,
+    bottom: placement.y + bar.offsetHeight,
+  }, view, sides);
 }
 
 // A panel opens beside the bar, aligned with the button that opened it.

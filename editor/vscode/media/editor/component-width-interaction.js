@@ -1,4 +1,5 @@
 import { setRect, svgPoint } from "./dom.js";
+import { followPointer } from "./follow-pointer.js";
 import { clampPoint } from "./geometry.js";
 import { componentWidthPolicy } from "./component-width.js";
 import {
@@ -13,9 +14,6 @@ export class ComponentWidthInteraction {
     this.controller = controller;
     this.actions = actions;
     this.drag = null;
-    this.update = this.update.bind(this);
-    this.finish = this.finish.bind(this);
-    this.cancel = this.cancel.bind(this);
   }
 
   isActive() {
@@ -54,7 +52,6 @@ export class ComponentWidthInteraction {
     event.preventDefault();
     const group = handle.parentElement;
     this.drag = {
-      pointerId: event.pointerId,
       page,
       target,
       svg: handle.ownerSVGElement,
@@ -65,22 +62,19 @@ export class ComponentWidthInteraction {
       minimumWidth,
       original: { ...bounds },
       bounds: { ...bounds },
+      stopFollowing: followPointer(handle, event, {
+        move: (next) => this.update(next),
+        finish: (next) => this.finish(next),
+        cancel: () => this.cancel(),
+      }),
     };
     group.classList.add("is-editing-component-width");
-    try {
-      handle.setPointerCapture(event.pointerId);
-    } catch {
-      // Window listeners keep the width drag active when SVG capture is absent.
-    }
-    window.addEventListener("pointermove", this.update);
-    window.addEventListener("pointerup", this.finish);
-    window.addEventListener("pointercancel", this.cancel);
     this.actions.stateChanged?.();
   }
 
   update(event) {
     const drag = this.drag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     const point = clampPoint(svgPoint(drag.svg, event), drag.page);
     drag.bounds = {
       ...drag.original,
@@ -101,7 +95,7 @@ export class ComponentWidthInteraction {
 
   finish(event) {
     const drag = this.drag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     this.update(event);
     const changed = Math.abs(drag.bounds.width - drag.original.width) >=
       componentWidthPolicy.changeTolerance;
@@ -129,9 +123,7 @@ export class ComponentWidthInteraction {
     const drag = this.drag;
     if (!drag) return;
     drag.group.classList.remove("is-editing-component-width");
-    window.removeEventListener("pointermove", this.update);
-    window.removeEventListener("pointerup", this.finish);
-    window.removeEventListener("pointercancel", this.cancel);
+    drag.stopFollowing();
     this.drag = null;
     this.actions.stateChanged?.();
   }
