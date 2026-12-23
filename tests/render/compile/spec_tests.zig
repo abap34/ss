@@ -795,14 +795,22 @@ test "measurement and page caches observe transitive TeX inputs" {
     defer initial_ir.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 1), page_cache.entries.count());
     try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = input_path, .data = "\\rule{44pt}{10pt}" });
-    const changed = (try provider.measure(provider.context, try state_layout.work(), object, 400, .natural)).?;
+    // A layout looks at the TeX inputs once; the next one sees the change.
+    var next_scope = try render_compile.LayoutMeasurementScope.init(testing.allocator, testing.io, &state, &prepared, .{ .cache_dir = test_cache_dir, .font_environment = font_environment });
+    defer {
+        next_scope.measurements.dirty = false;
+        next_scope.deinit();
+    }
+    next_scope.measurements.persistent.clearRetainingCapacity();
+    const next_provider = next_scope.provider();
+    const changed = (try next_provider.measure(next_provider.context, try state_layout.work(), object, 400, .natural)).?;
     try testing.expect(initial.cache_key != changed.cache_key);
     try testing.expect(changed.width > initial.width * 2);
     var changed_ir = try render_compile.compile(testing.allocator, testing.io, &state, &prepared, try state_layout.document(), .{ .cache_dir = test_cache_dir, .jobs = 1, .page_cache = &page_cache });
     defer changed_ir.deinit(testing.allocator);
     try testing.expectEqual(@as(usize, 2), page_cache.entries.count());
-    scope.measurements.clearMemory();
-    const fresh = (try provider.measure(provider.context, try state_layout.work(), object, 400, .natural)).?;
+    next_scope.measurements.clearMemory();
+    const fresh = (try next_provider.measure(next_provider.context, try state_layout.work(), object, 400, .natural)).?;
     try testing.expectEqual(changed.width, fresh.width);
     try testing.expectEqual(changed.cache_key, fresh.cache_key);
 }

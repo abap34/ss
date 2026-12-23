@@ -178,6 +178,7 @@ pub const Options = struct {
     jobs: ?usize = null,
     cache_dir: []const u8,
     highlight_languages: []const utils.highlight.Language = &.{},
+    resource_cache: ?*render_resources.SourceCache = null,
 };
 
 pub const ObjectCommand = struct {
@@ -226,7 +227,8 @@ pub const Compiler = struct {
             .jobs = self.options.jobs,
             .cache_dir = self.options.cache_dir,
             .highlight_languages = self.options.highlight_languages,
-        }, null);
+            .resource_cache = self.options.resource_cache,
+        }, self.latex_references, null);
         if (expected_environment) |expected| {
             try render_text.validateFontEnvironment(expected);
             self.font_environment = expected;

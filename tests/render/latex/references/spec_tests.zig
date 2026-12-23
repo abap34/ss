@@ -3,6 +3,9 @@ const testing = std.testing;
 const allocation_testing = @import("allocation_testing");
 const references = @import("latex_references");
 const utils = @import("utils");
+const render_resources = @import("render_resources");
+
+const render_inputs = references.inputs;
 
 const first = "1\t20\t30\t4\t25\tbatch.pdf\n{\"version\":1,\"inputs\":[{\"path\":\"/project/input.tex\",\"fingerprint\":{\"present\":true,\"digest\":42}}]}\n";
 const second = "2\t40\t50\t6\t45\tother.pdf\n{\"version\":1,\"inputs\":[{\"path\":\"/project/input.tex\",\"fingerprint\":{\"present\":true,\"digest\":43}}]}\n";
@@ -245,4 +248,59 @@ test "latex references: concurrent readers share immutable manifests" {
     started = 0;
     try testing.expect(!work.failed.load(.monotonic));
     try testing.expectEqual(@as(usize, 1), cache.manifests.count());
+}
+
+var stat_count: usize = 0;
+
+fn countedStat(userdata: ?*anyopaque, dir: std.Io.Dir, path: []const u8, options: std.Io.Dir.StatFileOptions) std.Io.Dir.StatFileError!std.Io.File.Stat {
+    stat_count += 1;
+    return testing.io.vtable.dirStatFile(userdata, dir, path, options);
+}
+
+test "latex references: an operation checks shared inputs once and again after TeX runs" {
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const relative = try pathFor(&temporary, "input.tex");
+    defer testing.allocator.free(relative);
+    const source = try utils.fs.absolutePath(testing.io, testing.allocator, relative);
+    defer testing.allocator.free(source);
+    try utils.fs.writeFile(testing.io, source, "first");
+    var resources = render_resources.SourceCache.init(testing.allocator, testing.io);
+    defer resources.deinit();
+    const recorded = (try resources.fileFingerprint(source)).digest;
+    const contents = try std.fmt.allocPrint(testing.allocator, "1\t20\t30\t4\t25\tbatch.pdf\n{{\"version\":1,\"inputs\":[{{\"path\":\"{s}\",\"fingerprint\":{{\"present\":true,\"digest\":{d}}}}}]}}\n", .{ source, recorded });
+    defer testing.allocator.free(contents);
+
+    var cache = references.Cache.init(testing.allocator);
+    defer cache.deinit();
+    var vtable = testing.io.vtable.*;
+    vtable.dirStatFile = countedStat;
+    var observed = render_inputs.Context{ .allocator = testing.allocator, .io = .{ .userdata = testing.io.userdata, .vtable = &vtable } };
+    var counted = render_resources.SourceCache.init(testing.allocator, observed.io);
+    defer counted.deinit();
+    observed.cache = &counted;
+    stat_count = 0;
+    for ([_][]const u8{ "first.ref", "second.ref" }) |name| {
+        const path = try pathFor(&temporary, name);
+        defer testing.allocator.free(path);
+        try utils.fs.writeFile(testing.io, path, contents);
+        var reference = try references.read(testing.allocator, testing.io, path, &cache);
+        defer reference.deinit();
+        const observation = try references.observe(observed, &reference, &cache);
+        try testing.expect(observation.current);
+        try testing.expectEqual(render_inputs.digest(reference.inputs), observation.digest);
+        if (std.mem.eql(u8, name, "first.ref")) {
+            try testing.expect(stat_count > 0);
+            stat_count = 0;
+        } else try testing.expectEqual(@as(usize, 0), stat_count);
+
+        // The rest of the operation keeps the state it started from.
+        if (std.mem.eql(u8, name, "first.ref")) continue;
+        try utils.fs.writeFile(testing.io, source, "changed");
+        try testing.expect((try references.observe(observed, &reference, &cache)).current);
+        cache.forgetObservations(testing.io);
+        const later = try references.observe(observed, &reference, &cache);
+        try testing.expect(!later.current);
+        try testing.expect(later.digest != observation.digest);
+    }
 }

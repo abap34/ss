@@ -1,6 +1,6 @@
 const std = @import("std");
 const utils = @import("utils");
-const inputs = @import("latex_inputs.zig");
+pub const inputs = @import("latex_inputs.zig");
 
 const Allocator = std.mem.Allocator;
 const Header = utils.render_cache.LatexReference;
@@ -10,6 +10,8 @@ const Header = utils.render_cache.LatexReference;
 pub const Reference = struct {
     value: Header,
     inputs: []const inputs.Input,
+    /// The cached manifest `inputs` belong to, shared by equal manifests.
+    manifest: ?*Manifest = null,
     owned: ?struct { allocator: Allocator, contents: []u8, parsed: inputs.Parsed } = null,
 
     pub fn deinit(self: *Reference) void {
@@ -40,24 +42,29 @@ const Entry = struct {
     path: []u8,
     identity: Identity,
     value: Header,
-    inputs: []const inputs.Input,
+    manifest: *Manifest,
 
     fn reference(self: *const Entry) Reference {
-        return .{ .value = self.value, .inputs = self.inputs };
+        return .{ .value = self.value, .inputs = self.manifest.parsed.value.inputs, .manifest = self.manifest };
     }
 };
 
-const Interned = struct { text: []const u8, inputs: []const inputs.Input };
+const Manifest = struct {
+    text: []const u8,
+    parsed: inputs.Parsed,
+    observation: ?inputs.Observation = null,
+};
 
 /// Scoped to one preload, measurement, or IR compilation operation. Every
-/// lookup checks the reference's file generation; dependency validation remains
-/// the caller's responsibility. Retired generations stay alive for borrowers.
+/// lookup checks the reference's file generation. The inputs of a manifest are
+/// checked once for all references that share it, and again after TeX has run
+/// in the operation. Retired generations stay alive for borrowers.
 pub const Cache = struct {
     allocator: Allocator,
     mutex: std.Io.Mutex = .init,
     current: std.StringHashMapUnmanaged(*Entry) = .{},
     entries: std.ArrayList(*Entry) = .empty,
-    manifests: std.StringHashMapUnmanaged(inputs.Parsed) = .{},
+    manifests: std.StringHashMapUnmanaged(*Manifest) = .{},
     retained_bytes: usize = 0,
     limits: Limits = .{},
 
@@ -78,10 +85,11 @@ pub const Cache = struct {
             self.allocator.destroy(entry);
         }
         self.entries.deinit(self.allocator);
-        var manifests = self.manifests.iterator();
+        var manifests = self.manifests.valueIterator();
         while (manifests.next()) |manifest| {
-            manifest.value_ptr.deinit();
-            self.allocator.free(manifest.key_ptr.*);
+            manifest.*.parsed.deinit();
+            self.allocator.free(manifest.*.text);
+            self.allocator.destroy(manifest.*);
         }
         self.manifests.deinit(self.allocator);
         self.* = undefined;
@@ -111,7 +119,7 @@ pub const Cache = struct {
                 errdefer self.allocator.free(pdf_name);
                 try self.current.ensureUnusedCapacity(self.allocator, 1);
                 try self.entries.ensureUnusedCapacity(self.allocator, 1);
-                entry.* = .{ .path = owned_path, .identity = identity, .value = header, .inputs = manifest.inputs };
+                entry.* = .{ .path = owned_path, .identity = identity, .value = header, .manifest = manifest };
                 entry.value.pdf_name = pdf_name;
                 entry.value.dependencies = manifest.text;
                 self.entries.appendAssumeCapacity(entry);
@@ -125,21 +133,47 @@ pub const Cache = struct {
         return result;
     }
 
-    fn intern(self: *Cache, text: []const u8, reserved_bytes: usize) !?Interned {
-        if (self.manifests.getEntry(text)) |entry| return .{ .text = entry.key_ptr.*, .inputs = entry.value_ptr.value.inputs };
+    fn intern(self: *Cache, text: []const u8, reserved_bytes: usize) !?*Manifest {
+        if (self.manifests.get(text)) |manifest| return manifest;
         var parsed = try inputs.parse(self.allocator, text);
         var parsed_owned = true;
         defer if (parsed_owned) parsed.deinit();
-        const byte_size = text.len +| parsed.arena.queryCapacity();
+        const byte_size = @sizeOf(Manifest) +| text.len +| parsed.arena.queryCapacity();
         if (byte_size +| reserved_bytes > self.limits.bytes -| self.retained_bytes) return null;
+        const manifest = try self.allocator.create(Manifest);
+        errdefer self.allocator.destroy(manifest);
         const owned_text = try self.allocator.dupe(u8, text);
         errdefer self.allocator.free(owned_text);
-        try self.manifests.put(self.allocator, owned_text, parsed);
+        try self.manifests.put(self.allocator, owned_text, manifest);
+        manifest.* = .{ .text = owned_text, .parsed = parsed };
         parsed_owned = false;
         self.retained_bytes += byte_size;
-        return .{ .text = owned_text, .inputs = parsed.value.inputs };
+        return manifest;
+    }
+
+    /// Check the inputs again on the next use: TeX may have read a newer state
+    /// than the one observed before it ran.
+    pub fn forgetObservations(self: *Cache, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        var manifests = self.manifests.valueIterator();
+        while (manifests.next()) |manifest| manifest.*.observation = null;
     }
 };
+
+/// The state of the reference's inputs, from the operation's cache if it has
+/// already looked at them. Only the first look records them in `ctx.observed`,
+/// so an operation that records its inputs starts with the pass that does.
+pub fn observe(ctx: inputs.Context, reference: *const Reference, cache: ?*Cache) !inputs.Observation {
+    const manifest = reference.manifest orelse return inputs.observe(ctx, reference.inputs);
+    const shared = cache orelse return inputs.observe(ctx, reference.inputs);
+    shared.mutex.lockUncancelable(ctx.io);
+    defer shared.mutex.unlock(ctx.io);
+    if (manifest.observation) |observation| return observation;
+    const observation = try inputs.observe(ctx, reference.inputs);
+    manifest.observation = observation;
+    return observation;
+}
 
 pub fn read(allocator: Allocator, io: std.Io, path: []const u8, cache: ?*Cache) !Reference {
     if (cache) |value| return value.load(allocator, io, path);

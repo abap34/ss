@@ -120,6 +120,7 @@ pub fn preloadPreparedPageArtifacts(
     state: *core.DocumentState,
     pages: *const core.prepared.PreparedPages,
     options: Options,
+    references: ?*latex_references.Cache,
     progress: ?Progress,
 ) !void {
     try createRenderCacheDirectory(io, state, options.cache_dir);
@@ -127,18 +128,18 @@ pub fn preloadPreparedPageArtifacts(
     defer allocator.free(asset_cache_dir);
     try createRenderCacheDirectory(io, state, asset_cache_dir);
 
-    var resource_cache = render_resources.SourceCache.init(allocator, io);
-    defer resource_cache.deinit();
-    var references = latex_references.Cache.init(allocator);
-    defer references.deinit();
+    var local_resource_cache = render_resources.SourceCache.init(allocator, io);
+    defer local_resource_cache.deinit();
+    var local_references = latex_references.Cache.init(allocator);
+    defer local_references.deinit();
     var ctx = DrawContext{
         .allocator = allocator,
         .io = io,
         .asset_base_dir = if (state.asset_base_dir.len == 0) "." else state.asset_base_dir,
         .cache_dir = asset_cache_dir,
         .highlight_languages = options.highlight_languages,
-        .resource_cache = &resource_cache,
-        .latex_references = &references,
+        .resource_cache = options.resource_cache orelse &local_resource_cache,
+        .latex_references = references orelse &local_references,
         .file_inputs = state.file_inputs,
     };
 

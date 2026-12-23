@@ -76,19 +76,19 @@ test "latex inputs: changes and missing inputs invalidate retained manifests" {
     const context = latex.Context{ .allocator = allocator, .io = testing.io, .cache = &cache, .observed = &observed };
     const inputs = try latex.capture(context, &.{ first, second });
     defer latex.free(allocator, inputs);
-    try testing.expect(try latex.matches(context, inputs));
+    try testing.expect((try latex.observe(context, inputs)).current);
     const original = latex.digest(inputs);
     try utils.fs.writeFile(testing.io, first, "changed");
     observed.clear();
-    try testing.expect(!try latex.matches(context, inputs));
+    try testing.expect(!(try latex.observe(context, inputs)).current);
     try testing.expectEqual(@as(usize, 2), observed.items().len);
     const changed = try latex.capture(context, &.{ first, second });
     defer latex.free(allocator, changed);
     try testing.expect(original != latex.digest(changed));
     try std.Io.Dir.cwd().deleteFile(testing.io, first);
-    try testing.expect(!try latex.matches(context, inputs));
+    try testing.expect(!(try latex.observe(context, inputs)).current);
     try utils.fs.writeFile(testing.io, first, "first");
-    try testing.expect(try latex.matches(context, inputs));
+    try testing.expect((try latex.observe(context, inputs)).current);
 }
 
 test "latex inputs: missing file diagnostics retain unopened external paths" {

@@ -155,7 +155,7 @@ pub fn preload(
         .jobs = options.jobs,
         .cache_dir = options.cache_dir,
         .highlight_languages = options.highlight_languages,
-    }, progress);
+    }, null, progress);
 }
 
 pub fn document(

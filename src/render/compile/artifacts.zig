@@ -275,6 +275,7 @@ fn compileLatexDocument(
         }
         return err;
     };
+    if (ctx.latex_references) |references| references.forgetObservations(ctx.io);
     const inputs = try readRecordedLatexInputs(ctx, dir, working_directory);
     errdefer latex_inputs.free(ctx.allocator, inputs);
     for (inputs) |input| {
@@ -360,7 +361,8 @@ fn readLatexReference(ctx: Context, reference_path: []const u8) !LatexAsset {
     defer if (!inputs_valid) {
         if (ctx.file_inputs) |observed| observed.truncate(input_count);
     };
-    if (!try latex_inputs.matches(latexInputContext(ctx), cached.inputs)) return NativePdfError.InvalidPdfCache;
+    const observation = try latex_references.observe(latexInputContext(ctx), &cached, ctx.latex_references);
+    if (!observation.current) return NativePdfError.InvalidPdfCache;
     inputs_valid = true;
     const directory = std.fs.path.dirname(reference_path) orelse ".";
     const pdf_path = try std.fs.path.join(ctx.allocator, &.{ directory, reference.pdf_name });

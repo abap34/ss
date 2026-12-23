@@ -44,15 +44,25 @@ pub fn parse(allocator: std.mem.Allocator, text: []const u8) !Parsed {
     return parsed;
 }
 
-pub fn matches(ctx: Context, inputs: []const Input) !bool {
-    var valid = true;
+/// The state of a manifest's inputs on disk.
+pub const Observation = struct {
+    /// Every input still has the fingerprint the manifest recorded.
+    current: bool,
+    /// Identifies the state found, whether or not it is the recorded one.
+    digest: u64,
+};
+
+pub fn observe(ctx: Context, inputs: []const Input) !Observation {
+    var current = true;
+    var hasher = std.hash.Wyhash.init(0);
     // Visit every input even after a mismatch so failed builds retain all known
     // dependencies, including missing files that may subsequently be restored.
     for (inputs) |input| {
-        const current = try ctx.fingerprint(input.path);
-        valid = valid and current.present == input.fingerprint.present and current.digest == input.fingerprint.digest;
+        const found = try ctx.fingerprint(input.path);
+        current = current and std.meta.eql(found, input.fingerprint);
+        hashInput(&hasher, input.path, found);
     }
-    return valid;
+    return .{ .current = current, .digest = hasher.final() };
 }
 
 pub fn digest(inputs: []const Input) u64 {
@@ -61,7 +71,7 @@ pub fn digest(inputs: []const Input) u64 {
     return hasher.final();
 }
 
-pub fn hashInput(hasher: *std.hash.Wyhash, path: []const u8, value: resources.FileFingerprint) void {
+fn hashInput(hasher: *std.hash.Wyhash, path: []const u8, value: resources.FileFingerprint) void {
     const length: u64 = path.len;
     hasher.update(std.mem.asBytes(&length));
     hasher.update(path);

@@ -33,11 +33,6 @@ pub const Command = struct {
     asset_deps: []const core.prepared.AssetDependency = &.{},
 };
 
-const File = struct {
-    present: bool,
-    digest: u64,
-};
-
 pub fn layoutMeasurementKey(
     ctx: Context,
     cache_version: []const u8,
@@ -49,13 +44,6 @@ pub fn layoutMeasurementKey(
     width: f32,
     command: Command,
 ) !u64 {
-    var files = std.StringHashMap(File).init(ctx.allocator);
-    defer {
-        var keys = files.keyIterator();
-        while (keys.next()) |key| ctx.allocator.free(key.*);
-        files.deinit();
-    }
-
     var hasher = std.hash.Wyhash.init(0);
     hashString(&hasher, cache_version);
     hashString(&hasher, native_cache_version);
@@ -65,8 +53,8 @@ pub fn layoutMeasurementKey(
     hashF32(&hasher, page_height);
     hashString(&hasher, @tagName(mode));
     hashF32(&hasher, width);
-    try hashHighlightLanguages(ctx, &files, &hasher, highlight_languages);
-    try hashCommand(ctx, &files, &hasher, command);
+    try hashHighlightLanguages(ctx, &hasher, highlight_languages);
+    try hashCommand(ctx, &hasher, command);
     return hasher.final();
 }
 
@@ -79,13 +67,6 @@ pub fn renderPageKey(
     highlight_languages: anytype,
     commands: anytype,
 ) !u64 {
-    var files = std.StringHashMap(File).init(ctx.allocator);
-    defer {
-        var keys = files.keyIterator();
-        while (keys.next()) |key| ctx.allocator.free(key.*);
-        files.deinit();
-    }
-
     var hasher = std.hash.Wyhash.init(0);
     hashString(&hasher, cache_version);
     pdf_ffi.native_runtime.hash(&hasher);
@@ -93,12 +74,12 @@ pub fn renderPageKey(
     hashU64(&hasher, page_id);
     hashUsize(&hasher, page_index);
     hashPaint(&hasher, background);
-    try hashHighlightLanguages(ctx, &files, &hasher, highlight_languages);
+    try hashHighlightLanguages(ctx, &hasher, highlight_languages);
     hashUsize(&hasher, commands.len);
     for (commands) |command| {
         hashU64(&hasher, command.page_id);
         hashU64(&hasher, command.node_id);
-        try hashCommand(ctx, &files, &hasher, .{
+        try hashCommand(ctx, &hasher, .{
             .frame = command.frame,
             .content = command.content,
             .link_id = command.link_id,
@@ -134,7 +115,7 @@ pub fn latexArtifactKey(
     return hasher.final();
 }
 
-fn hashCommand(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.Wyhash, command: Command) !void {
+fn hashCommand(ctx: Context, hasher: *std.hash.Wyhash, command: Command) !void {
     hashFrame(hasher, command.frame);
     hashString(hasher, command.content);
     hashOptionalString(hasher, command.link_id);
@@ -145,7 +126,7 @@ fn hashCommand(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.
     }
     for (command.asset_deps) |dependency| {
         switch (dependency.kind) {
-            .inline_math, .display_math, .latex_body => try hashLatexInputs(ctx, files, hasher, dependency.source, command.latex_preamble, command.latex_engine, switch (dependency.kind) {
+            .inline_math, .display_math, .latex_body => try hashLatexInputs(ctx, hasher, dependency.source, command.latex_preamble, command.latex_engine, switch (dependency.kind) {
                 .inline_math => "inline_math",
                 .display_math => "display_math",
                 .latex_body => "body",
@@ -154,13 +135,13 @@ fn hashCommand(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.
             .vector_pdf, .raster_asset => {
                 const path = try resolveAssetPath(ctx, dependency.source);
                 defer ctx.allocator.free(path);
-                try hashAssetFile(ctx, files, hasher, path);
+                try hashAssetFile(ctx, hasher, path);
             },
             .icon => hashString(hasher, core.fontawesome.cache_namespace),
         }
     }
     if (command.render.kind() == .latex and command.asset_deps.len == 0) {
-        try hashLatexInputs(ctx, files, hasher, command.content, command.latex_preamble, command.latex_engine, command.latex_kind);
+        try hashLatexInputs(ctx, hasher, command.content, command.latex_preamble, command.latex_engine, command.latex_kind);
     }
     hashPaint(hasher, command.render);
     switch (command.render.kind()) {
@@ -171,7 +152,7 @@ fn hashCommand(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.
             } else {
                 const source = try resolveAssetPath(ctx, command.content);
                 defer ctx.allocator.free(source);
-                try hashAssetFile(ctx, files, hasher, source);
+                try hashAssetFile(ctx, hasher, source);
             }
         },
         else => {},
@@ -183,7 +164,7 @@ pub fn latexReferencePath(ctx: Context, source: []const u8, preamble: []const u8
     return std.fmt.allocPrint(ctx.allocator, "{s}/latex-{x}.ref", .{ ctx.cache_dir, key });
 }
 
-fn hashLatexInputs(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.Wyhash, source: []const u8, preamble: []const u8, engine: core.latex_config.LatexEngine, kind: []const u8) !void {
+fn hashLatexInputs(ctx: Context, hasher: *std.hash.Wyhash, source: []const u8, preamble: []const u8, engine: core.latex_config.LatexEngine, kind: []const u8) !void {
     const path = try latexReferencePath(ctx, source, preamble, engine, kind);
     defer ctx.allocator.free(path);
     var reference = latex_references.read(ctx.allocator, ctx.io, path, ctx.latex_references) catch |err| switch (err) {
@@ -192,13 +173,11 @@ fn hashLatexInputs(ctx: Context, files: *std.StringHashMap(File), hasher: *std.h
     };
     defer reference.deinit();
     hashBool(hasher, true);
-    for (reference.inputs) |input| {
-        const current = try fileFingerprint(ctx, files, input.path);
-        latex_inputs.hashInput(hasher, input.path, .{ .present = current.present, .digest = current.digest });
-    }
+    const context = latex_inputs.Context{ .allocator = ctx.allocator, .io = ctx.io, .cache = ctx.resource_cache };
+    hashU64(hasher, (try latex_references.observe(context, &reference, ctx.latex_references)).digest);
 }
 
-fn hashHighlightLanguages(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.Wyhash, languages: anytype) !void {
+fn hashHighlightLanguages(ctx: Context, hasher: *std.hash.Wyhash, languages: anytype) !void {
     hashUsize(hasher, languages.len);
     for (languages) |language| {
         hashString(hasher, language.name);
@@ -208,51 +187,25 @@ fn hashHighlightLanguages(ctx: Context, files: *std.StringHashMap(File), hasher:
             hashBool(hasher, true);
             hashU64(hasher, digest);
         } else {
-            const fingerprint = try fileFingerprint(ctx, files, language.query);
+            const fingerprint = try fileFingerprint(ctx, language.query);
             hashBool(hasher, fingerprint.present);
             hashU64(hasher, fingerprint.digest);
         }
     }
 }
 
-fn hashAssetFile(ctx: Context, files: *std.StringHashMap(File), hasher: *std.hash.Wyhash, source: []const u8) !void {
+fn hashAssetFile(ctx: Context, hasher: *std.hash.Wyhash, source: []const u8) !void {
     hashLogicalAssetPath(ctx, hasher, source);
-    const fingerprint = try fileFingerprint(ctx, files, source);
+    const fingerprint = try fileFingerprint(ctx, source);
     hashBool(hasher, fingerprint.present);
     hashU64(hasher, fingerprint.digest);
 }
 
-fn fileFingerprint(ctx: Context, files: *std.StringHashMap(File), source: []const u8) !File {
-    if (files.get(source)) |fingerprint| return fingerprint;
-    const fingerprint = try readFileFingerprint(ctx, source);
-    const owned_source = try ctx.allocator.dupe(u8, source);
-    errdefer ctx.allocator.free(owned_source);
-    try files.put(owned_source, fingerprint);
-    return fingerprint;
-}
-
-fn readFileFingerprint(ctx: Context, source: []const u8) !File {
-    if (ctx.resource_cache) |cache| {
-        const fingerprint = try cache.fileFingerprint(source);
-        return .{ .present = fingerprint.present, .digest = fingerprint.digest };
-    }
-    var file = std.Io.Dir.cwd().openFile(ctx.io, source, .{}) catch |err| switch (err) {
-        error.FileNotFound => return .{ .present = false, .digest = 0 },
-        else => return err,
-    };
-    defer file.close(ctx.io);
-    var file_buffer: [16 * 1024]u8 = undefined;
-    var reader = std.Io.File.Reader.init(file, ctx.io, file_buffer[0..]);
-    var chunk: [16 * 1024]u8 = undefined;
-    var hasher = std.hash.Wyhash.init(0);
-    while (true) {
-        const read_len = reader.interface.readSliceShort(chunk[0..]) catch |err| switch (err) {
-            error.ReadFailed => return reader.err.?,
-        };
-        if (read_len == 0) break;
-        hasher.update(chunk[0..read_len]);
-    }
-    return .{ .present = true, .digest = hasher.final() };
+fn fileFingerprint(ctx: Context, source: []const u8) !render_resources.FileFingerprint {
+    if (ctx.resource_cache) |cache| return cache.fileFingerprint(source);
+    var cache = render_resources.SourceCache.init(ctx.allocator, ctx.io);
+    defer cache.deinit();
+    return cache.fileFingerprint(source);
 }
 
 /// Hash paint by value, including the active tag, optional presence, and slice
@@ -308,7 +261,6 @@ fn hashFrame(hasher: *std.hash.Wyhash, frame: core.Frame) void {
     hashF32(hasher, frame.width);
     hashF32(hasher, frame.height);
 }
-
 
 fn hashOptionalString(hasher: *std.hash.Wyhash, value: ?[]const u8) void {
     hashBool(hasher, value != null);

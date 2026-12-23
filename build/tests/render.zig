@@ -43,6 +43,7 @@ pub fn register(suite: Suite, modules: project.ProjectModules, build_options: *S
     }, null);
     const latex_references_spec_mod = createModule(ctx, "tests/render/latex/references/spec_tests.zig", &.{
         import("latex_references", latex_references_mod),
+        import("render_resources", modules.render_resources),
         import("utils", modules.utils),
     }, null);
     _ = suite.add(latex_references_spec_mod, .{ .name = "test-latex-references", .description = "Run focused shared LaTeX reference tests" });
