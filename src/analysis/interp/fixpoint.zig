@@ -202,7 +202,7 @@ pub fn analyzeRoots(allocator: std.mem.Allocator, state: *core.DocumentState, se
         try discover(&self, blocks);
     }
     self.mode = .roots;
-    clearPass(&self);
+    self.forgetSummaries();
     const statements = try options.allocator.alloc([]AccessSummary, blocks.len);
     var built: usize = 0;
     errdefer {
@@ -245,7 +245,7 @@ pub fn inspectStatement(allocator: std.mem.Allocator, state: *core.DocumentState
     switch (target.context) {
         .root => |root_index| {
             self.mode = .roots;
-            clearPass(&self);
+            self.forgetSummaries();
             const block = blocks[root_index.block];
             var root = try enterBlock(&self, block);
             defer root.leave();
@@ -253,7 +253,7 @@ pub fn inspectStatement(allocator: std.mem.Allocator, state: *core.DocumentState
         },
         .function => |key| {
             self.mode = .declarations;
-            clearPass(&self);
+            self.forgetSummaries();
             const func = state.functions.get(key) orelse return null;
             var env = Env.init(self.allocator);
             for (func.params.items) |param| try env.put(param.name, try self.typeValue(param.ty, 0));
@@ -280,11 +280,6 @@ fn preparePages(self: *Interpreter, blocks: []const Block) !void {
         // The same syntax may be composed more than once; keep such references open.
         slot.value_ptr.* = if (slot.found_existing) null else page;
     }
-}
-
-fn clearPass(self: *Interpreter) void {
-    self.activations.clearRetainingCapacity();
-    self.const_values.clearRetainingCapacity();
 }
 
 const RootScope = struct {
@@ -323,7 +318,7 @@ fn discover(self: *Interpreter, blocks: []const Block) !void {
     for (0..limits.max_fixpoint_rounds) |_| {
         self.inputs_changed = false;
         self.bindings.beginPass();
-        clearPass(self);
+        self.round += 1;
         for (blocks) |block| {
             var root = try enterBlock(self, block);
             defer root.leave();

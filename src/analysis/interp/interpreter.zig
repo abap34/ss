@@ -101,6 +101,8 @@ pub const Summary = struct {
     places: bool,
     needs_page: bool,
     may_place: bool = false,
+    /// It read an input that discovery may still grow.
+    reads_inputs: bool = false,
 };
 
 const ActivationState = union(enum) { active, complete: Summary };
@@ -116,7 +118,9 @@ pub const Interpreter = struct {
     activations: std.StringHashMap(ActivationState),
     effect_frames: std.ArrayList(EffectFrame) = .empty,
     const_visiting: std.HashMap(core.FunctionKey, void, core.FunctionKeyContext, std.hash_map.default_max_load_percentage),
-    const_values: std.HashMap(core.FunctionKey, Summary, core.FunctionKeyContext, std.hash_map.default_max_load_percentage),
+    const_values: ConstantMemo,
+    /// Initializers as displays evaluate them, where a write is an error.
+    display_const_values: ConstantMemo,
     closures: closures_api.Closures,
     capture_index: captures.Index,
     bindings: closures_api.Bindings,
@@ -125,6 +129,12 @@ pub const Interpreter = struct {
     page_ids: std.AutoHashMapUnmanaged(PageKey, ?PageId) = .empty,
     inputs_changed: bool = false,
     inputs_complete: bool = false,
+    /// Counts reads of the inputs discovery grows: scheduled binding values
+    /// and display inputs. An evaluation that adds none has the same result
+    /// in every round.
+    input_reads: usize = 0,
+    /// The current round of discovery.
+    round: usize = 0,
     checking_display: bool = false,
     current_origin: ?core.SourceOrigin = null,
     current_page: ?PageId = null,
@@ -149,8 +159,12 @@ pub const Interpreter = struct {
     /// Owns the setting names of resources, which outlive the pass.
     strings: std.mem.Allocator,
     type_values: transfer.TypeValues,
+    record_defaults: std.AutoHashMap(*const ast.TypeDecl, transfer.RecordDefaults),
     /// The record types whose type values are being built, innermost last.
     expanding_records: std.ArrayList(core.NominalId) = .empty,
+
+    const ConstantMemo = std.HashMap(core.FunctionKey, ConstantSummary, core.FunctionKeyContext, std.hash_map.default_max_load_percentage);
+    const ConstantSummary = struct { summary: Summary, round: usize };
 
     pub const PageKey = struct { module_id: core.SourceModuleId, index: usize };
     pub const Probe = struct {
@@ -169,6 +183,7 @@ pub const Interpreter = struct {
             .activations = .init(allocator),
             .const_visiting = .init(allocator),
             .const_values = .init(allocator),
+            .display_const_values = .init(allocator),
             .closures = .init(allocator),
             .capture_index = captures.Index.init(allocator),
             .bindings = .{ .allocator = allocator },
@@ -176,6 +191,7 @@ pub const Interpreter = struct {
             .unknown_placements = .init(allocator),
             .strings = allocator,
             .type_values = .init(allocator),
+            .record_defaults = .init(allocator),
         };
     }
 
@@ -200,10 +216,6 @@ pub const Interpreter = struct {
     /// and only a dependency query inspects other statements.
     pub fn tracksAccess(self: *const Interpreter) bool {
         return self.mode == .roots or self.probe != null;
-    }
-
-    fn memoizes(self: *const Interpreter) bool {
-        return self.mode != .discovery;
     }
 
     pub fn emptyFact(self: *const Interpreter) Fact {
@@ -276,7 +288,13 @@ pub const Interpreter = struct {
         if (env.get(name.name)) |value| return .{ .local = .{ .value = value } };
         const scope = env.scheduled orelse return null;
         const id = scope.get(name.name) orelse return null;
-        return .{ .local = .{ .value = try self.bindings.read(id), .binding = id } };
+        return .{ .local = .{ .value = try self.readBinding(id), .binding = id } };
+    }
+
+    /// The value of a scheduled binding, as far as discovery has grown it.
+    pub fn readBinding(self: *Interpreter, id: u32) !Value {
+        self.input_reads += 1;
+        return self.bindings.read(id);
     }
 
     /// The scope a scheduled binding's variable resource lives in.
@@ -558,6 +576,8 @@ pub const Interpreter = struct {
 
     /// Analyze a function or closure body once per abstract environment and
     /// dynamic context, and replay its summary on every later activation.
+    /// Discovery replays only bodies whose result cannot change: those that
+    /// read none of the inputs it grows.
     pub fn enter(self: *Interpreter, label: Label, env: Env, owner: ?ast.FunctionDecl) anyerror!Summary {
         if (self.call_depth >= limits.max_call_depth) {
             return self.analysisLimit(activationOrigin(self.state, label), "cannot establish termination within the function analysis depth limit");
@@ -572,10 +592,6 @@ pub const Interpreter = struct {
         frame.entry_origin = self.current_origin;
         try self.effect_frames.append(self.allocator, frame);
         defer _ = self.effect_frames.pop();
-        const memoize = self.memoizes();
-        defer if (!memoize) {
-            _ = self.activations.remove(key);
-        };
         if (self.activations.get(key)) |state| switch (state) {
             .active => {
                 try self.reportRecursiveActivation(label, owner);
@@ -604,8 +620,13 @@ pub const Interpreter = struct {
 
         const previous = self.withModule(label.moduleId());
         defer self.sema = previous;
-        const stored_key = if (memoize) try self.allocator.dupe(u8, key) else key;
-        try self.activations.put(stored_key, .active);
+        const input_reads = self.input_reads;
+        try self.activations.put(key, .active);
+        // The map borrows the key until the summary is stored.
+        var stored = false;
+        defer if (!stored) {
+            _ = self.activations.remove(key);
+        };
         var result = Value.init(self.allocator);
         var access = AccessSummary.init(self.allocator);
         switch (label) {
@@ -627,8 +648,20 @@ pub const Interpreter = struct {
             },
         }
         const effects = self.effect_frames.items[frame_index];
-        const summary = Summary{ .value = result, .access = access, .places = effects.places(), .needs_page = effects.needs_page, .may_place = effects.may_place };
-        if (memoize) try self.activations.put(stored_key, .{ .complete = summary });
+        const summary = Summary{
+            .value = result,
+            .access = access,
+            .places = effects.places(),
+            .needs_page = effects.needs_page,
+            .may_place = effects.may_place,
+            .reads_inputs = self.input_reads != input_reads,
+        };
+        if (self.discovering() and summary.reads_inputs) return summary;
+        const owned_key = try self.allocator.dupe(u8, key);
+        const entry = self.activations.getEntry(key).?;
+        entry.key_ptr.* = owned_key;
+        entry.value_ptr.* = .{ .complete = summary };
+        stored = true;
         return summary;
     }
 
@@ -638,13 +671,18 @@ pub const Interpreter = struct {
         // Runtime constants retain their first value, including object identity.
         // Check initializer purity again in displays, independently of whether
         // an ordinary construction call has already forced the constant.
-        // Discovery forgets constants between rounds, while inputs grow.
-        const memoize = !self.checking_display and self.bindings.active == null;
-        if (memoize) if (self.const_values.get(resolved.key)) |summary| {
+        const memo = if (self.checking_display) &self.display_const_values else &self.const_values;
+        if (memo.get(resolved.key)) |known| if (self.isCurrent(known)) {
+            const summary = known.summary;
             if (summary.places) try self.recordPlacement();
-            return .{ .value = summary.value, .access = summary.access };
+            if (summary.reads_inputs) self.input_reads += 1;
+            return .{ .value = summary.value, .access = try summary.access.clone(self.allocator) };
         };
-        if (self.const_visiting.contains(resolved.key)) return self.emptyFact();
+        if (self.const_visiting.contains(resolved.key)) {
+            // The value depends on the constants being evaluated.
+            self.input_reads += 1;
+            return self.emptyFact();
+        }
         try self.const_visiting.put(resolved.key, {});
         defer _ = self.const_visiting.remove(resolved.key);
 
@@ -674,6 +712,7 @@ pub const Interpreter = struct {
             self.scope_frames = previous_frames;
             self.root_call = previous_call;
         }
+        const input_reads = self.input_reads;
         var fact = try self.expr(resolved.decl.value, &env);
         // A constant has no name ending in '!': its initializer may not place.
         if (self.effect_frames.items[frame_index].places()) {
@@ -684,8 +723,29 @@ pub const Interpreter = struct {
         }
         fact.access.defined_settings.clear();
         fact.property = null;
-        if (memoize) try self.const_values.put(resolved.key, .{ .value = fact.value, .access = fact.access, .places = self.effect_frames.items[frame_index].places(), .needs_page = false });
+        try memo.put(resolved.key, .{ .round = self.round, .summary = .{
+            .value = fact.value,
+            .access = try fact.access.clone(self.allocator),
+            .places = self.effect_frames.items[frame_index].places(),
+            .needs_page = false,
+            .reads_inputs = self.input_reads != input_reads,
+        } });
         return fact;
+    }
+
+    /// Whether a constant still has the value of an earlier evaluation.
+    /// Discovery evaluates one that reads its inputs again in each round, and
+    /// for each binding whose value it contributes to.
+    fn isCurrent(self: *const Interpreter, known: ConstantSummary) bool {
+        if (!known.summary.reads_inputs or !self.discovering()) return true;
+        return known.round == self.round and self.bindings.active == null;
+    }
+
+    /// Forget every summary, before a pass that interprets bodies differently.
+    pub fn forgetSummaries(self: *Interpreter) void {
+        self.activations.clearRetainingCapacity();
+        self.const_values.clearRetainingCapacity();
+        self.display_const_values.clearRetainingCapacity();
     }
 
     fn reportRecursiveActivation(self: *Interpreter, label: Label, owner: ?ast.FunctionDecl) !void {
@@ -719,6 +779,7 @@ pub const Interpreter = struct {
 
     /// The receivers of every display input a selection of `input` can find.
     pub fn selectedInput(self: *Interpreter, input: ast.Type) !Value {
+        self.input_reads += 1;
         var result = Value.init(self.allocator);
         for (self.typed_inputs.items) |entry| if (ast.Type.accepts(input, entry.input) or ast.Type.accepts(entry.input, input)) try result.unionWith(entry.receiver);
         return result;

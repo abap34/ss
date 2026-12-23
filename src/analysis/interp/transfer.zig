@@ -180,7 +180,7 @@ fn lambdaFact(self: *Interpreter, lambda: ast.LambdaExpr, env: *const Env) !Fact
         const scope = env.scheduled orelse continue;
         const id = scope.get(name) orelse continue;
         try self.addRead(&fact.access, Resource.makeVariable(self.bindingScope(id), name));
-        for ((try self.bindings.read(id)).selection_reads) |read| try self.addSelectionRead(&fact.access, read);
+        for ((try self.readBinding(id)).selection_reads) |read| try self.addSelectionRead(&fact.access, read);
     }
     return fact;
 }
@@ -191,10 +191,16 @@ fn recordFact(self: *Interpreter, record: ast.RecordExpr, env: *const Env) !Fact
     // only after a value has been shared.
     var fields: Value.Fields = .empty;
     if (self.sema.recordConstruction(record)) |resolved| {
+        const defaults = try recordDefaults(self, resolved);
+        if (defaults.open.len == 0 and record.fields.items.len == 0) {
+            fact.value.fields = defaults.closed;
+            return fact;
+        }
+        fields = try defaults.closed.clone(self.allocator);
         const previous = self.withModule(resolved.module_id);
         defer self.sema = previous;
         const default_env = Env.init(self.allocator);
-        for (resolved.decl.fields.items) |field| {
+        for (defaults.open) |field| {
             if (record.hasField(field.name)) continue;
             const default_value = field.default_value orelse continue;
             const default = try expr(self, default_value.*, &default_env);
@@ -206,11 +212,63 @@ fn recordFact(self: *Interpreter, record: ast.RecordExpr, env: *const Env) !Fact
         const provided = try expr(self, field.value, env);
         try fact.access.appendSequential(provided.access);
         if (provided.value.isEmpty()) {
-            _ = fields.remove(field.name);
+            _ = fields.orderedRemove(field.name);
         } else try fields.put(self.allocator, field.name, provided.value);
     }
     if (fields.count() != 0) fact.value.fields = try fact.value.freeze(fields);
     return fact;
+}
+
+/// The defaults of a record type. Those that read nothing are evaluated once:
+/// they have the same value in every record.
+pub const RecordDefaults = struct {
+    closed: *const Value.Fields = &.{},
+    open: []const ast.FieldDecl = &.{},
+};
+
+fn recordDefaults(self: *Interpreter, resolved: core.declarations.RecordDescriptor) anyerror!RecordDefaults {
+    if (self.record_defaults.get(resolved.decl)) |known| return known;
+    // A default that constructs its own type is open.
+    try self.record_defaults.put(resolved.decl, .{ .open = resolved.decl.fields.items });
+    const previous = self.withModule(resolved.module_id);
+    defer self.sema = previous;
+    const env = Env.init(self.allocator);
+    var closed: Value.Fields = .empty;
+    var open = std.ArrayList(ast.FieldDecl).empty;
+    for (resolved.decl.fields.items) |field| {
+        const default = field.default_value orelse continue;
+        if (!try readsNothing(self, default.*)) {
+            try open.append(self.allocator, field);
+            continue;
+        }
+        if (resolved.decl.type_params.items.len != 0) continue;
+        const value = (try expr(self, default.*, &env)).value;
+        if (!value.isEmpty()) try closed.put(self.allocator, field.name, value);
+    }
+    var defaults = RecordDefaults{ .open = open.items };
+    if (closed.count() != 0) {
+        const table = try self.allocator.create(Value.Fields);
+        table.* = closed;
+        defaults.closed = table;
+    }
+    try self.record_defaults.put(resolved.decl, defaults);
+    return defaults;
+}
+
+/// Whether an expression is built from literals and closed defaults alone.
+fn readsNothing(self: *Interpreter, e: ast.Expr) anyerror!bool {
+    return switch (e) {
+        .string, .color, .number, .enum_case, .boolean, .none => true,
+        .record => |record| blk: {
+            const resolved = self.sema.recordConstruction(record) orelse break :blk false;
+            for (record.fields.items) |field| if (!try readsNothing(self, field.value)) break :blk false;
+            for ((try recordDefaults(self, resolved)).open) |field| {
+                if (field.default_value != null and !record.hasField(field.name)) break :blk false;
+            }
+            break :blk true;
+        },
+        else => false,
+    };
 }
 
 /// The value of a member of `target`. A setting of a document or page has
@@ -303,7 +361,7 @@ fn dereferenceFact(self: *Interpreter, target: ast.Expr, env: *const Env) !Fact 
         return fact;
     }
     var result = Value.init(self.allocator);
-    for (handle.targets.ids) |id| try result.unionWith(try self.bindings.read(id));
+    for (handle.targets.ids) |id| try result.unionWith(try self.readBinding(id));
     fact.value = result;
     return fact;
 }
@@ -794,6 +852,8 @@ pub fn bindingValue(self: *Interpreter, id: u32, env: *const Env) anyerror!Value
 }
 
 fn discoverBinding(self: *Interpreter, id: u32, env: *const Env) !Value {
+    // Each round captures the binding's environment again.
+    self.input_reads += 1;
     const target = self.state.scheduled_bindings.items[id];
     const captured = try self.bindings.capture(id, target.initializer.*, env, &self.capture_index);
     const value = try bindingValue(self, id, &captured);

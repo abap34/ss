@@ -433,6 +433,7 @@ fn scopedPlacementReadsFrom(self: *Interpreter, reads: *std.ArrayList(Resource),
         if (!visiting.contains(id)) {
             try visiting.put(id, {});
             defer _ = visiting.remove(id);
+            self.input_reads += 1;
             for (self.typed_inputs.items) |entry| {
                 const registration = entry.receiver.placement orelse continue;
                 if (registration.call != id or entry.receiver.children.len == 0) continue;

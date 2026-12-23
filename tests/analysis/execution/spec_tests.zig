@@ -666,3 +666,64 @@ test "a closure applied on another page reads the variables of the page that mad
     }
     return error.MissingDependency;
 }
+
+test "a function and a constant that select placements see those of later pages" {
+    var state = try document(
+        \\type Action { run: () -> String }
+        \\fn display(self: Placed<Action>) -> Text = text("Action")
+        \\fn chosen() -> String = first(select<Action>(current_document())).value.run()
+        \\const reader: () -> String = () |-> chosen()
+        \\page first
+        \\  let direct = chosen()
+        \\  let indirect = reader()
+        \\end
+        \\page second
+        \\  let title = "A"
+        \\  place!(Action { run = () |-> title })
+        \\end
+    );
+    defer state.deinit();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var graph = (try compiler.analysis.analyzeDocumentStateWithMode(arena.allocator(), &state, .evaluation)).?;
+    defer graph.deinit();
+    var readers: usize = 0;
+    for (graph.units.items) |unit| {
+        if (unit.kind != .page_statement or unit.kind.page_statement.page != 0) continue;
+        for (unit.summary.reads.items) |read| {
+            if (read != .variable or !std.mem.eql(u8, read.variable.name, "title")) continue;
+            try testing.expect(read.variable.scope.eql(.{ .page = 1 }));
+            readers += 1;
+            break;
+        }
+    }
+    try testing.expectEqual(2, readers);
+}
+
+test "a record that sets a field leaves the defaults of its type alone" {
+    var state = try document(
+        \\type Choice { enabled: Bool = true name: String = "choice" }
+        \\type Captured { choice: Choice = Choice {} }
+        \\fn apply!(value: Captured) -> Void
+        \\  if value.choice.enabled
+        \\    current_document().horizontal_center_offset = 12
+        \\  end
+        \\end
+        \\document
+        \\  apply!(Captured {})
+        \\  apply!(Captured { choice = Choice { enabled = false } })
+        \\  apply!(Captured { choice = Choice { name = "named" } })
+        \\  apply!(Captured {})
+        \\end
+    );
+    defer state.deinit();
+    var graph = try compiler.analysis.ExecutionGraph.build(testing.allocator, &state, state.declaration_index);
+    defer graph.deinit();
+    for (graph.units.items[0..4], [_]bool{ true, false, true, true }) |unit, expected| {
+        var writes = false;
+        for (unit.summary.writes.items) |write| {
+            if (write == .property and write.property.owner == .document) writes = true;
+        }
+        try testing.expectEqual(expected, writes);
+    }
+}

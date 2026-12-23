@@ -118,7 +118,7 @@ pub const Keys = struct {
         }
     }
 
-    fn appendBindings(self: *Keys, out: *std.ArrayList(u8), scratch: *Scratch, bindings: *const Value.Fields) anyerror!void {
+    fn appendBindings(self: *Keys, out: *std.ArrayList(u8), scratch: *Scratch, bindings: anytype) anyerror!void {
         const start = scratch.bindings.items.len;
         defer scratch.bindings.shrinkRetainingCapacity(start);
         const count = bindings.count();

@@ -271,7 +271,7 @@ pub fn ownerEql(left: ?Owner, right: ?Owner) bool {
 /// the changed collection and retain unchanged subtrees.
 pub const Value = struct {
     pub const Labels = LabelMap.Unmanaged;
-    pub const Fields = std.StringHashMapUnmanaged(Value);
+    pub const Fields = std.array_hash_map.String(Value);
     pub const Patch = core.patch.Trie(Value);
 
     allocator: std.mem.Allocator,
@@ -500,8 +500,7 @@ pub const Value = struct {
     pub fn collectFunctions(self: *const Value, out: *LabelMap) anyerror!void {
         var labels = self.labels.keyIterator();
         while (labels.next()) |label| try out.put(label.*, {});
-        var fields = self.fields.valueIterator();
-        while (fields.next()) |field| try field.collectFunctions(out);
+        for (self.fields.values()) |*field| try field.collectFunctions(out);
         for (self.children) |*child| try child.collectFunctions(out);
         if (self.patch) |patch| try collectPatchFunctions(patch, out);
     }
@@ -519,7 +518,7 @@ pub const Value = struct {
         } else if (omit) return;
         var fields = try self.fields.clone(self.allocator);
         if (omit) {
-            _ = fields.remove(name);
+            _ = fields.orderedRemove(name);
         } else {
             try fields.put(self.allocator, name, value);
         }
