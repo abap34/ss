@@ -1,7 +1,6 @@
 const std = @import("std");
 const model = @import("model");
 const ast = @import("ast");
-const value_text = @import("value_text.zig");
 const declarations = @import("declarations.zig");
 const utils = @import("utils");
 const group_composition = @import("group_composition.zig");

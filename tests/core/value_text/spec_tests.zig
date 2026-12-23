@@ -5,41 +5,16 @@ const core = @import("core");
 const testing = std.testing;
 const allocation_testing = @import("allocation_testing");
 
-test "core value text spec: placement references round trip exact node identifiers" {
+test "core value text spec: placement references keep exact node identifiers" {
     for ([_]core.NodeId{ 0, 1, 16777217, std.math.maxInt(core.NodeId) }) |id| {
         const original = core.Value{ .object = id };
         try testing.expect(core.value_text.propertyStringNeedsFree(original));
         const text = try core.value_text.propertyString(testing.allocator, original);
         defer testing.allocator.free(text);
-        var parsed = try core.value_text.parsePropertyValue(testing.allocator, text);
-        defer core.value_text.deinitParsedPropertyValue(testing.allocator, &parsed);
-        try testing.expectEqual(id, parsed.object);
-        var typed = try core.value_text.typedPropertyValue(testing.allocator, text, (ast.Type{ .kind = .placed, .arguments = &.{ast.Type.recordType("Text")} }));
-        defer core.value_text.deinitParsedPropertyValue(testing.allocator, &typed);
-        try testing.expectEqual(id, typed.object);
+        const expected = try std.fmt.allocPrint(testing.allocator, "{{\"kind\":\"object\",\"value\":{d}}}", .{id});
+        defer testing.allocator.free(expected);
+        try testing.expectEqualStrings(expected, text);
     }
-    for ([_][]const u8{ "-1", "1.5", "4294967296", "null", "\"1\"" }) |invalid| {
-        const text = try std.fmt.allocPrint(testing.allocator, "{{\"kind\":\"object\",\"value\":{s}}}", .{invalid});
-        defer testing.allocator.free(text);
-        try testing.expectError(error.InvalidValueTag, core.value_text.parsePropertyValue(testing.allocator, text));
-    }
-}
-
-const tagged_style_json =
-    \\{"kind":"record","type":{"kind":"record","name":"TextStyle"},"fields":[{"name":"font","explicit":true,"value":{"kind":"record","type":{"kind":"record","name":"Font"},"fields":[{"name":"family","explicit":true,"value":{"kind":"string","value":"Helvetica"}},{"name":"weight","explicit":true,"value":{"kind":"enum","type":"FontWeight","case":"bold"}}]}},{"name":"line_height","explicit":false,"value":{"kind":"number","value":28}},{"name":"enabled","explicit":true,"value":{"kind":"bool","value":true}}]}
-;
-
-test "core value text spec: tagged property value deinit frees duplicated names and strings" {
-    var value = try core.value_text.parsePropertyValue(testing.allocator, tagged_style_json);
-    defer core.value_text.deinitParsedPropertyValue(testing.allocator, &value);
-
-    try testing.expectEqualStrings("TextStyle", value.record.ty.type_name.?);
-    const font = value.record.field("font").?.record;
-    try testing.expectEqualStrings("Font", font.ty.type_name.?);
-    try testing.expectEqualStrings("Helvetica", font.field("family").?.string);
-    const weight = font.field("weight").?.enum_case;
-    try testing.expectEqualStrings("FontWeight", weight.enum_name);
-    try testing.expectEqualStrings("bold", weight.case_name);
 }
 
 test "core value text spec: evaluated record defaults stay alive for the document state" {
@@ -203,57 +178,18 @@ fn exerciseAppliedRecordTypes(allocator: std.mem.Allocator) !void {
     try testing.expect(!Type.eql(record.ty, copy.ty));
     const encoded = try core.value_text.propertyString(allocator, .{ .record = record });
     defer allocator.free(encoded);
-    var decoded = try core.value_text.typedPropertyValue(allocator, encoded, record.ty);
-    defer core.value_text.deinitParsedPropertyValue(allocator, &decoded);
-    try testing.expect(Type.eql(record.ty, decoded.record.ty));
-    try testing.expectEqualStrings("Inner", decoded.record.ty.arguments[0].fn_params[0].optional_child.?.type_name.?);
-    try testing.expectEqual(@as(?u32, 7), decoded.record.ty.arguments[0].fn_params[0].optional_child.?.nominal_module_id);
-    if (core.value_text.typedPropertyValue(allocator, encoded, copy.ty)) |value| {
-        var unexpected = value;
-        defer core.value_text.deinitParsedPropertyValue(allocator, &unexpected);
-        return error.TestExpectedError;
-    } else |err| switch (err) {
-        error.OutOfMemory => return err,
-        else => try testing.expectEqual(error.InvalidValueTag, err),
-    }
+    try testing.expectEqualStrings(
+        \\{"kind":"record","type":{"kind":"record","name":"Box","module":2,"arguments":[{"kind":"function","parameters":[{"kind":"optional","child":{"kind":"record","name":"Inner","module":7}}],"result":{"kind":"void"}},{"kind":"selection","arguments":[{"kind":"placed","arguments":[{"kind":"record","name":"Item","module":3}]}]},{"kind":"placed","arguments":[{"kind":"record","name":"Item","module":3}]}]},"fields":[{"name":"count","explicit":true,"value":{"kind":"number","value":3}}]}
+    , encoded);
 }
 
 test "core value text spec: record values preserve complete type arguments through cloning and serialization" {
     try allocation_testing.checkAllAllocationFailures(testing.allocator, exerciseAppliedRecordTypes, .{});
 }
 
-test "core value text spec: malformed serialized record types are rejected" {
-    for ([_][]const u8{
-        "{\"kind\":\"number\"}",
-        "{\"kind\":\"record\"}",
-        "{\"kind\":\"record\",\"name\":\"\"}",
-        "{\"kind\":\"object\"}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"object\",\"name\":\"Text\",\"module\":1}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"object\",\"name\":3}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"module\":-1}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"optional\"}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"function\",\"parameters\":[]}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"parameter\"}]}",
-        "{\"kind\":\"unresolved\",\"name\":\"Box\"}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"unresolved\",\"name\":\"T\"}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"number\",\"arguments\":[]}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"placed\"}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"placed\",\"arguments\":[{\"kind\":\"number\"},{\"kind\":\"string\"}]}]}",
-        "{\"kind\":\"record\",\"name\":\"Box\",\"arguments\":[{\"kind\":\"placement\",\"arguments\":[]}]}",
-    }) |ty| {
-        const source = try std.fmt.allocPrint(testing.allocator, "{{\"kind\":\"record\",\"type\":{s},\"fields\":[]}}", .{ty});
-        defer testing.allocator.free(source);
-        try testing.expectError(error.InvalidValueTag, core.value_text.parsePropertyValue(testing.allocator, source));
-    }
-}
-
-test "core value text spec: unresolved names cannot be decoded or serialized as value types" {
+test "core value text spec: unresolved names cannot be serialized as value types" {
     const Type = ast.Type;
     const name = Type.unresolvedNameAt("Missing", .{ .start = 0, .end = 7 });
-    try testing.expectError(error.InvalidValueTag, core.value_text.typedPropertyValue(testing.allocator, "value", name));
-    var optional = try Type.optional(testing.allocator, name);
-    defer optional.deinit(testing.allocator);
-    try testing.expectError(error.InvalidValueTag, core.value_text.typedPropertyValue(testing.allocator, "none", optional));
     var record = core.RecordValue.init(try Type.recordType("Box").inModule(0).withArguments(testing.allocator, &.{name}));
     defer record.deinit(testing.allocator);
     try testing.expectError(error.InvalidValueTag, core.value_text.propertyString(testing.allocator, .{ .record = record }));

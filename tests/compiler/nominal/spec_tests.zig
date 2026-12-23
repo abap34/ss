@@ -233,11 +233,9 @@ test "nominal values: tagged defaults and clones retain nested identities" {
     try testing.expectEqual(@as(?u32, 1), clone.ty.nominal_module_id);
     const text = try core.value_text.propertyString(allocator, .{ .record = clone });
     defer allocator.free(text);
-    var parsed = try core.value_text.typedPropertyValue(allocator, text, Type.recordType("Style").inModule(1));
-    defer core.value_text.deinitParsedPropertyValue(allocator, &parsed);
-    try testing.expectEqual(@as(?u32, 1), parsed.record.ty.nominal_module_id);
-    try testing.expectEqual(@as(?u32, 2), parsed.record.field("mode").?.enum_case.module_id);
-    try testing.expectError(error.InvalidValueTag, core.value_text.typedPropertyValue(allocator, text, Type.recordType("Style").inModule(2)));
+    try testing.expectEqualStrings(
+        \\{"kind":"record","type":{"kind":"record","name":"Style","module":1},"fields":[{"name":"mode","explicit":true,"value":{"kind":"enum","type":"Mode","module":2,"case":"first"}}]}
+    , text);
 }
 
 fn cloneNestedTypes(allocator: std.mem.Allocator) !void {

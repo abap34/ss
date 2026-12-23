@@ -865,8 +865,6 @@ pub const GroupValue = struct {
 /// Strings, nominal names and function identities are borrowed from module syntax,
 /// document strings/content, or the evaluator's closure store. Those owners must
 /// outlive every copy: clone duplicates owned storage without extending borrows.
-/// Parsed property values are a separate ownership context; value_text provides
-/// deinitParsedPropertyValue for their owned string and nominal-name buffers.
 pub const Value = union(ValueTag) {
     none: void,
     document: NodeId,
