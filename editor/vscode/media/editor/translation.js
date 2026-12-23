@@ -139,6 +139,16 @@ export class TranslationController {
         continue;
       }
 
+      if (pending.sent.mode === "relative") {
+        // The relations did not carry the placement there: place it from the
+        // page, which leaves nothing else to decide its position.
+        pending.base = authoritative;
+        pending.mode = "absolute";
+        pending.phase = "queued";
+        pending.sent = null;
+        continue;
+      }
+
       this.pending.delete(pending.key);
       failure ??= {
         status: "failed",

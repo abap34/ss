@@ -89,6 +89,8 @@ await testPageCodeLensOpensEntryAndRevealsFirstExpansion();
 await testRestartDiscardsUnacknowledgedRequestsAndQueuedEdits();
 await testRestartFailureIsVisibleAndRetryCanRebuild();
 await testUndoAndRedoReplayCanvasEdits();
+await testMoveAndItsCorrectionUndoTogether();
+await testChangedDocumentLeavesSourceEditRetryable();
 await testProblemSettingReachesTheWebview();
 setProjectSettingsProvider(undefined);
 
@@ -553,6 +555,45 @@ async function testUndoAndRedoReplayCanvasEdits() {
     await controller.handleMessage(session, { type: "undo" });
     assert.equal(text, "page demo\ntyped\nend\n", "undo overwrote a source change");
     assert.deepEqual(lastHistoryResult(), { type: "historyResult", direction: "undo", status: "diverged" });
+  });
+}
+
+async function testMoveAndItsCorrectionUndoTogether() {
+  await withManualSession(async ({ controller, session }) => {
+    const original = "page demo\nend\n";
+    let text = original;
+    const document = session.document;
+    document.getText = () => text;
+    document.positionAt = (offset) => ({ offset });
+    const revisions = ["page demo\n~ item.left == 30\nend\n", "page demo\n~ item.left == 45\nend\n"];
+    mock.workspace.applyEdit = async (edit) => {
+      if (revisions.length > 0) {
+        text = revisions.shift();
+      } else {
+        const [{ range, newText }] = edit.edits;
+        const [start, end] = range.values;
+        text = text.slice(0, start.offset) + newText + text.slice(end.offset);
+      }
+      document.version += 1;
+      mock.change(document);
+      return true;
+    };
+    await controller.applyTranslation(session, { ...translationMessage(1), mode: "relative" });
+    await controller.applyTranslation(session, { ...translationMessage(2), mode: "absolute" });
+    await controller.handleMessage(session, { type: "undo" });
+    assert.equal(text, original, "undo kept the first half of a corrected move");
+  });
+}
+
+async function testChangedDocumentLeavesSourceEditRetryable() {
+  await withManualSession(async ({ controller, session, messages }) => {
+    session.sourceEditResponse = () => {
+      throw Object.assign(new Error("content modified"), { code: -32801 });
+    };
+    await controller.applyTranslation(session, translationMessage(1));
+    const result = messages.find((message) => message.type === "editResult" && message.requestId === 1);
+    assert.equal(result?.status, "stale", "a superseded edit request was reported as a failure");
+    assert.doesNotMatch(result.message, /content modified/);
   });
 }
 

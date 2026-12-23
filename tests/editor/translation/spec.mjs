@@ -181,6 +181,26 @@ assert.equal(messages.at(-1).nodeId, secondObject.id,
   "a disappearing target permanently blocked later translations");
 translation.cancel();
 
+// Relations that do not carry a placement to where it was dropped give way to
+// its position on the page, without an error.
+state.snapshot = snapshot("miss-initial", [firstObject, secondObject]);
+translation.submit({ ...edit(state.snapshot, firstObject, 30, 20), mode: "relative" });
+const missed = messages.at(-1);
+assert.equal(missed.mode, "relative");
+translation.acceptResult({ requestId: missed.requestId, status: "applied", documentVersion: 13 });
+state.snapshot = snapshot("miss-rebuilt", [object(101, 11, 115, 140), secondObject]);
+assert.equal(translation.reconcile(state.snapshot, 13), null, "a correctable miss was reported");
+const corrected = messages.at(-1);
+assert.notEqual(corrected.requestId, missed.requestId);
+assert.equal(corrected.mode, "absolute");
+assert.deepEqual(position(corrected.fromBounds), { x: 115, y: 140 });
+assert.deepEqual(position(corrected.toBounds), { x: 130, y: 140 });
+translation.acceptResult({ requestId: corrected.requestId, status: "applied", documentVersion: 14 });
+state.snapshot = snapshot("miss-again", [object(101, 11, 120, 140), secondObject]);
+assert.equal(translation.reconcile(state.snapshot, 14)?.status, "failed");
+assert.equal(messages.at(-1).requestId, corrected.requestId, "a failed correction was sent again");
+assert.equal(translation.pending.size, 0);
+
 function snapshot(id, objects) {
   return {
     snapshot_id: id,

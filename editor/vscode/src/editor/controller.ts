@@ -898,7 +898,7 @@ export class EditorController implements vscode.Disposable {
         token,
       ),
       messages,
-      `${mode}:${message.nodeId}`,
+      `${mode === "width" ? "width" : "move"}:${message.nodeId}`,
     );
   }
 
@@ -981,6 +981,10 @@ export class EditorController implements vscode.Disposable {
     } catch (error) {
       if (session.disposed || epoch !== session.epoch ||
           (token.isCancellationRequested && isRetryableSnapshotError(error))) return undefined;
+      if (isRetryableSnapshotError(error)) {
+        // The document changed while the server worked on the edit.
+        return { status: "stale", message: messages.stale, refresh: true };
+      }
       this.output.appendLine(`[editor] ${messages.logLabel} failed: ${String(error)}`);
       return {
         status: "rejected",

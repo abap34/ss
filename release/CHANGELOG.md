@@ -92,7 +92,8 @@ All notable changes to `ss` are recorded here.
 - Dragging text without a width in the WYSIWYG editor lands it where it was
   dropped. The edit fixes the width where the automatic one would shift the
   text's centered or right-aligned contents, or leave it no room near the edge
-  of the page.
+  of the page. A drag that meets a source change is sent again instead of
+  failing.
 - The WYSIWYG inspector offers the shapes of a page whose theme gives a
   dashed, dotted or dash-dot stroke, or a gradient or pattern fill. A gradient
   or a pattern shows as its first color with a note; a style edit that leaves
