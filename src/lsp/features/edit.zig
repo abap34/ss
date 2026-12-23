@@ -3,200 +3,112 @@ const core = @import("core");
 
 const editor_edit = @import("../../editor/edit.zig");
 const edit_relations = @import("edit/relations.zig");
-const edit_response = @import("edit/response.zig");
+const edit_request = @import("edit/request.zig");
 const edit_width = @import("edit/width.zig");
 const protocol = @import("../protocol.zig");
-const lsp_state = @import("../state.zig");
 const utils = @import("utils");
 
 pub const GeneratedEditMode = editor_edit.generated.Mode;
 pub const GeneratedConstraintReplacement = editor_edit.generated.Replacement;
 pub const GeneratedEdit = editor_edit.generated.Edit;
 
-pub const Context = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    documents: *lsp_state.DocumentStore,
-    active_editor_paths: *const std.StringHashMap(void),
-    provider: *lsp_state.AnalysisProvider,
-    generated_context: *anyopaque,
-    on_generated: *const fn (context: *anyopaque, edit: *const GeneratedEdit) anyerror!void,
-};
-
-pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
+pub fn result(ctx: *edit_request.Context, params: ?protocol.JsonValue) ![]const u8 {
     const profile_start = utils.profile.start();
     defer utils.profile.recordGeneratedEdit(.request, profile_start);
-    const request = params orelse return try statusJson(ctx.allocator, .unsupported, "Missing edit request.");
-    if (request != .object) return try statusJson(ctx.allocator, .unsupported, "Invalid edit request.");
-    const request_object = &request.object;
-    const doc_path = try protocol.docPathFromParams(ctx.allocator, params) orelse
-        return try statusJson(ctx.allocator, .unsupported, "Missing source document.");
-    defer ctx.allocator.free(doc_path);
-    if (!ctx.active_editor_paths.contains(doc_path)) {
-        return try statusJson(ctx.allocator, .unsupported, "The WYSIWYG editor is not active for this document.");
-    }
+    return edit_request.answer(ctx, params, "The document changed before the edit was applied.", editLayout);
+}
 
-    const snapshot = try ctx.provider.forDocument(doc_path) orelse
-        return try statusJson(ctx.allocator, .unsupported, "No compiler snapshot is available.");
-    const requested_id = protocol.stringField(request_object, "snapshot_id") orelse "";
-    const layout = if (snapshot.layout_output) |*value| value else return try statusJson(
-        ctx.allocator,
-        if (requested_id.len == 0) .unsupported else .stale,
-        if (requested_id.len == 0) edit_response.build_diagnostics_message else "The document changed before the edit was applied.",
-    );
-    const editor = if (layout.editor) |*value| value else return try statusJson(
-        ctx.allocator,
-        if (requested_id.len == 0) .unsupported else .stale,
-        if (requested_id.len == 0) "The WYSIWYG editor is not active." else "The document changed before the edit was applied.",
-    );
-
-    if (requested_id.len == 0 or !std.mem.eql(u8, editor.model.snapshot_id, requested_id) or snapshot.generation != ctx.documents.generation) {
-        return try statusJson(ctx.allocator, .stale, "The document changed before the edit was applied.");
-    }
-
-    const node_id = try protocol.requiredU32Field(request_object, "node_id");
-    const editing = editor.model.editingTarget(node_id) orelse
-        return try statusJson(ctx.allocator, .unsupported, "This placement has no binding on the page that the editor can edit.");
-    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
-    if (requested_page_id != editing.page_id) {
-        return try statusJson(ctx.allocator, .stale, "The selected placement is no longer on this page.");
-    }
+fn editLayout(request: *edit_request.Request) ![]const u8 {
+    const node_id = try protocol.requiredU32Field(request.fields, "node_id");
+    const editing = request.model.editingTarget(node_id) orelse
+        return request.refuse(.unsupported, "This placement has no binding on the page that the editor can edit.");
+    try request.requirePage(editing.page_id);
     const path = editing.path;
     const binding = editing.binding;
     const binding_required = editing.binding_required;
     const page_span = editing.page;
-    var owned_source: ?[]u8 = null;
-    defer if (owned_source) |source| ctx.allocator.free(source);
-    const source = ctx.documents.sourceForPath(path) orelse blk: {
-        owned_source = utils.fs.readFileAlloc(ctx.io, ctx.allocator, path) catch
-            return try statusJson(ctx.allocator, .unsupported, "The source document is unavailable.");
-        break :blk owned_source.?;
-    };
+    const source = try request.source(path);
 
-    const from_bounds = protocol.objectFieldObject(request_object, "from_bounds") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Missing initial bounds.");
-    const to_bounds = protocol.objectFieldObject(request_object, "to_bounds") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Missing target bounds.");
-    const from_x = protocol.numberField(from_bounds, "x") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid initial bounds.");
-    const from_y = protocol.numberField(from_bounds, "y") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid initial bounds.");
-    const from_width = protocol.numberField(from_bounds, "width") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid initial bounds.");
-    const from_height = protocol.numberField(from_bounds, "height") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid initial bounds.");
-    const to_x = protocol.numberField(to_bounds, "x") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid target bounds.");
-    const to_y = protocol.numberField(to_bounds, "y") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid target bounds.");
-    const to_width = protocol.numberField(to_bounds, "width") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid target bounds.");
-    const to_height = protocol.numberField(to_bounds, "height") orelse
-        return try statusJson(ctx.allocator, .unsupported, "Invalid target bounds.");
-    if (!std.math.isFinite(from_x) or
-        !std.math.isFinite(from_y) or
-        !std.math.isFinite(from_width) or
-        !std.math.isFinite(from_height) or
-        !std.math.isFinite(to_x) or
-        !std.math.isFinite(to_y) or
-        !std.math.isFinite(to_width) or
-        !std.math.isFinite(to_height))
-    {
-        return try statusJson(ctx.allocator, .unsupported, "Bounds must contain finite numbers.");
-    }
-    const mode = protocol.stringField(request_object, "mode") orelse "absolute";
-    if (!std.mem.eql(u8, mode, "absolute") and
-        !std.mem.eql(u8, mode, "relative") and
-        !std.mem.eql(u8, mode, "width"))
-    {
-        return try statusJson(ctx.allocator, .unsupported, "Unknown layout edit mode.");
-    }
+    const from = editBounds(request.fields, "from_bounds") orelse
+        return request.refuse(.unsupported, "Invalid initial bounds.");
+    const to = editBounds(request.fields, "to_bounds") orelse
+        return request.refuse(.unsupported, "Invalid target bounds.");
+    const mode = std.meta.stringToEnum(GeneratedEditMode, protocol.stringField(request.fields, "mode") orelse "absolute") orelse
+        return request.refuse(.unsupported, "Unknown layout edit mode.");
+    const introduction: ?editor_edit.BindingIntroduction = if (binding_required) editing.binding_introduction else null;
 
-    var edit_result = if (std.mem.eql(u8, mode, "width")) blk: {
-        const page = layout.report.pageById(editing.page_id) orelse
-            return try statusJson(ctx.allocator, .stale, "The target page no longer exists.");
-        const object = layout.report.objectById(node_id) orelse
-            return try statusJson(ctx.allocator, .stale, "The placement no longer exists.");
+    var edit_result = if (mode == .width) blk: {
+        const page = try request.page(editing.page_id);
+        const object = request.layout.report.objectById(node_id) orelse
+            return request.refuse(.stale, "The placement no longer exists.");
         if (object.page_id != page.id) {
-            return try statusJson(ctx.allocator, .stale, "The placement is no longer on this page.");
+            return request.refuse(.stale, "The placement is no longer on this page.");
         }
-        if (!std.math.isFinite(to_width) or to_width < editing.minimum_width or
-            object.x < 0 or @as(f64, object.x) + to_width > page.width)
+        if (to.width < editing.minimum_width or
+            object.x < 0 or @as(f64, object.x) + to.width > page.width)
         {
-            return try statusJson(ctx.allocator, .rejected, edit_width.invalid_width_message);
+            return request.refuse(.rejected, edit_width.invalid_width_message);
         }
         const existing_update = try edit_width.existingUpdate(
-            ctx.allocator,
+            request.allocator,
             source,
             path,
             page_span,
             binding,
         );
-        const introduction: ?editor_edit.BindingIntroduction = if (binding_required)
-            editing.binding_introduction
-        else
-            null;
         break :blk (try editor_edit.componentWidth(
-            ctx.allocator,
+            request.allocator,
             source,
             page_span,
             binding,
-            to_width,
+            to.width,
             existing_update,
             introduction,
         )) orelse
-            return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
-    } else if (std.mem.eql(u8, mode, "relative")) blk: {
+            return request.missingInsertionPoint();
+    } else if (mode == .relative) blk: {
         if (binding_required) {
-            return try statusJson(ctx.allocator, .unsupported, "Set an absolute position before keeping this placement's relations.");
+            return request.refuse(.unsupported, "Set an absolute position before keeping this placement's relations.");
         }
-        const adjustments = try edit_relations.collect(ctx.allocator, &layout.report, &editor.model, path, node_id, binding, page_span, to_x - from_x, to_y - from_y);
-        defer ctx.allocator.free(adjustments);
-        break :blk (try editor_edit.relativePosition(ctx.allocator, source, page_span, adjustments)) orelse
-            return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
+        const adjustments = try edit_relations.collect(request.allocator, &request.layout.report, request.model, path, node_id, binding, page_span, to.x - from.x, to.y - from.y);
+        defer request.allocator.free(adjustments);
+        break :blk (try editor_edit.relativePosition(request.allocator, source, page_span, adjustments)) orelse
+            return request.missingInsertionPoint();
     } else blk: {
-        const updates = try edit_relations.existingUpdates(ctx.allocator, &layout.report, node_id, path, page_span);
-        defer ctx.allocator.free(updates);
-        const introduction: ?editor_edit.BindingIntroduction = if (binding_required) editing.binding_introduction else null;
+        const updates = try edit_relations.existingUpdates(request.allocator, &request.layout.report, node_id, path, page_span);
+        defer request.allocator.free(updates);
         break :blk (try editor_edit.absolutePosition(
-            ctx.allocator,
+            request.allocator,
             source,
             page_span,
             binding,
-            to_x,
-            to_y,
+            to.x,
+            to.y,
             updates,
             introduction,
         )) orelse
-            return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
+            return request.missingInsertionPoint();
     };
-    defer edit_result.deinit(ctx.allocator);
-    if (!std.mem.eql(u8, mode, "width")) {
-        const keeps_relations = std.mem.eql(u8, mode, "relative");
-        if (edit_width.heldByMove(&layout.report, node_id, to_x - from_x, to_y - from_y, keeps_relations)) |held| {
-            if (!try editor_edit.holdWidth(ctx.allocator, source, page_span, binding, held, &edit_result))
-                return try statusJson(ctx.allocator, .unsupported, "The page insertion point could not be located.");
+    defer edit_result.deinit(request.allocator);
+    if (mode != .width) {
+        if (edit_width.heldByMove(&request.layout.report, node_id, to.x - from.x, to.y - from.y, mode == .relative)) |held| {
+            if (!try editor_edit.holdWidth(request.allocator, source, page_span, binding, held, &edit_result))
+                return request.missingInsertionPoint();
         }
     }
 
     // Applying the generated edit triggers the authoritative analysis and
     // layout pass. Running it here as a preflight would evaluate the document
     // twice for every pointer gesture.
-    const edited_source = try editor_edit.applyEdits(ctx.allocator, source, edit_result.edits);
-    defer ctx.allocator.free(edited_source);
-    const generated_mode: GeneratedEditMode = if (std.mem.eql(u8, mode, "absolute"))
-        .absolute
-    else if (std.mem.eql(u8, mode, "relative"))
-        .relative
-    else
-        .width;
+    const edited_source = try editor_edit.applyEdits(request.allocator, source, edit_result.edits);
+    defer request.allocator.free(edited_source);
     const dimensions_unchanged =
-        @abs(to_width - from_width) <= @as(f64, core.layout.graph.ConstraintTolerance) and
-        @abs(to_height - from_height) <= @as(f64, core.layout.graph.ConstraintTolerance);
-    const replacements = if (!binding_required and generated_mode != .width and dimensions_unchanged)
+        @abs(to.width - from.width) <= @as(f64, core.layout.graph.ConstraintTolerance) and
+        @abs(to.height - from.height) <= @as(f64, core.layout.graph.ConstraintTolerance);
+    const replacements = if (!binding_required and mode != .width and dimensions_unchanged)
         try fastConstraintReplacements(
-            ctx.allocator,
-            &layout.report,
+            request.allocator,
+            &request.layout.report,
             source,
             path,
             page_span,
@@ -204,23 +116,30 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             edit_result.edits,
         )
     else
-        try ctx.allocator.alloc(GeneratedConstraintReplacement, 0);
-    defer ctx.allocator.free(replacements);
+        try request.allocator.alloc(GeneratedConstraintReplacement, 0);
+    defer request.allocator.free(replacements);
     const generated = GeneratedEdit{
         .path = path,
         .base_source = source,
         .source = edited_source,
-        .base_generation = snapshot.generation,
-        .base_snapshot_id = editor.model.snapshot_id,
+        .base_generation = request.snapshot.generation,
+        .base_snapshot_id = request.model.snapshot_id,
         .node_id = node_id,
         .page_id = editing.page_id,
-        .mode = generated_mode,
+        .mode = mode,
         .replacements = replacements,
     };
-    try ctx.on_generated(ctx.generated_context, &generated);
-    const uri = try protocol.uriFromPath(ctx.allocator, path);
-    defer ctx.allocator.free(uri);
-    return try editStatusJson(ctx.allocator, uri, source, edit_result.edits);
+    try request.ctx.on_generated(request.ctx.generated_context, &generated);
+    return request.respond(path, source, edit_result.edits, null);
+}
+
+/// Bounds before or after the edit; null when a number is missing or not
+/// finite.
+fn editBounds(fields: *const protocol.JsonObject, name: []const u8) ?editor_edit.Bounds {
+    const object = protocol.objectFieldObject(fields, name) orelse return null;
+    const bounds = edit_request.parseBounds(object) orelse return null;
+    for ([_]f64{ bounds.x, bounds.y, bounds.width, bounds.height }) |value| if (!std.math.isFinite(value)) return null;
+    return bounds;
 }
 
 fn fastConstraintReplacements(
@@ -361,7 +280,3 @@ fn numericLiteralScale(
     if (@abs(-parsed_previous - evaluated) <= tolerance) return -1;
     return null;
 }
-
-const statusJson = edit_response.statusJson;
-
-const editStatusJson = edit_response.workspaceEditOnlyJson;

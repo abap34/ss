@@ -3,97 +3,50 @@ const ast = @import("ast");
 
 const editor_edit = @import("../../editor/edit.zig");
 const syntax = @import("../../syntax.zig");
-const edit_response = @import("edit/response.zig");
+const edit_request = @import("edit/request.zig");
 const protocol = @import("../protocol.zig");
-const lsp_state = @import("../state.zig");
-const utils = @import("utils");
 
-pub const Context = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    documents: *lsp_state.DocumentStore,
-    active_editor_paths: *const std.StringHashMap(void),
-    provider: *lsp_state.AnalysisProvider,
-};
+pub fn result(ctx: *edit_request.Context, params: ?protocol.JsonValue) ![]const u8 {
+    return edit_request.answer(ctx, params, "The document changed before the placement was deleted.", delete);
+}
 
-pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    const request = params orelse return try status(ctx, .rejected, "Missing placement deletion request.");
-    if (request != .object) return try status(ctx, .rejected, "Invalid placement deletion request.");
-    const request_object = &request.object;
-    const doc_path = try protocol.docPathFromParams(ctx.allocator, params) orelse
-        return try status(ctx, .unsupported, "Missing source document.");
-    defer ctx.allocator.free(doc_path);
-    if (!ctx.active_editor_paths.contains(doc_path)) {
-        return try status(ctx, .unsupported, "The WYSIWYG editor is not active for this document.");
-    }
-
-    const snapshot = try ctx.provider.forDocument(doc_path) orelse
-        return try status(ctx, .unsupported, "No compiler snapshot is available.");
-    const layout = if (snapshot.layout_output) |*value| value else return try status(ctx, .stale, edit_response.build_diagnostics_message);
-    const editor = if (layout.editor) |*value| value else return try status(ctx, .unsupported, "The WYSIWYG editor is not active.");
-    const requested_snapshot = protocol.stringField(request_object, "snapshot_id") orelse "";
-    if (requested_snapshot.len == 0 or
-        !std.mem.eql(u8, requested_snapshot, editor.model.snapshot_id) or
-        snapshot.generation != ctx.documents.generation)
-    {
-        return try status(ctx, .stale, "The document changed before the placement was deleted.");
-    }
-
-    const requested_node_id = protocol.intField(request_object, "node_id") orelse -1;
-    if (requested_node_id < 0 or requested_node_id > std.math.maxInt(u32)) {
-        return try status(ctx, .unsupported, "Missing target placement.");
-    }
-    const target = editor.model.editingTarget(@intCast(requested_node_id)) orelse
-        return try status(ctx, .unsupported, "This placement has no page statement that the editor can delete.");
-    const requested_page_id = protocol.intField(request_object, "page_id") orelse -1;
-    if (requested_page_id != target.page_id) {
-        return try status(ctx, .stale, "The selected placement is no longer on this page.");
-    }
+fn delete(request: *edit_request.Request) ![]const u8 {
+    const node_id = request.idField("node_id") orelse return request.refuse(.unsupported, "Missing target placement.");
+    const target = request.model.editingTarget(node_id) orelse
+        return request.refuse(.unsupported, "This placement has no page statement that the editor can delete.");
+    try request.requirePage(target.page_id);
     if (std.mem.indexOfScalar(u8, target.binding, '.') != null) {
-        return try status(ctx, .unsupported, "A placement stored inside another value cannot be deleted on its own.");
+        return request.refuse(.unsupported, "A placement stored inside another value cannot be deleted on its own.");
     }
 
-    var owned_source: ?[]u8 = null;
-    defer if (owned_source) |source| ctx.allocator.free(source);
-    const source = ctx.documents.sourceForPath(target.path) orelse blk: {
-        owned_source = utils.fs.readFileAlloc(ctx.io, ctx.allocator, target.path) catch
-            return try status(ctx, .unsupported, "The target source document is unavailable.");
-        const module_fact = snapshot.moduleForPath(target.path) orelse
-            return try status(ctx, .stale, "The target source module changed.");
-        if (!std.mem.eql(u8, owned_source.?, module_fact.source)) {
-            return try status(ctx, .stale, "The target source document changed on disk.");
-        }
-        break :blk owned_source.?;
-    };
-
-    var module = syntax.parseWithSourceName(ctx.allocator, source, target.path) catch
-        return try status(ctx, .stale, "The target source document can no longer be parsed.");
-    defer module.deinit(ctx.allocator);
+    const source = try request.source(target.path);
+    var module = syntax.parseWithSourceName(request.allocator, source, target.path) catch
+        return request.refuse(.stale, "The target source document can no longer be parsed.");
+    defer module.deinit(request.allocator);
     const page = sourcePage(&module, target.page) orelse
-        return try status(ctx, .stale, "The page changed before the placement was deleted.");
+        return request.refuse(.stale, "The page changed before the placement was deleted.");
     const target_statement = sourceStatement(page, target.statement) orelse
-        return try status(ctx, .stale, "The statement of the placement changed before it was deleted.");
+        return request.refuse(.stale, "The statement of the placement changed before it was deleted.");
     if (!isDeletableBinding(target_statement, target.binding, target.binding_required)) {
-        return try status(ctx, .unsupported, "This placement does not come from a page statement that can be deleted on its own.");
+        return request.refuse(.unsupported, "This placement does not come from a page statement that can be deleted on its own.");
     }
 
     var removed = std.ArrayList(editor_edit.ByteSpan).empty;
-    defer removed.deinit(ctx.allocator);
-    try removed.append(ctx.allocator, target.statement);
+    defer removed.deinit(request.allocator);
+    try removed.append(request.allocator, target.statement);
     for (page.statements.items) |*statement| {
         if (statement == target_statement) continue;
         switch (statement.kind) {
             .constrain => |constraint| {
                 if (constraintReferences(constraint, target.binding)) {
-                    try removed.append(ctx.allocator, .{
+                    try removed.append(request.allocator, .{
                         .start = statement.span.start,
                         .end = statement.span.end,
                     });
                 }
             },
             else => if (statementReferences(statement.*, target.binding)) {
-                return try status(
-                    ctx,
+                return request.refuse(
                     .rejected,
                     "A page statement other than a constraint refers to this placement. Remove that reference before deleting it.",
                 );
@@ -102,19 +55,13 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
     }
 
     var deletion = editor_edit.component.removeStatements(
-        ctx.allocator,
+        request.allocator,
         source,
         target.page,
         removed.items,
-    ) catch return try status(ctx, .rejected, "The statements of the placement could not be removed safely.");
-    defer deletion.deinit(ctx.allocator);
-    const uri = try protocol.uriFromPath(ctx.allocator, target.path);
-    defer ctx.allocator.free(uri);
-    return try edit_response.workspaceEditOnlyJson(ctx.allocator, uri, source, deletion.edits);
-}
-
-fn status(ctx: *Context, value: edit_response.Status, message: []const u8) ![]u8 {
-    return edit_response.statusJson(ctx.allocator, value, message);
+    ) catch return request.refuse(.rejected, "The statements of the placement could not be removed safely.");
+    defer deletion.deinit(request.allocator);
+    return request.respond(target.path, source, deletion.edits, null);
 }
 
 fn sourcePage(module: *const ast.Module, span: editor_edit.ByteSpan) ?*const ast.PageDecl {

@@ -3,6 +3,7 @@ const relation = @import("relation.zig");
 const base = @import("edit/base.zig");
 
 pub const ByteSpan = base.ByteSpan;
+pub const Bounds = base.Bounds;
 pub const RelationSource = relation.Source;
 pub const TextEdit = base.TextEdit;
 pub const Result = base.Result;

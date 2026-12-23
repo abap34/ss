@@ -3,6 +3,14 @@ const utils = @import("utils");
 
 pub const ByteSpan = utils.source.ByteSpan;
 
+/// A box on a page, measured from the page's top left corner.
+pub const Bounds = struct {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+};
+
 pub const TextEdit = struct {
     start: usize,
     end: usize,

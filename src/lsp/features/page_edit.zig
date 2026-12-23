@@ -4,107 +4,79 @@ const std = @import("std");
 const ast = @import("ast");
 
 const editor_edit = @import("../../editor/edit.zig");
+const editor_snapshot = @import("../../editor/snapshot.zig");
 const syntax = @import("../../syntax.zig");
-const edit_response = @import("edit/response.zig");
+const edit_request = @import("edit/request.zig");
 const protocol = @import("../protocol.zig");
-const lsp_state = @import("../state.zig");
-const utils = @import("utils");
-
-pub const Context = struct {
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    documents: *lsp_state.DocumentStore,
-    active_editor_paths: *const std.StringHashMap(void),
-    provider: *lsp_state.AnalysisProvider,
-};
 
 const Operation = enum { add, duplicate, delete, move };
 
-pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
-    const request = params orelse return try status(ctx, .rejected, "Missing page edit request.");
-    if (request != .object) return try status(ctx, .rejected, "Invalid page edit request.");
-    const request_object = &request.object;
-    const doc_path = try protocol.docPathFromParams(ctx.allocator, params) orelse
-        return try status(ctx, .unsupported, "Missing source document.");
-    defer ctx.allocator.free(doc_path);
-    if (!ctx.active_editor_paths.contains(doc_path)) {
-        return try status(ctx, .unsupported, "The WYSIWYG editor is not active for this document.");
-    }
-    const operation = std.meta.stringToEnum(Operation, protocol.stringField(request_object, "operation") orelse "") orelse
-        return try status(ctx, .rejected, "Unknown page operation.");
+pub fn result(ctx: *edit_request.Context, params: ?protocol.JsonValue) ![]const u8 {
+    return edit_request.answer(ctx, params, "The document changed before the page was edited.", apply);
+}
 
-    const snapshot = try ctx.provider.forDocument(doc_path) orelse
-        return try status(ctx, .unsupported, "No compiler snapshot is available.");
-    const layout = if (snapshot.layout_output) |*value| value else return try status(ctx, .stale, edit_response.build_diagnostics_message);
-    const editor = if (layout.editor) |*value| value else return try status(ctx, .unsupported, "The WYSIWYG editor is not active.");
-    const requested_snapshot = protocol.stringField(request_object, "snapshot_id") orelse "";
-    if (requested_snapshot.len == 0 or
-        !std.mem.eql(u8, requested_snapshot, editor.model.snapshot_id) or
-        snapshot.generation != ctx.documents.generation)
-    {
-        return try status(ctx, .stale, "The document changed before the page was edited.");
-    }
-
-    const target = try pageTarget(ctx, request_object, "page_id", editor, doc_path) orelse
-        return try status(ctx, .unsupported, "This page is not declared in the document that the editor shows.");
-    const before = if (operation == .move and protocol.intField(request_object, "before_page_id") != null)
-        try pageTarget(ctx, request_object, "before_page_id", editor, doc_path) orelse
-            return try status(ctx, .unsupported, "The page to move before is not declared in this document.")
+fn apply(request: *edit_request.Request) ![]const u8 {
+    const operation = std.meta.stringToEnum(Operation, protocol.stringField(request.fields, "operation") orelse "") orelse
+        return request.refuse(.rejected, "Unknown page operation.");
+    const target = pageTarget(request, "page_id") orelse
+        return request.refuse(.unsupported, "This page is not declared in the document that the editor shows.");
+    const before = if (operation == .move and protocol.intField(request.fields, "before_page_id") != null)
+        pageTarget(request, "before_page_id") orelse
+            return request.refuse(.unsupported, "The page to move before is not declared in this document.")
     else
         null;
 
-    const source = ctx.documents.sourceForPath(doc_path) orelse
-        return try status(ctx, .unsupported, "The source document is unavailable.");
-    var module = syntax.parseWithSourceName(ctx.allocator, source, doc_path) catch
-        return try status(ctx, .stale, "The source document can no longer be parsed.");
-    defer module.deinit(ctx.allocator);
+    const source = try request.source(request.document_path);
+    var module = syntax.parseWithSourceName(request.allocator, source, request.document_path) catch
+        return request.refuse(.stale, "The source document can no longer be parsed.");
+    defer module.deinit(request.allocator);
     const page = declaration(&module, target.page) orelse
-        return try status(ctx, .stale, "The page changed before it was edited.");
+        return request.refuse(.stale, "The page changed before it was edited.");
     const block = pageBlock(source, page.span);
 
     var edits = std.ArrayList(editor_edit.TextEdit).empty;
     defer {
-        for (edits.items) |*edit| edit.deinit(ctx.allocator);
-        edits.deinit(ctx.allocator);
+        for (edits.items) |*edit| edit.deinit(request.allocator);
+        edits.deinit(request.allocator);
     }
     switch (operation) {
         .add, .duplicate => {
-            const name = try freshName(ctx.allocator, source, if (operation == .add) "new_page" else page.name);
-            defer ctx.allocator.free(name);
+            const name = try freshName(request.allocator, source, if (operation == .add) "new_page" else page.name);
+            defer request.allocator.free(name);
             const text = if (operation == .add)
-                try std.fmt.allocPrint(ctx.allocator, "\n\npage {s}\nend", .{name})
+                try std.fmt.allocPrint(request.allocator, "\n\npage {s}\nend", .{name})
             else blk: {
-                const name_span = page.name_span orelse return try status(ctx, .unsupported, "This page has no name to copy.");
-                break :blk try std.fmt.allocPrint(ctx.allocator, "\n\n{s}{s}{s}", .{
+                const name_span = page.name_span orelse return request.refuse(.unsupported, "This page has no name to copy.");
+                break :blk try std.fmt.allocPrint(request.allocator, "\n\n{s}{s}{s}", .{
                     source[block.start..name_span.start],
                     name,
                     source[name_span.end..block.end],
                 });
             };
-            try edits.append(ctx.allocator, .{ .start = block.end, .end = block.end, .text = text });
+            try edits.append(request.allocator, .{ .start = block.end, .end = block.end, .text = text });
         },
         .delete => {
-            if (module.pages.items.len <= 1) return try status(ctx, .rejected, "A document keeps at least one page.");
+            if (module.pages.items.len <= 1) return request.refuse(.rejected, "A document keeps at least one page.");
             if (referencedOutside(source, page.name, block)) {
-                return try status(ctx, .rejected, "Another part of the document refers to this page by name. Remove that reference before deleting it.");
+                return request.refuse(.rejected, "Another part of the document refers to this page by name. Remove that reference before deleting it.");
             }
-            try edits.append(ctx.allocator, .{ .start = block.start, .end = removalEnd(source, block.end), .text = try ctx.allocator.dupe(u8, "") });
+            try edits.append(request.allocator, .{ .start = block.start, .end = removalEnd(source, block.end), .text = try request.allocator.dupe(u8, "") });
         },
         .move => {
             const text = source[block.start..block.end];
             if (before) |before_target| {
                 const destination = declaration(&module, before_target.page) orelse
-                    return try status(ctx, .stale, "The page to move before changed.");
+                    return request.refuse(.stale, "The page to move before changed.");
                 const at = pageBlock(source, destination.span).start;
-                if (at == block.start or at == removalEnd(source, block.end)) return try status(ctx, .rejected, "The page is already there.");
-                try edits.append(ctx.allocator, .{ .start = at, .end = at, .text = try std.fmt.allocPrint(ctx.allocator, "{s}\n\n", .{text}) });
+                if (at == block.start or at == removalEnd(source, block.end)) return request.refuse(.rejected, "The page is already there.");
+                try edits.append(request.allocator, .{ .start = at, .end = at, .text = try std.fmt.allocPrint(request.allocator, "{s}\n\n", .{text}) });
             } else {
                 const last = module.pages.items[module.pages.items.len - 1].span;
                 const at = pageBlock(source, last).end;
-                if (at == block.end) return try status(ctx, .rejected, "The page is already there.");
-                try edits.append(ctx.allocator, .{ .start = at, .end = at, .text = try std.fmt.allocPrint(ctx.allocator, "\n\n{s}", .{text}) });
+                if (at == block.end) return request.refuse(.rejected, "The page is already there.");
+                try edits.append(request.allocator, .{ .start = at, .end = at, .text = try std.fmt.allocPrint(request.allocator, "\n\n{s}", .{text}) });
             }
-            try edits.append(ctx.allocator, .{ .start = block.start, .end = removalEnd(source, block.end), .text = try ctx.allocator.dupe(u8, "") });
+            try edits.append(request.allocator, .{ .start = block.start, .end = removalEnd(source, block.end), .text = try request.allocator.dupe(u8, "") });
             std.mem.sort(editor_edit.TextEdit, edits.items, {}, struct {
                 fn lessThan(_: void, a: editor_edit.TextEdit, b: editor_edit.TextEdit) bool {
                     return a.start < b.start;
@@ -112,22 +84,14 @@ pub fn result(ctx: *Context, params: ?protocol.JsonValue) ![]const u8 {
             }.lessThan);
         },
     }
-    const uri = try protocol.uriFromPath(ctx.allocator, doc_path);
-    defer ctx.allocator.free(uri);
-    return try edit_response.workspaceEditOnlyJson(ctx.allocator, uri, source, edits.items);
+    return request.respond(request.document_path, source, edits.items, null);
 }
 
-fn pageTarget(ctx: *Context, request: anytype, field: []const u8, editor: anytype, doc_path: []const u8) !?@TypeOf(editor.model.pageEditingTarget(0).?) {
-    _ = ctx;
-    const id = protocol.intField(request, field) orelse return null;
-    if (id < 0 or id > std.math.maxInt(u32)) return null;
-    const target = editor.model.pageEditingTarget(@intCast(id)) orelse return null;
-    if (!std.mem.eql(u8, target.path, doc_path)) return null;
-    return target;
-}
-
-fn status(ctx: *Context, value: edit_response.Status, message: []const u8) ![]u8 {
-    return edit_response.statusJson(ctx.allocator, value, message);
+/// The page that a field of the request names, when the document that the
+/// editor shows declares it.
+fn pageTarget(request: *const edit_request.Request, field: []const u8) ?*const editor_snapshot.PageEditingTarget {
+    const target = request.model.pageEditingTarget(request.idField(field) orelse return null) orelse return null;
+    return if (std.mem.eql(u8, target.path, request.document_path)) target else null;
 }
 
 /// The declaration that a page of the snapshot came from. The pages of a

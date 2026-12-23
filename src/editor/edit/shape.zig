@@ -1,6 +1,7 @@
 const std = @import("std");
 
 const base = @import("base.zig");
+const placed = @import("insertion.zig").placed;
 const relation = @import("../relation.zig");
 
 const default_line_marker_size: f64 = 10;
@@ -14,12 +15,7 @@ pub const Kind = enum {
     elbow_line,
 };
 
-pub const Bounds = struct {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-};
+pub const Bounds = base.Bounds;
 
 pub const Point = struct {
     x: f64,
@@ -247,38 +243,15 @@ pub fn insert(
     binding: []const u8,
     shape: Shape,
 ) !?base.Result {
-    const bounds = shapeBounds(shape);
-    const insertion = if (first_constraint_start) |start|
-        if (start >= page_span.start and start <= page_span.end and start <= source.len)
-            base.lineStartAt(source, start, page_span.start)
-        else
-            return null
-    else
-        base.pageEndLineStart(source, page_span) orelse return null;
-    const indent = base.pageBodyIndent(source, page_span, insertion);
-
-    var text = std.ArrayList(u8).empty;
-    defer text.deinit(allocator);
-    try text.appendSlice(allocator, indent);
-    try text.appendSlice(allocator, "let ");
-    try text.appendSlice(allocator, binding);
-    try text.appendSlice(allocator, " = ");
-    try appendConstructor(allocator, &text, shape);
-    try text.append(allocator, '\n');
-
-    try relation.appendNumeric(allocator, &text, true, indent, binding, "left", "page", "left", bounds.x);
-    try text.append(allocator, '\n');
-    try relation.appendNumeric(allocator, &text, true, indent, binding, "top", "page", "top", -bounds.y);
-    try text.append(allocator, '\n');
-
-    const edits = try allocator.alloc(base.TextEdit, 1);
-    errdefer allocator.free(edits);
-    edits[0] = .{
-        .start = insertion,
-        .end = insertion,
-        .text = try text.toOwnedSlice(allocator),
-    };
-    return .{ .edits = edits };
+    var constructor = std.ArrayList(u8).empty;
+    defer constructor.deinit(allocator);
+    try appendConstructor(allocator, &constructor, shape);
+    return placed(allocator, source, page_span, first_constraint_start, .{
+        .binding = binding,
+        .constructor = constructor.items,
+        .bounds = shapeBounds(shape),
+        .size = .constructor,
+    });
 }
 
 pub fn fillExpression(allocator: std.mem.Allocator, fill: Fill) ![]u8 {

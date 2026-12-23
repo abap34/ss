@@ -24,6 +24,7 @@ const feature_page_edit = @import("features/page_edit.zig");
 const feature_definition = @import("features/definition.zig");
 const feature_editor = @import("features/editor.zig");
 const feature_edit = @import("features/edit.zig");
+const feature_edit_request = @import("features/edit/request.zig");
 const feature_folding = @import("features/folding.zig");
 const feature_hover = @import("features/hover.zig");
 const feature_signature_help = @import("features/signature_help.zig");
@@ -1573,11 +1574,18 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
         server.pruneRenderCache();
         return;
     }
-    if (std.mem.eql(u8, method, "ss/layoutEdit")) {
-        server.clearGeneratedEdit();
-        errdefer server.clearGeneratedEdit();
+    if (std.mem.eql(u8, method, "ss/iconCatalog")) {
+        const result = try feature_icon_edit.catalogResult(server.allocator, params);
+        defer server.allocator.free(result);
+        _ = try server.respondResult(id, result);
+        return;
+    }
+    if (source_edits.get(method)) |edit| {
+        const generates = edit == &feature_edit.result;
+        if (generates) server.clearGeneratedEdit();
+        errdefer if (generates) server.clearGeneratedEdit();
         var provider = analysisProvider(server);
-        var ctx = feature_edit.Context{
+        var ctx = feature_edit_request.Context{
             .io = server.io,
             .allocator = server.allocator,
             .documents = &server.documents,
@@ -1586,129 +1594,11 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
             .generated_context = server,
             .on_generated = rememberGeneratedEdit,
         };
-        const result = try feature_edit.result(&ctx, params);
+        const result = try edit(&ctx, params);
         defer server.allocator.free(result);
         // The client may apply the edit before the response write returns.
         // Preserve its metadata whenever the successful result was sent.
-        if (!try server.respondResult(id, result)) server.clearGeneratedEdit();
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/deleteComponent")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_component_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_component_edit.result(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/pageEdit")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_page_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_page_edit.result(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/insertShape")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_shape_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_shape_edit.insertResult(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/iconCatalog")) {
-        const result = try feature_icon_edit.catalogResult(server.allocator, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/insertIcon")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_icon_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_icon_edit.insertResult(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/insertImage")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_image_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_image_edit.insertResult(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/editLineGeometry")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_shape_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_shape_edit.lineGeometryResult(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/editShapeBounds")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_shape_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_shape_edit.closedGeometryResult(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
-        return;
-    }
-    if (std.mem.eql(u8, method, "ss/shapeStyleEdit")) {
-        var provider = analysisProvider(server);
-        var ctx = feature_shape_edit.Context{
-            .io = server.io,
-            .allocator = server.allocator,
-            .documents = &server.documents,
-            .active_editor_paths = &server.wysiwyg_paths,
-            .provider = &provider,
-        };
-        const result = try feature_shape_edit.styleResult(&ctx, params);
-        defer server.allocator.free(result);
-        _ = try server.respondResult(id, result);
+        if (!try server.respondResult(id, result) and generates) server.clearGeneratedEdit();
         return;
     }
     if (id != null) switch (server.workStatus()) {
@@ -1717,6 +1607,19 @@ fn handleMessage(server: *Server, message: *const JsonValue) !void {
         .content_modified => try respondError(server.allocator, id, -32801, "content modified"),
     };
 }
+
+/// The requests that answer with an edit of the source.
+const source_edits = std.StaticStringMap(*const fn (ctx: *feature_edit_request.Context, params: ?protocol.JsonValue) anyerror![]const u8).initComptime(.{
+    .{ "ss/layoutEdit", &feature_edit.result },
+    .{ "ss/deleteComponent", &feature_component_edit.result },
+    .{ "ss/pageEdit", &feature_page_edit.result },
+    .{ "ss/insertShape", &feature_shape_edit.insertResult },
+    .{ "ss/insertIcon", &feature_icon_edit.insertResult },
+    .{ "ss/insertImage", &feature_image_edit.insertResult },
+    .{ "ss/editLineGeometry", &feature_shape_edit.lineGeometryResult },
+    .{ "ss/editShapeBounds", &feature_shape_edit.closedGeometryResult },
+    .{ "ss/shapeStyleEdit", &feature_shape_edit.styleResult },
+});
 
 fn editorDisplayMatches(model: editor_snapshot.Model, base_snapshot_id: []const u8) bool {
     const required = model.display_base_snapshot_id orelse return true;

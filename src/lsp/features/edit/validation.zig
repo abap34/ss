@@ -15,8 +15,3 @@ pub fn validBounds(bounds: anytype, page_width: f64, page_height: f64) bool {
     return bounds.x + bounds.width <= page_width + tolerance and
         bounds.y + bounds.height <= page_height + tolerance;
 }
-
-pub fn pageForId(pages: []const core.layout.conflicts.Page, page_id: core.NodeId) ?core.layout.conflicts.Page {
-    for (pages) |page| if (page.id == page_id) return page;
-    return null;
-}

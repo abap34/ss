@@ -1,8 +1,7 @@
 const std = @import("std");
 const protocol = @import("../../protocol.zig");
 const utils = @import("utils");
-
-pub const build_diagnostics_message = "The current source cannot be built. See the WYSIWYG build diagnostics.";
+const TextEdit = @import("../../../editor/edit.zig").TextEdit;
 
 pub const schema_version = 2;
 
@@ -27,37 +26,32 @@ pub fn statusJson(allocator: std.mem.Allocator, status: Status, message: ?[]cons
     return try out.toOwnedSlice(allocator);
 }
 
+/// The placement that the editor selects once the edit is applied.
+pub const Selection = struct {
+    path: []const u8,
+    page_id: u32,
+    binding: []const u8,
+};
+
 pub fn workspaceEditJson(
     allocator: std.mem.Allocator,
     uri: []const u8,
     source: []const u8,
-    edits: anytype,
-    path: []const u8,
-    page_id: u32,
-    binding: []const u8,
+    edits: []const TextEdit,
+    selection: ?Selection,
 ) ![]u8 {
     var out = std.ArrayList(u8).empty;
     errdefer out.deinit(allocator);
     try appendWorkspaceEdit(allocator, &out, uri, source, edits);
-    try out.appendSlice(allocator, ",\"selection\":{\"path\":");
-    try protocol.appendJsonString(allocator, &out, path);
-    try out.appendSlice(allocator, ",\"page_id\":");
-    try protocol.appendInt(allocator, &out, page_id);
-    try out.appendSlice(allocator, ",\"binding\":");
-    try protocol.appendJsonString(allocator, &out, binding);
-    try out.appendSlice(allocator, "}}");
-    return try out.toOwnedSlice(allocator);
-}
-
-pub fn workspaceEditOnlyJson(
-    allocator: std.mem.Allocator,
-    uri: []const u8,
-    source: []const u8,
-    edits: anytype,
-) ![]u8 {
-    var out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-    try appendWorkspaceEdit(allocator, &out, uri, source, edits);
+    if (selection) |selected| {
+        try out.appendSlice(allocator, ",\"selection\":{\"path\":");
+        try protocol.appendJsonString(allocator, &out, selected.path);
+        try out.appendSlice(allocator, ",\"page_id\":");
+        try protocol.appendInt(allocator, &out, selected.page_id);
+        try out.appendSlice(allocator, ",\"binding\":");
+        try protocol.appendJsonString(allocator, &out, selected.binding);
+        try out.append(allocator, '}');
+    }
     try out.append(allocator, '}');
     return try out.toOwnedSlice(allocator);
 }
@@ -67,7 +61,7 @@ fn appendWorkspaceEdit(
     out: *std.ArrayList(u8),
     uri: []const u8,
     source: []const u8,
-    edits: anytype,
+    edits: []const TextEdit,
 ) !void {
     const source_index = try utils.source.LineIndex.init(allocator, source);
     defer source_index.deinit(allocator);
