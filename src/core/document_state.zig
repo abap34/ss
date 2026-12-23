@@ -689,14 +689,7 @@ pub const DocumentState = struct {
     }
 
     pub fn moduleByIdMutable(self: *DocumentState, id: SourceModuleId) ?*SourceModule {
-        const index: usize = @intCast(id);
-        if (index < self.modules.entries.items.len and self.modules.entries.items[index].id == id) {
-            return &self.modules.entries.items[index];
-        }
-        for (self.modules.entries.items) |*module| {
-            if (module.id == id) return module;
-        }
-        return null;
+        return @constCast(self.moduleById(id) orelse return null);
     }
 
     fn freshId(self: *DocumentState) !NodeId {
@@ -1166,8 +1159,9 @@ pub const DocumentState = struct {
         }
     }
 
-    pub fn addValidationDiagnostic(
+    fn addPhaseDiagnostic(
         self: *DocumentState,
+        phase: @FieldType(Diagnostic, "phase"),
         severity: DiagnosticSeverity,
         page_id: ?NodeId,
         node_id: ?NodeId,
@@ -1175,7 +1169,7 @@ pub const DocumentState = struct {
         data: Diagnostic.Data,
     ) !void {
         var diagnostic = Diagnostic{
-            .phase = .validation,
+            .phase = phase,
             .severity = severity,
             .page_id = page_id,
             .node_id = node_id,
@@ -1187,6 +1181,17 @@ pub const DocumentState = struct {
         try self.diagnostics.addDiagnostic(self.allocator, diagnostic);
     }
 
+    pub fn addValidationDiagnostic(
+        self: *DocumentState,
+        severity: DiagnosticSeverity,
+        page_id: ?NodeId,
+        node_id: ?NodeId,
+        origin: ?model.SourceOrigin,
+        data: Diagnostic.Data,
+    ) !void {
+        try self.addPhaseDiagnostic(.validation, severity, page_id, node_id, origin, data);
+    }
+
     pub fn addRenderDiagnostic(
         self: *DocumentState,
         severity: DiagnosticSeverity,
@@ -1195,17 +1200,7 @@ pub const DocumentState = struct {
         origin: ?model.SourceOrigin,
         data: Diagnostic.Data,
     ) !void {
-        var diagnostic = Diagnostic{
-            .phase = .render,
-            .severity = severity,
-            .page_id = page_id,
-            .node_id = node_id,
-            .origin = null,
-            .data = data,
-        };
-        errdefer diagnostic.deinit(self.allocator);
-        if (origin) |value| diagnostic.origin = try value.clone(self.allocator);
-        try self.diagnostics.addDiagnostic(self.allocator, diagnostic);
+        try self.addPhaseDiagnostic(.render, severity, page_id, node_id, origin, data);
     }
 
     pub fn validatePageLocalLayout(self: *DocumentState) !void {

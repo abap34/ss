@@ -70,7 +70,7 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             const path = try ctx.evalStringArg(call, 0);
             break :blk .{ .string = try ctx.assetPath(path) };
         },
-        .foreach => blk: {
+        .foreach, .foreach_indexed => blk: {
             var target = try ctx.argument(call, 0);
             errdefer target.deinit(ctx.state.allocator);
             const callback = try evalFunctionArg(ctx, call, 1);
@@ -80,8 +80,9 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
             };
             var snapshot = try selection.clone(ctx.state.allocator);
             defer snapshot.deinit(ctx.state.allocator);
-            for (snapshot.ids.items) |id| {
-                var result = try ctx.invokeCallback(callback, &.{itemValue(snapshot.item_tag, id)});
+            for (snapshot.ids.items, 0..) |id, index| {
+                const arguments = [_]core.Value{ itemValue(snapshot.item_tag, id), .{ .number = @floatFromInt(index + 1) } };
+                var result = try ctx.invokeCallback(callback, arguments[0..if (descriptor.op == .foreach_indexed) 2 else 1]);
                 defer result.deinit(ctx.state.allocator);
             }
             break :blk target;
@@ -103,22 +104,6 @@ pub fn evalCall(ctx: anytype, call: ast.CallExpr, descriptor: registry.Primitive
                 }
             }
             target.selection.ids.items.len = kept;
-            break :blk target;
-        },
-        .foreach_indexed => blk: {
-            var target = try ctx.argument(call, 0);
-            errdefer target.deinit(ctx.state.allocator);
-            const callback = try evalFunctionArg(ctx, call, 1);
-            const selection = switch (target) {
-                .selection => |sel| sel,
-                else => return error.ExpectedSelection,
-            };
-            var snapshot = try selection.clone(ctx.state.allocator);
-            defer snapshot.deinit(ctx.state.allocator);
-            for (snapshot.ids.items, 0..) |id, index| {
-                var result = try ctx.invokeCallback(callback, &.{ itemValue(snapshot.item_tag, id), .{ .number = @floatFromInt(index + 1) } });
-                defer result.deinit(ctx.state.allocator);
-            }
             break :blk target;
         },
         .fold => blk: {

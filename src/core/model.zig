@@ -443,20 +443,24 @@ pub const ConstraintPropagation = struct {
             cloned.paths[index] = try path.clone(allocator);
             copied_paths += 1;
         }
-        const result_lines = try allocator.alloc([]const u8, self.result.len);
-        var copied_result: usize = 0;
-        errdefer {
-            for (result_lines[0..copied_result]) |line| allocator.free(line);
-            allocator.free(result_lines);
-        }
-        for (self.result, 0..) |line, index| {
-            result_lines[index] = try allocator.dupe(u8, line);
-            copied_result += 1;
-        }
-        cloned.result = result_lines;
+        cloned.result = try cloneLines(allocator, self.result);
         return cloned;
     }
 };
+
+fn cloneLines(allocator: Allocator, lines: []const []const u8) ![]const []const u8 {
+    const cloned = try allocator.alloc([]const u8, lines.len);
+    var copied: usize = 0;
+    errdefer {
+        for (cloned[0..copied]) |line| allocator.free(line);
+        allocator.free(cloned);
+    }
+    for (lines, cloned) |line, *copy| {
+        copy.* = try allocator.dupe(u8, line);
+        copied += 1;
+    }
+    return cloned;
+}
 
 pub const PropagationPath = struct {
     title: []const u8,
@@ -481,15 +485,10 @@ pub const PropagationPath = struct {
             .line_sources = &.{},
         };
         errdefer allocator.free(cloned.title);
-        const lines = try allocator.alloc([]const u8, self.lines.len);
-        var copied_lines: usize = 0;
+        const lines = try cloneLines(allocator, self.lines);
         errdefer {
-            for (lines[0..copied_lines]) |line| allocator.free(line);
+            for (lines) |line| allocator.free(line);
             allocator.free(lines);
-        }
-        for (self.lines, 0..) |line, index| {
-            lines[index] = try allocator.dupe(u8, line);
-            copied_lines += 1;
         }
         const line_sources = try allocator.alloc(?[]const u8, self.line_sources.len);
         var copied_sources: usize = 0;

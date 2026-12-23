@@ -113,6 +113,19 @@ fn writeUserFunction(
     const result_label = try func.result_type.formatAlloc(allocator);
     defer allocator.free(result_label);
     try item.stringField("result_type", result_label);
+    try writeModule(&item, state, module_id);
+    try item.stringField("summary", "");
+    var params = try item.arrayField("params");
+    for (func.params.items) |param| {
+        const label = try query_signature.formatUserParam(allocator, param);
+        defer allocator.free(label);
+        try params.stringItem(label);
+    }
+    try params.end();
+    try item.end();
+}
+
+fn writeModule(item: *json.Object, state: *core.DocumentState, module_id: core.SourceModuleId) !void {
     if (state.moduleById(module_id)) |module| {
         try item.enumTagField("source", module.kind);
         try item.intField("module_id", module.id);
@@ -123,15 +136,6 @@ fn writeUserFunction(
         try item.intField("module_id", module_id);
         try item.nullField("file");
     }
-    try item.stringField("summary", "");
-    var params = try item.arrayField("params");
-    for (func.params.items) |param| {
-        const label = try query_signature.formatUserParam(allocator, param);
-        defer allocator.free(label);
-        try params.stringItem(label);
-    }
-    try params.end();
-    try item.end();
 }
 
 fn writeUserConst(
@@ -152,16 +156,7 @@ fn writeUserConst(
     const result_label = try constant_decl.value_type.formatAlloc(allocator);
     defer allocator.free(result_label);
     try item.stringField("result_type", result_label);
-    if (state.moduleById(module_id)) |module| {
-        try item.enumTagField("source", module.kind);
-        try item.intField("module_id", module.id);
-        try item.stringField("module_spec", module.spec);
-        try item.optionalStringField("file", module.path);
-    } else {
-        try item.stringField("source", "unknown");
-        try item.intField("module_id", module_id);
-        try item.nullField("file");
-    }
+    try writeModule(&item, state, module_id);
     try item.stringField("summary", "");
     try item.end();
 }

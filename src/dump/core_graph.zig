@@ -339,13 +339,7 @@ fn writeMarkdownUnderlinePaint(object: *json.Object, spec: core.render_paint.Mar
     try writeOptionalColor(&stroke, "color", spec.color);
     try stroke.optionalFloatField("width", spec.width);
     try stroke.floatField("opacity", spec.opacity);
-    if (spec.dash.count > 0) {
-        var dash_array = try stroke.arrayField("dash");
-        for (spec.dash.slice()) |length| try dash_array.floatItem(length);
-        try dash_array.end();
-    } else {
-        try stroke.nullField("dash");
-    }
+    try writeDash(&stroke, spec.dash);
     try stroke.end();
     try underline.floatField("offset", spec.offset);
     try underline.end();
@@ -465,14 +459,16 @@ fn writeStrokePaint(object: *json.Object, key: []const u8, maybe_stroke: ?core.r
     try stroke.floatField("opacity", stroke_spec.opacity);
     try stroke.enumTagField("cap", stroke_spec.cap);
     try stroke.enumTagField("join", stroke_spec.join);
-    if (stroke_spec.dash.count > 0) {
-        var dash = try stroke.arrayField("dash");
-        for (stroke_spec.dash.slice()) |length| try dash.floatItem(length);
-        try dash.end();
-    } else {
-        try stroke.nullField("dash");
-    }
+    try writeDash(&stroke, stroke_spec.dash);
     try stroke.end();
+}
+
+/// A stroke without dashes has a null `dash`.
+fn writeDash(stroke: *json.Object, dash: core.render_paint.DashPattern) !void {
+    if (dash.count == 0) return stroke.nullField("dash");
+    var lengths = try stroke.arrayField("dash");
+    for (dash.slice()) |length| try lengths.floatItem(length);
+    try lengths.end();
 }
 
 fn writeColor(object: *json.Object, key: []const u8, color: core.render_paint.Color) !void {

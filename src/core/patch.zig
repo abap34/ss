@@ -142,20 +142,32 @@ pub fn Algebra(comptime D: type) type {
 
         /// The trie that applies p and then q.
         pub fn composeTries(d: D, p: T, q: T) anyerror!T {
+            return mergeTries(d, p, q, copyEntry, composeEntry);
+        }
+
+        /// Walks two tries in field order: `alone` gives the entry of a field
+        /// that one of them has, `both` that of a field they share.
+        fn mergeTries(
+            d: D,
+            a: T,
+            b: T,
+            comptime alone: fn (D, Entry) anyerror!Entry,
+            comptime both: fn (D, Entry, Entry) anyerror!?Entry,
+        ) anyerror!T {
             var entries: std.ArrayList(Entry) = .empty;
             errdefer dropEntries(d, &entries);
-            try entries.ensureTotalCapacity(d.allocator(), p.entries.len + q.entries.len);
+            try entries.ensureTotalCapacity(d.allocator(), a.entries.len + b.entries.len);
             var i: usize = 0;
             var j: usize = 0;
-            while (i < p.entries.len or j < q.entries.len) {
-                if (j == q.entries.len or (i < p.entries.len and p.entries[i].index < q.entries[j].index)) {
-                    entries.appendAssumeCapacity(try copyEntry(d, p.entries[i]));
+            while (i < a.entries.len or j < b.entries.len) {
+                if (j == b.entries.len or (i < a.entries.len and a.entries[i].index < b.entries[j].index)) {
+                    entries.appendAssumeCapacity(try alone(d, a.entries[i]));
                     i += 1;
-                } else if (i == p.entries.len or q.entries[j].index < p.entries[i].index) {
-                    entries.appendAssumeCapacity(try copyEntry(d, q.entries[j]));
+                } else if (i == a.entries.len or b.entries[j].index < a.entries[i].index) {
+                    entries.appendAssumeCapacity(try alone(d, b.entries[j]));
                     j += 1;
                 } else {
-                    if (try composeEntry(d, p.entries[i], q.entries[j])) |entry| entries.appendAssumeCapacity(entry);
+                    if (try both(d, a.entries[i], b.entries[j])) |entry| entries.appendAssumeCapacity(entry);
                     i += 1;
                     j += 1;
                 }
@@ -183,40 +195,24 @@ pub fn Algebra(comptime D: type) type {
         /// Either trie, for the abstract domain. A field one side leaves
         /// unchanged keeps that alternative as an empty nested patch.
         pub fn joinTries(d: D, a: T, b: T) anyerror!T {
-            var entries: std.ArrayList(Entry) = .empty;
-            errdefer dropEntries(d, &entries);
-            try entries.ensureTotalCapacity(d.allocator(), a.entries.len + b.entries.len);
-            var i: usize = 0;
-            var j: usize = 0;
-            while (i < a.entries.len or j < b.entries.len) {
-                if (j == b.entries.len or (i < a.entries.len and a.entries[i].index < b.entries[j].index)) {
-                    entries.appendAssumeCapacity(try withUnchanged(d, a.entries[i]));
-                    i += 1;
-                } else if (i == a.entries.len or b.entries[j].index < a.entries[i].index) {
-                    entries.appendAssumeCapacity(try withUnchanged(d, b.entries[j]));
-                    j += 1;
-                } else {
-                    const left = a.entries[i];
-                    const right = b.entries[j];
-                    var entry = Entry{ .field = left.field, .index = left.index };
-                    errdefer dropEntry(d, &entry);
-                    if (left.set) |value| entry.set = try d.copy(value);
-                    if (right.set) |value| {
-                        const copied = try d.copy(value);
-                        if (entry.set) |first| {
-                            entry.set = null;
-                            entry.set = try d.join(first, copied);
-                        } else entry.set = copied;
-                    }
-                    if (left.nested) |n| {
-                        entry.nested = if (right.nested) |m| try joinTries(d, n, m) else try copyTrie(d, n);
-                    } else if (right.nested) |m| entry.nested = try copyTrie(d, m);
-                    entries.appendAssumeCapacity(entry);
-                    i += 1;
-                    j += 1;
-                }
+            return mergeTries(d, a, b, withUnchanged, joinEntry);
+        }
+
+        fn joinEntry(d: D, left: Entry, right: Entry) anyerror!?Entry {
+            var entry = Entry{ .field = left.field, .index = left.index };
+            errdefer dropEntry(d, &entry);
+            if (left.set) |value| entry.set = try d.copy(value);
+            if (right.set) |value| {
+                const copied = try d.copy(value);
+                if (entry.set) |first| {
+                    entry.set = null;
+                    entry.set = try d.join(first, copied);
+                } else entry.set = copied;
             }
-            return finish(d, &entries);
+            if (left.nested) |n| {
+                entry.nested = if (right.nested) |m| try joinTries(d, n, m) else try copyTrie(d, n);
+            } else if (right.nested) |m| entry.nested = try copyTrie(d, m);
+            return entry;
         }
 
         fn withUnchanged(d: D, entry: Entry) anyerror!Entry {

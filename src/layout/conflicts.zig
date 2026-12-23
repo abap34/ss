@@ -434,13 +434,7 @@ fn appendRelation(relations: *json.Array, state: anytype, index: usize, kind: []
     try item.enumTagField("axis", graph.anchorAxis(constraint.target_anchor));
     try appendOriginObject(&item, "location", state, constraint.origin);
     try item.floatField("offset", constraint.offset);
-    try appendConstraintExpression(&item, "expression", state, constraint);
-    var target = try item.objectField("target");
-    try appendNodeEndpoint(&target, state, constraint.target_node, constraint.target_anchor);
-    try target.end();
-    var source = try item.objectField("source");
-    try appendSourceEndpoint(&source, state, constraint.source);
-    try source.end();
+    try appendRelationEnds(&item, state, constraint);
     try item.end();
 }
 
@@ -453,14 +447,19 @@ fn appendConstraintObject(object: *json.Object, field_name: []const u8, state: a
     try child.enumTagField("role", constraint.role);
     try child.boolField("from_update", constraint.from_update);
     try child.floatField("offset", constraint.offset);
-    try appendConstraintExpression(&child, "expression", state, constraint);
-    var target = try child.objectField("target");
+    try appendRelationEnds(&child, state, constraint);
+    try child.end();
+}
+
+/// The relation as written, and what each of its ends is on the page.
+fn appendRelationEnds(object: *json.Object, state: anytype, constraint: Constraint) !void {
+    try appendConstraintExpression(object, "expression", state, constraint);
+    var target = try object.objectField("target");
     try appendNodeEndpoint(&target, state, constraint.target_node, constraint.target_anchor);
     try target.end();
-    var source = try child.objectField("source");
+    var source = try object.objectField("source");
     try appendSourceEndpoint(&source, state, constraint.source);
     try source.end();
-    try child.end();
 }
 
 fn appendPropagationObject(object: *json.Object, field_name: []const u8, propagation: model.ConstraintPropagation) !void {

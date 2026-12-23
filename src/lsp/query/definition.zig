@@ -188,17 +188,7 @@ fn appendTargetFromSpan(
     const span = maybe_span orelse return false;
     const module = snapshot.moduleById(module_id) orelse return false;
     var target = moduleBackedTarget(snapshot, module_id, request_path);
-    const location = module.location(span);
-    if (module.path != null or !std.mem.eql(u8, location.path, module.spec)) {
-        target.path = location.path;
-        target.module_spec = null;
-    }
-    const start = source.utf16PositionAt(location.source, location.span.start);
-    const end = source.utf16PositionAt(location.source, location.span.end);
-    target.line = start.line;
-    target.character = start.character;
-    target.end_line = end.line;
-    target.end_character = end.character;
+    pointAtSpan(&target, module, span);
     try out.append(allocator, target);
     return true;
 }
@@ -259,24 +249,10 @@ fn definitionTarget(snapshot: anytype, definition: core.Definition, request_path
         target.module_spec = null;
     }
     if (snapshot.moduleById(definition.module_id)) |module| {
-        const location = module.location(.{ .start = definition.span_start, .end = @max(definition.span_end, definition.span_start +| 1) });
-        if (module.path != null or !std.mem.eql(u8, location.path, module.spec)) {
-            target.path = location.path;
-            target.module_spec = null;
-        }
-        const start = source.utf16PositionAt(location.source, location.span.start);
-        const end = source.utf16PositionAt(location.source, location.span.end);
-        target.line = start.line;
-        target.character = start.character;
-        target.end_line = end.line;
-        target.end_character = end.character;
+        pointAtSpan(&target, module, .{ .start = definition.span_start, .end = @max(definition.span_end, definition.span_start +| 1) });
         return target;
     }
-    const start = lspLocation(definition.line, definition.column);
-    target.line = start.line;
-    target.character = start.character;
-    target.end_line = start.line;
-    target.end_character = start.character + @max(definition.length, 1);
+    pointAtRecordedPosition(&target, definition);
     return target;
 }
 
@@ -284,26 +260,35 @@ fn typeDefinitionTarget(snapshot: anytype, definition: anytype, request_path: []
     var target = moduleBackedTarget(snapshot, definition.module_id, request_path);
     if (definition.span) |span| {
         if (snapshot.moduleById(definition.module_id)) |module| {
-            const location = module.location(span);
-            if (module.path != null or !std.mem.eql(u8, location.path, module.spec)) {
-                target.path = location.path;
-                target.module_spec = null;
-            }
-            const start = source.utf16PositionAt(location.source, location.span.start);
-            const end = source.utf16PositionAt(location.source, location.span.end);
-            target.line = start.line;
-            target.character = start.character;
-            target.end_line = end.line;
-            target.end_character = end.character;
+            pointAtSpan(&target, module, span);
             return target;
         }
     }
+    pointAtRecordedPosition(&target, definition);
+    return target;
+}
+
+fn pointAtSpan(target: *types.DefinitionTarget, module: anytype, span: ast.Span) void {
+    const location = module.location(span);
+    if (module.path != null or !std.mem.eql(u8, location.path, module.spec)) {
+        target.path = location.path;
+        target.module_spec = null;
+    }
+    const start = source.utf16PositionAt(location.source, location.span.start);
+    const end = source.utf16PositionAt(location.source, location.span.end);
+    target.line = start.line;
+    target.character = start.character;
+    target.end_line = end.line;
+    target.end_character = end.character;
+}
+
+/// For a definition whose module source is not in the snapshot.
+fn pointAtRecordedPosition(target: *types.DefinitionTarget, definition: anytype) void {
     const start = lspLocation(definition.line, definition.column);
     target.line = start.line;
     target.character = start.character;
     target.end_line = start.line;
     target.end_character = start.character + @max(definition.length, 1);
-    return target;
 }
 
 fn moduleTarget(snapshot: anytype, module_id: core.SourceModuleId, request_path: []const u8) types.DefinitionTarget {

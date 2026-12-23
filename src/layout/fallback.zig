@@ -426,6 +426,11 @@ fn leftPredecessorGroupIndex(
 }
 
 pub fn buildVerticalConstraints(state: *Workspace, workspace: *const graph.AxisWorkspace, options: graph.SolveOptions) !std.ArrayList(Constraint) {
+    if (workspace.graph.len() == 0) {
+        var constraints = std.ArrayList(Constraint).empty;
+        try constraints.appendSlice(state.allocator, workspace.soft_constraints);
+        return constraints;
+    }
     return switch (verticalFallbackPolicy(state, workspace.graph.page_id)) {
         .top_flow => buildTopFlowVerticalFallbackConstraints(state, workspace, options),
         .center_stack => buildCenterStackVerticalFallbackConstraints(state, workspace, options),
@@ -701,56 +706,94 @@ fn horizontalCenterOffset(state: *Workspace, page_id: NodeId) f32 {
     return settings.horizontalCenterOffset(state.source, page);
 }
 
+/// The components of a page's vertical axis once the positions inside the
+/// page-dependent ones are known, with the units that the page flow places.
+const VerticalFlow = struct {
+    allocator: std.mem.Allocator,
+    constraints: std.ArrayList(Constraint),
+    seeded: SeededAxisWorkspace,
+    components: graph.ComponentSet,
+    local_tops: []?f32,
+    units: std.ArrayList(VerticalComponentUnit),
+
+    fn init(state: *Workspace, workspace: *const graph.AxisWorkspace, policy: VerticalFallbackPolicy, options: graph.SolveOptions) !VerticalFlow {
+        const allocator = state.allocator;
+        var constraints = std.ArrayList(Constraint).empty;
+        errdefer constraints.deinit(allocator);
+        try constraints.appendSlice(allocator, workspace.soft_constraints);
+
+        var initial_components = try workspace.dependencyComponents(allocator, state, verticalComponentPolicy());
+        defer initial_components.deinit();
+        try appendPageDependentLocalVerticalFallbackConstraints(state, workspace, &initial_components, &constraints);
+
+        var seeded = try seededWorkspaceWithSoftConstraints(state, workspace, constraints.items, options);
+        errdefer seeded.deinit();
+        var components = try seeded.workspace.dependencyComponents(allocator, state, verticalComponentPolicy());
+        errdefer components.deinit();
+        const local_tops = try allocator.alloc(?f32, seeded.workspace.graph.len());
+        errdefer allocator.free(local_tops);
+        @memset(local_tops, null);
+        var units = std.ArrayList(VerticalComponentUnit).empty;
+        errdefer units.deinit(allocator);
+        try collectVerticalComponentUnits(state, &seeded.workspace, &components, local_tops, policy, &units, options);
+        return .{
+            .allocator = allocator,
+            .constraints = constraints,
+            .seeded = seeded,
+            .components = components,
+            .local_tops = local_tops,
+            .units = units,
+        };
+    }
+
+    fn deinit(self: *VerticalFlow) void {
+        self.units.deinit(self.allocator);
+        self.allocator.free(self.local_tops);
+        self.components.deinit();
+        self.seeded.deinit();
+        self.constraints.deinit(self.allocator);
+    }
+
+    fn place(self: *VerticalFlow, component_root: usize, source: ConstraintSource, offset: f32, local_top: f32) !void {
+        try appendVerticalComponentPlacementConstraints(self.allocator, &self.constraints, &self.seeded.workspace, &self.components, self.local_tops, component_root, source, offset, local_top);
+    }
+
+    /// The constraints of the finished flow, which the caller owns.
+    fn finish(self: *VerticalFlow, state: *Workspace) !std.ArrayList(Constraint) {
+        try appendAbsoluteFallbackConstraints(state, &self.seeded.workspace, &self.constraints);
+        defer self.constraints = .empty;
+        return self.constraints;
+    }
+};
+
 fn buildTopFlowVerticalFallbackConstraints(state: *Workspace, workspace: *const graph.AxisWorkspace, options: graph.SolveOptions) !std.ArrayList(Constraint) {
-    var constraints = std.ArrayList(Constraint).empty;
-    errdefer constraints.deinit(state.allocator);
-    try constraints.appendSlice(state.allocator, workspace.soft_constraints);
-    if (workspace.graph.len() == 0) return constraints;
+    var flow = try VerticalFlow.init(state, workspace, .top_flow, options);
+    defer flow.deinit();
+    const seeded = &flow.seeded.workspace;
 
-    const allocator = state.allocator;
-    var initial_components = try workspace.dependencyComponents(allocator, state, verticalComponentPolicy());
-    defer initial_components.deinit();
-
-    try appendPageDependentLocalVerticalFallbackConstraints(state, workspace, &initial_components, &constraints);
-    var seeded = try seededWorkspaceWithSoftConstraints(state, workspace, constraints.items, options);
-    defer seeded.deinit();
-
-    var components = try seeded.workspace.dependencyComponents(allocator, state, verticalComponentPolicy());
-    defer components.deinit();
-
-    const local_tops = try allocator.alloc(?f32, seeded.workspace.graph.len());
-    defer allocator.free(local_tops);
-    @memset(local_tops, null);
-
-    var units = std.ArrayList(VerticalComponentUnit).empty;
-    defer units.deinit(allocator);
-    try collectVerticalComponentUnits(state, &seeded.workspace, &components, local_tops, .top_flow, &units, options);
-
-    const seen = try allocator.alloc(bool, seeded.workspace.graph.len());
-    defer allocator.free(seen);
+    const seen = try state.allocator.alloc(bool, seeded.graph.len());
+    defer state.allocator.free(seen);
     @memset(seen, false);
 
     var current_source: ConstraintSource = .{ .page = .top };
     var current_offset: f32 = -state.margin.top;
 
-    for (seeded.workspace.graph.placement_root_ids) |placement_root_id| {
-        const index = seeded.workspace.indexOf(placement_root_id) orelse continue;
-        const root = components.findConst(index);
+    for (seeded.graph.placement_root_ids) |placement_root_id| {
+        const index = seeded.indexOf(placement_root_id) orelse continue;
+        const root = flow.components.findConst(index);
         if (seen[root]) continue;
         seen[root] = true;
 
         // Components positioned from the page do not reserve space in page flow.
-        if (components.isPageDependent(root)) continue;
+        if (flow.components.isPageDependent(root)) continue;
 
-        const unit = findVerticalComponentUnit(units.items, root) orelse continue;
-        try appendVerticalComponentPlacementConstraints(allocator, &constraints, &seeded.workspace, &components, local_tops, root, current_source, current_offset, unit.local_top);
+        const unit = findVerticalComponentUnit(flow.units.items, root) orelse continue;
+        try flow.place(root, current_source, current_offset, unit.local_top);
 
-        current_source = .{ .node = .{ .node_id = seeded.workspace.nodeAt(unit.bottom_index), .anchor = .bottom } };
+        current_source = .{ .node = .{ .node_id = seeded.nodeAt(unit.bottom_index), .anchor = .bottom } };
         current_offset = -unit.spacing_after;
     }
-
-    try appendAbsoluteFallbackConstraints(state, &seeded.workspace, &constraints);
-    return constraints;
+    return flow.finish(state);
 }
 
 const VerticalComponentUnit = struct {
@@ -762,54 +805,22 @@ const VerticalComponentUnit = struct {
 };
 
 fn buildCenterStackVerticalFallbackConstraints(state: *Workspace, workspace: *const graph.AxisWorkspace, options: graph.SolveOptions) !std.ArrayList(Constraint) {
-    var constraints = std.ArrayList(Constraint).empty;
-    errdefer constraints.deinit(state.allocator);
-    try constraints.appendSlice(state.allocator, workspace.soft_constraints);
-    if (workspace.graph.len() == 0) return constraints;
-
-    const allocator = state.allocator;
-    var initial_components = try workspace.dependencyComponents(allocator, state, verticalComponentPolicy());
-    defer initial_components.deinit();
-
-    try appendPageDependentLocalVerticalFallbackConstraints(state, workspace, &initial_components, &constraints);
-    var seeded = try seededWorkspaceWithSoftConstraints(state, workspace, constraints.items, options);
-    defer seeded.deinit();
-
-    var components = try seeded.workspace.dependencyComponents(allocator, state, verticalComponentPolicy());
-    defer components.deinit();
-
-    const local_tops = try allocator.alloc(?f32, seeded.workspace.graph.len());
-    defer allocator.free(local_tops);
-    @memset(local_tops, null);
-
-    var units = std.ArrayList(VerticalComponentUnit).empty;
-    defer units.deinit(allocator);
-    try collectVerticalComponentUnits(state, &seeded.workspace, &components, local_tops, .center_stack, &units, options);
+    var flow = try VerticalFlow.init(state, workspace, .center_stack, options);
+    defer flow.deinit();
+    const units = flow.units.items;
 
     var total_height: f32 = 0;
-    for (units.items, 0..) |unit, index| {
+    for (units, 0..) |unit, index| {
         total_height += unit.height;
-        if (index != units.items.len - 1) total_height += unit.spacing_after;
+        if (index != units.len - 1) total_height += unit.spacing_after;
     }
 
     var current_top = centerStackTop(state.margin, total_height, verticalCenterOffset(state, workspace.graph.page_id));
-    for (units.items) |unit| {
-        try appendVerticalComponentPlacementConstraints(
-            allocator,
-            &constraints,
-            &seeded.workspace,
-            &components,
-            local_tops,
-            unit.component_root,
-            .{ .page = .bottom },
-            current_top - unit.local_top,
-            0,
-        );
+    for (units) |unit| {
+        try flow.place(unit.component_root, .{ .page = .bottom }, current_top - unit.local_top, 0);
         current_top -= unit.height + unit.spacing_after;
     }
-    try appendAbsoluteFallbackConstraints(state, &seeded.workspace, &constraints);
-
-    return constraints;
+    return flow.finish(state);
 }
 
 const SeededAxisWorkspace = struct {
@@ -1291,11 +1302,7 @@ fn flowChildIndex(
     child_id: NodeId,
     scope: FlowScope,
 ) ?usize {
-    const index = workspace.indexOf(child_id) orelse return null;
-    if (!components.contains(component_root, index)) return null;
-    const node = state.source.getNode(child_id) orelse return null;
-    if (groups.isGroupNode(node) and scope != .group) return null;
-    if (scope == .page and directParentGroupIndex(workspace, components, component_root, child_id) != null) return null;
+    const index = localFlowChildIndex(state, workspace, components, component_root, child_id, scope) orelse return null;
     const axis_state = workspace.states[index];
     if (axis_state.start != null or axis_state.end != null or axis_state.center != null) return null;
     if (workspace.graph.hasTargetConstraint(child_id, .vertical, &.{})) {
