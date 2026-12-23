@@ -1,15 +1,13 @@
+import { PendingEdits } from "./pending-edits.js";
+
 /**
  * Adds, duplicates, deletes and moves page declarations of the document the
  * editor shows. One page edit goes to the source at a time; once the rebuilt
  * snapshot arrives, the editor shows the page that the edit produced.
  */
-export class PageOperationsController {
+export class PageOperationsController extends PendingEdits {
   constructor(state, actions) {
-    this.state = state;
-    this.actions = actions;
-    this.pending = new Map();
-    this.inFlight = null;
-    this.nextRequestId = 1;
+    super(state, actions, "The page could not be changed in the source.");
   }
 
   /** Whether the page comes from a declaration in the document shown. */
@@ -24,20 +22,20 @@ export class PageOperationsController {
   }
 
   add(pageId) {
-    return this.request("add", pageId);
+    return this.start("add", pageId);
   }
 
   duplicate(pageId) {
-    return this.request("duplicate", pageId);
+    return this.start("duplicate", pageId);
   }
 
   delete(pageId) {
-    return this.request("delete", pageId);
+    return this.start("delete", pageId);
   }
 
   /** Moves the page's declaration before another page's, or to the end. */
   move(pageId, beforePageId) {
-    return this.request("move", pageId, beforePageId);
+    return this.start("move", pageId, beforePageId);
   }
 
   /** Moves the page's declaration one declaration up or down. */
@@ -52,7 +50,7 @@ export class PageOperationsController {
     return this.move(pageId, groups[index + 2]?.[0] ?? null);
   }
 
-  request(operation, pageId, beforePageId = null) {
+  start(operation, pageId, beforePageId = null) {
     if (!this.canEdit(pageId)) return false;
     if (beforePageId != null && !capability(this.state.snapshot, beforePageId)) return false;
     const pages = this.state.snapshot.layout.pages;
@@ -67,56 +65,41 @@ export class PageOperationsController {
         : pages.findIndex((page) => page.id === beforePageId);
       revealIndex = before > first ? before - group.length : before;
     }
-    const pending = {
+    this.pending.set("page", {
       key: "page",
-      phase: "requested",
-      requestId: this.nextRequestId++,
-      snapshotId: this.state.snapshot.snapshot_id,
-      operation,
-      revealIndex,
-    };
-    this.pending.set(pending.key, pending);
-    this.inFlight = pending;
-    this.actions.post({
-      type: "editPage",
-      requestId: pending.requestId,
-      snapshotId: pending.snapshotId,
+      phase: "queued",
+      sent: null,
       pageId,
       operation,
-      ...(operation === "move" && beforePageId != null ? { beforePageId } : {}),
+      beforePageId,
+      revealIndex,
     });
+    this.dispatch();
     this.actions.render();
     return true;
   }
 
-  cancel() {
-    this.pending.clear();
-    this.inFlight = null;
+  request({ pageId, operation, beforePageId }) {
+    return {
+      type: "editPage",
+      pageId,
+      operation,
+      ...(beforePageId != null ? { beforePageId } : {}),
+    };
   }
 
   acceptResult(message) {
-    const pending = this.inFlight;
-    if (!pending || message.requestId !== pending.requestId) return null;
-    this.inFlight = null;
-    if (message.status === "applied") {
-      pending.phase = "applied";
-      pending.appliedDocumentVersion = message.documentVersion;
-      return null;
-    }
-    this.pending.delete(pending.key);
-    this.actions.render();
-    return {
-      status: "failed",
-      message: message.message || "The page could not be changed in the source.",
-    };
+    // Page ids do not carry over to a changed source, so a stale edit is not
+    // sent again.
+    return super.acceptResult(message.status === "stale"
+      ? { ...message, status: "rejected" }
+      : message);
   }
 
   reconcile(snapshot, documentVersion) {
     const pending = this.pending.get("page");
-    if (!pending || pending.phase !== "applied" || snapshot.stale ||
-        snapshot.snapshot_id === pending.snapshotId ||
-        !Number.isSafeInteger(documentVersion) ||
-        documentVersion < pending.appliedDocumentVersion) return null;
+    if (pending?.phase !== "applied" || snapshot.stale ||
+        this.awaitsSnapshot(pending, snapshot, documentVersion)) return null;
     this.pending.delete(pending.key);
     const pages = snapshot.layout.pages;
     const page = pages[Math.min(Math.max(pending.revealIndex, 0), pages.length - 1)];

@@ -1,3 +1,4 @@
+import { PendingEdits } from "./pending-edits.js";
 import {
   editingTargetByBinding,
   editingTargetByNode,
@@ -5,13 +6,9 @@ import {
   subtreeNodeIds,
 } from "./snapshot.js";
 
-export class ComponentDeletionController {
+export class ComponentDeletionController extends PendingEdits {
   constructor(state, actions) {
-    this.state = state;
-    this.actions = actions;
-    this.pending = new Map();
-    this.inFlight = null;
-    this.nextRequestId = 1;
+    super(state, actions, "The placement could not be deleted.");
   }
 
   deleteSelected() {
@@ -28,8 +25,7 @@ export class ComponentDeletionController {
     this.pending.set(key, {
       key,
       phase: "queued",
-      requestId: null,
-      snapshotId: null,
+      sent: null,
       pageId: target.page_id,
       binding: target.binding,
       nodeId: target.node_id,
@@ -41,75 +37,26 @@ export class ComponentDeletionController {
     return true;
   }
 
-  cancel() {
-    this.pending.clear();
-    this.inFlight = null;
-  }
-
-  acceptResult(message) {
-    const pending = this.inFlight;
-    if (!pending || pending.phase !== "requested" ||
-        message.requestId !== pending.requestId) return null;
-    this.inFlight = null;
-    if (message.status === "applied") {
-      pending.phase = "applied";
-      pending.appliedDocumentVersion = message.documentVersion;
-      return null;
-    }
-    if (message.status === "stale") {
-      pending.phase = "stale";
-      return null;
-    }
-
-    this.pending.delete(pending.key);
-    this.dispatch();
-    this.actions.render();
-    return {
-      status: "failed",
-      message: message.message || "The placement could not be deleted.",
-    };
-  }
-
   reconcile(snapshot, documentVersion) {
     if (this.pending.size === 0 || snapshot.stale) return null;
     let applied = false;
     let failure = null;
-
     for (const pending of [...this.pending.values()]) {
-      if (pending.phase === "requested") {
-        const target = this.findTarget(snapshot, pending);
-        if (target) this.updateTarget(snapshot, pending, target);
+      if (this.awaitsSnapshot(pending, snapshot, documentVersion)) continue;
+      const target = this.updateTarget(pending, snapshot);
+      if (pending.phase === "requested") continue;
+      if (target && pending.phase !== "applied") {
+        this.requeue(pending);
         continue;
       }
-      if (pending.phase === "stale" &&
-          snapshot.snapshot_id === pending.snapshotId) continue;
-      if (pending.phase === "applied") {
-        if (snapshot.snapshot_id === pending.snapshotId ||
-            !Number.isSafeInteger(documentVersion) ||
-            documentVersion < pending.appliedDocumentVersion) continue;
-        if (this.findTarget(snapshot, pending)) {
-          this.pending.delete(pending.key);
-          failure ??= {
-            status: "failed",
-            message: "The rebuilt source still contains the deleted placement.",
-          };
-        } else {
-          this.pending.delete(pending.key);
-          applied = true;
-        }
-        continue;
-      }
-
-      const target = this.findTarget(snapshot, pending);
-      if (!target) {
-        this.pending.delete(pending.key);
-        applied = true;
-        continue;
-      }
-      this.updateTarget(snapshot, pending, target);
-      pending.phase = "queued";
+      this.pending.delete(pending.key);
+      if (target) {
+        failure ??= {
+          status: "failed",
+          message: "The rebuilt source still contains the deleted placement.",
+        };
+      } else applied = true;
     }
-
     this.dispatch();
     return failure || (applied ? { status: "applied" } : null);
   }
@@ -137,42 +84,17 @@ export class ComponentDeletionController {
     }
   }
 
-  dispatch() {
-    if (this.inFlight || !this.state.snapshot || this.state.snapshot.stale ||
-        [...this.pending.values()].some((candidate) =>
-          candidate.phase === "applied" || candidate.phase === "stale"
-        )) return;
-    const pending = [...this.pending.values()].find((candidate) =>
-      candidate.phase === "queued"
-    );
-    if (!pending) return;
-    const target = this.findTarget(this.state.snapshot, pending);
-    if (!target) return;
-    this.updateTarget(this.state.snapshot, pending, target);
-    pending.phase = "requested";
-    pending.requestId = this.nextRequestId++;
-    pending.snapshotId = this.state.snapshot.snapshot_id;
-    this.inFlight = pending;
-    this.actions.post({
-      type: "deleteComponent",
-      requestId: pending.requestId,
-      snapshotId: pending.snapshotId,
-      nodeId: pending.nodeId,
-      pageId: pending.pageId,
-    });
+  request(pending, snapshot) {
+    if (!this.updateTarget(pending, snapshot)) return null;
+    return { type: "deleteComponent", nodeId: pending.nodeId, pageId: pending.pageId };
   }
 
-  updateTarget(snapshot, pending, target) {
-    pending.pageId = target.page_id;
+  /** Finds the placement again in a snapshot that may number it differently. */
+  updateTarget(pending, snapshot) {
+    const target = editingTargetByBinding(snapshot, pending.pageId, pending.binding);
+    if (!target) return null;
     pending.nodeId = target.node_id;
     pending.nodeIds = new Set(subtreeNodeIds(snapshot, target.node_id));
-  }
-
-  findTarget(snapshot, pending) {
-    return editingTargetByBinding(
-      snapshot,
-      pending.pageId,
-      pending.binding,
-    );
+    return target;
   }
 }

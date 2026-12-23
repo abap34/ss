@@ -406,17 +406,7 @@ export class InteractionController {
     event.preventDefault();
     if (!this.isMovable(nodeId)) return true;
     const step = event.shiftKey ? nudgeLargeStep : nudgeStep;
-    const from = this.actions.translation.frame(page, object);
-    const to = { ...from, x: from.x + direction.x * step, y: from.y + direction.y * step };
-    this.actions.translation.submit({
-      snapshotId: this.state.snapshot.snapshot_id,
-      nodeId,
-      pageId: object.page_id,
-      mode: this.canKeepRelations(nodeId) ? "relative" : "absolute",
-      fromBounds: from,
-      toBounds: to,
-    });
-    this.actions.render();
+    this.moveBy(page, object, direction.x * step, direction.y * step);
     return true;
   }
 
@@ -1100,18 +1090,20 @@ export class InteractionController {
     if (Math.abs(change) < pointerMovementTolerance / 100) return;
     const object = objectById(this.state.snapshot, objectId);
     if (!object || !this.isMovable(objectId)) return;
-    const from = this.actions.translation.frame(page, object);
     // Offsets read upward on the vertical axis, as the source writes them.
-    const to = relation.axis === "horizontal"
-      ? { ...from, x: from.x + change }
-      : { ...from, y: from.y - change };
+    if (relation.axis === "horizontal") this.moveBy(page, object, change, 0);
+    else this.moveBy(page, object, 0, -change);
+  }
+
+  /** Moves a placement without a pointer, keeping its relations where it has any. */
+  moveBy(page, object, dx, dy) {
+    const from = this.actions.translation.frame(page, object);
     this.actions.translation.submit({
-      snapshotId: this.state.snapshot.snapshot_id,
-      nodeId: objectId,
+      nodeId: object.id,
       pageId: object.page_id,
-      mode: this.canKeepRelations(objectId) ? "relative" : "absolute",
+      mode: this.canKeepRelations(object.id) ? "relative" : "absolute",
       fromBounds: from,
-      toBounds: to,
+      toBounds: { ...from, x: from.x + dx, y: from.y + dy },
     });
     this.actions.render();
   }
@@ -1134,7 +1126,6 @@ export class InteractionController {
       return;
     }
     this.actions.translation.submit({
-      snapshotId: this.state.snapshot.snapshot_id,
       nodeId: drag.object.id,
       pageId: drag.object.page_id,
       mode: this.dragModeOf(drag),

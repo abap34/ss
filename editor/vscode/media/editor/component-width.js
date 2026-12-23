@@ -1,30 +1,24 @@
 import { previewFrame } from "./geometry.js";
+import { PendingEdits } from "./pending-edits.js";
 import {
   editingTargetByBinding,
   editingTargetByNode,
   editingTargetKey,
+  objectById,
+  pageById,
 } from "./snapshot.js";
 
 export const componentWidthPolicy = Object.freeze({
   changeTolerance: 0.25,
 });
 
-export class ComponentWidthController {
+export class ComponentWidthController extends PendingEdits {
   constructor(state, actions) {
-    this.state = state;
-    this.actions = actions;
-    this.pending = new Map();
-    this.inFlight = null;
-    this.nextRequestId = 1;
+    super(state, actions, "The placement width could not be applied.");
   }
 
   canEdit(nodeId) {
     return this.minimum(nodeId) != null;
-  }
-
-  cancel() {
-    this.pending.clear();
-    this.inFlight = null;
   }
 
   minimum(nodeId) {
@@ -66,54 +60,16 @@ export class ComponentWidthController {
     return true;
   }
 
-  acceptResult(message) {
-    const pending = this.inFlight;
-    if (!pending || pending.phase !== "requested" ||
-        message.requestId !== pending.sent?.requestId) return null;
-    if (message.status === "applied") {
-      pending.phase = "applied";
-      pending.appliedDocumentVersion = message.documentVersion;
-      this.inFlight = null;
-      return null;
-    }
-    if (message.status === "stale") {
-      pending.phase = "stale";
-      this.inFlight = null;
-      return null;
-    }
-    this.pending.delete(pending.key);
-    this.inFlight = null;
-    this.dispatch();
-    this.actions.render();
-    return {
-      status: "failed",
-      message: message.message || "The placement width could not be applied.",
-    };
-  }
-
   reconcile(snapshot, documentVersion) {
     if (this.pending.size === 0 || snapshot.stale) return null;
     let failure = null;
     let applied = false;
     for (const pending of [...this.pending.values()]) {
-      if ((pending.phase === "applied" || pending.phase === "stale") &&
-          snapshot.snapshot_id === pending.sent?.snapshotId) continue;
-      if (pending.phase === "applied" &&
-          (!Number.isSafeInteger(documentVersion) ||
-            documentVersion < pending.appliedDocumentVersion)) continue;
-
-      const target = editingTargetByBinding(
-        snapshot,
-        pending.pageId,
-        pending.binding,
-      );
-      const page = snapshot.layout.pages.find((candidate) =>
-        candidate.id === pending.pageId
-      );
-      const object = target && snapshot.layout.objects.find((candidate) =>
-        candidate.id === target.node_id && candidate.page_id === pending.pageId
-      );
-      if (!target || !page || !object) {
+      if (this.awaitsSnapshot(pending, snapshot, documentVersion)) continue;
+      const page = pageById(snapshot, pending.pageId);
+      const target = editingTargetByBinding(snapshot, pending.pageId, pending.binding);
+      const object = target && objectById(snapshot, target.node_id);
+      if (!page || object?.page_id !== pending.pageId) {
         if (pending.phase === "requested") continue;
         this.pending.delete(pending.key);
         failure ??= {
@@ -131,27 +87,16 @@ export class ComponentWidthController {
         this.pending.delete(pending.key);
         continue;
       }
-      if (pending.phase === "applied" && sameWidth(
-        authoritative,
-        pending.sent.toBounds,
-      )) {
-        pending.base = authoritative;
-        pending.phase = "queued";
-        pending.sent = null;
+      if (pending.phase === "applied" && !sameWidth(authoritative, pending.sent.toBounds)) {
+        this.pending.delete(pending.key);
+        failure ??= {
+          status: "failed",
+          message: "The updated source did not reproduce the requested placement width.",
+        };
         continue;
       }
-      if (pending.phase === "queued" || pending.phase === "stale") {
-        pending.base = authoritative;
-        pending.phase = "queued";
-        pending.sent = null;
-        continue;
-      }
-
-      this.pending.delete(pending.key);
-      failure ??= {
-        status: "failed",
-        message: "The updated source did not reproduce the requested placement width.",
-      };
+      pending.base = authoritative;
+      this.requeue(pending);
     }
     this.dispatch();
     return failure || (applied ? { status: "applied" } : null);
@@ -162,12 +107,9 @@ export class ComponentWidthController {
   }
 
   cancelTarget(target) {
-    const key = editingTargetKey(target);
-    const pending = this.pending.get(key);
+    const pending = this.pending.get(editingTargetKey(target));
     if (!pending) return false;
-    this.pending.delete(key);
-    if (this.inFlight === pending) this.inFlight = null;
-    this.dispatch();
+    this.drop(pending);
     return true;
   }
 
@@ -200,34 +142,17 @@ export class ComponentWidthController {
     return null;
   }
 
-  dispatch() {
-    if (this.inFlight || !this.state.snapshot || this.state.snapshot.stale ||
-        [...this.pending.values()].some((candidate) =>
-          candidate.phase === "applied" || candidate.phase === "stale")) return;
-    const pending = [...this.pending.values()].find((candidate) =>
-      candidate.phase === "queued"
-    );
-    if (!pending) return;
-    const target = editingTargetByBinding(
-      this.state.snapshot,
-      pending.pageId,
-      pending.binding,
-    );
-    if (!target) return;
+  request(pending, snapshot) {
+    const target = editingTargetByBinding(snapshot, pending.pageId, pending.binding);
+    if (!target) return null;
     pending.nodeId = target.node_id;
-    const requestId = this.nextRequestId++;
-    pending.sent = {
+    return {
       type: "resizeComponentWidth",
-      requestId,
-      snapshotId: this.state.snapshot.snapshot_id,
       nodeId: pending.nodeId,
       pageId: pending.pageId,
       fromBounds: { ...pending.base },
       toBounds: { ...pending.desired },
     };
-    pending.phase = "requested";
-    this.inFlight = pending;
-    this.actions.post(pending.sent);
   }
 }
 

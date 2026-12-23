@@ -190,10 +190,7 @@ export class WorkspaceView {
       shell.dataset.pageWidth = String(page.width);
       shell.dataset.pageHeight = String(page.height);
       if (preview && (interactionPageIds == null || interactionPageIds.has(page.id))) {
-        this.actions.translation.applyPreview(preview, page.id);
-        this.actions.componentWidth.applyPreview(preview, page.id);
-        this.actions.shape.applyPreview(preview, page.id);
-        this.actions.componentDeletion.applyPreview(preview, page.id);
+        this.showPendingEdits(preview, page);
         interaction.replaceWith(this.interaction.renderLayer(page, preview));
       }
       this.syncPageChrome(shell, page);
@@ -1045,13 +1042,18 @@ export class WorkspaceView {
     if (entry.preview) return;
     const { page, surface } = entry;
     const preview = renderPage(this.state.snapshot, page.id);
-    this.actions.translation.applyPreview(preview, page.id);
-    this.actions.componentWidth.applyPreview(preview, page.id);
-    this.actions.shape.applyPreview(preview, page.id);
-    this.actions.componentDeletion.applyPreview(preview, page.id);
+    this.showPendingEdits(preview, page);
     surface.append(preview, this.interaction.renderLayer(page, preview));
     entry.preview = preview;
     if (preview.isConnected) this.actions.previewMounted?.(preview);
+  }
+
+  /** Moves, resizes and hides what edits on their way into the source change. */
+  showPendingEdits(preview, page) {
+    const { translation, componentWidth, shape, componentDeletion } = this.actions;
+    for (const edits of [translation, componentWidth, shape, componentDeletion]) {
+      edits.applyPreview(preview, page.id);
+    }
   }
 
   schedulePageWindow() {

@@ -1,20 +1,19 @@
 import { previewFrame } from "./geometry.js";
+import { PendingEdits } from "./pending-edits.js";
 import {
   editingTargetByBinding,
   editingTargetByNode,
   editingTargetKey,
+  objectById,
+  pageById,
   subtreeNodeIds,
 } from "./snapshot.js";
 
 const positionTolerance = 0.25;
 
-export class TranslationController {
+export class TranslationController extends PendingEdits {
   constructor(state, actions) {
-    this.state = state;
-    this.actions = actions;
-    this.pending = new Map();
-    this.inFlight = null;
-    this.nextRequestId = 1;
+    super(state, actions, "The edit could not be applied.");
   }
 
   frame(page, object) {
@@ -53,54 +52,22 @@ export class TranslationController {
   }
 
   acceptResult(message) {
-    const pending = this.inFlight;
-    if (!pending || pending.phase !== "requested" ||
-        message.requestId !== pending.sent?.requestId) {
-      return null;
-    }
-    if (message.status === "applied") {
-      pending.phase = "applied";
-      pending.appliedDocumentVersion = message.documentVersion;
-      this.inFlight = null;
-      return { status: "applied" };
-    }
-    if (message.status === "stale") {
-      pending.phase = "stale";
-      this.inFlight = null;
-      return null;
-    }
-
-    const error = message.message || "The edit could not be applied.";
-    this.pending.delete(pending.key);
-    this.inFlight = null;
-    this.dispatch();
-    return { status: "failed", message: error };
+    const accepted = this.inFlight;
+    const failure = super.acceptResult(message);
+    if (failure) return failure;
+    return accepted?.phase === "applied" ? { status: "applied" } : null;
   }
 
   reconcile(snapshot, documentVersion) {
-    if (this.pending.size === 0) return null;
-    if (snapshot.stale) return null;
+    if (this.pending.size === 0 || snapshot.stale) return null;
     let failure = null;
     for (const pending of [...this.pending.values()]) {
-      if ((pending.phase === "applied" || pending.phase === "stale") &&
-          snapshot.snapshot_id === pending.sent?.snapshotId) continue;
-      if (
-        pending.phase === "applied" &&
-        (!Number.isSafeInteger(documentVersion) ||
-          documentVersion < pending.appliedDocumentVersion)
-      ) continue;
-
-      const page = snapshot.layout.pages.find((candidate) =>
-        candidate.id === pending.pageId
-      );
-      const target = pending.binding == null ? null : editingTargetByBinding(
-        snapshot, pending.pageId, pending.binding,
-      );
-      const nodeId = pending.binding == null ? pending.nodeId : target?.node_id;
-      const object = snapshot.layout.objects.find((candidate) =>
-        candidate.id === nodeId && candidate.page_id === pending.pageId
-      );
-      if (!page || !object) {
+      if (this.awaitsSnapshot(pending, snapshot, documentVersion)) continue;
+      const page = pageById(snapshot, pending.pageId);
+      const object = objectById(snapshot, pending.binding == null
+        ? pending.nodeId
+        : editingTargetByBinding(snapshot, pending.pageId, pending.binding)?.node_id);
+      if (!page || object?.page_id !== pending.pageId) {
         // Keep the request owned until its response arrives, even if its
         // target disappears in a snapshot that overtakes the response.
         if (pending.phase === "requested") continue;
@@ -113,70 +80,40 @@ export class TranslationController {
       }
 
       pending.nodeId = object.id;
-      pending.nodeIds = new Set(subtreeNodeIds(snapshot, pending.nodeId));
+      pending.nodeIds = new Set(subtreeNodeIds(snapshot, object.id));
       const authoritative = previewFrame(page, object);
       if (pending.phase === "requested") {
-        if (snapshot.snapshot_id !== pending.sent?.snapshotId) {
-          pending.base = authoritative;
-          pending.nodeIds = new Set(subtreeNodeIds(snapshot, pending.nodeId));
-        }
+        if (snapshot.snapshot_id !== pending.sent.snapshotId) pending.base = authoritative;
         continue;
       }
       if (samePosition(authoritative, pending.desired)) {
         this.pending.delete(pending.key);
         continue;
       }
-      if (pending.phase === "applied" && samePosition(
-        authoritative,
-        pending.sent.toBounds,
-      )) {
-        pending.base = authoritative;
-        pending.nodeIds = new Set(subtreeNodeIds(snapshot, pending.nodeId));
-        pending.phase = "queued";
-        pending.sent = null;
-        continue;
-      }
-      if (pending.phase === "stale" || pending.phase === "queued") {
-        pending.base = authoritative;
-        pending.nodeIds = new Set(subtreeNodeIds(snapshot, pending.nodeId));
-        pending.phase = "queued";
-        pending.sent = null;
-        continue;
-      }
-
-      if (pending.sent.mode === "relative") {
+      if (pending.phase === "applied" && !samePosition(authoritative, pending.sent.toBounds)) {
+        if (pending.sent.mode !== "relative") {
+          this.pending.delete(pending.key);
+          failure ??= {
+            status: "failed",
+            message: "The updated source did not reproduce the requested position.",
+          };
+          continue;
+        }
         // The relations did not carry the placement there: place it from the
         // page, which leaves nothing else to decide its position.
-        pending.base = authoritative;
         pending.mode = "absolute";
-        pending.phase = "queued";
-        pending.sent = null;
-        continue;
       }
-
-      this.pending.delete(pending.key);
-      failure ??= {
-        status: "failed",
-        message: "The updated source did not reproduce the requested position.",
-      };
+      pending.base = authoritative;
+      this.requeue(pending);
     }
     this.dispatch();
     return failure;
   }
 
-  cancel() {
-    const changed = this.pending.size !== 0;
-    this.pending.clear();
-    this.inFlight = null;
-    return changed;
-  }
-
   cancelNode(nodeId) {
     const pending = [...this.pending.values()].find((candidate) => candidate.nodeId === nodeId);
     if (!pending) return false;
-    this.pending.delete(pending.key);
-    if (this.inFlight === pending) this.inFlight = null;
-    this.dispatch();
+    this.drop(pending);
     return true;
   }
 
@@ -221,31 +158,15 @@ export class TranslationController {
     return { x, y };
   }
 
-  dispatch() {
-    if (this.inFlight || !this.state.snapshot || this.state.snapshot.stale ||
-        [...this.pending.values()].some((candidate) =>
-          candidate.phase === "applied" || candidate.phase === "stale")) {
-      return;
-    }
-    const pending = [...this.pending.values()].find((candidate) =>
-      candidate.phase === "queued"
-    );
-    if (!pending) return;
-    const requestId = this.nextRequestId++;
-    const message = {
+  request(pending) {
+    return {
       type: "translate",
-      requestId,
-      snapshotId: this.state.snapshot.snapshot_id,
       nodeId: pending.nodeId,
       pageId: pending.pageId,
       mode: pending.mode,
       fromBounds: { ...pending.base },
       toBounds: { ...pending.desired },
     };
-    pending.phase = "requested";
-    pending.sent = message;
-    this.inFlight = pending;
-    this.actions.post(message);
   }
 }
 
