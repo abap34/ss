@@ -13,11 +13,11 @@
       flake = false;
     };
     tree-sitter-c = {
-      url = "github:tree-sitter/tree-sitter-c/b780e47fc780ddc8da13afa35a3f4ed5c157823d";
+      url = "github:tree-sitter/tree-sitter-c/d15369af3cb6031badc69eb02c809f5894bd6234";
       flake = false;
     };
     tree-sitter-cpp = {
-      url = "github:tree-sitter/tree-sitter-cpp/c009222808634c1014f82438d4883753516a2c24";
+      url = "github:tree-sitter/tree-sitter-cpp/70095df84e82f9d022ed884aaf6d002dca0cc11d";
       flake = false;
     };
     tree-sitter-css = {

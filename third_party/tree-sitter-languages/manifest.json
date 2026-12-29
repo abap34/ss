@@ -38,7 +38,7 @@
       "name": "c",
       "display_name": "C",
       "repo": "https://github.com/tree-sitter/tree-sitter-c",
-      "commit": "b780e47fc780ddc8da13afa35a3f4ed5c157823d",
+      "commit": "d15369af3cb6031badc69eb02c809f5894bd6234",
       "aliases": [
         "c"
       ],
@@ -61,7 +61,7 @@
       "name": "cpp",
       "display_name": "C++",
       "repo": "https://github.com/tree-sitter/tree-sitter-cpp",
-      "commit": "c009222808634c1014f82438d4883753516a2c24",
+      "commit": "70095df84e82f9d022ed884aaf6d002dca0cc11d",
       "aliases": [
         "cpp",
         "c++",

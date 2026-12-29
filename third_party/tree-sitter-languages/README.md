@@ -41,8 +41,8 @@ Default highlighting is enabled for these code block language names:
 | Language | Upstream | Commit |
 | --- | --- | --- |
 | Bash | https://github.com/tree-sitter/tree-sitter-bash | a06c2e4415e9bc0346c6b86d401879ffb44058f7 |
-| C | https://github.com/tree-sitter/tree-sitter-c | b780e47fc780ddc8da13afa35a3f4ed5c157823d |
-| C++ | https://github.com/tree-sitter/tree-sitter-cpp | c009222808634c1014f82438d4883753516a2c24 |
+| C | https://github.com/tree-sitter/tree-sitter-c | d15369af3cb6031badc69eb02c809f5894bd6234 |
+| C++ | https://github.com/tree-sitter/tree-sitter-cpp | 70095df84e82f9d022ed884aaf6d002dca0cc11d |
 | CSS | https://github.com/tree-sitter/tree-sitter-css | dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f |
 | Diff | https://github.com/tree-sitter-grammars/tree-sitter-diff | ada384ac7bfc1307f32de474620120add29998fb |
 | Go | https://github.com/tree-sitter/tree-sitter-go | 2346a3ab1bb3857b48b29d779a1ef9799a248cd7 |
